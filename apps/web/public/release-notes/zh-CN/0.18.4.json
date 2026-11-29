@@ -1,0 +1,23 @@
+{
+  "version": "0.18.4",
+  "highlights": [
+    {
+      "type": "fixed",
+      "title": "Windows 讨论窗口恢复更顺畅",
+      "description": "在 Windows 上点击阅读器书签胶囊恢复已收起的讨论窗口时，现在会直接显示并置顶聚焦，不再出现恢复卡住或被主窗口遮挡的情况。",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "窄窗口下阅读库筛选栏保持横排",
+      "description": "缩小窗口宽度时，阅读库的状态筛选、排序和添加按钮会保持横向排列并在更窄宽度下整齐换行，不再竖向堆叠挤占书架空间。",
+      "audience": "reader"
+    },
+    {
+      "type": "changed",
+      "title": "更新与安装包下载更稳定",
+      "description": "安装包和自动更新清单优先经由 Cloudflare R2 分发，并在需要时自动回退到 GitHub Releases，减少下载波动。",
+      "audience": "settings"
+    }
+  ]
+}

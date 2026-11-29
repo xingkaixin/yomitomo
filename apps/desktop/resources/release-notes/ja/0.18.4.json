@@ -1,0 +1,23 @@
+{
+  "version": "0.18.4",
+  "highlights": [
+    {
+      "type": "fixed",
+      "title": "Windows での討論ウィンドウ復元を安定化",
+      "description": "Windows でリーダーのしおり型カプセルから最小化した討論ウィンドウを開く際、そのまま前面に表示・フォーカスされるようになり、応答が止まったりメインウィンドウの背後に隠れたりしなくなりました。",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "狭いウィンドウでもライブラリ操作バーを横並びに",
+      "description": "ウィンドウ幅を狭くしても、ライブラリの状態フィルター・並び替え・追加ボタンが縦に積まれず、横並びを保ったままきれいに折り返されます。",
+      "audience": "reader"
+    },
+    {
+      "type": "changed",
+      "title": "インストーラーと更新のダウンロードをより安定化",
+      "description": "インストーラーと更新フィードを Cloudflare R2 から優先配信し、必要に応じて GitHub Releases へ自動フォールバックするようにしました。",
+      "audience": "settings"
+    }
+  ]
+}

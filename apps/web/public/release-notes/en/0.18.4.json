@@ -1,0 +1,23 @@
+{
+  "version": "0.18.4",
+  "highlights": [
+    {
+      "type": "fixed",
+      "title": "Reliable discussion window restore on Windows",
+      "description": "Clicking a reader bookmark capsule to reopen a minimized discussion window on Windows now shows, raises, and focuses it directly without hanging or slipping behind the main window.",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "Horizontal library toolbar on narrow windows",
+      "description": "The status filter, sort selector, and add button in the library stay on a horizontal row in narrower windows and wrap cleanly into two rows instead of stacking vertically.",
+      "audience": "reader"
+    },
+    {
+      "type": "changed",
+      "title": "Steadier installer and update downloads",
+      "description": "Installers and update feeds are now served from Cloudflare R2 first with automatic fallback to GitHub Releases for more reliable downloads.",
+      "audience": "settings"
+    }
+  ]
+}
