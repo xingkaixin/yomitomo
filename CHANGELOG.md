@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.4 - 2026-11-29
+
+### Fixes
+
+- Fixed restoring minimized discussion windows from reader bookmark capsules on Windows by showing, raising, and focusing the window directly, aborting in-progress minimize transitions, and timing out unresponsive snapshots so hidden windows no longer hang or fall behind the main window. (#1130)
+- Kept the reading library status filter, sort selector, and add button on a single horizontal row down to 980 px and wrapped them cleanly into two horizontal rows at 760 px and below instead of stacking vertically at minimum window width. (#1129)
+
+### Engineering
+
+- Served installers and update feeds from Cloudflare R2 (retaining the latest 5 stable releases) with automatic fallback to GitHub Releases, and added a workflow to sync published releases to R2. (#1127, #1128)
+- Improved website hero download links, docs download CTAs, multilingual SEO guides, sitemap pruning, and GitHub/download click tracking. (#1125, #1126)
+- Added local incremental Vitest scripts (`test:since-last-run`, `test:changed`) and optimized CI desktop test sharding to skip unrelated shards. (#1131)
+
 ## 0.18.3 - 2026-11-27
 
 ### Features

@@ -5,6 +5,16 @@ sidebar:
   hidden: true
 ---
 
+## 0.18.4
+
+Released: 2026-11-29
+
+- Fixed restoring minimized discussion windows from reader bookmark capsules on Windows so they reopen directly without hanging or slipping behind the main window.
+- Kept the reading library status filter, sort selector, and add button horizontal on narrow windows instead of stacking vertically.
+- Served installers and update feeds from Cloudflare R2 with GitHub Releases fallback, and improved website download CTAs, multilingual guides, and incremental test tooling.
+
+[View 0.18.4 release notes](/en/changelogs/v0-18-4/)
+
 ## 0.18.3
 
 Released: 2026-11-27
