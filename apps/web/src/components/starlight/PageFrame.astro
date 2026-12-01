@@ -25,6 +25,7 @@ const { title, description, hero } = entry.data;
     <slot name="sidebar" />
     <slot />
   </div>
+  {hasSidebar && <div class="docs-scrim" data-docs-scrim aria-hidden="true"></div>}
 </div>
 {hasSidebar && <DocsDock />}
 <LandingFooter lang={footerLang} />

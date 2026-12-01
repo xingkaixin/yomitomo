@@ -91,6 +91,23 @@
   padding-inline: 40px;
 }
 
+/* Top edge strip so iOS 26+ Safari samples vermilion sky into status bar at scrollY=0, hidden once scrolling starts. */
+.safari-top-strip {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--ver-sky, #df2f19);
+  pointer-events: none;
+  visibility: visible;
+}
+.safari-top-strip.has-banner {
+  background: #a01f13;
+}
+.safari-top-strip.is-hidden {
+  visibility: hidden;
+}
+
 /* ---------- Locale hint banner ---------- */
 .locale-banner {
   position: relative;
@@ -108,7 +125,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding-block: 6px;
   font-size: 13.5px;
 }
@@ -118,31 +135,45 @@
   text-decoration-color: rgba(255, 244, 227, 0.55);
   text-underline-offset: 3px;
 }
-.locale-banner-link:hover {
-  text-decoration-color: var(--cream);
+.locale-banner-link:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
 }
 .locale-banner-close {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
+  margin-block: -6px;
+  margin-right: -8px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: rgba(255, 244, 227, 0.78);
   cursor: pointer;
 }
-.locale-banner-close:hover {
-  background: rgba(255, 244, 227, 0.14);
+.locale-banner-close:active {
+  background: rgba(255, 244, 227, 0.2);
   color: var(--cream);
+}
+@media (hover: hover) {
+  .locale-banner-link:hover {
+    text-decoration-color: var(--cream);
+  }
+  .locale-banner-close:hover {
+    background: rgba(255, 244, 227, 0.14);
+    color: var(--cream);
+  }
 }
 
 /* ---------- Nav ---------- */
 .nav-slot {
   position: relative;
   z-index: 20;
-  height: 76px;
+  min-height: 76px;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .nav {
   display: flex;
@@ -157,20 +188,30 @@
 .nav.is-float {
   position: fixed;
   z-index: 50;
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
   left: 50%;
   width: min(calc(100% - 32px), 1120px);
   height: 60px;
   padding-inline: 16px 10px;
   border-radius: 14px;
-  background: rgba(255, 253, 248, 0.8);
+  /* Keep outer bar transparent so iOS 26+ Safari does not sample its frosted tint into the status bar. */
+  background: transparent;
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: nav-in 320ms var(--ease) both;
+}
+.nav.is-float::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(255, 253, 248, 0.82);
   box-shadow:
     0 0 0 1px rgba(47, 39, 32, 0.07),
     0 12px 32px -12px rgba(47, 39, 32, 0.24);
-  color: var(--ink);
-  transform: translateX(-50%);
-  backdrop-filter: blur(18px);
-  animation: nav-in 320ms var(--ease) both;
+  backdrop-filter: blur(18px) saturate(1.4);
+  pointer-events: none;
 }
 @keyframes nav-in {
   from {
@@ -183,6 +224,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   font-family: var(--serif);
   font-size: 22px;
   font-weight: 700;
@@ -209,11 +251,11 @@
   font-weight: 500;
   text-decoration: none;
 }
-.nav-links a:hover {
-  background: rgba(255, 244, 227, 0.14);
+.nav-links a:active {
+  background: rgba(255, 244, 227, 0.2);
 }
-.nav.is-float .nav-links a:hover {
-  background: rgba(47, 39, 32, 0.06);
+.nav.is-float .nav-links a:active {
+  background: rgba(47, 39, 32, 0.1);
 }
 .nav-right {
   display: flex;
@@ -236,11 +278,21 @@
   text-decoration: none;
   cursor: pointer;
 }
-.nav-icon:hover {
-  background: rgba(255, 244, 227, 0.14);
+.nav-icon:active {
+  background: rgba(255, 244, 227, 0.2);
 }
-.nav.is-float .nav-icon:hover {
-  background: rgba(47, 39, 32, 0.06);
+.nav.is-float .nav-icon:active {
+  background: rgba(47, 39, 32, 0.1);
+}
+@media (hover: hover) {
+  .nav-links a:hover,
+  .nav-icon:hover {
+    background: rgba(255, 244, 227, 0.14);
+  }
+  .nav.is-float .nav-links a:hover,
+  .nav.is-float .nav-icon:hover {
+    background: rgba(47, 39, 32, 0.06);
+  }
 }
 .nav-cta {
   display: inline-flex;
@@ -255,6 +307,10 @@
   font-weight: 700;
   text-decoration: none;
   box-shadow: 0 4px 14px rgba(58, 5, 8, 0.16);
+  transition: transform 120ms var(--ease);
+}
+.nav-cta:active {
+  transform: scale(0.97);
 }
 .nav.is-float .nav-cta {
   background: var(--maroon);
@@ -1711,13 +1767,18 @@
   color: var(--muted);
   transition: transform 140ms var(--ease);
 }
-.flow-scenarios a:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+.flow-scenarios a:active {
+  transform: scale(0.97);
 }
-.flow-scenarios a:hover span {
-  color: var(--accent);
-  transform: translateX(2px);
+@media (hover: hover) {
+  .flow-scenarios a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .flow-scenarios a:hover span {
+    color: var(--accent);
+    transform: translateX(2px);
+  }
 }
 .sec-title {
   margin: 0;
@@ -1795,8 +1856,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.flow-tab:hover {
-  color: var(--ink);
+.flow-tab:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  .flow-tab:hover {
+    color: var(--ink);
+  }
 }
 .flow-tab.is-on {
   background: var(--maroon);
@@ -1881,8 +1947,10 @@
 .tile.is-wide {
   grid-column: span 3;
 }
-.tile:hover {
-  background: #faf7f0;
+@media (hover: hover) {
+  .tile:hover {
+    background: #faf7f0;
+  }
 }
 .art {
   position: relative;
@@ -1898,8 +1966,10 @@
 .tile.is-wide .art {
   height: 268px;
 }
-.tile:hover .art {
-  background-color: #f3eee2;
+@media (hover: hover) {
+  .tile:hover .art {
+    background-color: #f3eee2;
+  }
 }
 .tile.hold .art {
   opacity: 0;
@@ -1932,9 +2002,11 @@
     transform 180ms var(--ease),
     color 180ms ease;
 }
-.tile:hover .chipi {
-  color: var(--ink);
-  transform: scale(1.12);
+@media (hover: hover) {
+  .tile:hover .chipi {
+    color: var(--ink);
+    transform: scale(1.12);
+  }
 }
 .chipi svg path,
 .chipi svg circle,
@@ -2308,8 +2380,13 @@
   height: 100%;
   object-fit: cover;
 }
-.person:hover > span {
-  opacity: 1;
+.person:active > span {
+  transform: scale(0.96);
+}
+@media (hover: hover) {
+  .person:hover > span {
+    opacity: 1;
+  }
 }
 .person.is-on > span {
   box-shadow: 0 0 0 3px var(--hl);
@@ -2356,9 +2433,11 @@
   font-weight: 600;
   text-decoration: none;
 }
-.guides a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) {
+  .guides a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .faq {
   border-bottom: 1px solid var(--line);
@@ -2402,6 +2481,7 @@
   overflow: hidden;
   background: var(--ver-sky);
   color: var(--cream);
+  scroll-margin-top: 84px;
 }
 .finale-backdrop {
   position: absolute;
@@ -2485,8 +2565,10 @@
     transform 140ms var(--ease),
     background 160ms ease;
 }
-.finale-btn:hover {
-  background: #fffaf2;
+@media (hover: hover) {
+  .finale-btn:hover {
+    background: #fffaf2;
+  }
 }
 .finale-btn:active {
   transform: scale(0.98);
@@ -2515,8 +2597,10 @@
   color: var(--cream);
   backdrop-filter: blur(8px);
 }
-.finale-btn.is-sec:hover {
-  background: rgba(58, 5, 8, 0.44);
+@media (hover: hover) {
+  .finale-btn.is-sec:hover {
+    background: rgba(58, 5, 8, 0.44);
+  }
 }
 .finale-btn.is-sec small {
   color: rgba(255, 244, 227, 0.82);
@@ -2533,8 +2617,10 @@
   text-decoration-color: rgba(255, 244, 227, 0.55);
   text-underline-offset: 3px;
 }
-.finale-platform-note a:hover {
-  text-decoration-color: var(--cream);
+@media (hover: hover) {
+  .finale-platform-note a:hover {
+    text-decoration-color: var(--cream);
+  }
 }
 .finale-rule {
   height: 1px;
@@ -2565,25 +2651,31 @@
 .finale-socials {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 20px;
+  gap: 6px;
+  margin-top: 16px;
 }
 .finale-socials a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  margin-left: -6px;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  border-radius: 10px;
   color: var(--cream);
   transition:
     background 150ms ease,
     transform 150ms var(--ease);
 }
-.finale-socials a:hover {
-  background: rgba(255, 244, 227, 0.14);
-  transform: translateY(-1px);
+.finale-socials a:active {
+  background: rgba(255, 244, 227, 0.2);
+  transform: scale(0.95);
+}
+@media (hover: hover) {
+  .finale-socials a:hover {
+    background: rgba(255, 244, 227, 0.14);
+    transform: translateY(-1px);
+  }
 }
 .finale-socials svg {
   width: 18px;
@@ -2611,9 +2703,11 @@
   text-decoration: none;
   text-underline-offset: 4px;
 }
-.finale-col a:hover {
-  color: var(--cream);
-  text-decoration: underline;
+@media (hover: hover) {
+  .finale-col a:hover {
+    color: var(--cream);
+    text-decoration: underline;
+  }
 }
 .finale-legal {
   display: flex;
@@ -2637,9 +2731,11 @@
   text-decoration-color: rgba(255, 244, 227, 0.45);
   text-underline-offset: 3px;
 }
-.finale-legal a:hover {
-  color: #fff;
-  text-decoration-color: #fff;
+@media (hover: hover) {
+  .finale-legal a:hover {
+    color: #fff;
+    text-decoration-color: #fff;
+  }
 }
 .finale-locales {
   display: inline-flex;
@@ -2723,11 +2819,28 @@
     padding-inline: 16px;
   }
   .nav.is-float {
-    padding-inline: 12px 8px;
+    position: static;
+    width: 100%;
+    height: 76px;
+    padding-inline: 16px;
+    border-radius: 0;
+    color: var(--hero-text);
+    transform: none;
+    animation: none;
+  }
+  .nav.is-float::before {
+    display: none;
   }
   .nav-links,
-  .nav-gh {
+  .nav-gh,
+  .nav-cta {
     display: none;
+  }
+  .flow-scenarios a {
+    min-height: 44px;
+  }
+  .flow-tab {
+    min-height: 44px;
   }
   .hero-backdrop {
     height: 620px;
@@ -2765,7 +2878,7 @@
   .w-bar {
     grid-template-columns: 1fr;
     height: 46px;
-    padding-inline: 64px 12px;
+    padding-inline: 58px;
   }
   .w-back,
   .w-open {
@@ -2830,9 +2943,16 @@
     display: none;
   }
   .d-thread {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     margin: 0 6px 6px;
-    padding-inline: 16px;
+    padding: 14px 16px 12px;
+  }
+  .d-msgs {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
   }
   .msg {
     max-width: 94%;
@@ -2841,9 +2961,9 @@
     max-width: 90%;
   }
   .composer {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    position: static;
+    flex: none;
+    margin-top: 10px;
   }
   .s-doc {
     border: 0;
@@ -2924,7 +3044,7 @@
   }
   .finale-in {
     padding-top: 64px;
-    padding-bottom: 36px;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
   .finale-art img {
     object-position: 18% bottom;
@@ -2965,6 +3085,155 @@
   .lp *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ---------- Mobile floating bottom tab bar ---------- */
+.mob-tabbar {
+  display: none;
+}
+@media (max-width: 640px) {
+  .mob-tabbar {
+    --bar-inset: 12px;
+    --bar-h: 56px;
+    --bar-folded-h: 40px;
+
+    position: fixed;
+    z-index: 55;
+    left: calc(var(--bar-inset) + env(safe-area-inset-left, 0px));
+    right: calc(var(--bar-inset) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--bar-inset) + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    height: var(--bar-h);
+    padding: 4px;
+    /* Outer container has no background so iOS 26+ Safari samples the page behind the toolbar. */
+    background: transparent;
+  }
+  .mob-tabbar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: 999px;
+    background: rgba(255, 253, 248, 0.84);
+    box-shadow:
+      0 0 0 0.5px rgba(47, 39, 32, 0.08),
+      0 2px 8px -2px rgba(47, 39, 32, 0.16);
+    backdrop-filter: blur(18px) saturate(1.4);
+    transition:
+      inset 280ms var(--ease),
+      transform 280ms var(--ease),
+      width 280ms var(--ease);
+    pointer-events: none;
+  }
+  .mob-tabbar.is-folded {
+    pointer-events: none;
+  }
+  .mob-tabbar.is-folded::before {
+    left: 50%;
+    right: auto;
+    top: calc((var(--bar-h) - var(--bar-folded-h)) / 2);
+    bottom: calc((var(--bar-h) - var(--bar-folded-h)) / 2);
+    width: 112px;
+    transform: translateX(-50%);
+  }
+  .mob-tabbar-list {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    height: 100%;
+    transition: opacity 100ms var(--ease);
+  }
+  .mob-tabbar.is-folded .mob-tabbar-list {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .mob-tabbar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    height: 100%;
+    padding-inline: 4px;
+    border-radius: 999px;
+    color: var(--muted);
+    text-decoration: none;
+    transition:
+      color 160ms var(--ease),
+      background 160ms var(--ease),
+      transform 120ms var(--ease);
+  }
+  .mob-tabbar-item:active {
+    transform: scale(0.95);
+    background: rgba(47, 39, 32, 0.06);
+  }
+  .mob-tabbar-item.is-active {
+    background: rgba(178, 50, 35, 0.1);
+    color: var(--accent);
+  }
+  .mob-tabbar-item span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mob-tabbar-capsule {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--bar-folded-h);
+    padding-inline: 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12.1px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+    pointer-events: none;
+    transition:
+      opacity 140ms var(--ease),
+      transform 220ms var(--ease);
+  }
+  .mob-tabbar.is-folded .mob-tabbar-capsule {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: auto;
+  }
+  .mob-tabbar-capsule:active {
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+}
+@media (max-width: 640px) and (display-mode: standalone) {
+  .mob-tabbar {
+    --bar-inset: 21px;
+    --bar-h: 62px;
+    --bar-folded-h: 44px;
+  }
+  .mob-tabbar-item svg {
+    width: 24px;
+    height: 24px;
+  }
+  .mob-tabbar-item span {
+    font-size: 10px;
+    line-height: 13px;
   }
 }
 

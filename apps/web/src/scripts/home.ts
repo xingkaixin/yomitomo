@@ -1,3 +1,5 @@
+import { enableTouchActiveStates, setupFoldableBar, setupSafariTopStrip } from './bottom-bar';
+
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canHover = window.matchMedia('(hover: hover)').matches;
 
@@ -17,9 +19,9 @@ function setupFlow() {
   const views = [...document.querySelectorAll<HTMLElement>('.win [data-view]')];
   if (!pin || !sticky || !track) return;
 
-  // Pinning needs room for the window and bar; short viewports and reduced motion keep plain tabs.
+  // Pinning needs room for the window and bar; phone widths, short viewports and reduced motion keep direct tabs.
   const pinnable = window.matchMedia(
-    '(min-height: 620px) and (prefers-reduced-motion: no-preference)',
+    '(min-width: 641px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)',
   );
   const lastStep = views.length - 1;
   let current = 0;
@@ -103,8 +105,11 @@ function setupFloatingNav() {
   const stage = document.querySelector('[data-hero-stage]');
   const nav = document.querySelector('[data-home-nav]');
   if (!stage || !nav) return;
-  const sync = () => nav.classList.toggle('is-float', stage.getBoundingClientRect().top <= 0);
+  const desktopNav = window.matchMedia('(min-width: 641px)');
+  const sync = () =>
+    nav.classList.toggle('is-float', desktopNav.matches && stage.getBoundingClientRect().top <= 0);
   window.addEventListener('scroll', sync, { passive: true });
+  desktopNav.addEventListener('change', sync);
   sync();
 }
 
@@ -153,6 +158,9 @@ function setupBento() {
   }
 }
 
+enableTouchActiveStates();
+setupSafariTopStrip();
+setupFoldableBar(document.querySelector<HTMLElement>('[data-fold-bar]'));
 setupFlow();
 setupCompanions();
 setupFloatingNav();
