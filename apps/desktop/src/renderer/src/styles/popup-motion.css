@@ -1,24 +1,72 @@
 :root {
-  --dropdown-open-dur: 150ms;
-  --dropdown-close-dur: 120ms;
-  --dropdown-pre-scale: 0.97;
-  --dropdown-closing-scale: 0.99;
+  --dropdown-open-dur: 340ms;
+  --dropdown-opacity-dur: 170ms;
+  --dropdown-close-dur: 140ms;
+  --dropdown-close-opacity-dur: 120ms;
   --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dropdown-ease-elastic: cubic-bezier(0.2, 1.45, 0.35, 1);
+  --dropdown-close-ease: ease-in;
+  --dialog-spring-ease: linear(
+    0,
+    0.0617,
+    0.2047,
+    0.3798,
+    0.5541,
+    0.708,
+    0.8325,
+    0.9253,
+    0.9888,
+    1.0278,
+    1.0478,
+    1.0542,
+    1.0518,
+    1.0446,
+    1.0352,
+    1.0256,
+    1.0171,
+    1.01,
+    1.0047,
+    1.0011,
+    1
+  );
+  --dialog-open-dur: 260ms;
+  --dialog-opacity-dur: 85ms;
+  --dialog-close-dur: 140ms;
+  --dialog-scrim-dur: 180ms;
 }
 
 .ui-popup-content.t-dropdown {
+  --popup-offset-x: 0px;
+  --popup-offset-y: -6px;
+  --popup-pre-scale-x: 0.96;
+  --popup-pre-scale-y: 0.86;
+  --popup-open-ease: var(--dropdown-ease-elastic);
+  --popup-open-dur: var(--dropdown-open-dur);
+  --popup-opacity-dur: var(--dropdown-opacity-dur);
   transform-origin: var(--transform-origin, var(--popup-transform-origin, top left));
-  transform: scale(var(--dropdown-pre-scale));
+  transform: translate3d(var(--popup-offset-x), var(--popup-offset-y), 0)
+    scale(var(--popup-pre-scale-x), var(--popup-pre-scale-y));
   opacity: 0;
   pointer-events: none;
   transition:
-    transform var(--dropdown-open-dur) var(--dropdown-ease),
-    opacity var(--dropdown-open-dur) var(--dropdown-ease);
+    transform var(--popup-open-dur) var(--popup-open-ease),
+    opacity var(--popup-opacity-dur) ease;
   will-change: transform, opacity;
+}
+
+/* Larger popovers avoid bounce so their area stays steady while settling. */
+.ui-popup-content.ui-popover-content.t-dropdown {
+  --popup-pre-scale-x: 0.98;
+  --popup-pre-scale-y: 0.94;
+  --popup-open-ease: var(--dropdown-ease);
+  --popup-open-dur: 210ms;
+  --popup-opacity-dur: 120ms;
 }
 
 .ui-popup-content.t-dropdown[data-side='bottom'] {
   --popup-transform-origin: top center;
+  --popup-offset-x: 0px;
+  --popup-offset-y: -6px;
 }
 
 .ui-popup-content.t-dropdown[data-side='bottom'][data-align='start'] {
@@ -31,6 +79,8 @@
 
 .ui-popup-content.t-dropdown[data-side='top'] {
   --popup-transform-origin: bottom center;
+  --popup-offset-x: 0px;
+  --popup-offset-y: 6px;
 }
 
 .ui-popup-content.t-dropdown[data-side='top'][data-align='start'] {
@@ -44,6 +94,16 @@
 .ui-popup-content.t-dropdown[data-side='right'],
 .ui-popup-content.t-dropdown[data-side='inline-end'] {
   --popup-transform-origin: left center;
+  --popup-offset-x: -8px;
+  --popup-offset-y: 0px;
+  --popup-pre-scale-x: 0.88;
+  --popup-pre-scale-y: 0.98;
+}
+
+.ui-popup-content.ui-popover-content.t-dropdown[data-side='right'],
+.ui-popup-content.ui-popover-content.t-dropdown[data-side='inline-end'] {
+  --popup-pre-scale-x: 0.94;
+  --popup-pre-scale-y: 0.98;
 }
 
 .ui-popup-content.t-dropdown[data-side='right'][data-align='start'],
@@ -59,6 +119,16 @@
 .ui-popup-content.t-dropdown[data-side='left'],
 .ui-popup-content.t-dropdown[data-side='inline-start'] {
   --popup-transform-origin: right center;
+  --popup-offset-x: 8px;
+  --popup-offset-y: 0px;
+  --popup-pre-scale-x: 0.88;
+  --popup-pre-scale-y: 0.98;
+}
+
+.ui-popup-content.ui-popover-content.t-dropdown[data-side='left'],
+.ui-popup-content.ui-popover-content.t-dropdown[data-side='inline-start'] {
+  --popup-pre-scale-x: 0.94;
+  --popup-pre-scale-y: 0.98;
 }
 
 .ui-popup-content.t-dropdown[data-side='left'][data-align='start'],
@@ -73,34 +143,150 @@
 
 .ui-popup-content.t-dropdown[data-side='none'] {
   --popup-transform-origin: center;
+  --popup-offset-x: 0px;
+  --popup-offset-y: 0px;
+  --popup-pre-scale-x: 0.96;
+  --popup-pre-scale-y: 0.96;
 }
 
 .ui-popup-content.t-dropdown[data-open] {
-  transform: scale(1);
+  transform: translate3d(0, 0, 0) scale(1, 1);
   opacity: 1;
   pointer-events: auto;
 }
 
 .ui-popup-content.t-dropdown[data-starting-style] {
-  transform: scale(var(--dropdown-pre-scale));
+  transform: translate3d(var(--popup-offset-x), var(--popup-offset-y), 0)
+    scale(var(--popup-pre-scale-x), var(--popup-pre-scale-y));
   opacity: 0;
 }
 
 .ui-popup-content.t-dropdown[data-closed],
 .ui-popup-content.t-dropdown[data-ending-style] {
-  transform: scale(var(--dropdown-closing-scale));
+  transform: translate3d(calc(var(--popup-offset-x) * 0.5), calc(var(--popup-offset-y) * 0.5), 0)
+    scale(0.98, 0.95);
   opacity: 0;
   pointer-events: none;
   transition:
-    transform var(--dropdown-close-dur) var(--dropdown-ease),
-    opacity var(--dropdown-close-dur) var(--dropdown-ease);
+    transform var(--dropdown-close-dur) var(--dropdown-close-ease),
+    opacity var(--dropdown-close-opacity-dur) var(--dropdown-close-ease);
+}
+
+/* Shared centered dialog overlay & popup entrances. */
+[data-ui-dialog-overlay] {
+  opacity: 1;
+  transition: opacity var(--dialog-scrim-dur) ease-out;
+}
+
+@starting-style {
+  [data-ui-dialog-overlay] {
+    opacity: 0;
+  }
+}
+
+[data-ui-dialog-overlay][data-starting-style] {
+  opacity: 0;
+}
+
+[data-ui-dialog-overlay][data-ending-style],
+[data-ui-dialog-overlay][data-closed] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dialog-close-dur) var(--dropdown-close-ease);
+}
+
+[data-ui-dialog-content]:where(
+  :not(.onboarding-screen):not(.source-aware-dialog):not(.reading-relations-panel):not(
+      .reader-confirm-dialog
+    )
+) {
+  --dialog-open-transform-dur: var(--dialog-open-dur);
+  --dialog-open-transform-ease: var(--dialog-spring-ease);
+  --dialog-open-opacity-dur: var(--dialog-opacity-dur);
+  --dialog-start-scale: 0.94;
+  transform-origin: center center;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--dialog-open-transform-dur) var(--dialog-open-transform-ease),
+    opacity var(--dialog-open-opacity-dur) ease-out;
+}
+
+/* Large modal panels enter smoothly without overshoot. */
+[data-ui-dialog-content].license-dialog,
+[data-ui-dialog-content].provider-editor-dialog,
+[data-ui-dialog-content].library-collection-picker-dialog,
+[data-ui-dialog-content].annotation-discussion-add-modal {
+  --dialog-open-transform-dur: 220ms;
+  --dialog-open-transform-ease: var(--dropdown-ease);
+  --dialog-open-opacity-dur: 110ms;
+  --dialog-start-scale: 0.97;
+}
+
+@starting-style {
+  [data-ui-dialog-content]:where(
+    :not(.onboarding-screen):not(.source-aware-dialog):not(.reading-relations-panel):not(
+        .reader-confirm-dialog
+      )
+  ) {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(var(--dialog-start-scale));
+  }
+}
+
+[data-ui-dialog-content]:where(
+    :not(.onboarding-screen):not(.source-aware-dialog):not(.reading-relations-panel):not(
+        .reader-confirm-dialog
+      )
+  )[data-starting-style] {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(var(--dialog-start-scale));
+}
+
+[data-ui-dialog-content]:where(
+    :not(.onboarding-screen):not(.source-aware-dialog):not(.reading-relations-panel):not(
+        .reader-confirm-dialog
+      )
+  )[data-ending-style],
+[data-ui-dialog-content]:where(
+    :not(.onboarding-screen):not(.source-aware-dialog):not(.reading-relations-panel):not(
+        .reader-confirm-dialog
+      )
+  )[data-closed] {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(0.97);
+  pointer-events: none;
+  transition:
+    transform var(--dialog-close-dur) var(--dropdown-close-ease),
+    opacity 120ms var(--dropdown-close-ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ui-popup-content.t-dropdown,
+  .ui-popup-content.t-dropdown[data-starting-style],
   .ui-popup-content.t-dropdown[data-closed],
   .ui-popup-content.t-dropdown[data-ending-style] {
     transform: none;
-    transition: none;
+    transition: opacity 100ms ease;
+    will-change: auto;
+  }
+
+  [data-ui-dialog-overlay],
+  [data-ui-dialog-overlay][data-ending-style],
+  [data-ui-dialog-overlay][data-closed],
+  [data-ui-dialog-content]:not(.onboarding-screen):not(.reader-confirm-dialog),
+  [data-ui-dialog-content]:not(.onboarding-screen):not(.reader-confirm-dialog)[data-starting-style],
+  [data-ui-dialog-content]:not(.onboarding-screen):not(.reader-confirm-dialog)[data-ending-style],
+  [data-ui-dialog-content]:not(.onboarding-screen):not(.reader-confirm-dialog)[data-closed] {
+    transform: none;
+    transition: opacity 100ms ease;
+  }
+
+  [data-ui-dialog-content].reader-confirm-dialog,
+  [data-ui-dialog-content].reader-confirm-dialog[data-starting-style],
+  [data-ui-dialog-content].reader-confirm-dialog[data-ending-style],
+  [data-ui-dialog-content].reader-confirm-dialog[data-closed] {
+    transform: translate(-50%, -50%);
+    transition: opacity 100ms ease;
   }
 }

@@ -1,3 +1,4 @@
+import { useReducer } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Delete02Icon,
@@ -147,6 +148,18 @@ type ReaderTranslationConfirmLabels = {
   confirmTranslateTitle: string;
 };
 
+type DisplayedTranslationConfirm = {
+  action: TranslationConfirmAction;
+  annotationNotice: string;
+};
+
+function displayedConfirmReducer(
+  _current: DisplayedTranslationConfirm | null,
+  next: DisplayedTranslationConfirm,
+): DisplayedTranslationConfirm {
+  return next;
+}
+
 export function ReaderTranslationConfirmDialog({
   action,
   annotationNotice,
@@ -160,14 +173,24 @@ export function ReaderTranslationConfirmDialog({
   onClose: () => void;
   onConfirm: (action: TranslationConfirmAction) => Promise<void>;
 }) {
+  const [displayed, dispatchDisplayed] = useReducer(displayedConfirmReducer, null);
+  // Keep the last open action and notice mounted while the exit animation runs.
+  if (
+    action &&
+    (!displayed || displayed.action !== action || displayed.annotationNotice !== annotationNotice)
+  ) {
+    dispatchDisplayed({ action, annotationNotice });
+  }
+  const activeAction = action ?? displayed?.action ?? null;
+  const activeNotice = action ? annotationNotice : (displayed?.annotationNotice ?? '');
   const copy =
-    action === 'delete'
+    activeAction === 'delete'
       ? {
           confirm: labels.confirmDeleteTranslation,
           description: labels.confirmDeleteTranslationDescription,
           title: labels.confirmDeleteTranslationTitle,
         }
-      : action === 'retranslate'
+      : activeAction === 'retranslate'
         ? {
             confirm: labels.confirmRetranslate,
             description: labels.confirmRetranslateDescription,
@@ -189,15 +212,14 @@ export function ReaderTranslationConfirmDialog({
           >
             <DialogTitle id="reader-translation-confirm-title">{copy.title}</DialogTitle>
             <DialogDescription id="reader-translation-confirm-description">
-              {annotationNotice ? `${copy.description} ${annotationNotice}` : copy.description}
+              {activeNotice ? `${copy.description} ${activeNotice}` : copy.description}
             </DialogDescription>
             <div className="reader-translation-confirm-actions">
               <button type="button" onClick={onClose}>
                 {labels.cancel}
               </button>
               <button
-                className={action === 'delete' ? 'is-danger' : 'is-primary'}
-                disabled={!action}
+                className={activeAction === 'delete' ? 'is-danger' : 'is-primary'}
                 type="button"
                 onClick={() => {
                   if (action) void onConfirm(action);

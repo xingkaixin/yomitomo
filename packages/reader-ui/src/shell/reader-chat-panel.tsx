@@ -686,48 +686,45 @@ export function ReaderChatPanel({
           onSubmit={canStop ? () => void onStop?.() : submit}
         />
 
-        {clearConfirmOpen ? (
-          <Dialog
-            open={clearConfirmOpen}
-            onOpenChange={(nextOpen) => !nextOpen && dispatch({ type: 'clearDismissed' })}
-          >
-            <DialogPortal>
-              <DialogOverlay className="reader-confirm-overlay" />
-              <DialogContent className="reader-confirm-dialog">
-                <header>
-                  <span className="reader-confirm-icon" aria-hidden="true">
-                    <HugeiconsIcon icon={Alert01Icon} size={20} />
-                  </span>
-                  <div>
-                    <DialogTitle>{labels.readerChatClearConfirmTitle}</DialogTitle>
-                    <DialogDescription>
-                      {labels.readerChatClearConfirmDescription}
-                    </DialogDescription>
-                  </div>
-                </header>
-                <footer>
-                  <button
-                    className="reader-confirm-cancel"
-                    type="button"
-                    onClick={() => dispatch({ type: 'clearDismissed' })}
-                  >
-                    {labels.cancel}
-                  </button>
-                  <button
-                    className="reader-confirm-delete"
-                    type="button"
-                    onClick={() => {
-                      dispatch({ type: 'clearDismissed' });
-                      void onClearSession?.();
-                    }}
-                  >
-                    {labels.readerChatClearConfirmAction}
-                  </button>
-                </footer>
-              </DialogContent>
-            </DialogPortal>
-          </Dialog>
-        ) : null}
+        <Dialog
+          open={clearConfirmOpen}
+          onOpenChange={(nextOpen) => !nextOpen && dispatch({ type: 'clearDismissed' })}
+        >
+          <DialogPortal>
+            <DialogOverlay className="reader-confirm-overlay" />
+            <DialogContent className="reader-confirm-dialog">
+              <header>
+                <span className="reader-confirm-icon" aria-hidden="true">
+                  <HugeiconsIcon icon={Alert01Icon} size={20} />
+                </span>
+                <div>
+                  <DialogTitle>{labels.readerChatClearConfirmTitle}</DialogTitle>
+                  <DialogDescription>{labels.readerChatClearConfirmDescription}</DialogDescription>
+                </div>
+              </header>
+              <footer>
+                <button
+                  className="reader-confirm-cancel"
+                  type="button"
+                  onClick={() => dispatch({ type: 'clearDismissed' })}
+                >
+                  {labels.cancel}
+                </button>
+                <button
+                  className="reader-confirm-delete"
+                  type="button"
+                  onClick={() => {
+                    if (!clearConfirmOpen) return;
+                    dispatch({ type: 'clearDismissed' });
+                    void onClearSession?.();
+                  }}
+                >
+                  {labels.readerChatClearConfirmAction}
+                </button>
+              </footer>
+            </DialogContent>
+          </DialogPortal>
+        </Dialog>
       </section>
     </>
   );

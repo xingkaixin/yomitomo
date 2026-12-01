@@ -112,6 +112,8 @@
 }
 
 .reader-tooltip-content {
+  --tooltip-offset-x: 0px;
+  --tooltip-offset-y: 4px;
   z-index: var(--app-z-tooltip);
   max-width: min(260px, calc(100vw - 24px));
   border: 1px solid hsl(var(--background) / 0.16);
@@ -124,11 +126,66 @@
   font-weight: 760;
   line-height: 1.35;
   padding: 7px 9px;
+  transform-origin: var(--transform-origin, bottom center);
   will-change: transform, opacity;
 }
 
+.reader-tooltip-content[data-side='bottom'] {
+  --tooltip-offset-x: 0px;
+  --tooltip-offset-y: -4px;
+  transform-origin: var(--transform-origin, top center);
+}
+
+.reader-tooltip-content[data-side='left'],
+.reader-tooltip-content[data-side='inline-start'] {
+  --tooltip-offset-x: 4px;
+  --tooltip-offset-y: 0px;
+  transform-origin: var(--transform-origin, right center);
+}
+
+.reader-tooltip-content[data-side='right'],
+.reader-tooltip-content[data-side='inline-end'] {
+  --tooltip-offset-x: -4px;
+  --tooltip-offset-y: 0px;
+  transform-origin: var(--transform-origin, left center);
+}
+
 .reader-tooltip-content[data-state='delayed-open'] {
-  animation: reader-tooltip-in 120ms ease-out;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 95ms ease-out;
+}
+
+@starting-style {
+  .reader-tooltip-content[data-state='delayed-open'] {
+    opacity: 0;
+    transform: translate3d(var(--tooltip-offset-x), var(--tooltip-offset-y), 0) scale(0.97);
+  }
+}
+
+.reader-tooltip-content[data-state='delayed-open'][data-starting-style] {
+  opacity: 0;
+  transform: translate3d(var(--tooltip-offset-x), var(--tooltip-offset-y), 0) scale(0.97);
+}
+
+.reader-tooltip-content[data-ending-style]:not([data-instant]),
+.reader-tooltip-content[data-closed]:not([data-instant]) {
+  opacity: 0;
+  transform: translate3d(
+      calc(var(--tooltip-offset-x) * 0.5),
+      calc(var(--tooltip-offset-y) * 0.5),
+      0
+    )
+    scale(0.98);
+  transition:
+    transform 110ms ease-in,
+    opacity 90ms ease-in;
+}
+
+.reader-tooltip-content[data-instant] {
+  transition: none;
 }
 
 .reader-shortcut-tooltip {
@@ -161,21 +218,13 @@
   padding: 0 5px;
 }
 
-@keyframes reader-tooltip-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .reader-tooltip-content {
-    animation: none !important;
+  .reader-tooltip-content,
+  .reader-tooltip-content[data-state='delayed-open'][data-starting-style],
+  .reader-tooltip-content[data-ending-style],
+  .reader-tooltip-content[data-closed] {
+    transform: none !important;
+    transition: none !important;
     will-change: auto;
   }
 }

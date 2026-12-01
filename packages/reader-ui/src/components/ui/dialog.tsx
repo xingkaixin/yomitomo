@@ -27,7 +27,7 @@ export const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Backdrop>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Backdrop>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Backdrop className={className} ref={ref} {...props} />
+  <DialogPrimitive.Backdrop data-ui-dialog-overlay="" className={className} ref={ref} {...props} />
 ));
 DialogOverlay.displayName = 'DialogOverlay';
 
@@ -35,7 +35,7 @@ export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Popup>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Popup>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Popup className={className} ref={ref} {...props} />
+  <DialogPrimitive.Popup data-ui-dialog-content="" className={className} ref={ref} {...props} />
 ));
 DialogContent.displayName = 'DialogContent';
 

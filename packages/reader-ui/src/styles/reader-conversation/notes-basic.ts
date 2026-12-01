@@ -213,12 +213,53 @@ export const notesBasicStyles = `.reader-note {
   box-shadow:var(--app-reader-selection-menu-shadow);
   backdrop-filter:blur(18px);
   padding:6px;
-  font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif)
+  font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
+  transform-origin:center bottom;
+  animation:reader-selection-surface-in 165ms cubic-bezier(.22,1,.36,1) both,reader-selection-surface-fade 125ms ease both
 }
 .reader-selection-menu>button {
   justify-content:flex-start;
   color:var(--reader-ink);
-  gap:6px
+  gap:6px;
+  animation:reader-selection-item-in 240ms cubic-bezier(.22,1,.36,1) var(--selection-item-delay,28ms) backwards
+}
+.reader-selection-menu>button:nth-child(2) {
+  --selection-item-delay:40ms
+}
+.reader-selection-menu>button:nth-child(3) {
+  --selection-item-delay:52ms
+}
+.reader-selection-menu>button:nth-child(4) {
+  --selection-item-delay:64ms
+}
+.reader-selection-menu>button:nth-child(n+5) {
+  --selection-item-delay:76ms
+}
+@keyframes reader-selection-surface-in {
+  from {
+    transform:translate3d(0,-4px,0) scale(.96)
+  }
+  to {
+    transform:translate3d(0,0,0) scale(1)
+  }
+}
+@keyframes reader-selection-surface-fade {
+  from {
+    opacity:0
+  }
+  to {
+    opacity:1
+  }
+}
+@keyframes reader-selection-item-in {
+  from {
+    opacity:0;
+    transform:translate3d(-8px,0,0)
+  }
+  to {
+    opacity:1;
+    transform:translate3d(0,0,0)
+  }
 }
 .reader-selection-primary {
   height:36px;
