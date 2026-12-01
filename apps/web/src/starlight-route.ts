@@ -38,6 +38,13 @@ export const onRequest = defineRouteMiddleware((context) => {
   const blogPrefix = `${localePrefix}/blog`;
   const changelogsPrefix = `${localePrefix}/changelogs`;
 
+  const viewportMeta = route.head.find(
+    (item) => item.tag === 'meta' && item.attrs?.name === 'viewport',
+  );
+  if (viewportMeta?.attrs) {
+    viewportMeta.attrs.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+  }
+
   const isVersionedChangelog = /^\/(?:(?:en|ja)\/)?changelogs\/v\d/.test(pathname);
   if (isVersionedChangelog) {
     route.head.push({

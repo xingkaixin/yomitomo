@@ -1,12 +1,14 @@
 ---
 import Analytics from './Analytics.astro';
 import FontPreloads from './FontPreloads.astro';
+import PwaHead from './PwaHead.astro';
 import HeroSection from './landing/HeroSection.astro';
 import FlowSection from './landing/FlowSection.astro';
 import BentoSection from './landing/BentoSection.astro';
 import CompanionsBand from './landing/CompanionsBand.astro';
 import HelpSection from './landing/HelpSection.astro';
 import DownloadSection from './landing/DownloadSection.astro';
+import MobileTabBar from './landing/MobileTabBar.astro';
 import { getFaqItems } from './landing/faq-data';
 import { releaseDownloads } from '../downloads';
 import { githubUrl, xUrl, youtubeUrl } from '../site-links';
@@ -66,7 +68,7 @@ const jsonLd = buildLandingStructuredData({
 <html lang={lang}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="description" content={pageDescription} />
     <title>{pageTitle}</title>
@@ -92,7 +94,7 @@ const jsonLd = buildLandingStructuredData({
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={pageDescription} />
     <meta name="twitter:image" content={ogImageUrl} />
-    <meta name="theme-color" content="#df2f19" />
+    <PwaHead themeColor="#df2f19" />
 
     <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
     <FontPreloads />
@@ -100,6 +102,7 @@ const jsonLd = buildLandingStructuredData({
   </head>
   <body>
     <div class="lp lp-root">
+      <div class="safari-top-strip" data-safari-top-strip aria-hidden="true"></div>
       <a class="lp-skip-link" href="#main-content">{skipLinkLabel}</a>
       <main id="main-content" tabindex="-1">
         <HeroSection lang={lang} downloads={downloads} />
@@ -109,6 +112,7 @@ const jsonLd = buildLandingStructuredData({
         <HelpSection lang={lang} />
       </main>
       <DownloadSection lang={lang} downloads={downloads} />
+      <MobileTabBar lang={lang} active="home" />
     </div>
 
     <script src="../scripts/home.ts"></script>

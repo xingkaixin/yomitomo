@@ -1,6 +1,7 @@
 ---
 import Analytics from './Analytics.astro';
 import FontPreloads from './FontPreloads.astro';
+import PwaHead from './PwaHead.astro';
 import HomeNav from './landing/HomeNav.astro';
 import LandingFooter from './landing/LandingFooter.astro';
 import type { Lang } from './landing/home-copy';
@@ -42,16 +43,17 @@ const copy = {
 <html lang={lang}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <title>{copy.pageTitle}</title>
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png" />
-    <meta name="theme-color" content="#f54b3f" />
+    <PwaHead themeColor="#df2f19" />
     <FontPreloads />
     <Analytics />
   </head>
   <body>
     <div class="lp lp-root">
+      <div class="safari-top-strip" data-safari-top-strip aria-hidden="true"></div>
       <main class="nf">
         <div class="nf-book"></div>
         <img
@@ -77,5 +79,11 @@ const copy = {
       </main>
       <LandingFooter lang={lang} />
     </div>
+    <script>
+      import { enableTouchActiveStates, setupSafariTopStrip } from '../scripts/bottom-bar';
+
+      enableTouchActiveStates();
+      setupSafariTopStrip();
+    </script>
   </body>
 </html>

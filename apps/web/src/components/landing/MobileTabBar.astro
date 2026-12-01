@@ -1,0 +1,94 @@
+---
+import {
+  changelogsUrl,
+  englishChangelogsUrl,
+  japaneseChangelogsUrl,
+} from '../../site-links';
+import { getHomeCopy, type Lang } from './home-copy';
+
+type Props = {
+  lang?: Lang;
+  active?: 'home' | 'docs' | 'blog' | 'changelogs';
+};
+
+const { lang = 'zh-CN', active = 'home' } = Astro.props;
+const { nav } = getHomeCopy(lang);
+const isEnglish = lang === 'en';
+const isJapanese = lang === 'ja';
+const prefix = isEnglish ? '/en' : isJapanese ? '/ja' : '';
+const homeLabel = isEnglish ? 'Home' : isJapanese ? 'ホーム' : '首页';
+const changelogsHref = isEnglish
+  ? englishChangelogsUrl
+  : isJapanese
+    ? japaneseChangelogsUrl
+    : changelogsUrl;
+
+const items = [
+  { key: 'home', label: homeLabel, href: `${prefix}/` },
+  { key: 'docs', label: nav.docs, href: `${prefix}/docs/` },
+  { key: 'blog', label: nav.blog, href: `${prefix}/blog/` },
+  { key: 'changelogs', label: nav.changelogs, href: changelogsHref },
+] as const;
+
+const currentItem = items.find((item) => item.key === active) ?? items[0];
+const expandLabel = isEnglish
+  ? `Expand navigation (${currentItem.label})`
+  : isJapanese
+    ? `ナビゲーションを展開 (${currentItem.label})`
+    : `展开导航栏（当前：${currentItem.label}）`;
+---
+
+<nav class="mob-tabbar" aria-label={nav.label} data-fold-bar>
+  <div class="mob-tabbar-list" data-bar-expanded>
+    {
+      items.map((item) => (
+        <a
+          class:list={['mob-tabbar-item', active === item.key && 'is-active']}
+          href={item.href}
+          aria-current={active === item.key ? 'page' : undefined}
+        >
+          {item.key === 'home' && (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+            </svg>
+          )}
+          {item.key === 'docs' && (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 7v14" />
+              <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+            </svg>
+          )}
+          {item.key === 'blog' && (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
+              <path d="M10 6h8M10 10h8M10 14h4" />
+            </svg>
+          )}
+          {item.key === 'changelogs' && (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          )}
+          <span>{item.label}</span>
+        </a>
+      ))
+    }
+  </div>
+  <button
+    class="mob-tabbar-capsule"
+    type="button"
+    data-bar-expand
+    aria-label={expandLabel}
+    aria-hidden="true"
+    inert
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+    </svg>
+    <span>{currentItem.label}</span>
+  </button>
+</nav>

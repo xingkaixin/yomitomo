@@ -1,38 +1,139 @@
 ---
 import { getDocsLabels, getOutline, getPageLinks } from './docs-nav';
 
-const { sidebar, toc, lang } = Astro.locals.starlightRoute;
+const { sidebar, toc, lang, pagination } = Astro.locals.starlightRoute;
 const labels = getDocsLabels(lang);
 const links = getPageLinks(sidebar);
 const outline = getOutline(toc);
 const outlineTitle = Astro.locals.t('tableOfContents.onThisPage');
+
+const currentIndex = links.findIndex((link) => link.isCurrent);
+const prevLink =
+  links.length >= 2
+    ? currentIndex >= 0
+      ? links[(currentIndex - 1 + links.length) % links.length]
+      : (pagination.prev ?? links[links.length - 1])
+    : pagination.prev;
+const nextLink =
+  links.length >= 2
+    ? currentIndex >= 0
+      ? links[(currentIndex + 1) % links.length]
+      : (pagination.next ?? links[0])
+    : pagination.next;
+
+const navButtonLabel =
+  outline.length > 0 ? `${labels.pages} / ${outlineTitle}` : labels.pages;
+const expandLabel =
+  lang === 'en'
+    ? 'Expand pagination bar'
+    : lang === 'ja'
+      ? 'ページ送りバーを展開'
+      : '展开翻页导航栏';
 ---
 
-<div class="docs-dock">
-  <button type="button" aria-haspopup="dialog" data-sheet-open="pages">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M3 3h10v10H3zM6 3v10"></path>
+<div class="docs-dock" data-docs-fold-bar>
+  <button
+    class="docs-dock-dir"
+    type="button"
+    aria-haspopup="dialog"
+    aria-label={navButtonLabel}
+    data-sheet-open="nav"
+    data-bar-expanded
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+      <path d="M9 3v18"></path>
     </svg>
-    <span>{labels.pages}</span>
   </button>
-  <button type="button" aria-haspopup="dialog" data-sheet-open="toc" disabled={outline.length === 0}>
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-      <path d="M3 4h10M6 8h7M6 12h7"></path>
+
+  {
+    (prevLink || nextLink) && (
+      <nav class="docs-dock-pn" aria-label={labels.pager} data-bar-expanded>
+        {prevLink ? (
+          <a
+            class="docs-dock-link"
+            href={prevLink.href}
+            rel="prev"
+            aria-label={`${labels.prev}: ${prevLink.label}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6"></path>
+            </svg>
+            <span>{prevLink.label}</span>
+          </a>
+        ) : (
+          <span class="docs-dock-link is-empty" aria-hidden="true" />
+        )}
+        <span class="docs-dock-sep" aria-hidden="true"></span>
+        {nextLink ? (
+          <a
+            class="docs-dock-link is-next"
+            href={nextLink.href}
+            rel="next"
+            aria-label={`${labels.next}: ${nextLink.label}`}
+          >
+            <span>{nextLink.label}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"></path>
+            </svg>
+          </a>
+        ) : (
+          <span class="docs-dock-link is-empty" aria-hidden="true" />
+        )}
+      </nav>
+    )
+  }
+
+  <button
+    class="docs-dock-capsule"
+    type="button"
+    data-bar-expand
+    aria-label={expandLabel}
+    aria-hidden="true"
+    inert
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m15 18-6-6 6-6"></path>
     </svg>
-    <span data-dock-label>{outlineTitle}</span>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m9 18 6-6-6-6"></path>
+    </svg>
   </button>
 </div>
 
-<dialog class="docs-sheet" data-sheet="pages" aria-label={labels.pages} tabindex="-1">
+<dialog class="docs-sheet" data-sheet="nav" aria-label={navButtonLabel} tabindex="-1">
   <div class="sheet-head">
-    {labels.pages}
+    {
+      outline.length > 0 ? (
+        <div class="sheet-tabs" role="group" aria-label={navButtonLabel}>
+          <button
+            class="sheet-tab is-on"
+            type="button"
+            aria-pressed="true"
+            data-sheet-tab="pages"
+          >
+            {labels.pages}
+          </button>
+          <button
+            class="sheet-tab"
+            type="button"
+            aria-pressed="false"
+            data-sheet-tab="toc"
+          >
+            {outlineTitle}
+          </button>
+        </div>
+      ) : (
+        <span>{labels.pages}</span>
+      )
+    }
     <button class="sheet-close" type="button" aria-label={labels.close}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
         <path d="m3.5 3.5 9 9M12.5 3.5l-9 9"></path>
       </svg>
     </button>
   </div>
-  <ul>
+  <ul data-sheet-panel="pages">
     {
       links.map((link) => (
         <li>
@@ -43,26 +144,17 @@ const outlineTitle = Astro.locals.t('tableOfContents.onThisPage');
       ))
     }
   </ul>
-</dialog>
-
-<dialog class="docs-sheet" data-sheet="toc" aria-label={outlineTitle} tabindex="-1">
-  <div class="sheet-head">
-    {outlineTitle}
-    <button class="sheet-close" type="button" aria-label={labels.close}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-        <path d="m3.5 3.5 9 9M12.5 3.5l-9 9"></path>
-      </svg>
-    </button>
-  </div>
-  <ul>
-    {
-      outline.map((item) => (
-        <li>
-          <a class:list={[item.depth > 2 && 'is-sub']} href={`#${item.slug}`} data-head={item.slug}>
-            {item.text}
-          </a>
-        </li>
-      ))
-    }
-  </ul>
+  {
+    outline.length > 0 && (
+      <ul data-sheet-panel="toc" hidden>
+        {outline.map((item) => (
+          <li>
+            <a class:list={[item.depth > 2 && 'is-sub']} href={`#${item.slug}`} data-head={item.slug}>
+              {item.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    )
+  }
 </dialog>

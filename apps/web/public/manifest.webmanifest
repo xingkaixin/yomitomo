@@ -1,0 +1,52 @@
+{
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "name": "Yomitomo",
+  "short_name": "Yomitomo",
+  "description": "免费开源本地 AI 伴读阅读器，支持 PDF、EPUB 与网页批注。",
+  "lang": "zh-CN",
+  "display": "standalone",
+  "background_color": "#fcfbf7",
+  "theme_color": "#df2f19",
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "使用文档",
+      "short_name": "文档",
+      "url": "/docs/"
+    },
+    {
+      "name": "阅读博客",
+      "short_name": "博客",
+      "url": "/blog/"
+    },
+    {
+      "name": "版本更新日志",
+      "short_name": "更新日志",
+      "url": "/changelogs/"
+    }
+  ]
+}
