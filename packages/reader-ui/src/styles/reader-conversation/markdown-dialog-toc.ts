@@ -159,7 +159,22 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   position:fixed;
   inset:0;
   z-index:var(--reader-z-modal,var(--app-z-modal,320));
-  background:var(--app-reader-ink-a40)
+  background:var(--app-reader-ink-a40);
+  opacity:1;
+  transition:opacity 180ms ease-out
+}
+@starting-style {
+  .reader-confirm-overlay {
+    opacity:0
+  }
+}
+.reader-confirm-overlay[data-starting-style] {
+  opacity:0
+}
+.reader-confirm-overlay[data-ending-style],.reader-confirm-overlay[data-closed] {
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 140ms ease-in
 }
 .reader-confirm-dialog {
   position:fixed;
@@ -176,7 +191,26 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   box-shadow:0 22px 70px var(--app-reader-ink-a20);
   color:var(--app-reader-ink);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  transform:translate(-50%,-50%)
+  transform-origin:center center;
+  opacity:1;
+  transform:translate(-50%,-50%) scale(1);
+  transition:transform 260ms linear(0,.0617,.2047,.3798,.5541,.708,.8325,.9253,.9888,1.0278,1.0478,1.0542,1.0518,1.0446,1.0352,1.0256,1.0171,1.01,1.0047,1.0011,1),opacity 85ms ease-out
+}
+@starting-style {
+  .reader-confirm-dialog {
+    opacity:0;
+    transform:translate(-50%,calc(-50% + 8px)) scale(.94)
+  }
+}
+.reader-confirm-dialog[data-starting-style] {
+  opacity:0;
+  transform:translate(-50%,calc(-50% + 8px)) scale(.94)
+}
+.reader-confirm-dialog[data-ending-style],.reader-confirm-dialog[data-closed] {
+  opacity:0;
+  transform:translate(-50%,calc(-50% + 4px)) scale(.97);
+  pointer-events:none;
+  transition:transform 140ms ease-in,opacity 120ms ease-in
 }
 .reader-confirm-dialog header {
   display:grid;

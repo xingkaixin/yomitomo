@@ -8,7 +8,7 @@
 
 - Tailwind 与基础字体、base 样式先加载。
 - `styles/shell.css`、`styles/settings.css`、`styles/library.css`、`styles/source-*.css` 承载各功能区域样式。
-- 最后一个 import 依赖加载顺序：`styles/popup-motion.css` 持有全局 popup/dropdown 的动效变量和开合状态，排在所有模块之后。
+- 最后一个 import 依赖加载顺序：`styles/popup-motion.css` 持有全局 popup/dropdown 与居中 dialog 的动效变量和开合状态，排在所有模块之后。
 
 不要把具体组件规则直接写进入口文件。新增全局 import 时，应先判断它是否属于已有功能模块；只有确实跨模块且需要固定加载顺序时，才在入口新增 import。
 

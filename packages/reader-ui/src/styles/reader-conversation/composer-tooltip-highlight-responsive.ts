@@ -124,6 +124,8 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   z-index:var(--reader-z-popover)
 }
 .reader-tooltip-content {
+  --tooltip-offset-x:0px;
+  --tooltip-offset-y:4px;
   z-index:var(--reader-z-tooltip,var(--app-z-tooltip,340));
   max-width:min(260px,calc(100vw - 24px));
   border:1px solid var(--app-reader-paper-a16);
@@ -136,10 +138,46 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   font-weight:760;
   line-height:1.35;
   padding:7px 9px;
+  transform-origin:var(--transform-origin,bottom center);
   will-change:transform,opacity
 }
+.reader-tooltip-content[data-side="bottom"] {
+  --tooltip-offset-x:0px;
+  --tooltip-offset-y:-4px;
+  transform-origin:var(--transform-origin,top center)
+}
+.reader-tooltip-content[data-side="left"],.reader-tooltip-content[data-side="inline-start"] {
+  --tooltip-offset-x:4px;
+  --tooltip-offset-y:0px;
+  transform-origin:var(--transform-origin,right center)
+}
+.reader-tooltip-content[data-side="right"],.reader-tooltip-content[data-side="inline-end"] {
+  --tooltip-offset-x:-4px;
+  --tooltip-offset-y:0px;
+  transform-origin:var(--transform-origin,left center)
+}
 .reader-tooltip-content[data-state="delayed-open"] {
-  animation:reader-tooltip-in .12s ease-out
+  opacity:1;
+  transform:translate3d(0,0,0) scale(1);
+  transition:transform 140ms cubic-bezier(.22,1,.36,1),opacity 95ms ease-out
+}
+@starting-style {
+  .reader-tooltip-content[data-state="delayed-open"] {
+    opacity:0;
+    transform:translate3d(var(--tooltip-offset-x),var(--tooltip-offset-y),0) scale(.97)
+  }
+}
+.reader-tooltip-content[data-state="delayed-open"][data-starting-style] {
+  opacity:0;
+  transform:translate3d(var(--tooltip-offset-x),var(--tooltip-offset-y),0) scale(.97)
+}
+.reader-tooltip-content[data-ending-style]:not([data-instant]),.reader-tooltip-content[data-closed]:not([data-instant]) {
+  opacity:0;
+  transform:translate3d(calc(var(--tooltip-offset-x) * .5),calc(var(--tooltip-offset-y) * .5),0) scale(.98);
+  transition:transform 110ms ease-in,opacity 90ms ease-in
+}
+.reader-tooltip-content[data-instant] {
+  transition:none
 }
 .reader-tooltip-content .reader-kbd {
   border-color:var(--app-reader-paper-a24);
@@ -158,16 +196,6 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   display:inline-flex;
   align-items:center;
   gap:3px
-}
-@keyframes reader-tooltip-in {
-  from {
-    opacity:0;
-    transform:translateY(2px) scale(.98)
-  }
-  to {
-    opacity:1;
-    transform:translateY(0) scale(1)
-  }
 }
 @keyframes reader-pending-agent-pulse {
   0%,100% {
@@ -390,9 +418,18 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   }
 }
 @media(prefers-reduced-motion:reduce) {
-  .t-dropdown,.t-dropdown[data-closed],.t-dropdown[data-ending-style] {
+  .t-dropdown,.t-dropdown[data-starting-style],.t-dropdown[data-closed],.t-dropdown[data-ending-style] {
     transform:none!important;
-    transition:none!important
+    transition:opacity 100ms ease!important;
+    will-change:auto!important
+  }
+  .reader-confirm-overlay,.reader-confirm-overlay[data-ending-style],.reader-confirm-overlay[data-closed],.reader-translation-confirm-overlay,.reader-translation-confirm-overlay[data-ending-style],.reader-translation-confirm-overlay[data-closed],.reader-translation-confirm,.reader-translation-confirm[data-starting-style],.reader-translation-confirm[data-ending-style],.reader-translation-confirm[data-closed] {
+    transform:none!important;
+    transition:opacity 100ms ease!important
+  }
+  .reader-confirm-dialog,.reader-confirm-dialog[data-starting-style],.reader-confirm-dialog[data-ending-style],.reader-confirm-dialog[data-closed] {
+    transform:translate(-50%,-50%)!important;
+    transition:opacity 100ms ease!important
   }
   .reader-app * {
     animation-duration:.01ms!important;
@@ -400,8 +437,12 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
     scroll-behavior:auto!important;
     transition-duration:.01ms!important
   }
-  .reader-tooltip-content {
-    animation:none!important
+  .reader-tooltip-content,
+  .reader-selection-menu,
+  .reader-selection-menu>button {
+    animation:none!important;
+    transform:none!important;
+    transition:none!important
   }
   .reader-pending-agent-avatar::after,
 .reader-highlight.is-new::after,

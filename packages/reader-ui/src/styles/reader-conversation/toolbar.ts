@@ -237,7 +237,21 @@ export const toolbarStyles = `.reader-main {
   padding:22px;
   background:var(--app-reader-ink-a16);
   backdrop-filter:blur(4px);
-  animation:reader-dialog-fade-in .16s ease
+  opacity:1;
+  transition:opacity 180ms ease-out
+}
+@starting-style {
+  .reader-translation-confirm-overlay {
+    opacity:0
+  }
+}
+.reader-translation-confirm-overlay[data-starting-style] {
+  opacity:0
+}
+.reader-translation-confirm-overlay[data-ending-style],.reader-translation-confirm-overlay[data-closed] {
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 140ms ease-in
 }
 .reader-translation-confirm {
   display:grid;
@@ -250,7 +264,26 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-ink);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   padding:18px;
-  animation:reader-dialog-pop-in .18s cubic-bezier(.22,1,.36,1)
+  transform-origin:center center;
+  opacity:1;
+  transform:translate3d(0,0,0) scale(1);
+  transition:transform 260ms linear(0,.0617,.2047,.3798,.5541,.708,.8325,.9253,.9888,1.0278,1.0478,1.0542,1.0518,1.0446,1.0352,1.0256,1.0171,1.01,1.0047,1.0011,1),opacity 85ms ease-out
+}
+@starting-style {
+  .reader-translation-confirm {
+    opacity:0;
+    transform:translate3d(0,8px,0) scale(.94)
+  }
+}
+.reader-translation-confirm[data-starting-style] {
+  opacity:0;
+  transform:translate3d(0,8px,0) scale(.94)
+}
+.reader-translation-confirm[data-ending-style],.reader-translation-confirm[data-closed] {
+  opacity:0;
+  transform:translate3d(0,4px,0) scale(.97);
+  pointer-events:none;
+  transition:transform 140ms ease-in,opacity 120ms ease-in
 }
 .reader-translation-confirm h2 {
   margin:0;
@@ -306,24 +339,6 @@ export const toolbarStyles = `.reader-main {
 .reader-translation-confirm-actions .is-danger {
   background:var(--app-reader-danger);
   color:var(--app-reader-paper)
-}
-@keyframes reader-dialog-fade-in {
-  from {
-    opacity:0
-  }
-  to {
-    opacity:1
-  }
-}
-@keyframes reader-dialog-pop-in {
-  from {
-    opacity:0;
-    transform:scale(.96) translateY(6px)
-  }
-  to {
-    opacity:1;
-    transform:scale(1) translateY(0)
-  }
 }
 .reader-floating-toolbar .reader-annotation-nav {
   height:30px;
