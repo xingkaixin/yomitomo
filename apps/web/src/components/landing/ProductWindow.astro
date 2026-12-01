@@ -92,10 +92,12 @@ const question = band.companions['question-mentor'];
         </aside>
         <div class="d-thread">
           <div class="d-head">{w.discussion}<span class="d-seg" aria-hidden="true"><i>{w.layoutSplit}</i><i>{w.layoutLeft}</i></span></div>
-          <article class="msg is-me"><div><header><time>{w.time.threeMinutes}</time></header><p>{w.messages.meAsk} <mark>@{question.name}</mark> <mark>@{root.name}</mark></p></div></article>
-          <article class="msg"><span class="av"><img src={avatar('question-mentor')} alt="" width="96" height="96" loading="lazy" /></span><div><header>{question.name}<time>{w.time.twoMinutes}</time></header><p>{w.messages.question}</p></div></article>
-          <article class="msg"><span class="av"><img src={avatar('root-reviewer')} alt="" width="96" height="96" loading="lazy" /></span><div><header>{root.name}<time>{w.time.twoMinutes}</time></header><p>{w.messages.root}</p></div></article>
-          <article class="msg is-me"><div><header><time>{w.time.justNow}</time></header><p>{w.messages.meReply}</p></div></article>
+          <div class="d-msgs">
+            <article class="msg is-me"><div><header><time>{w.time.threeMinutes}</time></header><p>{w.messages.meAsk} <mark>@{question.name}</mark> <mark>@{root.name}</mark></p></div></article>
+            <article class="msg"><span class="av"><img src={avatar('question-mentor')} alt="" width="96" height="96" loading="lazy" /></span><div><header>{question.name}<time>{w.time.twoMinutes}</time></header><p>{w.messages.question}</p></div></article>
+            <article class="msg"><span class="av"><img src={avatar('root-reviewer')} alt="" width="96" height="96" loading="lazy" /></span><div><header>{root.name}<time>{w.time.twoMinutes}</time></header><p>{w.messages.root}</p></div></article>
+            <article class="msg is-me"><div><header><time>{w.time.justNow}</time></header><p>{w.messages.meReply}</p></div></article>
+          </div>
           <div class="composer">
             <span>{w.composer}</span>
             <footer><span class="avs"><span class="av"><img src={avatar('reading-partner')} alt="" width="96" height="96" loading="lazy" /></span><span class="av"><img src={avatar('question-mentor')} alt="" width="96" height="96" loading="lazy" /></span><span class="av"><img src={avatar('insight-editor')} alt="" width="96" height="96" loading="lazy" /></span><span class="av"><img src={avatar('root-reviewer')} alt="" width="96" height="96" loading="lazy" /></span><span class="av"><img src={avatar('concept-translator')} alt="" width="96" height="96" loading="lazy" /></span><span class="av"><img src={avatar('structure-navigator')} alt="" width="96" height="96" loading="lazy" /></span></span><em>{w.reply}</em></footer>
