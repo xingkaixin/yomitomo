@@ -800,6 +800,7 @@ function DeleteActionMenu({
           title={labels.deleteAnnotationConfirmTitle}
           onCancel={() => dispatch({ type: 'deleteDismissed' })}
           onConfirm={() => {
+            if (!confirmOpen) return;
             dispatch({ type: 'deleteDismissed' });
             onDelete();
           }}
@@ -880,8 +881,6 @@ function ReaderConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  if (!open) return null;
-
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onCancel()}>
       <DialogPortal>
