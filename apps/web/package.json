@@ -17,8 +17,8 @@
     "deploy:cf": "pnpm build && cf deploy ./dist"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.1",
-    "astro": "^7.4.13"
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
@@ -27,8 +27,8 @@
     "fontverter": "2.1.0",
     "harfbuzzjs": "1.6.4",
     "jsdom": "catalog:",
-    "playwright-core": "^1.65.1",
-    "subset-font": "2.9.0",
+    "playwright-core": "^1.65.2",
+    "subset-font": "2.10.0",
     "tailwindcss": "catalog:",
     "typescript": "^6.0.3",
     "vite": "catalog:",
