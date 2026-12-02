@@ -55,14 +55,14 @@ Bundled font notices are discovered from:
 | (MIT OR GPL-3.0-or-later) | 1 |
 | (MPL-2.0 OR Apache-2.0) | 1 |
 | 0BSD | 1 |
-| Apache-2.0 | 47 |
+| Apache-2.0 | 46 |
 | BlueOak-1.0.0 | 2 |
 | BSD-2-Clause | 9 |
 | BSD-3-Clause | 18 |
 | ISC | 21 |
 | LGPL-3.0-or-later | 1 |
 | MIT | 221 |
-| MIT AND ISC | 1 |
+| MIT AND ISC AND BSD-3-Clause | 1 |
 | OFL-1.1 | 11 |
 | Python-2.0 | 1 |
 | Unlicense | 1 |
@@ -105,12 +105,12 @@ Bundled font notices are discovered from:
 | @dnd-kit/geometry | 0.5.3 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
 | @dnd-kit/react | 0.5.3 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
 | @dnd-kit/state | 0.5.3 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
-| @earendil-works/chord | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-ai | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-codemode | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-durable | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-schema | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-telemetry | 1.6.1 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/chord | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-ai | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-codemode | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-durable | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-schema | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-telemetry | 1.7.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
 | @embedpdf/core | 2.15.1 | MIT |  |
 | @embedpdf/engines | 2.15.1 | MIT | [link](https://www.embedpdf.com/docs/engines/introduction) |
 | @embedpdf/fonts-arabic | 1.0.0 | OFL-1.1 | [link](https://www.embedpdf.com/docs) |
@@ -156,7 +156,6 @@ Bundled font notices are discovered from:
 | @napi-rs/keyring | 2.1.2 | MIT | [link](https://github.com/Brooooooklyn/keyring-node#readme) |
 | @napi-rs/keyring-darwin-arm64 | 2.1.2 | MIT | [link](https://github.com/Brooooooklyn/keyring-node#readme) |
 | @noble/hashes | 1.8.0 | MIT | [link](https://paulmillr.com/noble/) |
-| @opentelemetry/api | 1.9.1 | Apache-2.0 | [link](https://github.com/open-telemetry/opentelemetry-js/tree/main/api) |
 | @preact/signals-core | 1.14.4 | MIT | [link](https://preactjs.com) |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | [link](https://github.com/dcodeIO/protobuf.js#readme) |
 | @protobufjs/base64 | 1.1.2 | BSD-3-Clause | [link](https://github.com/dcodeIO/protobuf.js#readme) |
@@ -248,7 +247,7 @@ Bundled font notices are discovered from:
 | domutils | 3.2.2, 4.0.2 | BSD-2-Clause | [link](https://github.com/fb55/domutils#readme) |
 | drizzle-orm | 0.45.4 | Apache-2.0 | [link](https://orm.drizzle.team) |
 | ecdsa-sig-formatter | 1.0.11 | Apache-2.0 | [link](https://github.com/Brightspace/node-ecdsa-sig-formatter#readme) |
-| effect | 4.1.5 | MIT | [link](https://effect.website) |
+| effect | 4.2.0 | MIT | [link](https://effect.website) |
 | electron-updater | 6.8.11 | MIT | [link](https://github.com/electron-userland/electron-builder) |
 | entities | 4.5.0, 7.0.1, 8.0.0, 9.0.0 | BSD-2-Clause | [link](https://github.com/fb55/entities#readme) |
 | es-define-property | 1.0.1 | MIT | [link](https://github.com/ljharb/es-define-property#readme) |
@@ -286,7 +285,7 @@ Bundled font notices are discovered from:
 | htmlparser2 | 10.1.0 | MIT | [link](https://github.com/fb55/htmlparser2#readme) |
 | http-proxy-agent | 9.1.0 | MIT | [link](https://github.com/TooTallNate/proxy-agents#readme) |
 | https-proxy-agent | 7.0.6, 9.1.0 | MIT | [link](https://github.com/TooTallNate/proxy-agents#readme) |
-| i18next | 27.2.7 | MIT | [link](https://www.i18next.com) |
+| i18next | 27.2.10 | MIT | [link](https://www.i18next.com) |
 | immediate | 3.0.6 | MIT | [link](https://github.com/calvinmetcalf/immediate#readme) |
 | immer | 11.1.18 | MIT | [link](https://github.com/immerjs/immer#readme) |
 | inherits | 2.0.4 | ISC | [link](https://github.com/isaacs/inherits#readme) |
@@ -356,7 +355,7 @@ Bundled font notices are discovered from:
 | react-is | 17.0.2 | MIT | [link](https://reactjs.org/) |
 | react-redux | 9.3.0 | MIT | [link](https://github.com/reduxjs/react-redux) |
 | readable-stream | 2.3.8 | MIT | [link](https://github.com/nodejs/readable-stream#readme) |
-| recharts | 3.11.1 | MIT | [link](https://github.com/recharts/recharts) |
+| recharts | 3.11.3 | MIT | [link](https://github.com/recharts/recharts) |
 | redux | 5.0.1 | MIT | [link](http://redux.js.org) |
 | redux-thunk | 3.1.0 | MIT | [link](https://github.com/reduxjs/redux-thunk) |
 | reselect | 5.2.0, 5.3.0 | MIT | [link](https://github.com/reduxjs/reselect#readme) |
@@ -372,13 +371,13 @@ Bundled font notices are discovered from:
 | setimmediate | 1.0.5 | MIT | [link](https://github.com/YuzuJS/setImmediate#readme) |
 | sharp | 0.35.5 | Apache-2.0 | [link](https://sharp.pixelplumbing.com) |
 | Source Serif 4 | 4.005 | OFL-1.1 | [link](https://github.com/adobe-fonts/source-serif) |
-| source-map-js | 1.2.2 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
+| source-map-js | 1.2.2, 1.3.0 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
 | sprintf-js | 1.1.3 | BSD-3-Clause | [link](https://github.com/alexei/sprintf.js#readme) |
 | standardwebhooks | 1.1.1 | MIT | [link](https://github.com/standard-webhooks/standard-webhooks/tree/main/libraries/javascript) |
 | string_decoder | 1.1.1 | MIT | [link](https://github.com/nodejs/string_decoder) |
 | supports-color | 10.2.2 | MIT | [link](https://github.com/chalk/supports-color#readme) |
 | svelte | 5.55.9 | MIT | [link](https://svelte.dev) |
-| tailwind-merge | 3.7.1 | MIT | [link](https://github.com/dcastil/tailwind-merge) |
+| tailwind-merge | 3.7.3 | MIT | [link](https://github.com/dcastil/tailwind-merge) |
 | tailwindcss | 4.3.5 | MIT | [link](https://tailwindcss.com) |
 | temml | 0.13.5 | MIT | [link](https://temml.org) |
 | tiny-invariant | 1.3.3 | MIT | [link](https://github.com/alexreardon/tiny-invariant#readme) |
@@ -392,11 +391,11 @@ Bundled font notices are discovered from:
 | turndown | 7.2.4 | MIT | [link](https://github.com/mixmark-io/turndown#readme) |
 | type-fest | 0.13.1 | (MIT OR CC0-1.0) | [link](https://github.com/sindresorhus/type-fest#readme) |
 | uhyphen | 0.2.0 | ISC | [link](https://github.com/WebReflection/uhyphen#readme) |
-| undici | 8.13.1 | MIT | [link](https://undici.nodejs.org) |
+| undici | 8.14.0 | MIT | [link](https://undici.nodejs.org) |
 | universalify | 2.0.1 | MIT | [link](https://github.com/RyanZim/universalify#readme) |
 | use-sync-external-store | 1.7.0 | MIT | [link](https://github.com/react/react#readme) |
 | util-deprecate | 1.0.2 | MIT | [link](https://github.com/TooTallNate/util-deprecate) |
-| victory-vendor | 37.3.6 | MIT AND ISC | [link](https://commerce.nearform.com/open-source/victory) |
+| victory-vendor | 38.1.1 | MIT AND ISC AND BSD-3-Clause | [link](https://commerce.nearform.com/open-source/victory) |
 | vue | 3.5.34 | MIT | [link](https://vuejs.org/) |
 | w3c-xmlserializer | 6.0.0 | MIT | [link](https://github.com/jsdom/w3c-xmlserializer#readme) |
 | web-streams-polyfill | 3.3.3 | MIT | [link](https://github.com/MattiasBuelens/web-streams-polyfill#readme) |
