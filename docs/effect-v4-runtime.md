@@ -29,7 +29,7 @@ earliest persisted retry time. Orphan cleanup and backfill scan whole tables, so
 startup, after a database restore, and on manual rebuild. Shutdown interrupts waits, joins in-flight
 database leases, and closes the queue. Persisted projection jobs, retry timestamps, and
 database-generation checks remain authoritative. Timing and Promise-boundary tests retain their
-Vitest timer fixtures; `@effect/vitest@4.1.5` is pinned alongside the runtime.
+Vitest timer fixtures; `@effect/vitest@4.2.0` is pinned alongside the runtime.
 
 Embedding requests use a priority queue (`query` ahead of `document`) with Deferred responses and
 Effect timeouts. Aborting a queued or in-flight request rejects only that caller without restarting
@@ -55,6 +55,17 @@ matching Node's previous zero-delay timer behavior.
 The inventory includes both root and subpath imports.
 
 ## Runtime semantics
+
+The `4.1.5` to `4.2.0` source comparison covers every production namespace above and the
+internal runtime implementations. The API inventory and signatures remain compatible. `Deferred`,
+`Fiber`, `Queue`, and `Semaphore` wait paths now suspend via internal `callbackNoSignal` with
+supervisor `blockedOn` metadata, and `Queue.take` is a dedicated primitive that still delivers an
+available message in the same fiber step. `Semaphore` adds optional wait-span instrumentation and
+`isSemaphore` without changing permit ordering or release semantics. `Effect.fn` adds an opt-in
+`captureStackTrace: false` option while keeping default behavior unchanged. `Schema` removes
+built-in `toCode` code-generation annotations without changing `Schema.decodeUnknownEffect`
+decoding. `@effect/vitest` updates nested `layer` blocks to coordinate build and cleanup via
+`aroundEach` hooks and memoized block layers.
 
 The `4.1.4` to `4.1.5` source comparison covers every production namespace above and the
 internal runtime implementations. The API inventory and signatures remain compatible. Exiting
@@ -136,8 +147,7 @@ The renamed Schema filters and changed `Effect.partition` result order are not u
 
 1. Update `effect` and `@effect/vitest` in the `pnpm-workspace.yaml` catalog to the same exact v4
    stable, beta, or rc version; ranges and dist-tags are not allowed. `apps/desktop`, `packages/ai`,
-   and `packages/core` reference them through `catalog:`. Update the matching
-   `minimumReleaseAgeExclude` entries when the new version is younger than the release-age window.
+   and `packages/core` reference them through `catalog:`.
 2. Run `pnpm install --lockfile-only` and confirm `pnpm why effect -r` reports one version.
 3. Diff the pinned package source for every API in the production inventory and update the
    semantic rows in this document before changing application code.
