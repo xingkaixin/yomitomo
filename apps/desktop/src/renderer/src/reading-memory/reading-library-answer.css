@@ -101,6 +101,28 @@
 
 .reading-library-answer-citations {
   min-width: 0;
+  interpolate-size: allow-keywords;
+}
+
+.reading-library-answer-citations::details-content {
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    block-size 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out,
+    content-visibility 220ms allow-discrete;
+}
+
+.reading-library-answer-citations[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-library-answer-citations::details-content {
+    transition: none;
+  }
 }
 
 .reading-library-answer-citations summary {

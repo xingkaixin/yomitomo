@@ -351,19 +351,13 @@ export function WeReadSettingsPanel() {
   const canTest = testState !== 'testing' && (Boolean(apiKey.trim()) || settings.configured);
   const canRemove = credentialSave.saveState !== 'saving' && settings.configured;
   const saveLabel =
-    credentialSave.saveState === 'saving'
-      ? t('settings.weread.saving')
-      : credentialSave.saveState === 'saved'
-        ? t('settings.weread.saved')
-        : t('settings.weread.save');
+    credentialSave.saveState === 'saved' ? t('settings.weread.saved') : t('settings.weread.save');
   const testLabel =
-    testState === 'testing'
-      ? t('settings.weread.testing')
-      : testState === 'success'
-        ? t('settings.weread.testSuccess')
-        : testState === 'error'
-          ? t('settings.weread.testFailed')
-          : t('settings.weread.test');
+    testState === 'success'
+      ? t('settings.weread.testSuccess')
+      : testState === 'error'
+        ? t('settings.weread.testFailed')
+        : t('settings.weread.test');
 
   return (
     <SettingsPage
@@ -432,6 +426,9 @@ export function WeReadSettingsPanel() {
                 ? 'action-button save-action is-saved'
                 : 'action-button save-action'
             }
+            busy={credentialSave.saveState === 'saving'}
+            busyLabel={t('settings.weread.saving')}
+            smoothWidth
             disabled={!canSave}
             type="button"
             onClick={saveSettings}
@@ -453,6 +450,9 @@ export function WeReadSettingsPanel() {
                     ? 'action-button test-action is-error'
                     : 'action-button test-action'
             }
+            busy={testState === 'testing'}
+            busyLabel={t('settings.weread.testing')}
+            smoothWidth
             disabled={!canTest}
             type="button"
             variant="outline"
@@ -483,13 +483,13 @@ export function WeReadSettingsPanel() {
             <HugeiconsIcon icon={LinkSquare01Icon} size={13} />
           </button>
         </div>
-        {credentialSave.saveState === 'error' || apiKeyMessage ? (
-          <p className="settings-error-text">
-            {apiKeyMessage || credentialSave.saveError || t('settings.weread.saveFailed')}
-          </p>
-        ) : testState === 'error' && testMessage ? (
-          <p className="settings-error-text">{testMessage}</p>
-        ) : null}
+        <p className="settings-error-text ui-field-feedback" aria-live="polite">
+          {credentialSave.saveState === 'error' || apiKeyMessage
+            ? apiKeyMessage || credentialSave.saveError || t('settings.weread.saveFailed')
+            : testState === 'error' && testMessage
+              ? testMessage
+              : '\u00A0'}
+        </p>
       </SettingsGroup>
       <SettingsConfirmDialog
         cancelLabel={t('settings.confirm.cancel')}

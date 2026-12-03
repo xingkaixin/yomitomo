@@ -511,6 +511,7 @@
 .library-collection-picker-selection {
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   border: 1px solid var(--app-edge-soft);
   border-radius: 12px;
   background: var(--app-well);

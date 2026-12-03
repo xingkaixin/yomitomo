@@ -340,11 +340,16 @@ function CollectionPickerDialogContent({
                   )}
                 </div>
               </div>
-              {error || catalogState.status === 'error' ? (
-                <p className="library-collection-dialog-error">
-                  {error || t('library.catalog.loadFailedStale')}
-                </p>
-              ) : null}
+              <p
+                className="library-collection-dialog-error ui-field-feedback"
+                role={error || catalogState.status === 'error' ? 'alert' : undefined}
+                aria-live="polite"
+              >
+                {error ||
+                  (catalogState.status === 'error'
+                    ? t('library.catalog.loadFailedStale')
+                    : '\u00A0')}
+              </p>
               <footer>
                 <Button type="button" variant="secondary" onClick={onClose}>
                   {t('common.cancel')}

@@ -18,6 +18,7 @@
 
 .about-update-action {
   min-width: 104px;
+  font-variant-numeric: tabular-nums;
 }
 
 .about-update-action.is-loading svg {
@@ -125,6 +126,7 @@
   gap: 8px;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding-right: 4px;
 }
 

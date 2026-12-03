@@ -76,11 +76,13 @@ export function AppLockOverlay({
               onChange={onPinChange}
               onComplete={onUnlock}
             />
-            {error ? (
-              <span className="app-lock-error" role="alert">
-                {error}
-              </span>
-            ) : null}
+            <span
+              className="app-lock-error ui-field-feedback"
+              role={error ? 'alert' : undefined}
+              aria-live="polite"
+            >
+              {error || '\u00A0'}
+            </span>
             <button
               className="app-lock-unlock-button"
               disabled={!pinReady || verifying}

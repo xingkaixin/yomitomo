@@ -242,11 +242,11 @@ export function AddThoughtDialog({
                     ) : null
                   }
                   mentionAgents={agents}
+                  submitBusy={submitting}
+                  submitBusyLabel={t('discussion.addThought.adding')}
                   submitDisabled={!canSubmit}
                   submitIcon={<HugeiconsIcon icon={Add01Icon} size={14} />}
-                  submitLabel={
-                    submitting ? t('discussion.addThought.adding') : t('discussion.addThought.add')
-                  }
+                  submitLabel={t('discussion.addThought.add')}
                   submitTooltip={
                     <SubmitShortcutTooltipContent
                       label={t('discussion.addThought.add')}

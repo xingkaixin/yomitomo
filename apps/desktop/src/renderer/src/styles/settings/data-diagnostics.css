@@ -208,6 +208,7 @@
   color: hsl(var(--foreground));
   font-size: 18px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -268,6 +269,7 @@
 .diagnostics-run-header > span {
   overflow: hidden;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -357,6 +359,7 @@
   color: hsl(var(--foreground));
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .diagnostics-step-list {
@@ -380,6 +383,7 @@
 .diagnostics-step-row strong {
   overflow: hidden;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -148,6 +148,43 @@ export function ProviderForm({
 
   const selectedPreset = providerPresets.find((preset) => preset.id === draft.presetId);
   const storedKeyProviderId = draft.id || draft.cloneApiKeyFromProviderId;
+  const hasThinkingEfforts = supportedThinkingEfforts.length > 0;
+  const thinkingField = (
+    <div
+      className={`ui-collapsible-grid${hasThinkingEfforts ? ' is-open' : ''}`}
+      aria-hidden={!hasThinkingEfforts || undefined}
+      inert={!hasThinkingEfforts ? true : undefined}
+    >
+      <div>
+        <div className={isChatGpt ? 'pt-4' : 'pb-4'}>
+          <Field id="provider-thinking" label={t('settings.models.thinking')}>
+            <Select
+              disabled={!hasThinkingEfforts}
+              value={selectedThinkingEffort}
+              onValueChange={(value) =>
+                onChange({ ...draft, reasoningEffort: value as ThinkingEffortOption })
+              }
+            >
+              <SelectTrigger id="provider-thinking" aria-labelledby="provider-thinking-label">
+                <SelectValue>
+                  {t(`settings.models.thinkingEfforts.${selectedThinkingEffort}`)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className={selectContentClassName}>
+                <SelectGroup>
+                  {supportedThinkingEfforts.map((effort) => (
+                    <SelectItem key={effort} value={effort}>
+                      {t(`settings.models.thinkingEfforts.${effort}`)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="settings-form-grid">
@@ -234,66 +271,59 @@ export function ProviderForm({
           />
         </Field>
       )}
-      <ProviderModelFields
-        className={isChatGpt ? 'col-span-2' : undefined}
-        draft={draft}
-        modelError={modelError}
-        modelLoading={modelLoading}
-        modelNotice={modelNotice}
-        presetModels={presetModels}
-        visibleModels={visibleModels}
-        onChange={onChange}
-        onFetchModels={fetchModels}
-      />
-      {supportedThinkingEfforts.length > 0 ? (
-        <Field id="provider-thinking" className="col-span-2" label={t('settings.models.thinking')}>
-          <Select
-            value={selectedThinkingEffort}
-            onValueChange={(value) =>
-              onChange({ ...draft, reasoningEffort: value as ThinkingEffortOption })
-            }
-          >
-            <SelectTrigger id="provider-thinking" aria-labelledby="provider-thinking-label">
-              <SelectValue>
-                {t(`settings.models.thinkingEfforts.${selectedThinkingEffort}`)}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className={selectContentClassName}>
-              <SelectGroup>
-                {supportedThinkingEfforts.map((effort) => (
-                  <SelectItem key={effort} value={effort}>
-                    {t(`settings.models.thinkingEfforts.${effort}`)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-      ) : null}
-      {isChatGpt ? null : (
-        <Field id="provider-api-key" className="col-span-2" label="API Key">
-          <SecretInput
-            id="provider-api-key"
-            key={storedKeyProviderId || 'new'}
-            hasStoredValue={Boolean(draft.hasApiKey)}
-            value={draft.apiKey || ''}
-            onChange={(apiKey) => onChange({ ...draft, apiKey, removeApiKey: false })}
-            onRevealStoredValue={() =>
-              storedKeyProviderId
-                ? getDesktopApi().provider.readApiKey(storedKeyProviderId)
-                : Promise.resolve('')
-            }
-            onRemove={() =>
-              onChange({
-                ...draft,
-                apiKey: '',
-                cloneApiKeyFromProviderId: undefined,
-                hasApiKey: false,
-                removeApiKey: true,
-              })
-            }
+      {isChatGpt ? (
+        <div className="col-span-2">
+          <ProviderModelFields
+            draft={draft}
+            modelError={modelError}
+            modelLoading={modelLoading}
+            modelNotice={modelNotice}
+            presetModels={presetModels}
+            visibleModels={visibleModels}
+            onChange={onChange}
+            onFetchModels={fetchModels}
           />
-        </Field>
+          {thinkingField}
+        </div>
+      ) : (
+        <>
+          <ProviderModelFields
+            draft={draft}
+            modelError={modelError}
+            modelLoading={modelLoading}
+            modelNotice={modelNotice}
+            presetModels={presetModels}
+            visibleModels={visibleModels}
+            onChange={onChange}
+            onFetchModels={fetchModels}
+          />
+          <div className="col-span-2">
+            {thinkingField}
+            <Field id="provider-api-key" label="API Key">
+              <SecretInput
+                id="provider-api-key"
+                key={storedKeyProviderId || 'new'}
+                hasStoredValue={Boolean(draft.hasApiKey)}
+                value={draft.apiKey || ''}
+                onChange={(apiKey) => onChange({ ...draft, apiKey, removeApiKey: false })}
+                onRevealStoredValue={() =>
+                  storedKeyProviderId
+                    ? getDesktopApi().provider.readApiKey(storedKeyProviderId)
+                    : Promise.resolve('')
+                }
+                onRemove={() =>
+                  onChange({
+                    ...draft,
+                    apiKey: '',
+                    cloneApiKeyFromProviderId: undefined,
+                    hasApiKey: false,
+                    removeApiKey: true,
+                  })
+                }
+              />
+            </Field>
+          </div>
+        </>
       )}
     </div>
   );
@@ -628,10 +658,13 @@ function SecretInput({
           )}
         </button>
       </div>
-      {revealError ? <p className="secret-input-error">{revealError}</p> : null}
-      {hasStoredValue && !value ? (
+      <p className="secret-input-error ui-field-feedback" aria-live="polite">
+        {revealError || '\u00A0'}
+      </p>
+      {hasStoredValue ? (
         <Button
           className="secret-remove"
+          disabled={Boolean(value)}
           type="button"
           variant="secondary"
           onClick={removeStoredValue}

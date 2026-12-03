@@ -24,6 +24,10 @@
   margin: 0;
 }
 
+.reading-review-queue {
+  min-height: 240px;
+}
+
 .reading-review-heading,
 .reading-review-queue-summary,
 .reading-review-source,

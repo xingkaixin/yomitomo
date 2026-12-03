@@ -432,6 +432,7 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 24px 28px 28px;
 }
 

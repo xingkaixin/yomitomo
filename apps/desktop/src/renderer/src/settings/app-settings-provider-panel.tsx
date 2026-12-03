@@ -70,12 +70,7 @@ export function ProviderSettings({ providerDraft, routesDraft, providers }: Prov
   const routeSaveState = routesDraft.saveState;
   const routeSaveError = routesDraft.saveError;
   const { t } = useTranslation();
-  const saveLabel =
-    saveState === 'saving'
-      ? t('settings.models.saving')
-      : saveState === 'saved'
-        ? t('settings.models.saved')
-        : t('settings.models.save');
+  const saveLabel = saveState === 'saved' ? t('settings.models.saved') : t('settings.models.save');
   const [providerEditor, dispatchEditor] = useReducer(providerEditorReducer, {
     mode: 'create',
     open: false,
@@ -523,13 +518,15 @@ function ProviderEditorFooter({
       <div className="provider-editor-footer-actions">
         <Button
           className="action-button test-action"
+          busy={testStatus === 'testing'}
+          busyLabel={t('settings.models.testing')}
           disabled={testStatus === 'testing'}
           variant="secondary"
           type="button"
           onClick={() => onTest(draft)}
         >
           <HugeiconsIcon icon={FlashIcon} size={15} />
-          {testStatus === 'testing' ? t('settings.models.testing') : t('settings.models.test')}
+          {t('settings.models.test')}
         </Button>
         <Button className="action-button" type="button" variant="secondary" onClick={onCancel}>
           {t('settings.models.cancel')}
@@ -540,6 +537,9 @@ function ProviderEditorFooter({
               ? 'action-button save-action is-saved'
               : 'action-button save-action'
           }
+          busy={saveState === 'saving'}
+          busyLabel={t('settings.models.saving')}
+          smoothWidth
           disabled={!canSave}
           type="button"
           onClick={onSave}
@@ -549,7 +549,7 @@ function ProviderEditorFooter({
           ) : (
             <HugeiconsIcon icon={FloppyDiskIcon} size={16} />
           )}
-          {saveLabel}
+          {saveState === 'saved' ? t('settings.models.saved') : saveLabel}
         </Button>
       </div>
     </footer>
@@ -696,16 +696,23 @@ function TaskProviderRoutes({
           {t('settings.models.taskOverrides')}
         </Button>
       </div>
-      <div id="provider-task-overrides" hidden={!showTaskRoutes}>
-        {taskRouteOptions.map((option) => (
-          <ProviderRouteRow
-            key={option.key}
-            option={option}
-            providers={providers}
-            settings={settingsDraft}
-            onChange={updateRoute}
-          />
-        ))}
+      <div
+        id="provider-task-overrides"
+        className={`ui-collapsible-grid${showTaskRoutes ? ' is-open' : ''}`}
+        aria-hidden={!showTaskRoutes || undefined}
+        inert={!showTaskRoutes ? true : undefined}
+      >
+        <div>
+          {taskRouteOptions.map((option) => (
+            <ProviderRouteRow
+              key={option.key}
+              option={option}
+              providers={providers}
+              settings={settingsDraft}
+              onChange={updateRoute}
+            />
+          ))}
+        </div>
       </div>
     </SettingsGroup>
   );

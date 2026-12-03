@@ -612,11 +612,13 @@ function AppLockSettingsDialog({
                   />
                 )}
               </div>
-              {error ? (
-                <p className="app-lock-settings-dialog-error" role="alert">
-                  {error}
-                </p>
-              ) : null}
+              <p
+                className="app-lock-settings-dialog-error ui-field-feedback"
+                role={error ? 'alert' : undefined}
+                aria-live="polite"
+              >
+                {error || '\u00A0'}
+              </p>
               <footer>
                 <button
                   className="settings-action-button is-secondary"

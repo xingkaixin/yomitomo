@@ -165,6 +165,7 @@
   max-height: min(760px, calc(var(--app-viewport-height) - 48px));
   gap: 18px;
   overflow: auto;
+  scrollbar-gutter: stable;
   border: 1px solid hsl(var(--border) / 0.82);
   border-radius: 12px;
   background: hsl(var(--card));

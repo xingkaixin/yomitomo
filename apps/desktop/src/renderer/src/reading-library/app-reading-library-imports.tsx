@@ -6,7 +6,6 @@ import {
   Cancel01Icon,
   Globe02Icon,
   LinkSquare01Icon,
-  Loading03Icon,
   Pdf01Icon,
   Refresh01Icon,
   TextIcon,
@@ -989,17 +988,13 @@ function ArticleImportDialog({
               <span className="library-article-import-actions">
                 <Button
                   className="library-article-import-submit"
+                  busy={importState.type === 'submitting'}
+                  busyLabel={t('library.import.article.parsingButton')}
                   disabled={importState.type === 'submitting'}
                   type="submit"
                 >
-                  {importState.type === 'submitting' ? (
-                    <HugeiconsIcon icon={Loading03Icon} className="is-spinning" size={16} />
-                  ) : (
-                    <HugeiconsIcon icon={Globe02Icon} size={16} />
-                  )}
-                  {importState.type === 'submitting'
-                    ? t('library.import.article.parsingButton')
-                    : t('library.import.article.parse')}
+                  <HugeiconsIcon icon={Globe02Icon} size={16} />
+                  {t('library.import.article.parse')}
                 </Button>
                 {importState.type === 'submitting' && importState.cancelAvailable ? (
                   <Button

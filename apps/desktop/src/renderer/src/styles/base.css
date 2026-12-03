@@ -51,3 +51,87 @@
     text-wrap: pretty;
   }
 }
+
+.ui-btn-stable {
+  position: relative;
+  overflow: hidden;
+}
+
+.ui-btn-stable[data-smooth-width-ready='true'] {
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms ease-out,
+    filter 120ms ease-out,
+    box-shadow 120ms ease-out,
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.ui-btn-label-track {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  flex: none;
+  white-space: nowrap;
+  transition: opacity 140ms ease-out;
+}
+
+.ui-btn-stable.is-busy .ui-btn-label-track {
+  opacity: 0;
+}
+
+.ui-btn-busy-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: ui-btn-spin 650ms linear infinite;
+}
+
+@keyframes ui-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ui-field-feedback {
+  min-height: 1.45em;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ui-collapsible-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
+}
+
+.ui-collapsible-grid.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ui-collapsible-grid > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn-stable[data-smooth-width-ready='true'],
+  .ui-btn-label-track,
+  .ui-collapsible-grid {
+    transition-duration: 0ms;
+  }
+
+  .ui-btn-busy-spinner {
+    animation-duration: 1.4s;
+  }
+}

@@ -68,6 +68,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
+  overflow: hidden;
   border: 1px solid var(--app-ink-edge);
   border-radius: 999px;
   background: var(--app-ink);
@@ -76,6 +77,49 @@
   font-weight: 820;
   padding: 0 12px;
   white-space: nowrap;
+}
+
+.floating-composer-submit[data-smooth-width-ready='true'] {
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.floating-composer-submit-track {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  flex: none;
+  white-space: nowrap;
+  transition: opacity 140ms ease-out;
+}
+
+.floating-composer-submit.is-busy .floating-composer-submit-track {
+  opacity: 0;
+}
+
+.floating-composer-submit-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.8px solid currentColor;
+  border-right-color: transparent;
+  animation: floating-composer-spin 650ms linear infinite;
+}
+
+@keyframes floating-composer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-composer-submit[data-smooth-width-ready='true'],
+  .floating-composer-submit-track {
+    transition-duration: 0ms;
+  }
 }
 
 .floating-composer-submit:disabled {

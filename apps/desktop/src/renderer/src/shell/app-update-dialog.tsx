@@ -63,7 +63,7 @@ export function UpdateReleaseDialog({
   const dialog = useStore(sessionStore, (state) => state.updateDialog.dialog);
   const { dispatchUpdateDialog } = sessionStore.getState().actions;
   const beforeUpdateVersion = dialog?.scene === 'before-update' ? dialog.version : '';
-  const { data: remoteNote } = useQuery({
+  const { data: remoteNote, isPending: remoteNotePending } = useQuery({
     ...remoteReleaseNoteQuery(beforeUpdateVersion, normalizeUiLanguage(i18n.language)),
     enabled: Boolean(beforeUpdateVersion),
   });
@@ -141,6 +141,7 @@ export function UpdateReleaseDialog({
       scene={dialog.scene}
       version={dialog.version}
       highlights={highlights}
+      highlightsLoading={dialog.scene === 'before-update' && remoteNotePending}
       coverImage={coverImage}
       downloadStatus={downloadStatus}
       downloadProgress={updateState?.progress}
@@ -154,6 +155,7 @@ export function UpdateReleaseDialogView({
   scene,
   version,
   highlights,
+  highlightsLoading = false,
   coverImage,
   downloadStatus = 'idle',
   downloadProgress,
@@ -163,6 +165,7 @@ export function UpdateReleaseDialogView({
   scene: ReleaseDialogScene;
   version: string;
   highlights: ReleaseNoteHighlight[];
+  highlightsLoading?: boolean;
   coverImage?: string;
   downloadStatus?: DownloadStatus;
   downloadProgress?: AppUpdateProgress;
@@ -206,7 +209,9 @@ export function UpdateReleaseDialogView({
                 <span className="update-dialog-version">v{version}</span>
                 <span className="update-dialog-tagline">{t('updateDialog.tagline')}</span>
               </div>
-              <div className="update-dialog-body">
+              <div
+                className={isAfter ? 'update-dialog-body' : 'update-dialog-body is-before-update'}
+              >
                 <p className="update-dialog-lead">{lead}</p>
                 {hasHighlights ? (
                   <ul className="update-dialog-list">
@@ -227,6 +232,18 @@ export function UpdateReleaseDialogView({
                         </li>
                       );
                     })}
+                  </ul>
+                ) : highlightsLoading ? (
+                  <ul className="update-dialog-list is-skeleton" aria-hidden="true">
+                    {[0, 1, 2].map((index) => (
+                      <li className="update-dialog-item" key={index}>
+                        <span className="update-dialog-skeleton-tag" />
+                        <span className="update-dialog-text update-dialog-skeleton-text">
+                          <span className="update-dialog-skeleton-line" />
+                          <span className="update-dialog-skeleton-line is-short" />
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 ) : null}
               </div>
