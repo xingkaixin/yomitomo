@@ -48,7 +48,9 @@ export function ReadingMemory({
           ]}
         />
       </header>
-      <ReadingMemoryProgressBanner className="reading-memory-top-progress" />
+      <div className="reading-memory-progress-slot">
+        <ReadingMemoryProgressBanner className="reading-memory-top-progress" />
+      </div>
       <div
         className="reading-memory-content"
         role="tabpanel"

@@ -116,6 +116,7 @@
 
 .reading-relations-body {
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   min-height: 0;
   padding: 20px 24px;

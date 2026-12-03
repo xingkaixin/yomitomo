@@ -127,8 +127,10 @@
 
 .library-type-filter-button {
   display: inline-flex;
+  min-width: 58px;
   height: 30px;
   align-items: center;
+  justify-content: space-between;
   gap: 5px;
   margin-left: 5px;
   border: 1px solid var(--app-edge);

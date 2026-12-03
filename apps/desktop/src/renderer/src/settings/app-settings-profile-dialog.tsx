@@ -42,11 +42,7 @@ export function UserProfileSettingsDialog({
   const { t } = useTranslation();
   const dialogStyle = useSourceAwareDialogTransition(sourceRect);
   const saveLabel =
-    saveState === 'saving'
-      ? t('settings.profile.saving')
-      : saveState === 'saved'
-        ? t('settings.profile.saved')
-        : t('settings.profile.save');
+    saveState === 'saved' ? t('settings.profile.saved') : t('settings.profile.save');
 
   return (
     <Dialog open onOpenChange={(nextOpen) => !nextOpen && onClose()}>
@@ -122,6 +118,9 @@ export function UserProfileSettingsDialog({
                     ? 'action-button save-action is-saved'
                     : 'action-button save-action'
                 }
+                busy={saveState === 'saving'}
+                busyLabel={t('settings.profile.saving')}
+                smoothWidth
                 disabled={!canSave}
                 type="button"
                 onClick={onSave}

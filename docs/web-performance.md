@@ -56,7 +56,7 @@ pnpm --filter @yomitomo/web fonts
 
 每个字体拆成两个文件。`.core` 含 ASCII、卷曲引号、破折号、省略号、全站用到的非 CJK 字符和英文页面用到的字符，所以英文页面只下载 `.core`。`.ext` 含其余用到的字符和 Latin-1、Latin Extended-A，放在 `unicode-range` 后面按需下载。`unicode-range` 由生成文件的 cmap 反推，只列出文件真实包含的字符。字距和标点压缩都不跨文件生效，Noto 给假名和 `、。` 配了字距，所以 CJK 标点必须和 CJK 文字一起留在 `.ext`。
 
-Source Serif 4 Bold、Noto Sans SC 和 JetBrains Mono Regular 的 `.core` 是全部页面都用到的文件，由 `apps/web/src/components/FontPreloads.astro` 预加载。其他文件只在部分页面使用，不预加载。
+Source Serif 4 Bold、Noto Sans SC 和 JetBrains Mono Regular 的 `.core` 是全部页面都用到的文件，由 `apps/web/src/components/FontPreloads.astro` 预加载；英文首页（`/en/`）额外按需预加载用于正文的 Source Serif 4 Regular `.core`（`preloadSerifRegular`）。其他文件只在部分页面使用，不预加载。
 
 字体裁剪去掉了提示、竖排度量和未使用的 OpenType 特性。`calt`、`clig`、`liga` 只在站点文字经 HarfBuzz 塑形后确实有变化时保留，例如 JetBrains Mono Regular 的 `://`。Source Serif 4 的保留字体名是 `Source`，脚本把嵌入的字体名改为 Yomitomo Serif，CSS 的 `font-family` 名不变。Source Serif 4 Italic 没有绘制过任何字符，只因空的 `<i>` 被下载，已经移除；这些空元素不受影响。
 

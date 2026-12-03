@@ -10,93 +10,18 @@ function pressOnly(buttons: Iterable<HTMLElement>, active: HTMLElement) {
   }
 }
 
-function setupFlow() {
-  const pin = document.querySelector<HTMLElement>('[data-flow-pin]');
-  const sticky = document.querySelector<HTMLElement>('[data-flow-sticky]');
-  const track = document.querySelector<HTMLElement>('[data-flow-track]');
-  const desc = document.querySelector<HTMLElement>('[data-flow-desc]');
-  const tabs = [...document.querySelectorAll<HTMLElement>('[data-flow-tab]')];
-  const views = [...document.querySelectorAll<HTMLElement>('.win [data-view]')];
-  if (!pin || !sticky || !track) return;
-
-  // Pinning needs room for the window and bar; phone widths, short viewports and reduced motion keep direct tabs.
-  const pinnable = window.matchMedia(
-    '(min-width: 641px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)',
-  );
-  const lastStep = views.length - 1;
-  let current = 0;
-
-  const select = (index: number) => {
-    current = index;
-    const tab = tabs[index];
-    if (tab) pressOnly(tabs, tab);
-    if (desc) desc.textContent = tab?.dataset.desc ?? '';
-    views.forEach((view, i) => {
-      view.hidden = !pinnable.matches && i !== index;
-      view.setAttribute('aria-hidden', String(i !== index));
-    });
-  };
-
-  const scrollRange = () => pin.offsetHeight - sticky.offsetHeight;
-  const pinnedTop = () => Number.parseFloat(getComputedStyle(sticky).top);
-
-  const sync = () => {
-    if (!pinnable.matches) return;
-    const scrolled = pinnedTop() - pin.getBoundingClientRect().top;
-    const position = Math.min(Math.max(scrolled / scrollRange(), 0), 1) * lastStep;
-    const step = Math.floor(position);
-    const offset = step + settle(position - step);
-    track.style.transform = `translate3d(${-offset * 100}%, 0, 0)`;
-    const nearest = Math.round(offset);
-    if (nearest !== current) select(nearest);
-  };
-
-  const applyMode = () => {
-    pin.toggleAttribute('data-scrolling', pinnable.matches);
-    track.style.transform = '';
-    select(current);
-    sync();
-  };
-
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => {
-      if (!pinnable.matches) {
-        select(index);
-        return;
-      }
-      const pinTop = pin.getBoundingClientRect().top + window.scrollY - pinnedTop();
-      window.scrollTo({ top: pinTop + (scrollRange() * index) / lastStep, behavior: 'smooth' });
-    });
-  });
-
-  let queued = false;
-  const queueSync = () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      sync();
-    });
-  };
-  window.addEventListener('scroll', queueSync, { passive: true });
-  window.addEventListener('resize', queueSync);
-  pinnable.addEventListener('change', applyMode);
-  applyMode();
-}
-
-// Holds each view for the first and last quarter of its step, then eases across the middle.
-function settle(progress: number) {
-  const moved = Math.min(Math.max((progress - 0.25) / 0.5, 0), 1);
-  return moved * moved * (3 - 2 * moved);
-}
-
 function setupCompanions() {
   const people = [...document.querySelectorAll<HTMLElement>('[data-person]')];
   const notes = [...document.querySelectorAll<HTMLElement>('.say .note')];
   for (const person of people) {
     person.addEventListener('click', () => {
       pressOnly(people, person);
-      for (const note of notes) note.hidden = note.dataset.k !== person.dataset.person;
+      for (const note of notes) {
+        const active = note.dataset.k === person.dataset.person;
+        note.classList.toggle('is-active', active);
+        if (active) note.removeAttribute('aria-hidden');
+        else note.setAttribute('aria-hidden', 'true');
+      }
     });
   }
 }
@@ -161,7 +86,6 @@ function setupBento() {
 enableTouchActiveStates();
 setupSafariTopStrip();
 setupFoldableBar(document.querySelector<HTMLElement>('[data-fold-bar]'));
-setupFlow();
 setupCompanions();
 setupFloatingNav();
 setupBento();

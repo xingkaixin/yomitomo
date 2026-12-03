@@ -463,7 +463,7 @@ export const toolbarStyles = `.reader-main {
   }
 }
 .reader-floating-value.is-search-count {
-  min-width:48px
+  min-width:7ch
 }
 .reader-floating-control-group {
   display:inline-flex;
@@ -510,11 +510,13 @@ export const toolbarStyles = `.reader-main {
   gap:7px
 }
 .reader-toolbar-popover-slider-row strong {
-  min-width:38px;
+  min-width:6ch;
   color:var(--reader-ink);
   font-size:12px;
   font-weight:850;
-  text-align:right
+  font-variant-numeric:tabular-nums;
+  text-align:right;
+  white-space:nowrap
 }
 .reader-toolbar-popover-step {
   display:grid;

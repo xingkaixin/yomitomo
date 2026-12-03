@@ -249,6 +249,13 @@
   align-items: center;
   justify-content: center;
   gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-pagination > span {
+  min-width: 7ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .library-pagination button {

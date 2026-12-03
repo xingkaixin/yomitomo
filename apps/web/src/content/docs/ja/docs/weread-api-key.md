@@ -17,6 +17,8 @@ WeRead（微信読書）のノート同期は、公式の WeRead Skill API を�
   <img
     src="/assets/weread-api-key-web-quick-config.webp"
     alt="WeRead Skill 公式サイトのクイック設定画面"
+    width="1800"
+    height="1359"
     loading="eager"
     decoding="async"
   />
@@ -26,6 +28,8 @@ WeRead（微信読書）のノート同期は、公式の WeRead Skill API を�
   <img
     src="/assets/weread-api-key-web-created.webp"
     alt="WeRead Skill 公式サイトで API キーが発行された状態"
+    width="1800"
+    height="1385"
     loading="lazy"
     decoding="async"
   />
@@ -45,6 +49,8 @@ WeRead（微信読書）のノート同期は、公式の WeRead Skill API を�
   <img
     src="/assets/weread-api-key-app-me-tab.webp"
     alt="WeRead アプリのマイページ画面"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -54,6 +60,8 @@ WeRead（微信読書）のノート同期は、公式の WeRead Skill API を�
   <img
     src="/assets/weread-api-key-app-skill-entry.webp"
     alt="WeRead アプリ設定内の Skill メニュー項目"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -63,6 +71,8 @@ WeRead（微信読書）のノート同期は、公式の WeRead Skill API を�
   <img
     src="/assets/weread-api-key-app-created.webp"
     alt="WeRead アプリで API キーが発行された画面"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />

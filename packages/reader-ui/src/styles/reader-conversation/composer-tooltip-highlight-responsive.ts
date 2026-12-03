@@ -94,8 +94,49 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   transition:background .14s ease,color .14s ease,transform .14s ease
 }
 .reader-composer .floating-composer-submit {
+  position:relative;
+  overflow:hidden;
+  white-space:nowrap;
   background:var(--reader-green);
   color:var(--reader-paper)
+}
+.reader-composer .floating-composer-submit[data-smooth-width-ready="true"] {
+  transition:width 240ms cubic-bezier(.22,1,.36,1),background .14s ease,color .14s ease,transform .14s ease
+}
+.floating-composer-submit-track {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:inherit;
+  flex:none;
+  white-space:nowrap;
+  transition:opacity 140ms ease-out
+}
+.floating-composer-submit.is-busy .floating-composer-submit-track {
+  opacity:0
+}
+.floating-composer-submit-spinner {
+  position:absolute;
+  inset:0;
+  margin:auto;
+  width:13px;
+  height:13px;
+  border-radius:999px;
+  border:1.8px solid currentColor;
+  border-right-color:transparent;
+  animation:floating-composer-spin 650ms linear infinite
+}
+@keyframes floating-composer-spin {
+  to {
+    transform:rotate(360deg)
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .reader-composer .floating-composer-submit[data-smooth-width-ready="true"],
+  .reader-chat-composer .floating-composer-submit[data-smooth-width-ready="true"],
+  .floating-composer-submit-track {
+    transition-duration:0ms!important
+  }
 }
 .reader-composer .floating-composer-submit:disabled {
   cursor:not-allowed;

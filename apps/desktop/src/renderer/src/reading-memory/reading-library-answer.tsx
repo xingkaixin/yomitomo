@@ -77,7 +77,7 @@ export function ReadingLibraryAnswer({
     <div className="reading-library-answer">
       {hasAnyClaims ? (
         <div className="reading-library-answer-toolbar">
-          <Button type="button" variant="secondary" size="sm" onClick={copyMarkdown}>
+          <Button type="button" variant="secondary" size="sm" smoothWidth onClick={copyMarkdown}>
             <HugeiconsIcon icon={copied ? Tick01Icon : Copy01Icon} size={14} />
             <span>
               {copied

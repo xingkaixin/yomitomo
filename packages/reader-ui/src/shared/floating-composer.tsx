@@ -7,6 +7,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import type { PublicAgent } from '@yomitomo/shared';
+import { useSmoothWidthRef } from '../hooks/use-smooth-width-ref';
 import { mentionChipSegments } from '../reader-mention-utils';
 import { ReaderTooltip } from './reader-component-primitives';
 
@@ -18,6 +19,8 @@ type FloatingComposerProps = {
   prefix?: ReactNode;
   secondaryAction?: ReactNode;
   status?: ReactNode;
+  submitBusy?: boolean;
+  submitBusyLabel?: string;
   submitDisabled?: boolean;
   submitIcon?: ReactNode;
   submitLabel: string;
@@ -36,6 +39,8 @@ export const FloatingComposer = forwardRef<HTMLTextAreaElement, FloatingComposer
       prefix,
       secondaryAction,
       status,
+      submitBusy = false,
+      submitBusyLabel,
       submitDisabled,
       submitIcon,
       submitLabel,
@@ -46,6 +51,7 @@ export const FloatingComposer = forwardRef<HTMLTextAreaElement, FloatingComposer
     ref,
   ) {
     const [textareaScroll, dispatch] = useReducer(textareaScrollReducer, { left: 0, top: 0 });
+    const submitLabelTrackRef = useSmoothWidthRef(true);
     const textareaValue =
       typeof textarea.value === 'string'
         ? textarea.value
@@ -73,14 +79,24 @@ export const FloatingComposer = forwardRef<HTMLTextAreaElement, FloatingComposer
     } as CSSProperties;
     const button = (
       <button
-        className="floating-composer-submit"
+        className={`floating-composer-submit${submitBusy ? ' is-busy' : ''}`}
         type="button"
         disabled={submitDisabled}
-        aria-label={submitLabel}
+        aria-busy={submitBusy || undefined}
+        aria-label={submitBusy && submitBusyLabel ? submitBusyLabel : submitLabel}
         onClick={onSubmit}
       >
-        {submitIcon}
-        <span>{submitLabel}</span>
+        <span
+          ref={submitLabelTrackRef}
+          className="floating-composer-submit-track"
+          aria-hidden={submitBusy && submitBusyLabel ? true : undefined}
+        >
+          {submitIcon}
+          <span>{submitLabel}</span>
+        </span>
+        {submitBusy ? (
+          <span className="floating-composer-submit-spinner" aria-hidden="true" />
+        ) : null}
       </button>
     );
 

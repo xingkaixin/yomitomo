@@ -103,14 +103,14 @@ export const readerBilingualTranslationStyles = `
 
 .reader-bilingual-translation-skeleton {
   display: grid;
-  gap: .42em;
+  gap: .9em;
   width: min(92%,34rem);
-  padding: .18em 0 .22em;
+  padding: .45em 0;
 }
 
 .reader-bilingual-translation-skeleton-line {
   display: block;
-  height: .7em;
+  height: .82em;
   overflow: hidden;
   border-radius: 999px;
   background: linear-gradient(90deg,color-mix(in srgb,var(--reader-muted) 10%,transparent),color-mix(in srgb,var(--reader-muted) 18%,transparent),color-mix(in srgb,var(--reader-muted) 10%,transparent));

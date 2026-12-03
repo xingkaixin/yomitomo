@@ -139,6 +139,7 @@ export const readerBaseStyles = `
   min-width: 58px;
   color: var(--reader-ink);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
@@ -157,6 +158,7 @@ export const readerBaseStyles = `
   --reader-toc-motion: var(--reader-toc-dur) var(--reader-toc-ease,cubic-bezier(.22,1,.36,1));
   min-width: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 42px 18px 48px 22px;
   border-right: 1px solid var(--reader-ink-hairline);
   background: var(--app-reader-toc-bg);
@@ -197,10 +199,6 @@ export const readerBaseStyles = `
 .reader-toc-item:hover,.reader-toc-item.is-active {
   background: var(--app-reader-toc-item-hover-bg);
   color: var(--reader-ink);
-}
-
-.reader-toc-item.is-active {
-  font-weight: 820;
 }
 
 .reader-toc-item[data-depth="2"] {

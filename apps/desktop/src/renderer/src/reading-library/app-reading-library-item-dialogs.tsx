@@ -133,7 +133,13 @@ export function EditArticleMetadataDialog({
                   }
                 />
               </label>
-              {error ? <p className="library-collection-dialog-error">{error}</p> : null}
+              <p
+                className="library-collection-dialog-error ui-field-feedback"
+                role={error ? 'alert' : undefined}
+                aria-live="polite"
+              >
+                {error || '\u00A0'}
+              </p>
               <footer>
                 <Button type="button" variant="secondary" onClick={onClose}>
                   {t('common.cancel')}
@@ -328,7 +334,13 @@ export function ItemCollectionsDialog({
                 <span>{t('library.collection.create')}</span>
               </Button>
             </form>
-            {error ? <p className="library-collection-dialog-error">{error}</p> : null}
+            <p
+              className="library-collection-dialog-error ui-field-feedback"
+              role={error ? 'alert' : undefined}
+              aria-live="polite"
+            >
+              {error || '\u00A0'}
+            </p>
             <footer>
               <Button type="button" onClick={onClose}>
                 {t('common.done')}

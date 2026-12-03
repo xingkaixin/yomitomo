@@ -1,5 +1,6 @@
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { useSmoothWidthRef } from '@yomitomo/reader-ui/use-smooth-width-ref';
 import { cn } from '../../lib/utils';
 
 const raisedSurface =
@@ -33,16 +34,50 @@ export const buttonVariants = cva(
 );
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
-  VariantProps<typeof buttonVariants>;
+  VariantProps<typeof buttonVariants> & {
+    busy?: boolean;
+    busyLabel?: string;
+    smoothWidth?: boolean;
+  };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => (
-    <button
-      className={cn(buttonVariants({ variant, size, className }))}
-      data-variant={variant ?? 'default'}
-      ref={ref}
-      {...props}
-    />
-  ),
+  (
+    { busy = false, busyLabel, children, className, smoothWidth = false, variant, size, ...props },
+    ref,
+  ) => {
+    const labelTrackRef = useSmoothWidthRef(smoothWidth);
+    const useStableFrame = busy || smoothWidth;
+    const ariaLabel = busy && busyLabel ? busyLabel : props['aria-label'];
+
+    return (
+      <button
+        className={cn(
+          buttonVariants({ variant, size, className }),
+          useStableFrame && 'ui-btn-stable',
+          busy && 'is-busy',
+        )}
+        data-variant={variant ?? 'default'}
+        ref={ref}
+        {...props}
+        aria-busy={busy || props['aria-busy']}
+        aria-label={ariaLabel}
+      >
+        {useStableFrame ? (
+          <>
+            <span
+              ref={labelTrackRef}
+              className="ui-btn-label-track"
+              aria-hidden={busy && busyLabel ? true : undefined}
+            >
+              {children}
+            </span>
+            {busy ? <span className="ui-btn-busy-spinner" aria-hidden="true" /> : null}
+          </>
+        ) : (
+          children
+        )}
+      </button>
+    );
+  },
 );
 Button.displayName = 'Button';

@@ -319,6 +319,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   color:var(--reader-ink);
   font-size:11px;
   font-weight:850;
+  font-variant-numeric:tabular-nums;
   line-height:1;
   padding:0 6px
 }
@@ -344,6 +345,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:12px;
   font-weight:760;
+  font-variant-numeric:tabular-nums;
   line-height:1.4;
   white-space:nowrap
 }
@@ -360,7 +362,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   stroke-width:2.1
 }
 .reader-toc-summary-value {
-  min-width:1ch;
+  min-width:2ch;
   text-align:right
 }
 .reader-toc-summary-separator {

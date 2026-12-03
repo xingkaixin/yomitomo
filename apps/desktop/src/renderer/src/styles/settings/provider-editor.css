@@ -13,6 +13,7 @@
   width: min(880px, calc(100vw - 48px));
   max-height: min(820px, calc(var(--app-viewport-height) - 48px));
   overflow: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--app-edge);
@@ -384,7 +385,7 @@
 }
 
 .provider-editor-status.is-idle {
-  padding-left: 0;
+  background: transparent;
 }
 
 .provider-editor-status.is-testing {

@@ -42,8 +42,12 @@
   --r-select: rgba(77, 155, 114, 0.18);
   --r-shadow: 0 10px 30px rgba(47, 39, 32, 0.09);
 
-  --serif: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', Georgia, serif;
-  --sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --serif:
+    'Source Serif 4', 'Source Serif 4 Fallback', 'Noto Serif SC', 'Noto Serif SC Fallback',
+    'Songti SC', Georgia, serif;
+  --sans:
+    'Noto Sans SC', 'Noto Sans SC Fallback', 'PingFang SC', 'Microsoft YaHei UI', system-ui,
+    sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -429,7 +433,38 @@
   font-size: 16px;
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
   transition: transform 140ms var(--ease);
+}
+.btn-main-labels {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+.btn-main-label {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.btn-main-label[hidden] {
+  display: none;
+}
+.btn-main-label.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (max-width: 640px) {
+  .hero-cta {
+    gap: 10px 14px;
+  }
+  .btn-main {
+    gap: 8px;
+    padding-inline: 16px;
+    font-size: 15px;
+  }
 }
 .btn-main:active {
   transform: scale(0.97);
@@ -444,6 +479,7 @@
 }
 .hero-meta {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   color: rgba(255, 244, 227, 0.88);
@@ -1868,10 +1904,21 @@
   background: var(--maroon);
   color: var(--cream);
 }
+.flow-desc-stack {
+  display: grid;
+}
 .flow-desc {
+  grid-area: 1 / 1;
   margin: 0;
   font-size: 14px;
   line-height: 1.6;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms var(--ease);
+}
+.flow-desc.is-active {
+  opacity: 1;
+  visibility: visible;
 }
 @media (max-width: 860px) {
   .flow-pin {
@@ -2316,18 +2363,27 @@
 .band-quote span {
   background-image: linear-gradient(transparent 82%, var(--hl) 82%, var(--hl) 94%, transparent 94%);
 }
-.view[hidden],
-.say .note[hidden] {
+.view[hidden] {
   display: none;
 }
 .say {
   position: relative;
+  display: grid;
   margin-top: 23px;
   color: var(--r-ink);
 }
 .say .note {
   position: relative;
-  animation: k-rise 320ms var(--ease) both;
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease);
+}
+.say .note.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 .say .note-text {
   min-height: 94px;
@@ -2444,6 +2500,25 @@
 }
 .faq details {
   border-top: 1px solid var(--line);
+  interpolate-size: allow-keywords;
+}
+.faq details::details-content {
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    block-size 220ms var(--ease),
+    opacity 180ms var(--ease),
+    content-visibility 220ms allow-discrete;
+}
+.faq details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .faq details::details-content {
+    transition: none;
+  }
 }
 .faq details:first-child {
   border-top: 0;

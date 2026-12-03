@@ -166,18 +166,22 @@ export function OnboardingFlow({
                   onAddPdf={() => void completeOnboarding('import-pdf')}
                   onAddWebArticle={() => void completeOnboarding('import-web')}
                 />
-                {status ? (
-                  <p className="onboarding-status" role="alert">
-                    {status}
-                  </p>
-                ) : null}
+                <p
+                  className="onboarding-status ui-field-feedback"
+                  role={status ? 'alert' : undefined}
+                  aria-live="polite"
+                >
+                  {status || '\u00A0'}
+                </p>
                 <Button
                   className="onboarding-skip"
                   variant="ghost"
+                  busy={busy}
+                  busyLabel={t('onboarding.entering')}
                   disabled={busy}
                   onClick={() => void completeOnboarding()}
                 >
-                  {busy ? t('onboarding.entering') : t('onboarding.enter')}
+                  {t('onboarding.enter')}
                 </Button>
               </section>
               <OnboardingDemo language={language} />

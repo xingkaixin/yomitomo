@@ -3,7 +3,6 @@ import {
   Cancel01Icon,
   ClipboardTypeIcon,
   FileUploadIcon,
-  Loading03Icon,
   Upload01Icon,
 } from '@hugeicons/core-free-icons';
 import { useReducer } from 'react';
@@ -424,17 +423,21 @@ export function TextImportDialog({
                 </Button>
               )}
               {inConfirm ? (
-                <Button type="button" disabled={!canCommit || busy} onClick={handleCommit}>
-                  {busy ? (
-                    <HugeiconsIcon icon={Loading03Icon} className="is-spinning" size={16} />
-                  ) : null}
+                <Button
+                  type="button"
+                  busy={busy}
+                  disabled={!canCommit || busy}
+                  onClick={handleCommit}
+                >
                   {t('library.import.text.import')}
                 </Button>
               ) : (
-                <Button type="button" disabled={!canPrepare || busy} onClick={handlePrepare}>
-                  {busy ? (
-                    <HugeiconsIcon icon={Loading03Icon} className="is-spinning" size={16} />
-                  ) : null}
+                <Button
+                  type="button"
+                  busy={busy}
+                  disabled={!canPrepare || busy}
+                  onClick={handlePrepare}
+                >
                   {t('library.import.text.next')}
                 </Button>
               )}

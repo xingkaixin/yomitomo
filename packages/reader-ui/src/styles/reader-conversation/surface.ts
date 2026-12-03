@@ -89,7 +89,8 @@ export const surfaceStyles = `.reader-article {
 .reader-surface {
   height:100%;
   padding:42px clamp(28px,4vw,56px) 84px;
-  overflow:auto
+  overflow:auto;
+  scrollbar-gutter:stable
 }
 .reader-edge-blur {
   position:absolute;

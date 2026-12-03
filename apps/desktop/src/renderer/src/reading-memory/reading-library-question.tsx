@@ -271,10 +271,11 @@ export function ReadingLibraryQuestion({
                       key={entry.id}
                       type="button"
                       className={`reading-library-history-item${active ? ' is-active' : ''}`}
+                      data-label={entry.question}
                       aria-current={active ? 'true' : undefined}
                       onClick={() => selectHistory(entry.id)}
                     >
-                      {entry.question}
+                      <span>{entry.question}</span>
                     </button>
                   );
                 })}

@@ -60,6 +60,20 @@
   padding: 20px 24px 4px;
 }
 
+.update-dialog-body.is-before-update {
+  display: flex;
+  flex-direction: column;
+  height: min(240px, calc(var(--app-viewport-height) * 0.36));
+  overflow: hidden;
+}
+
+.update-dialog-body.is-before-update .update-dialog-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
 .update-dialog-lead {
   margin: 0 0 14px;
   font-size: 14px;
@@ -76,6 +90,33 @@
   gap: 13px;
   max-height: calc(var(--app-viewport-height) * 0.38);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.update-dialog-skeleton-tag {
+  flex: none;
+  width: 54px;
+  height: 22px;
+  border-radius: 7px;
+  background: hsl(var(--muted) / 0.72);
+}
+
+.update-dialog-skeleton-text {
+  flex: 1;
+  gap: 6px;
+}
+
+.update-dialog-skeleton-line {
+  display: block;
+  width: 82%;
+  height: 14px;
+  border-radius: 6px;
+  background: hsl(var(--muted) / 0.72);
+}
+
+.update-dialog-skeleton-line.is-short {
+  width: 58%;
+  height: 12px;
 }
 
 .update-dialog-item {
@@ -145,6 +186,7 @@
 
 .update-dialog-button {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   border: 1px solid transparent;
@@ -195,6 +237,7 @@
   flex-direction: column;
   align-items: center;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 
 .update-dialog-progress-copy.is-base {
@@ -214,6 +257,7 @@
   margin-top: 2px;
   font-size: 11px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0.82;
 }

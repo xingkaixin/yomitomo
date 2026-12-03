@@ -9,6 +9,7 @@
   color: hsl(var(--foreground));
   font-family: var(--font-ui);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.45;
 }
 

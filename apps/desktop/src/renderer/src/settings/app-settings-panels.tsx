@@ -225,7 +225,9 @@ export function SettingsSectionShell({
                 onClick={() => onSectionChange(section.key)}
               >
                 <span className="settings-side-nav-icon">{section.icon}</span>
-                <span className="settings-side-nav-label">{title}</span>
+                <span className="settings-side-nav-label" data-label={title}>
+                  {title}
+                </span>
               </button>
             );
           })}
@@ -667,30 +669,26 @@ export function DataManagementSettings({
         <div className="settings-card-actions">
           <Button
             className="action-button data-primary-action"
+            busy={busyAction === 'backup-full'}
+            busyLabel={t('settings.data.fullBackupBusy')}
             disabled={Boolean(busyAction)}
             type="button"
             onClick={() => void backupDatabase(true)}
           >
             <HugeiconsIcon icon={Download01Icon} size={15} />
-            {t(
-              busyAction === 'backup-full'
-                ? 'settings.data.fullBackupBusy'
-                : 'settings.data.fullBackup',
-            )}
+            {t('settings.data.fullBackup')}
           </Button>
           <Button
             className="action-button data-restore-action"
+            busy={busyAction === 'restore-full'}
+            busyLabel={t('settings.data.fullRestoreBusy')}
             disabled={Boolean(busyAction)}
             type="button"
             variant="secondary"
             onClick={() => dispatch({ type: 'confirmRequested', action: 'restore-full' })}
           >
             <HugeiconsIcon icon={Upload01Icon} size={15} />
-            {t(
-              busyAction === 'restore-full'
-                ? 'settings.data.fullRestoreBusy'
-                : 'settings.data.fullRestore',
-            )}
+            {t('settings.data.fullRestore')}
           </Button>
         </div>
       </SettingsGroup>

@@ -220,6 +220,7 @@
 .weread-toc {
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 16px 8px 16px 16px;
 }
 
@@ -280,6 +281,7 @@
 .weread-note-list {
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 22px 32px 24px 8px;
 }
 

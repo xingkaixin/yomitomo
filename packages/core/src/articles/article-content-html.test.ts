@@ -31,4 +31,36 @@ describe('article content html', () => {
     expect(html).not.toContain('formaction');
     expect(html).not.toContain('xlink:href');
   });
+
+  it('preserves valid intrinsic dimensions on media elements while stripping others', () => {
+    const html = sanitizeArticleContentHtml(
+      document,
+      `
+        <img src="/cover.webp" width="1800px" height="1200" />
+        <img src="/percent.webp" width="100%" height="200" />
+        <img src="/single-axis.webp" width="600" />
+        <video src="/clip.mp4" width="1280" height="720"></video>
+        <table width="800" height="400"><tr><td>cell</td></tr></table>
+      `,
+      'https://example.com/articles/story',
+    );
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const images = container.querySelectorAll('img');
+    expect(images[0]?.getAttribute('width')).toBe('1800');
+    expect(images[0]?.getAttribute('height')).toBe('1200');
+    expect(images[1]?.hasAttribute('width')).toBe(false);
+    expect(images[1]?.hasAttribute('height')).toBe(false);
+    expect(images[2]?.hasAttribute('width')).toBe(false);
+    expect(images[2]?.hasAttribute('height')).toBe(false);
+
+    const video = container.querySelector('video');
+    expect(video?.getAttribute('width')).toBe('1280');
+    expect(video?.getAttribute('height')).toBe('720');
+
+    const table = container.querySelector('table');
+    expect(table?.hasAttribute('width')).toBe(false);
+    expect(table?.hasAttribute('height')).toBe(false);
+  });
 });

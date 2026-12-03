@@ -551,11 +551,11 @@ export function ReaderChatPanel({
                 </button>
               </ReaderTooltip>
             ) : null}
-            {onClearSession && hasMessages ? (
+            {onClearSession ? (
               <ReaderTooltip content={labels.readerChatClearSession} side="bottom">
                 <button
                   type="button"
-                  disabled={sending}
+                  disabled={sending || !hasMessages}
                   aria-label={labels.readerChatClearSession}
                   onClick={() => dispatch({ type: 'clearRequested' })}
                 >
@@ -653,6 +653,8 @@ export function ReaderChatPanel({
               </div>
             ) : null
           }
+          submitBusy={sending && !canStop}
+          submitBusyLabel={labels.sending}
           submitDisabled={canStop ? false : !draft.trim() || sending || !selectedAssistant}
           submitIcon={
             canStop ? (
@@ -661,7 +663,7 @@ export function ReaderChatPanel({
               <HugeiconsIcon icon={SentIcon} size={15} />
             )
           }
-          submitLabel={canStop ? labels.readerChatStop : sending ? labels.sending : labels.send}
+          submitLabel={canStop ? labels.readerChatStop : labels.send}
           submitTooltip={
             canStop ? (
               labels.readerChatStop

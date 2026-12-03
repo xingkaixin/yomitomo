@@ -17,6 +17,8 @@ WeRead note synchronization relies on the official WeRead Skill API. Simply gene
   <img
     src="/assets/weread-api-key-web-quick-config.webp"
     alt="Initial WeRead Skill web page with the quick configuration entry"
+    width="1800"
+    height="1359"
     loading="eager"
     decoding="async"
   />
@@ -26,6 +28,8 @@ WeRead note synchronization relies on the official WeRead Skill API. Simply gene
   <img
     src="/assets/weread-api-key-web-created.webp"
     alt="WeRead Skill web page after an API key has been created"
+    width="1800"
+    height="1385"
     loading="lazy"
     decoding="async"
   />
@@ -45,6 +49,8 @@ WeRead note synchronization relies on the official WeRead Skill API. Simply gene
   <img
     src="/assets/weread-api-key-app-me-tab.webp"
     alt="The Me tab in the WeRead mobile app"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -54,6 +60,8 @@ WeRead note synchronization relies on the official WeRead Skill API. Simply gene
   <img
     src="/assets/weread-api-key-app-skill-entry.webp"
     alt="WeRead Skill entry in the mobile app settings"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -63,6 +71,8 @@ WeRead note synchronization relies on the official WeRead Skill API. Simply gene
   <img
     src="/assets/weread-api-key-app-created.webp"
     alt="WeRead Skill page in the mobile app after an API key has been created"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />

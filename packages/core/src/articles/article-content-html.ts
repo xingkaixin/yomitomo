@@ -33,14 +33,37 @@ function normalizeReaderContent(articleDocument: Document, html: string, baseUrl
   container.querySelectorAll('script, style, link').forEach((element) => element.remove());
   container.querySelectorAll<HTMLElement>('*').forEach((element) => {
     element.removeAttribute('style');
-    element.removeAttribute('width');
-    element.removeAttribute('height');
+    normalizeMediaDimensions(element);
     normalizeReaderElementUrls(element, baseUrl);
     if (element.tagName.includes('-')) {
       element.replaceWith(...Array.from(element.childNodes));
     }
   });
   return container;
+}
+
+function normalizeMediaDimensions(element: HTMLElement) {
+  const tagName = element.tagName.toLowerCase();
+  if (tagName === 'img' || tagName === 'video') {
+    const width = parsePositivePixelDimension(element.getAttribute('width'));
+    const height = parsePositivePixelDimension(element.getAttribute('height'));
+    // Keep intrinsic aspect-ratio pair only when both axes are valid positive pixel lengths.
+    if (width && height) {
+      element.setAttribute('width', width);
+      element.setAttribute('height', height);
+      return;
+    }
+  }
+  element.removeAttribute('width');
+  element.removeAttribute('height');
+}
+
+function parsePositivePixelDimension(raw: string | null) {
+  if (!raw) return undefined;
+  const match = raw.trim().match(/^(\d+(?:\.\d+)?)(?:px)?$/i);
+  if (!match) return undefined;
+  const value = Math.round(Number(match[1]));
+  return Number.isFinite(value) && value > 0 ? String(value) : undefined;
 }
 
 function normalizeReaderElementUrls(element: HTMLElement, baseUrl: string) {

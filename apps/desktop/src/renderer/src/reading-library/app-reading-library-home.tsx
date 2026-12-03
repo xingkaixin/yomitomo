@@ -631,12 +631,20 @@ export function LibraryHome({
             ref={pagePanelRef}
           >
             {catalogPending ? (
-              <LibraryEmptyState
-                icon={<HugeiconsIcon icon={LibraryIcon} size={30} />}
-                title={t('library.catalog.loading')}
+              <div
+                className="library-skeleton-grid"
+                role="status"
+                aria-label={t('library.catalog.loading')}
               >
-                {t('library.catalog.loadingDescription')}
-              </LibraryEmptyState>
+                <span className="sr-only">{t('library.catalog.loading')}</span>
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+                  <div className="library-skeleton-card" key={index} aria-hidden="true">
+                    <b />
+                    <i />
+                    <em />
+                  </div>
+                ))}
+              </div>
             ) : catalogState.status === 'error' && !remoteCatalog ? (
               <LibraryEmptyState
                 icon={<HugeiconsIcon icon={LibraryIcon} size={30} />}
@@ -1027,7 +1035,13 @@ function CollectionNameDialog({
                   onChange={(event) => dispatch({ type: 'nameEdited', name: event.target.value })}
                 />
               </label>
-              {error ? <p className="library-collection-dialog-error">{error}</p> : null}
+              <p
+                className="library-collection-dialog-error ui-field-feedback"
+                role={error ? 'alert' : undefined}
+                aria-live="polite"
+              >
+                {error || '\u00A0'}
+              </p>
               <footer>
                 <Button type="button" variant="secondary" onClick={onClose}>
                   {t('common.cancel')}
