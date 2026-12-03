@@ -29,6 +29,7 @@
     "./use-event-listener": "./src/hooks/use-event-listener.ts",
     "./use-interval": "./src/hooks/use-interval.ts",
     "./use-mount-effect": "./src/hooks/use-mount-effect.ts",
+    "./use-smooth-width-ref": "./src/hooks/use-smooth-width-ref.ts",
     "./use-stable-callback": "./src/hooks/use-stable-callback.ts"
   },
   "scripts": {

@@ -223,7 +223,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   background:var(--app-interactive-hover-bg)
 }
 .reader-chat-session-option.is-active {
-  font-weight:760
+  color:var(--reader-green,hsl(var(--primary)))
 }
 .reader-chat-header-actions {
   display:inline-flex;
@@ -323,6 +323,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   gap:11px;
   min-height:180px;
   overflow:auto;
+  scrollbar-gutter:stable;
   padding:4px 14px 12px
 }
 .reader-chat-message {
@@ -629,11 +630,13 @@ export const chatAgentStyles = `.reader-chat-fab {
   margin-left:auto
 }
 .reader-chat-composer .floating-composer-submit {
+  position:relative;
   display:inline-flex;
   height:32px;
   align-items:center;
   justify-content:center;
   gap:5px;
+  overflow:hidden;
   border:1px solid var(--app-ink-edge);
   border-radius:999px;
   background:var(--app-ink);
@@ -643,7 +646,11 @@ export const chatAgentStyles = `.reader-chat-fab {
   font-size:13px;
   font-weight:500;
   padding:0 14px;
+  white-space:nowrap;
   transition:opacity .14s ease,transform .14s ease
+}
+.reader-chat-composer .floating-composer-submit[data-smooth-width-ready="true"] {
+  transition:width 240ms cubic-bezier(.22,1,.36,1),opacity .14s ease,transform .14s ease
 }
 .reader-chat-composer .floating-composer-submit:active:not(:disabled) {
   transform:scale(.96)
