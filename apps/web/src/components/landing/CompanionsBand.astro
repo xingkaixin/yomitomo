@@ -22,7 +22,11 @@ const avatarBase = `/assets/landing-avatars/${lang}`;
       <div class="say">
         {
           companionIds.map((id) => (
-            <section class="note is-active" data-k={id} hidden={id !== defaultId}>
+            <section
+              class:list={['note', id === defaultId && 'is-active']}
+              data-k={id}
+              aria-hidden={id === defaultId ? undefined : 'true'}
+            >
               <span class="note-tab">{band.noteTab}</span>
               <div class="note-body">
                 <p class="note-text">{band.companions[id].say}</p>

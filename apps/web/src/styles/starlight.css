@@ -773,6 +773,7 @@ body {
   flex-direction: column;
   width: 100%;
   max-width: none;
+  height: 70dvh;
   max-height: 70dvh;
   margin: 0;
   padding: 0;

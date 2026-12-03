@@ -97,7 +97,7 @@ const jsonLd = buildLandingStructuredData({
     <PwaHead themeColor="#df2f19" />
 
     <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
-    <FontPreloads />
+    <FontPreloads preloadSerifRegular={lang === 'en'} />
     <Analytics />
   </head>
   <body>

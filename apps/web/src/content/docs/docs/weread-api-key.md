@@ -22,6 +22,8 @@ lastUpdated: 2026-11-27
   <img
     src="/assets/weread-api-key-web-quick-config.webp"
     alt="微信读书 Skill 网页初始状态，页面中显示快速配置按钮和登录微信读书获取 API Key 的入口"
+    width="1800"
+    height="1359"
     loading="eager"
     decoding="async"
   />
@@ -31,6 +33,8 @@ lastUpdated: 2026-11-27
   <img
     src="/assets/weread-api-key-web-created.webp"
     alt="微信读书 Skill 网页中 API Key 已创建，右侧卡片显示复制 Key 和重置 Key 按钮"
+    width="1800"
+    height="1385"
     loading="lazy"
     decoding="async"
   />
@@ -50,6 +54,8 @@ lastUpdated: 2026-11-27
   <img
     src="/assets/weread-api-key-app-me-tab.webp"
     alt="微信读书 App 的我页面，底部我 tab 处于选中状态，右上角显示功能菜单入口"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -59,6 +65,8 @@ lastUpdated: 2026-11-27
   <img
     src="/assets/weread-api-key-app-skill-entry.webp"
     alt="微信读书 App 设置页中显示微信读书 Skill 入口"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
@@ -68,6 +76,8 @@ lastUpdated: 2026-11-27
   <img
     src="/assets/weread-api-key-app-created.webp"
     alt="微信读书 App 的微信读书 Skill 页面中 API Key 已创建，页面显示复制 Key 和重置 Key 按钮"
+    width="720"
+    height="1566"
     loading="lazy"
     decoding="async"
   />
