@@ -272,10 +272,10 @@ function createTranslationSkeleton(articleDocument: Document, sourceText: string
   const skeleton = articleDocument.createElement('span');
   skeleton.className = 'reader-bilingual-translation-skeleton';
   skeleton.setAttribute('aria-hidden', 'true');
-  const lineCount = Math.min(
-    4,
-    Math.max(1, Math.ceil(normalizeTranslationBlockText(sourceText).length / 48)),
-  );
+  const normalized = normalizeTranslationBlockText(sourceText);
+  const cjkCount = (normalized.match(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g) ?? []).length;
+  const visualLength = normalized.length + cjkCount;
+  const lineCount = Math.min(8, Math.max(1, Math.ceil(visualLength / 52)));
   for (let index = 0; index < lineCount; index += 1) {
     const line = articleDocument.createElement('span');
     line.className = 'reader-bilingual-translation-skeleton-line';
