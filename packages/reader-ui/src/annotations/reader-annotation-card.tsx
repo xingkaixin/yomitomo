@@ -117,6 +117,7 @@ type AnnotationCardProps = {
     commentId: string,
     content: string,
   ) => void | Promise<void>;
+  onEditingChange?: (annotationId: string, editing: boolean) => void;
   onFocus: (annotationId: string) => void;
   onOpenDiscussion?: (annotationId: string, sourceRect?: ReaderWindowSourceRect) => void;
   pendingAgents?: PublicAgent[];
@@ -300,6 +301,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
   onChangeColor,
   onDelete,
   onEditComment,
+  onEditingChange,
   onFocus,
   onOpenDiscussion,
   ordinal,
@@ -341,6 +343,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
 
   function startEditingThought() {
     if (!firstThoughtComment || !canEditFirstThought) return;
+    onEditingChange?.(annotation.id, true);
     dispatchInlineEdit({
       type: 'started',
       commentId: firstThoughtComment.id,
@@ -350,6 +353,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
 
   function cancelEditingThought() {
     if (inlineEdit.saving) return;
+    onEditingChange?.(annotation.id, false);
     dispatchInlineEdit({ type: 'cancelled' });
   }
 
@@ -359,6 +363,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
     dispatchInlineEdit({ type: 'saveStarted' });
     try {
       await onEditComment(annotation.id, firstThoughtComment.id, trimmed);
+      onEditingChange?.(annotation.id, false);
       dispatchInlineEdit({ type: 'saved' });
     } catch {
       dispatchInlineEdit({ type: 'saveFailed' });

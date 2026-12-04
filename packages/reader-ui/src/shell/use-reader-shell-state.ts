@@ -150,9 +150,11 @@ export function useReaderShellState({
     annotationRailLayout,
     annotations,
     boxes,
+    canvasRef,
     filteredAnnotations,
     noteRefs,
     onAnnotationLayoutChange,
+    surfaceRef,
   });
   const shouldPreserveActiveAnnotationOnPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {

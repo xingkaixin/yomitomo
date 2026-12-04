@@ -229,13 +229,127 @@ function AnimatedComposer({
   );
 }
 
-export function ReaderSurfaceView({
+const ReaderArticleBody = React.memo(function ReaderArticleBody({
+  articleContent,
+  contentHtml,
+}: {
+  articleContent?: React.ReactNode;
+  contentHtml: string;
+}) {
+  return (
+    articleContent ?? (
+      <div className="reader-article-body" dangerouslySetInnerHTML={{ __html: contentHtml }} />
+    )
+  );
+});
+
+type RenderableHighlightSegment = ReturnType<typeof buildHighlightSegments>[number] & {
+  renderKey: string;
+};
+
+const ReaderHighlightButtons = React.memo(function ReaderHighlightButtons({
+  activeId,
+  annotationOrdinalById,
+  highlightSegments,
+  newHighlightDelayBySegmentId,
+  visibleAnnotationIds,
+  onHighlightClick,
+}: {
+  activeId: string | null;
+  annotationOrdinalById: Map<string, number>;
+  highlightSegments: RenderableHighlightSegment[];
+  newHighlightDelayBySegmentId: Map<string, number>;
+  visibleAnnotationIds: Set<string>;
+  onHighlightClick: (
+    annotationId: string,
+    event: React.MouseEvent<HTMLButtonElement>,
+    annotationIds: string[],
+  ) => void;
+}) {
+  const latestClickContext = useStableCallback(() => ({
+    highlightSegments,
+    onHighlightClick,
+    visibleAnnotationIds,
+  }));
+  const handleHighlightClick = React.useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    const index = Number(event.currentTarget.dataset.segmentIndex);
+    const {
+      highlightSegments: currentSegments,
+      onHighlightClick: currentOnClick,
+      visibleAnnotationIds: currentVisibleIds,
+    } = latestClickContext();
+    const segment = currentSegments[index];
+    if (!segment) return;
+    const clickableAnnotationIds = segment.annotationIds.filter((id) => currentVisibleIds.has(id));
+    const annotationId = clickableAnnotationIds[0] || segment.annotationIds[0] || '';
+    currentOnClick(annotationId, event, clickableAnnotationIds);
+  }, []);
+
+  return (
+    <>
+      {highlightSegments.map((segment, index) => {
+        const active = activeId !== null && segment.annotationIds.includes(activeId);
+        let annotationId = segment.annotationIds[0] || '';
+        for (const id of segment.annotationIds) {
+          if (visibleAnnotationIds.has(id)) {
+            annotationId = id;
+            break;
+          }
+        }
+        const growDelay = newHighlightDelayBySegmentId.get(segment.id);
+        const isNew = growDelay !== undefined;
+        const segmentStyle = {
+          ...(highlightSegmentStyle(segment, active) as React.CSSProperties),
+          ...(isNew ? { '--highlight-grow-delay': `${growDelay}ms` } : {}),
+        } as HighlightGrowStyle;
+        return (
+          <button
+            aria-label={highlightDiscussionLabel(annotationOrdinalById.get(annotationId))}
+            className={['reader-highlight', active ? 'is-active' : '', isNew ? 'is-new' : '']
+              .filter(Boolean)
+              .join(' ')}
+            data-segment-index={index}
+            key={`highlight-${segment.renderKey}`}
+            style={segmentStyle}
+            type="button"
+            onClick={handleHighlightClick}
+          >
+            <HighlightDots colors={segment.colors} />
+          </button>
+        );
+      })}
+    </>
+  );
+});
+
+type EditingAnnotationIdsEvent = {
+  type: 'editingChanged';
+  annotationId: string;
+  editing: boolean;
+};
+
+function editingAnnotationIdsReducer(
+  state: ReadonlySet<string>,
+  event: EditingAnnotationIdsEvent,
+): ReadonlySet<string> {
+  const has = state.has(event.annotationId);
+  if (event.editing === has) return state;
+  const next = new Set(state);
+  if (event.editing) next.add(event.annotationId);
+  else next.delete(event.annotationId);
+  return next;
+}
+
+const emptyEditingAnnotationIds: ReadonlySet<string> = new Set();
+
+export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
   actions: { annotation: annotationActions, selection: selectionActions },
   agents: { agents, pendingAnnotationAgents = {}, personaAgents },
   annotationRail: {
     annotationRailItems,
     exitingAnnotationIds,
     layoutChangeRef,
+    mountedAnnotationRailItems,
     noteRefForAnnotation,
     visibleAnnotationIds,
     visibleAnnotations,
@@ -260,6 +374,13 @@ export function ReaderSurfaceView({
   settings: { readerSettings, messageSendShortcut, selectionActionShortcuts, shortcutModifier },
   userProfile,
 }: ReaderSurfaceViewProps) {
+  const [editingAnnotationIds, dispatchEditingAnnotationIds] = React.useReducer(
+    editingAnnotationIdsReducer,
+    emptyEditingAnnotationIds,
+  );
+  const handleCardEditingChange = React.useCallback((annotationId: string, editing: boolean) => {
+    dispatchEditingAnnotationIds({ type: 'editingChanged', annotationId, editing });
+  }, []);
   const timeFormatter = React.useMemo(() => createReaderTimeFormatter(labels), [labels]);
   const latestAnnotationActions = useStableCallback(() => annotationActions);
   const cardActions = React.useMemo(
@@ -338,9 +459,33 @@ export function ReaderSurfaceView({
   );
   const endBoxByAnnotationId = React.useMemo(() => highlightEndBoxes(boxes), [boxes]);
 
-  function highlightLabel(annotationId: string) {
-    return highlightDiscussionLabel(annotationOrdinalById.get(annotationId));
-  }
+  const renderedAnnotationRailItems = React.useMemo(() => {
+    const distillationAnnotationId = distillationAnimation?.annotationId;
+    const hasPendingAgents = Object.keys(pendingAnnotationAgents).length > 0;
+    if (!distillationAnnotationId && !hasPendingAgents && editingAnnotationIds.size === 0) {
+      return mountedAnnotationRailItems;
+    }
+
+    const mountedIds = new Set(mountedAnnotationRailItems.map((item) => item.annotation.id));
+    const extras = annotationRailItems.filter((item) => {
+      const id = item.annotation.id;
+      if (mountedIds.has(id)) return false;
+      return (
+        id === distillationAnnotationId ||
+        editingAnnotationIds.has(id) ||
+        Boolean(pendingAnnotationAgents[id]?.length)
+      );
+    });
+    return extras.length > 0
+      ? [...mountedAnnotationRailItems, ...extras]
+      : mountedAnnotationRailItems;
+  }, [
+    annotationRailItems,
+    distillationAnimation?.annotationId,
+    editingAnnotationIds,
+    mountedAnnotationRailItems,
+    pendingAnnotationAgents,
+  ]);
 
   const annotationRailStyle: AnnotationRailStyle | undefined =
     annotationRailLayout.mode === 'stacked'
@@ -362,43 +507,17 @@ export function ReaderSurfaceView({
       <section className="reader-surface" ref={surfaceRef} onMouseUp={selectionActions.onMouseUp}>
         <div className="reader-canvas" ref={canvasRef} tabIndex={-1}>
           <article className="reader-article" ref={articleRef}>
-            {articleContent ?? (
-              <div
-                className="reader-article-body"
-                dangerouslySetInnerHTML={{ __html: extracted.content }}
-              />
-            )}
+            <ReaderArticleBody articleContent={articleContent} contentHtml={extracted.content} />
           </article>
           <div className="reader-highlight-layer">
-            {highlightSegments.map((segment) => {
-              const active = segment.annotationIds.includes(activeId || '');
-              const clickableAnnotationIds = segment.annotationIds.filter((id) =>
-                visibleAnnotationIds.has(id),
-              );
-              const annotationId = clickableAnnotationIds[0] || segment.annotationIds[0] || '';
-              const growDelay = newHighlightDelayBySegmentId.get(segment.id);
-              const isNew = growDelay !== undefined;
-              const segmentStyle = {
-                ...(highlightSegmentStyle(segment, active) as React.CSSProperties),
-                ...(isNew ? { '--highlight-grow-delay': `${growDelay}ms` } : {}),
-              } as HighlightGrowStyle;
-              return (
-                <button
-                  aria-label={highlightLabel(annotationId)}
-                  className={['reader-highlight', active ? 'is-active' : '', isNew ? 'is-new' : '']
-                    .filter(Boolean)
-                    .join(' ')}
-                  key={`highlight-${segment.renderKey}`}
-                  style={segmentStyle}
-                  type="button"
-                  onClick={(event) =>
-                    annotationActions.onHighlightClick(annotationId, event, clickableAnnotationIds)
-                  }
-                >
-                  <HighlightDots colors={segment.colors} />
-                </button>
-              );
-            })}
+            <ReaderHighlightButtons
+              activeId={activeId}
+              annotationOrdinalById={annotationOrdinalById}
+              highlightSegments={highlightSegments}
+              newHighlightDelayBySegmentId={newHighlightDelayBySegmentId}
+              visibleAnnotationIds={visibleAnnotationIds}
+              onHighlightClick={annotationActions.onHighlightClick}
+            />
             {temporarySegments.map((segment) => (
               <div
                 className="reader-highlight is-temporary"
@@ -452,7 +571,7 @@ export function ReaderSurfaceView({
             style={annotationRailStyle}
           >
             {(showEmptyNotes ?? annotations.length === 0) ? <EmptyNotes labels={labels} /> : null}
-            {annotationRailItems.map(
+            {renderedAnnotationRailItems.map(
               ({ annotation, isStackFront, railSide, stackCount, stackIndex, style }) => (
                 <AnnotationCard
                   distillationColor={readerSettings.distillationColor}
@@ -486,6 +605,7 @@ export function ReaderSurfaceView({
                   onEditComment={
                     annotationActions.onEditComment ? cardActions.onEditComment : undefined
                   }
+                  onEditingChange={handleCardEditingChange}
                   onFocus={cardActions.onFocus}
                   onOpenDiscussion={
                     annotationActions.onOpenAnnotationDiscussion
@@ -547,4 +667,4 @@ export function ReaderSurfaceView({
       <ReaderEdgeBlur position="bottom" />
     </div>
   );
-}
+});

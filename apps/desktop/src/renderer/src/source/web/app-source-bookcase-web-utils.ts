@@ -159,13 +159,16 @@ export function webAnnotationNavigationState({
 
   const viewportTop = scrollElement.scrollTop;
   const viewportBottom = viewportTop + scrollElement.clientHeight;
-  const visible = positions
-    .filter((position) => position.bottom >= viewportTop && position.top <= viewportBottom)
-    .toSorted((left, right) => left.top - right.top || left.index - right.index)[0];
+  for (const position of positions) {
+    if (position.top > viewportBottom) {
+      return annotationNavigationForInsertionIndex(annotations, position.index);
+    }
+    if (position.bottom >= viewportTop) {
+      return annotationNavigationForReferenceIndex(annotations, position.index);
+    }
+  }
 
-  if (visible) return annotationNavigationForReferenceIndex(annotations, visible.index);
-
-  return annotationNavigationForViewportRange(annotations, positions, viewportTop, viewportBottom);
+  return annotationNavigationForInsertionIndex(annotations, annotations.length);
 }
 
 export function sourceArticleBodyHtml(
@@ -263,17 +266,6 @@ function safeDecodeFragment(value: string) {
   } catch {
     return '';
   }
-}
-
-function annotationNavigationForViewportRange(
-  annotations: Annotation[],
-  positions: Array<{ index: number; top: number; bottom: number }>,
-  viewportTop: number,
-  viewportBottom: number,
-) {
-  const next = positions.find((position) => position.top > viewportBottom);
-  const insertionIndex = next?.index ?? annotations.length;
-  return annotationNavigationForInsertionIndex(annotations, insertionIndex);
 }
 
 function escapeHtml(value: string) {
