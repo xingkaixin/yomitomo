@@ -457,6 +457,7 @@ export class Paginator extends HTMLElement {
     #rtl = false
     #margin = 0
     #index = -1
+    #prefetchedSection = null
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
     #justAnchored = false
     #locked = false // while true, prevent any further navigation
@@ -998,6 +999,28 @@ export class Paginator extends HTMLElement {
             detail.size = 1 / (pages - 2)
         }
         this.dispatchEvent(new CustomEvent('relocate', { detail }))
+        this.#maybePrefetchNext()
+    }
+    #clearPrefetch() {
+        const prefetched = this.#prefetchedSection
+        this.#prefetchedSection = null
+        if (prefetched && prefetched.index !== this.#index) {
+            void prefetched.promise.then(() => {
+                if (this.#index !== prefetched.index && this.#prefetchedSection?.index !== prefetched.index) {
+                    this.sections?.[prefetched.index]?.unload?.()
+                }
+            })
+        }
+    }
+    #maybePrefetchNext() {
+        if (this.hasAttribute('measure-only') || this.scrolled || !this.sections) return
+        if (this.pages <= 2 || this.page < this.pages - 2) return
+        const nextIndex = this.#adjacentIndex(1)
+        if (nextIndex == null || nextIndex === this.#index) return
+        if (this.#prefetchedSection?.index === nextIndex) return
+        this.#clearPrefetch()
+        const promise = Promise.resolve(this.sections[nextIndex].load()).catch(() => null)
+        this.#prefetchedSection = { index: nextIndex, promise }
     }
     async #display(promise) {
         const { index, src, anchor, onLoad, select, timing } = await promise
@@ -1057,7 +1080,18 @@ export class Paginator extends HTMLElement {
             }
             const timing = {}
             const startedAt = performance.now()
-            await this.#display(Promise.resolve(this.sections[index].load(timing))
+            let srcPromise
+            if (this.#prefetchedSection?.index === index) {
+                const prefetched = this.#prefetchedSection
+                this.#prefetchedSection = null
+                srcPromise = prefetched.promise.then(src =>
+                    src || this.sections[index].load(timing),
+                )
+            } else {
+                this.#clearPrefetch()
+                srcPromise = Promise.resolve(this.sections[index].load(timing))
+            }
+            await this.#display(srcPromise
                 .then(src => {
                     timing.loadMs = performance.now() - startedAt
                     return { index, src, anchor, onLoad, select, timing }
@@ -1185,6 +1219,7 @@ export class Paginator extends HTMLElement {
         this.#view.document.defaultView.focus()
     }
     destroy() {
+        this.#clearPrefetch()
         this.#observer.unobserve(this.#container)
         this.#view?.destroy()
         this.#view = null

@@ -105,7 +105,7 @@ export type FoliateViewElement = HTMLElement & {
   goTo: (target: string | number) => Promise<unknown>;
   goToFraction: (fraction: number) => Promise<void>;
   next: () => Promise<void>;
-  open: (file: File | Blob | string) => Promise<void>;
+  open: (file: File | Blob | string, options?: { measureOnly?: boolean }) => Promise<void>;
   prev: () => Promise<void>;
 };
 
@@ -504,7 +504,7 @@ async function waitForFoliateAssets(view: FoliateViewElement) {
 }
 
 function waitForImage(image: HTMLImageElement) {
-  if (image.complete) return Promise.resolve();
+  if (image.complete || image.src.startsWith('data:image/svg+xml')) return Promise.resolve();
   return image.decode().catch(() => undefined);
 }
 

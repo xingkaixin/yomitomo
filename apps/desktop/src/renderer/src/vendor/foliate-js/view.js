@@ -95,8 +95,9 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
 
     const decodedCache = new Map()
     const decodedInFlight = new Map()
+    const imageDimensionsCache = new Map()
     let cachedBytes = 0
-    const maxCacheBytes = 24 * 1024 * 1024
+    const maxCacheBytes = 64 * 1024 * 1024
     const rememberDecoded = (name, data) => {
         if (data.byteLength > maxCacheBytes / 2) return
         if (decodedCache.has(name)) {
@@ -111,7 +112,7 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
         decodedCache.set(name, data)
         cachedBytes += data.byteLength
     }
-    const inflateEntry = entry => {
+    const inflateEntry = (entry, cache = true) => {
         const compressed = bytes.subarray(entry.dataStart, entry.dataEnd)
         const preferSync =
             inflateRawSync &&
@@ -129,7 +130,7 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
                 } else {
                     decompressed = inflateRawSync(compressed)
                 }
-                rememberDecoded(entry.filename, decompressed)
+                if (cache) rememberDecoded(entry.filename, decompressed)
                 return decompressed
             } catch {
                 // Fall back to DecompressionStream if fflate rejects a stream.
@@ -139,7 +140,7 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
         if (pending) return pending
         const promise = decompressRawDeflate(compressed)
             .then(decompressed => {
-                rememberDecoded(entry.filename, decompressed)
+                if (cache) rememberDecoded(entry.filename, decompressed)
                 return decompressed
             })
             .finally(() => {
@@ -150,7 +151,7 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
         decodedInFlight.set(entry.filename, promise)
         return promise
     }
-    const readBytes = entry => {
+    const readBytes = (entry, cache = true) => {
         if (entry.method === 0) return bytes.subarray(entry.dataStart, entry.dataEnd)
         const cached = decodedCache.get(entry.filename)
         if (cached) {
@@ -158,7 +159,7 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
             decodedCache.set(entry.filename, cached)
             return cached
         }
-        return inflateEntry(entry)
+        return inflateEntry(entry, cache)
     }
     const loadText = name => {
         const entry = map.get(name)
@@ -176,8 +177,13 @@ const tryParseInMemoryZip = (bytes, inflateRawSync) => {
             ? data.then(buf => new Blob([buf], { type }))
             : new Blob([data], { type })
     }
+    const loadBytes = (name, options) => {
+        const entry = map.get(name)
+        if (!entry) return null
+        return readBytes(entry, options?.cache !== false)
+    }
     const getSize = name => map.get(name)?.uncompressedSize ?? 0
-    return { entries, loadText, loadBlob, getSize }
+    return { entries, loadText, loadBlob, loadBytes, getSize, imageDimensionsCache }
 }
 
 const makeZipLoader = async file => {
@@ -248,19 +254,19 @@ const fetchFile = async url => {
     return new File([await res.blob()], new URL(res.url).pathname)
 }
 
-export const makeBook = async file => {
+export const makeBook = async (file, options) => {
     if (typeof file === 'string') file = await fetchFile(file)
     let book
     if (file.isDirectory) {
         const loader = await makeDirectoryLoader(file)
         const { EPUB } = await import('./epub.js')
-        book = await new EPUB(loader).init()
+        book = await new EPUB(loader).init(options)
     }
     else if (!file.size) throw new NotFoundError('File not found')
     else if (await isZip(file)) {
         const loader = await makeZipLoader(file)
         const { EPUB } = await import('./epub.js')
-        book = await new EPUB(loader).init()
+        book = await new EPUB(loader).init(options)
     }
     else {
         const { isMOBI, MOBI } = await import('./mobi.js')
@@ -381,14 +387,15 @@ export class View extends HTMLElement {
             this.renderer.goTo(resolved)
         })
     }
-    async open(book) {
+    async open(book, options) {
+        const measureOnly = Boolean(options?.measureOnly)
         if (typeof book === 'string'
         || typeof book.arrayBuffer === 'function'
-        || book.isDirectory) book = await makeBook(book)
+        || book.isDirectory) book = await makeBook(book, options)
         this.book = book
         this.language = languageInfo(book.metadata?.language)
 
-        if (book.splitTOCHref && book.getTOCFragment) {
+        if (!measureOnly && book.splitTOCHref && book.getTOCFragment) {
             const ids = book.sections.map(s => s.id)
             this.#sectionProgress = new SectionProgress(book.sections, 1500, 1600)
             const splitHref = book.splitTOCHref.bind(book)
@@ -409,19 +416,22 @@ export class View extends HTMLElement {
             await import('./paginator.js')
             this.renderer = document.createElement('foliate-paginator')
         }
+        if (measureOnly) this.renderer.setAttribute('measure-only', '')
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
         this.renderer.addEventListener('load', e => this.#onLoad(e.detail))
         this.renderer.addEventListener('relocate', e => this.#onRelocate(e.detail))
-        this.renderer.addEventListener('create-overlayer', e =>
-            e.detail.attach(this.#createOverlayer(e.detail)))
-        this.renderer.addEventListener('page-turn-start', e =>
-            this.#emit('page-turn-start', e.detail))
-        this.renderer.addEventListener('section-load-timing', e =>
-            this.#emit('section-load-timing', e.detail))
+        if (!measureOnly) {
+            this.renderer.addEventListener('create-overlayer', e =>
+                e.detail.attach(this.#createOverlayer(e.detail)))
+            this.renderer.addEventListener('page-turn-start', e =>
+                this.#emit('page-turn-start', e.detail))
+            this.renderer.addEventListener('section-load-timing', e =>
+                this.#emit('section-load-timing', e.detail))
+        }
         this.renderer.open(book)
         this.#root.append(this.renderer)
 
-        if (book.sections.some(section => section.mediaOverlay)) {
+        if (!measureOnly && book.sections.some(section => section.mediaOverlay)) {
             const activeClass = book.media.activeClass
             const playbackActiveClass = book.media.playbackActiveClass
             this.mediaOverlay = book.getMediaOverlay()
