@@ -9,6 +9,48 @@ import type { LibraryTypeFilter } from './library-filter-types';
 
 export const LIBRARY_PAGE_SIZE_OPTIONS = [6, 12, 18, 24] as const;
 
+const STARTUP_LIBRARY_PREFETCH_KEY = 'yomitomo.desktop.startupLibraryPrefetch';
+
+export function readStartupLibraryPrefetchPageSize(): LibraryPageSize | null {
+  try {
+    const raw = window.localStorage.getItem(STARTUP_LIBRARY_PREFETCH_KEY);
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const parsed = Number(raw);
+    return LIBRARY_PAGE_SIZE_OPTIONS.includes(parsed as LibraryPageSize)
+      ? (parsed as LibraryPageSize)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function syncStartupLibraryPrefetchHint(
+  settings: {
+    onboardingCompletedAt?: string | null;
+    appLockEnabled?: boolean;
+    appLockLocked?: boolean;
+    appLockLockOnStartup?: boolean;
+    libraryPageSize?: unknown;
+  } | null,
+) {
+  try {
+    const enabled = Boolean(
+      settings?.onboardingCompletedAt &&
+      !(settings.appLockEnabled && (settings.appLockLocked || settings.appLockLockOnStartup)),
+    );
+    if (enabled) {
+      window.localStorage.setItem(
+        STARTUP_LIBRARY_PREFETCH_KEY,
+        String(normalizeLibraryPageSize(settings?.libraryPageSize)),
+      );
+    } else {
+      window.localStorage.removeItem(STARTUP_LIBRARY_PREFETCH_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
 export const LIBRARY_SORT_OPTIONS: readonly LibraryCatalogSort[] = [
   'recent',
   'title',

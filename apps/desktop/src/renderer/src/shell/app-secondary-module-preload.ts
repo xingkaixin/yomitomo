@@ -136,7 +136,7 @@ export function preloadIdleModules() {
     () => preloadEntries.settingsAbout.load(),
     () => preloadEntries.profileDialog.load(),
     () => preloadEntries.agents.load(),
-    () => preloadEntries.stats.load().then((module) => module.preloadReadingStatsDeferredModules()),
+    () => preloadEntries.stats.load(),
   ];
   scheduleIdlePreloadQueue(tasks);
 }
@@ -181,12 +181,18 @@ export function useSecondaryModulePreload() {
 export function IdleModulePreload() {
   useMountEffect(() => {
     if (idlePreloadStarted) return;
-    const idleId = scheduleIdlePreload(() => {
-      idlePreloadStarted = true;
-      recordStartupTiming('secondary_modules.preload_start');
-      preloadIdleModules();
-    });
-    return () => cancelIdlePreload(idleId);
+    let idleHandle: IdlePreloadHandle | null = null;
+    const delayId = window.setTimeout(() => {
+      idleHandle = scheduleIdlePreload(() => {
+        idlePreloadStarted = true;
+        recordStartupTiming('secondary_modules.preload_start');
+        preloadIdleModules();
+      });
+    }, 500);
+    return () => {
+      window.clearTimeout(delayId);
+      if (idleHandle) cancelIdlePreload(idleHandle);
+    };
   });
   return null;
 }

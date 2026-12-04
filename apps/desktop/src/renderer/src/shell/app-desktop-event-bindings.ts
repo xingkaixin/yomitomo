@@ -10,6 +10,7 @@ import {
   librarySelectableTypes,
   normalizeLibraryPageSize,
   resolvedLibraryAvailableTypes,
+  syncStartupLibraryPrefetchHint,
 } from '../reading-library/library-query-session';
 import {
   libraryCatalogQueryKey,
@@ -164,7 +165,18 @@ export function bindLibraryQueryEvents(stores: {
     });
   });
   const unsubscribeStore = desktopStore.subscribe(({ store }, { store: previousStore }) => {
-    if (!store || store === previousStore || isStoreLocked(store)) return;
+    if (!store || store === previousStore) return;
+    if (
+      !previousStore ||
+      previousStore.settings.onboardingCompletedAt !== store.settings.onboardingCompletedAt ||
+      previousStore.settings.appLockEnabled !== store.settings.appLockEnabled ||
+      previousStore.settings.appLockLocked !== store.settings.appLockLocked ||
+      previousStore.settings.appLockLockOnStartup !== store.settings.appLockLockOnStartup ||
+      previousStore.settings.libraryPageSize !== store.settings.libraryPageSize
+    ) {
+      syncStartupLibraryPrefetchHint(store.settings);
+    }
+    if (isStoreLocked(store)) return;
     if (store.collections !== previousStore?.collections) {
       dispatchLibraryQuery({
         type: 'collection-removed',

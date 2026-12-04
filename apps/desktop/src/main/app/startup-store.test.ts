@@ -5,7 +5,6 @@ import { normalizeAppSettings } from '../../settings/app-settings-normalization'
 
 vi.mock('./logger', () => ({
   logError: vi.fn(),
-  pruneLogFile: vi.fn(async () => undefined),
 }));
 
 beforeEach(() => {
@@ -45,6 +44,7 @@ function startupContext(store: DesktopStore) {
           })),
         },
       }),
+      onLogRetentionDays: vi.fn(),
       recordStartupTiming,
       setSensitiveRendererEventsLocked,
     },

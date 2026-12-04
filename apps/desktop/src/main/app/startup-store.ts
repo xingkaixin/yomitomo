@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import type { DesktopStore } from '@yomitomo/shared';
 import { articleCounts } from '@yomitomo/core';
 import { isAppLockSettingsLocked } from '../../app-store';
-import { logError, pruneLogFile } from './logger';
+import { logError } from './logger';
 import type { StoreReadProfileEntry } from '../store/store-db';
 
 type StartupStoreContext = {
@@ -10,6 +10,7 @@ type StartupStoreContext = {
     storeSettings: Pick<typeof import('../store/store-settings'), 'saveSettings'>;
     storeSnapshot: Pick<typeof import('../store/store-snapshot'), 'readShellStoreWithProfile'>;
   }>;
+  onLogRetentionDays: (retentionDays: number | undefined) => void;
   recordStartupTiming: (event: string, data?: Record<string, unknown>) => void;
   setSensitiveRendererEventsLocked: (locked: boolean) => void;
 };
@@ -32,7 +33,7 @@ export async function initializeStartupStore(
     const readDurationMs = elapsedMs(readStartedAt);
 
     context.setSensitiveRendererEventsLocked(isAppLockSettingsLocked(store.settings));
-    scheduleLogPrune(store.settings.logRetentionDays, context.recordStartupTiming);
+    context.onLogRetentionDays(store.settings.logRetentionDays);
     recordStoreReadyTiming(context, store, profile, {
       durationMs: elapsedMs(startedAt),
       importDurationMs,
@@ -63,22 +64,6 @@ async function applyStartupAppLock(
 
 function shouldLockAppOnStartup(settings: DesktopStore['settings']) {
   return settings.appLockEnabled && settings.appLockLockOnStartup && !settings.appLockLocked;
-}
-
-function scheduleLogPrune(
-  retentionDays: number | undefined,
-  recordStartupTiming: StartupStoreContext['recordStartupTiming'],
-) {
-  const startedAt = performance.now();
-  recordStartupTiming('log.prune_start');
-  void pruneLogFile(retentionDays)
-    .then(() => {
-      recordStartupTiming('log.prune_success', { durationMs: elapsedMs(startedAt) });
-    })
-    .catch((error) => {
-      logError('log.prune_failed', error);
-      recordStartupTiming('log.prune_error', { durationMs: elapsedMs(startedAt) });
-    });
 }
 
 function recordStoreReadyTiming(
