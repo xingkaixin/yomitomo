@@ -413,7 +413,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
             ariaLabel={t('settings.general.soundVolumeTitle')}
             disabled={!settingsDraft.soundEffectsEnabled}
             formatValue={(value) => t('settings.general.soundVolumeValue', { value })}
-            label={t('settings.general.soundVolumeTitle')}
             max={100}
             min={0}
             step={5}
