@@ -30,6 +30,7 @@ const EBOOK_PAGINATION_MEASURE_DELAY_MS = 360;
 const EBOOK_PAGINATION_RESIZE_SETTLE_DELAY_MS = 240;
 const EBOOK_PAGINATION_RESIZE_QUIET_MS = 900;
 const EBOOK_PAGINATION_SECTION_YIELD_INTERVAL = 12;
+const EBOOK_PAGINATION_WORKER_CONCURRENCY = 3;
 
 type EbookPaginationMeasurementResult = {
   counts: Array<number | null> | null;
@@ -239,7 +240,7 @@ export function useEbookPaginationMeasurement({
 
       let cancelled = false;
       let cancelReason: 'effect_cleanup' | 'layout_changed' | undefined;
-      let measureView: FoliateViewElement | null = null;
+      const measureViews: FoliateViewElement[] = [];
       let timer = 0;
       let counts: Array<number | null> =
         cachedCounts?.length === sections.length
@@ -395,100 +396,145 @@ export function useEbookPaginationMeasurement({
           const importStartedAt = performance.now();
           await import('../../vendor/foliate-js/view.js');
           importMs = rendererPerformanceElapsedMs(importStartedAt);
-          measureView = document.createElement('foliate-view') as FoliateViewElement;
-          measureView.className = 'ebook-foliate-view';
-          measureHostElement.replaceChildren(measureView);
+          const workerCount = Math.min(
+            EBOOK_PAGINATION_WORKER_CONCURRENCY,
+            measurePendingSectionIndexes.length,
+          );
           const openStartedAt = performance.now();
-          await measureView.open(sourceEbookFile);
+          for (let workerIndex = 0; workerIndex < workerCount; workerIndex += 1) {
+            const view = document.createElement('foliate-view') as FoliateViewElement;
+            view.className = 'ebook-foliate-view';
+            view.style.position = 'absolute';
+            view.style.inset = '0';
+            measureViews.push(view);
+          }
+          measureHostElement.append(...measureViews);
+          let workerFailed = false;
+          const shouldStopWorkers = () => workerFailed || shouldCancelMeasurement();
+          const openResults = await Promise.allSettled(
+            measureViews.map(async (view) => {
+              try {
+                await view.open(sourceEbookFile, { measureOnly: true });
+                if (shouldStopWorkers()) {
+                  closeFoliateView(view);
+                  view.remove();
+                  return;
+                }
+                configureFoliateView(
+                  view,
+                  readerSettingsRef.current,
+                  readerThemeRef.current,
+                  maxColumnCountRef.current,
+                );
+              } catch (error) {
+                workerFailed = true;
+                throw error;
+              }
+            }),
+          );
+          const openFailure = openResults.find(
+            (result): result is PromiseRejectedResult => result.status === 'rejected',
+          );
+          if (openFailure) throw openFailure.reason;
           openMs = rendererPerformanceElapsedMs(openStartedAt);
           if (shouldCancelMeasurement()) {
             measurementResult = 'cancelled';
             return { counts: null, result: measurementResult };
           }
-          configureFoliateView(
-            measureView,
-            readerSettingsRef.current,
-            readerThemeRef.current,
-            maxColumnCountRef.current,
-          );
 
-          for (const index of measurePendingSectionIndexes) {
-            if (shouldCancelMeasurement()) {
-              measurementResult = 'cancelled';
-              return { counts: null, result: measurementResult };
-            }
-            const section = sections[index];
-            const sectionStartedAt = performance.now();
-            const goToStartedAt = performance.now();
+          let queueCursor = 0;
+          let completedSections = 0;
+          const runWorker = async (workerView: FoliateViewElement) => {
+            try {
+              while (!shouldStopWorkers()) {
+                const cursor = queueCursor;
+                if (cursor >= measurePendingSectionIndexes.length) return;
+                queueCursor += 1;
+                const index = measurePendingSectionIndexes[cursor];
+                if (index === undefined) return;
+                const section = sections[index];
+                const sectionStartedAt = performance.now();
+                const goToStartedAt = performance.now();
 
-            const goToMethod = await goToFoliateMeasureSection(measureView, index);
-            const goToMs = rendererPerformanceElapsedMs(goToStartedAt);
-            const pageInfoTiming: FoliatePageInfoWaitTiming = {
-              assetWaitMs: 0,
-              fontWaitMs: 0,
-              imageWaitMs: 0,
-              pendingImageCount: 0,
-              frameWaitMs: 0,
-              frameWaitCount: 0,
-              matched: false,
-              matchedAfterAssets: false,
-              synthesized: false,
-              observedPageInfo: null,
-              contentIndexes: [],
-              elapsedMs: 0,
-            };
-            const nextPageInfo = await waitForFoliatePageInfo(measureView, index, pageInfoTiming);
-            if (shouldCancelMeasurement()) {
-              measurementResult = 'cancelled';
-              return { counts: null, result: measurementResult };
-            }
+                const goToMethod = await goToFoliateMeasureSection(workerView, index);
+                const goToMs = rendererPerformanceElapsedMs(goToStartedAt);
+                const pageInfoTiming: FoliatePageInfoWaitTiming = {
+                  assetWaitMs: 0,
+                  fontWaitMs: 0,
+                  imageWaitMs: 0,
+                  pendingImageCount: 0,
+                  frameWaitMs: 0,
+                  frameWaitCount: 0,
+                  matched: false,
+                  matchedAfterAssets: false,
+                  synthesized: false,
+                  observedPageInfo: null,
+                  contentIndexes: [],
+                  elapsedMs: 0,
+                };
+                const nextPageInfo = await waitForFoliatePageInfo(
+                  workerView,
+                  index,
+                  pageInfoTiming,
+                );
+                if (shouldStopWorkers()) return;
 
-            counts[index] = Math.max(1, nextPageInfo?.pageCount ?? 1);
-            const nextCounts = [...counts];
-            ebookSectionPageCountsCache.set(cacheKey, nextCounts);
-            let sectionIdleYieldMs = 0;
-            if ((sectionTimings.length + 1) % EBOOK_PAGINATION_SECTION_YIELD_INTERVAL === 0) {
-              const idleStartedAt = performance.now();
-              await waitForFoliateIdle();
-              sectionIdleYieldMs = rendererPerformanceElapsedMs(idleStartedAt);
-              idleYieldMs += sectionIdleYieldMs;
-              if (shouldCancelMeasurement()) {
-                measurementResult = 'cancelled';
-                return { counts: null, result: measurementResult };
+                counts[index] = Math.max(1, nextPageInfo?.pageCount ?? 1);
+                const nextCounts = [...counts];
+                ebookSectionPageCountsCache.set(cacheKey, nextCounts);
+                completedSections += 1;
+                let sectionIdleYieldMs = 0;
+                if (completedSections % EBOOK_PAGINATION_SECTION_YIELD_INTERVAL === 0) {
+                  const idleStartedAt = performance.now();
+                  await waitForFoliateIdle();
+                  sectionIdleYieldMs = rendererPerformanceElapsedMs(idleStartedAt);
+                  idleYieldMs += sectionIdleYieldMs;
+                  if (shouldStopWorkers()) return;
+                }
+                sectionTimings.push({
+                  elapsedMs: rendererPerformanceElapsedMs(sectionStartedAt),
+                  index,
+                  pageCount: counts[index] ?? 1,
+                  goToMs,
+                  goToMethod,
+                  pageInfoWaitMs: pageInfoTiming.elapsedMs,
+                  assetWaitMs: pageInfoTiming.assetWaitMs,
+                  fontWaitMs: pageInfoTiming.fontWaitMs,
+                  imageWaitMs: pageInfoTiming.imageWaitMs,
+                  pendingImageCount: pageInfoTiming.pendingImageCount,
+                  frameWaitMs: pageInfoTiming.frameWaitMs,
+                  frameWaitCount: pageInfoTiming.frameWaitCount,
+                  pageInfoMatched: pageInfoTiming.matched,
+                  pageInfoMatchedAfterAssets: pageInfoTiming.matchedAfterAssets,
+                  pageInfoSynthesized: pageInfoTiming.synthesized,
+                  observedSectionIndex: pageInfoTiming.matched
+                    ? undefined
+                    : (pageInfoTiming.observedPageInfo?.sectionIndex ?? null),
+                  observedPageIndex: pageInfoTiming.matched
+                    ? undefined
+                    : (pageInfoTiming.observedPageInfo?.pageIndex ?? null),
+                  observedPageCount: pageInfoTiming.matched
+                    ? undefined
+                    : (pageInfoTiming.observedPageInfo?.pageCount ?? null),
+                  contentIndexes: pageInfoTiming.matched
+                    ? undefined
+                    : pageInfoTiming.contentIndexes,
+                  sectionId: typeof section?.id === 'string' ? section.id : undefined,
+                  sectionLinear: section?.linear,
+                  sectionSize: typeof section?.size === 'number' ? section.size : undefined,
+                  idleYieldMs: sectionIdleYieldMs,
+                });
               }
+            } catch (error) {
+              workerFailed = true;
+              throw error;
             }
-            sectionTimings.push({
-              elapsedMs: rendererPerformanceElapsedMs(sectionStartedAt),
-              index,
-              pageCount: counts[index] ?? 1,
-              goToMs,
-              goToMethod,
-              pageInfoWaitMs: pageInfoTiming.elapsedMs,
-              assetWaitMs: pageInfoTiming.assetWaitMs,
-              fontWaitMs: pageInfoTiming.fontWaitMs,
-              imageWaitMs: pageInfoTiming.imageWaitMs,
-              pendingImageCount: pageInfoTiming.pendingImageCount,
-              frameWaitMs: pageInfoTiming.frameWaitMs,
-              frameWaitCount: pageInfoTiming.frameWaitCount,
-              pageInfoMatched: pageInfoTiming.matched,
-              pageInfoMatchedAfterAssets: pageInfoTiming.matchedAfterAssets,
-              pageInfoSynthesized: pageInfoTiming.synthesized,
-              observedSectionIndex: pageInfoTiming.matched
-                ? undefined
-                : (pageInfoTiming.observedPageInfo?.sectionIndex ?? null),
-              observedPageIndex: pageInfoTiming.matched
-                ? undefined
-                : (pageInfoTiming.observedPageInfo?.pageIndex ?? null),
-              observedPageCount: pageInfoTiming.matched
-                ? undefined
-                : (pageInfoTiming.observedPageInfo?.pageCount ?? null),
-              contentIndexes: pageInfoTiming.matched ? undefined : pageInfoTiming.contentIndexes,
-              sectionId: typeof section?.id === 'string' ? section.id : undefined,
-              sectionLinear: section?.linear,
-              sectionSize: typeof section?.size === 'number' ? section.size : undefined,
-              idleYieldMs: sectionIdleYieldMs,
-            });
-          }
+          };
+          const workerResults = await Promise.allSettled(measureViews.map(runWorker));
+          const workerFailure = workerResults.find(
+            (result): result is PromiseRejectedResult => result.status === 'rejected',
+          );
+          if (workerFailure) throw workerFailure.reason;
           if (!shouldCancelMeasurement()) {
             dispatch({ type: 'pageCountsMeasured', counts: [...counts] });
             return { counts: [...counts], result: measurementResult };
@@ -519,9 +565,11 @@ export function useEbookPaginationMeasurement({
             sectionCount: sections.length,
             sectionTimings,
           });
-          closeFoliateView(measureView);
-          measureView?.remove();
-          if (measureHostElement.firstChild === measureView) measureHostElement.replaceChildren();
+          for (const view of measureViews) {
+            closeFoliateView(view);
+            view.remove();
+          }
+          measureViews.length = 0;
         }
       }
 
@@ -529,9 +577,10 @@ export function useEbookPaginationMeasurement({
         cancelled = true;
         cancelReason ??= 'effect_cleanup';
         window.clearTimeout(timer);
-        closeFoliateView(measureView);
-        measureView?.remove();
-        if (measureHost.firstChild === measureView) measureHost.replaceChildren();
+        for (const view of measureViews) {
+          closeFoliateView(view);
+          view.remove();
+        }
       };
     },
     [ebookFileRef, maxColumnCountRef, readerSettingsRef, readerThemeRef, viewRef],

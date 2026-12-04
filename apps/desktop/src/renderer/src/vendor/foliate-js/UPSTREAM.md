@@ -28,12 +28,18 @@ instead of kept compatible. Performance changes need a before/after run of
   parser that inflates small entries (<= 96 KiB, e.g. XHTML/CSS/OPF) synchronously with pre-sized
   `fflate` and larger entries (images) in parallel via native `DecompressionStream('deflate-raw')`
   without intermediate `Blob` copies, with `WeakMap<File>` loader sharing across visible and
-  background pagination views and a bounded 24 MiB LRU cache (falling back to `zip.js` with 1 MiB
-  chunks for ZIP64, encrypted, or Info-ZIP Unicode Path `0x7075` archives).
+  background pagination views, a bounded 64 MiB LRU cache, and a shared raster image dimension cache
+  (falling back to `zip.js` with 1 MiB chunks for ZIP64, encrypted, or Info-ZIP Unicode Path
+  `0x7075` archives).
+- `epub.js`, `view.js`: support `{ measureOnly: true }` in `open()`/`init()` so hidden background
+  pagination skips progress/overlay/media-overlay setup and replaces raster images with exact-aspect
+  inline SVG placeholders derived from image headers without full bitmap decoding or cache eviction.
 - `epub.js`: O(1) `manifestByHref` lookup, in-flight `loadItem` deduplication for non-recursive leaf
   assets, single-pass DOM resource discovery, parallel `Promise.all` replacement for leaf assets
   with sequential replacement for recursive resources (stylesheets, SVGs, scripts), and avoiding
   double-wrapping `Blob` instances in `createURL`.
-- `paginator.js`: remove the redundant `display: 'none'` toggle in `View.load()` and batch
-  `getComputedStyle()` reads before inline style writes in `setImageSize()` to avoid N forced layouts.
+- `paginator.js`: remove the redundant `display: 'none'` toggle in `View.load()`, batch
+  `getComputedStyle()` reads before inline style writes in `setImageSize()` to avoid N forced
+  layouts, and prefetch the next linear section's Blob URL when reaching the last page of a section
+  (unloading stale prefetches on navigation or `destroy()`).
 - `view.d.ts`: types for the parts of the API the reader calls.

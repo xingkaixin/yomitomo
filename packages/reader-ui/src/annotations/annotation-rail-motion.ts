@@ -63,11 +63,14 @@ export function animateRailChanges(
   noteElements: Map<string, HTMLElement>,
   { animateMoves }: { animateMoves: boolean },
 ) {
+  if (noteElements.size === 0 || previousItems.size === 0) return;
+
   for (const item of items) {
-    const previous = previousItems.get(item.annotation.id);
-    if (previous === item) continue;
     const element = noteElements.get(item.annotation.id);
     if (typeof element?.animate !== 'function') continue;
+
+    const previous = previousItems.get(item.annotation.id);
+    if (previous === item) continue;
 
     // A card that changes rails would otherwise cross the whole article.
     if (!previous || previous.railSide !== item.railSide) {

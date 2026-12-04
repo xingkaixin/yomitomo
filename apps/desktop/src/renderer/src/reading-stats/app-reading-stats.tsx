@@ -43,10 +43,6 @@ const statsLoadPhases = {
 
 export { preloadReadingStatsFirstPaintData };
 
-export function preloadReadingStatsDeferredModules() {
-  return loadReadingStatsChart();
-}
-
 export function ReadingStatsPanel({
   agents = [],
   articles,

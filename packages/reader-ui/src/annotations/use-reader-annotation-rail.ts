@@ -13,7 +13,23 @@ import { useInterval } from '../hooks/use-interval';
 import { useMountEffect } from '../hooks/use-mount-effect';
 
 const RAIL_PAINT_OVERSCAN_PX = 1000;
+const RAIL_MOUNT_OVERSCAN_PX = 1400;
+const RAIL_MOUNT_SAFE_MARGIN_PX = 700;
+const DEFAULT_ESTIMATED_CARD_HEIGHT = 240;
 const FILTERED_NOTE_EXIT_MS = 190;
+
+type ViewportBand = {
+  bottom: number;
+  top: number;
+};
+
+function initialViewportBand(): ViewportBand {
+  const height = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 900;
+  return {
+    top: -RAIL_MOUNT_OVERSCAN_PX,
+    bottom: height + RAIL_MOUNT_OVERSCAN_PX,
+  };
+}
 
 function stringArraysEqual(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((item, index) => item === right[index]);
@@ -34,6 +50,7 @@ type RailState = {
   noteHeights: Record<string, number>;
   sourceIds: string[];
   stackFrontId: string | null;
+  viewportBand: ViewportBand;
   visibleIds: string[];
 };
 
@@ -41,7 +58,8 @@ type RailEvent =
   | { type: 'exitTicked' }
   | { type: 'noteHeightsMeasured'; heights: Iterable<[string, number]> }
   | { type: 'railAnnotationsChanged'; sourceIds: string[]; visibleIds: string[] }
-  | { type: 'stackFrontChanged'; annotationId: string };
+  | { type: 'stackFrontChanged'; annotationId: string }
+  | { type: 'viewportMoved'; height: number; top: number };
 
 function railReducer(state: RailState, event: RailEvent): RailState {
   switch (event.type) {
@@ -85,6 +103,21 @@ function railReducer(state: RailState, event: RailEvent): RailState {
     }
     case 'stackFrontChanged':
       return { ...state, stackFrontId: event.annotationId };
+    case 'viewportMoved': {
+      if (event.height <= 0) return state;
+      const safeTop = event.top - RAIL_MOUNT_SAFE_MARGIN_PX;
+      const safeBottom = event.top + event.height + RAIL_MOUNT_SAFE_MARGIN_PX;
+      if (state.viewportBand.top <= safeTop && state.viewportBand.bottom >= safeBottom) {
+        return state;
+      }
+      return {
+        ...state,
+        viewportBand: {
+          top: event.top - RAIL_MOUNT_OVERSCAN_PX,
+          bottom: event.top + event.height + RAIL_MOUNT_OVERSCAN_PX,
+        },
+      };
+    }
   }
 }
 
@@ -103,6 +136,7 @@ function initialRailState({
       noteHeights: {},
       sourceIds,
       stackFrontId: null,
+      viewportBand: initialViewportBand(),
       visibleIds,
     },
     { type: 'railAnnotationsChanged', sourceIds, visibleIds },
@@ -121,9 +155,11 @@ export type UseReaderAnnotationRailOptions = {
   annotationRailLayout?: AnnotationRailLayout;
   annotations: Annotation[];
   boxes: HighlightBox[];
+  canvasRef?: React.RefObject<HTMLElement | null>;
   filteredAnnotations: Annotation[];
   noteRefs: React.MutableRefObject<Map<string, HTMLElement>>;
   onAnnotationLayoutChange?: () => void;
+  surfaceRef?: React.RefObject<HTMLElement | null>;
 };
 
 export type ReaderAnnotationRailState = {
@@ -131,6 +167,7 @@ export type ReaderAnnotationRailState = {
   exitingAnnotationIds: Set<string>;
   /** Attach to an element that contains the rail; reports rail layout changes after each commit. */
   layoutChangeRef: (element: HTMLElement | null) => void;
+  mountedAnnotationRailItems: ReturnType<typeof buildAnnotationRailItems>;
   noteRefForAnnotation: (annotationId: string) => (element: HTMLElement | null) => void;
   visibleAnnotationIds: Set<string>;
   visibleAnnotations: Annotation[];
@@ -142,9 +179,11 @@ export function useReaderAnnotationRail({
   annotationRailLayout,
   annotations,
   boxes,
+  canvasRef,
   filteredAnnotations,
   noteRefs,
   onAnnotationLayoutChange,
+  surfaceRef,
 }: UseReaderAnnotationRailOptions): ReaderAnnotationRailState {
   const visibleAnnotations = filteredAnnotations;
   const visibleAnnotationIds = React.useMemo(
@@ -177,7 +216,7 @@ export function useReaderAnnotationRail({
   if (activeId && rail.stackFrontId !== activeId) {
     dispatch({ type: 'stackFrontChanged', annotationId: activeId });
   }
-  const { exitingIds, ids: railIds, noteHeights } = rail;
+  const { exitingIds, ids: railIds, noteHeights, viewportBand } = rail;
   // Clearing the selection releases the highlight only; the stack keeps its order instead of reshuffling.
   const stackFrontId = activeId ?? rail.stackFrontId;
   const noteElementsRef = React.useRef(new Map<string, HTMLElement>());
@@ -243,15 +282,67 @@ export function useReaderAnnotationRail({
     );
   }, [stackFrontId, documentAnnotationRailLayout, boxes, exitingIds, noteHeights, railAnnotations]);
 
+  const mountedAnnotationRailItems = React.useMemo(() => {
+    if (!annotationRailLayout || annotationRailLayout.mode === 'stacked') {
+      return annotationRailItems;
+    }
+    return annotationRailItems.filter((item) => {
+      const id = item.annotation.id;
+      if (id === activeId || exitingIds.has(id)) return true;
+      const height = noteHeights[id] ?? DEFAULT_ESTIMATED_CARD_HEIGHT;
+      const itemTop = Math.min(item.top, item.anchorTop);
+      const itemBottom = Math.max(item.top + height, item.anchorTop);
+      return itemTop <= viewportBand.bottom && itemBottom >= viewportBand.top;
+    });
+  }, [
+    activeId,
+    annotationRailItems,
+    annotationRailLayout?.mode,
+    exitingIds,
+    noteHeights,
+    viewportBand,
+  ]);
+
   useInterval(
     () => dispatch({ type: 'exitTicked' }),
     exitingIds.size > 0 ? FILTERED_NOTE_EXIT_MS : null,
   );
 
-  useMountEffect(() => () => {
-    noteResizeObserverRef.current?.disconnect();
-    noteViewportObserverRef.current?.disconnect();
-    if (noteHeightFrameRef.current) window.cancelAnimationFrame(noteHeightFrameRef.current);
+  useMountEffect(() => {
+    const surface = surfaceRef?.current;
+    let viewportFrame = 0;
+    const syncViewport = () => {
+      viewportFrame = 0;
+      const currentSurface = surfaceRef?.current;
+      if (!currentSurface) return;
+      const canvasOffsetTop = canvasRef?.current?.offsetTop ?? 0;
+      dispatch({
+        type: 'viewportMoved',
+        top: currentSurface.scrollTop - canvasOffsetTop,
+        height: currentSurface.clientHeight,
+      });
+    };
+    const scheduleViewportSync = () => {
+      if (viewportFrame) return;
+      viewportFrame = window.requestAnimationFrame(syncViewport);
+    };
+
+    syncViewport();
+    surface?.addEventListener('scroll', scheduleViewportSync, { passive: true });
+    let surfaceResizeObserver: ResizeObserver | null = null;
+    if (surface && typeof ResizeObserver !== 'undefined') {
+      surfaceResizeObserver = new ResizeObserver(scheduleViewportSync);
+      surfaceResizeObserver.observe(surface);
+    }
+
+    return () => {
+      if (viewportFrame) window.cancelAnimationFrame(viewportFrame);
+      surface?.removeEventListener('scroll', scheduleViewportSync);
+      surfaceResizeObserver?.disconnect();
+      noteResizeObserverRef.current?.disconnect();
+      noteViewportObserverRef.current?.disconnect();
+      if (noteHeightFrameRef.current) window.cancelAnimationFrame(noteHeightFrameRef.current);
+    };
   });
 
   const flushPendingNoteHeights = React.useCallback(() => {
@@ -357,13 +448,26 @@ export function useReaderAnnotationRail({
     [annotationRailItems, annotationRailLayout?.mode, noteHeights],
   );
 
-  return {
-    annotationRailItems,
-    exitingAnnotationIds: exitingIds,
-    layoutChangeRef,
-    noteRefForAnnotation,
-    visibleAnnotationIds,
-    visibleAnnotations,
-    visibleRailAnnotations,
-  };
+  return React.useMemo(
+    () => ({
+      annotationRailItems,
+      exitingAnnotationIds: exitingIds,
+      layoutChangeRef,
+      mountedAnnotationRailItems,
+      noteRefForAnnotation,
+      visibleAnnotationIds,
+      visibleAnnotations,
+      visibleRailAnnotations,
+    }),
+    [
+      annotationRailItems,
+      exitingIds,
+      layoutChangeRef,
+      mountedAnnotationRailItems,
+      noteRefForAnnotation,
+      visibleAnnotationIds,
+      visibleAnnotations,
+      visibleRailAnnotations,
+    ],
+  );
 }

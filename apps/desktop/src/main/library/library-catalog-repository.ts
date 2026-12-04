@@ -49,8 +49,7 @@ export function readLibraryCatalogRows(
 ): LibraryCatalogListResult {
   const input = normalizeInput(rawInput);
   const offset = (input.page - 1) * input.pageSize;
-  const itemCounts = readItemCounts(database);
-  const tableCounts = readAuxTableCounts(database);
+  const { itemCounts, tableCounts } = readCatalogCountsCached(database);
   const unfilteredCount = readUnfilteredCount(database, input, itemCounts, tableCounts);
   const page = canUseRecentTopKFastPath(input, offset)
     ? readRecentCatalogPageFast(
@@ -88,6 +87,73 @@ type AuxTableCounts = {
   collectionMembers: number;
   pins: number;
 };
+
+type SqliteVersionClient = {
+  pragma: (source: string, options?: { simple?: boolean }) => unknown;
+  prepare: (sql: string) => { get: () => unknown };
+};
+
+type CachedCatalogCounts = {
+  dataVersion: unknown;
+  itemCounts: LibraryCatalogItemCounts;
+  tableCounts: AuxTableCounts;
+  totalChanges: unknown;
+  totalChangesStmt: { get: () => unknown };
+};
+
+const catalogCountsCache = new WeakMap<object, CachedCatalogCounts>();
+
+function sqliteVersionClient(database: StoreDatabase): SqliteVersionClient | null {
+  const client = (database as { $client?: unknown }).$client;
+  if (
+    client &&
+    typeof client === 'object' &&
+    'pragma' in client &&
+    'prepare' in client &&
+    typeof (client as SqliteVersionClient).pragma === 'function' &&
+    typeof (client as SqliteVersionClient).prepare === 'function'
+  ) {
+    return client as SqliteVersionClient;
+  }
+  return null;
+}
+
+function readCatalogCountsCached(database: StoreDatabase): {
+  itemCounts: LibraryCatalogItemCounts;
+  tableCounts: AuxTableCounts;
+} {
+  const client = sqliteVersionClient(database);
+  if (!client) {
+    return {
+      itemCounts: readItemCounts(database),
+      tableCounts: readAuxTableCounts(database),
+    };
+  }
+  const cached = catalogCountsCache.get(client);
+  const totalChangesStmt =
+    cached?.totalChangesStmt ?? client.prepare('select total_changes() as c');
+  const dataVersion = client.pragma('data_version', { simple: true });
+  const totalChanges = (totalChangesStmt.get() as { c?: unknown } | undefined)?.c;
+  if (cached && cached.dataVersion === dataVersion && cached.totalChanges === totalChanges) {
+    return {
+      itemCounts: { ...cached.itemCounts },
+      tableCounts: cached.tableCounts,
+    };
+  }
+  const itemCounts = readItemCounts(database);
+  const tableCounts = readAuxTableCounts(database);
+  catalogCountsCache.set(client, {
+    dataVersion,
+    itemCounts,
+    tableCounts,
+    totalChanges,
+    totalChangesStmt,
+  });
+  return {
+    itemCounts: { ...itemCounts },
+    tableCounts,
+  };
+}
 
 function readAuxTableCounts(database: StoreDatabase): AuxTableCounts {
   const row = database.get<AuxTableCounts>(sql`
@@ -589,9 +655,19 @@ function readCatalogPage(
   const hasCollections = showsCollections(input) && tableCounts.collections > 0;
   const selects: SQL[] = [];
   const singleArticleFts = ftsMatchQuery !== null && hasArticles && !hasWeRead && !hasCollections;
+  const hasEbooks = itemCounts.ebook > 0;
   if (hasArticles) {
     selects.push(
-      articleCandidateSelect(database, input, ftsMatchQuery, hasPins, hasMembers, singleArticleFts),
+      articleCandidateSelect(
+        database,
+        input,
+        ftsMatchQuery,
+        hasPins,
+        hasMembers,
+        singleArticleFts,
+        hasEbooks,
+        itemCounts,
+      ),
     );
   }
   if (hasWeRead) {
@@ -733,7 +809,8 @@ function articleSourceFilter(
   return inArray(schema.articles.sourceType, sources);
 }
 
-function articleDisplayTitleSql() {
+function articleDisplayTitleSql(hasEbooks = true) {
+  if (!hasEbooks) return sql`${schema.articles.title}`;
   return sql`case when ${schema.articles.sourceType} = 'ebook' then coalesce(nullif(json_extract(${schema.articles.ebookMetadata}, '$.displayTitle'), ''), ${schema.articles.title}) else ${schema.articles.title} end`;
 }
 
@@ -744,6 +821,8 @@ function articleCandidateSelect(
   hasPins: boolean,
   hasMembers: boolean,
   singleArticleFts: boolean,
+  hasEbooks: boolean,
+  itemCounts: LibraryCatalogItemCounts,
 ) {
   const pinned = hasPins
     ? sql`case when ${schema.libraryPins.targetId} is null then 0 else 1 end`
@@ -753,14 +832,14 @@ function articleCandidateSelect(
         on ${schema.libraryPins.targetKind} = ${'article'}
         and ${schema.libraryPins.targetId} = ${schema.articles.id}`
     : sql``;
-  const title = articleDisplayTitleSql();
+  const title = articleDisplayTitleSql(hasEbooks);
   const sourceCondition = articleSourceFilter(input.articleSources);
   const readingProgress = needsReadingProgress(input) ? articleReadingProgressSql() : sql`0.0`;
   const annotationCount = needsAnnotationCount(input) ? articleAnnotationCountSql() : sql`0`;
   const statusFilter = articleStatusFilterSql(input.status);
   const searchFilter = ftsMatchQuery
     ? undefined
-    : articleFallbackSearchCondition(schema.articles, input.query);
+    : articleFallbackSearchCondition(schema.articles, input.query, itemCounts);
   const scopeFilter = hasMembers ? articleScopeCondition(database, input) : undefined;
   const ftsSource =
     ftsMatchQuery && singleArticleFts
@@ -1167,20 +1246,28 @@ function ftsMatchExpression(query: string): string | null {
 function articleFallbackSearchCondition(
   table: typeof schema.articles | typeof memberArticle,
   query: string,
+  itemCounts?: LibraryCatalogItemCounts,
 ): SQL | undefined {
   const matcher = createTextMatcher(query);
   if (!matcher) return undefined;
-  return or(
+  const conditions: Array<SQL | undefined> = [
     matcher(table.title),
     matcher(table.byline),
     matcher(table.siteName),
     matcher(table.excerpt),
     matcher(table.url),
     matcher(table.canonicalUrl),
-    and(eq(table.sourceType, 'ebook'), matcher(table.ebookMetadata)),
-    and(eq(table.sourceType, 'pdf'), matcher(table.pdfMetadata)),
-    and(eq(table.sourceType, 'text'), matcher(table.textMetadata)),
-  );
+  ];
+  if (!itemCounts || itemCounts.ebook > 0) {
+    conditions.push(and(eq(table.sourceType, 'ebook'), matcher(table.ebookMetadata)));
+  }
+  if (!itemCounts || itemCounts.pdf > 0) {
+    conditions.push(and(eq(table.sourceType, 'pdf'), matcher(table.pdfMetadata)));
+  }
+  if (!itemCounts || itemCounts.text > 0) {
+    conditions.push(and(eq(table.sourceType, 'text'), matcher(table.textMetadata)));
+  }
+  return or(...conditions);
 }
 
 function weReadFallbackSearchCondition(

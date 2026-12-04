@@ -175,6 +175,7 @@ export type AppSessionStoreApi = StoreApi<AppSessionState>;
 export function createAppSessionStore(
   desktopStore: DesktopStoreApi,
   options: {
+    initialPageSize?: number;
     onWeReadStateSynced?: (state: WeReadState) => void;
   } = {},
 ): AppSessionStoreApi {
@@ -299,7 +300,7 @@ export function createAppSessionStore(
     return {
       libraryQuery: createLibraryQuerySessionState({
         activeCollectionId: null,
-        pageSize: 12,
+        pageSize: options.initialPageSize ?? 12,
         searchQuery: '',
         selectedTypes: new Set(),
       }),

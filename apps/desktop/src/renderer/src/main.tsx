@@ -69,7 +69,11 @@ import { useAppUpdateState } from './shell/use-app-update-state';
 import { ensureAppI18nLanguage, initializeAppI18n } from './i18n/app-i18n';
 import { readCachedUiLanguage } from './i18n/app-language-cache';
 import { AppIslandHost } from './shell/app-island-host';
-import { libraryCatalogInput } from './reading-library/library-query-session';
+import {
+  libraryCatalogInput,
+  readStartupLibraryPrefetchPageSize,
+  syncStartupLibraryPrefetchHint,
+} from './reading-library/library-query-session';
 import { prefetchLibraryCatalog } from './reading-library/use-library-catalog';
 import { applyWeReadLibraryState } from './reading-library/use-weread-library-session';
 import './styles.css';
@@ -452,7 +456,9 @@ const AnnotationSedimentationWindowApp = lazy(() =>
 function createMainWindow() {
   const desktopStore = createDesktopStore();
   const queryClient = createAppQueryClient();
+  const startupPrefetchPageSize = readStartupLibraryPrefetchPageSize();
   const sessionStore = createAppSessionStore(desktopStore, {
+    initialPageSize: startupPrefetchPageSize ?? undefined,
     onWeReadStateSynced: (state) => {
       void applyWeReadLibraryState(queryClient, state, () => {
         const current = desktopStore.getState().store;
@@ -471,10 +477,26 @@ function createMainWindow() {
   });
   const unbindSettingsDraftEvents = bindSettingsDraftEvents(desktopStore, settingsDraftStore);
   void preloadReadingLibrary();
+  let lastPrefetchedKey: string | null = null;
+  const triggerCatalogPrefetch = () => {
+    if (!getDesktopApi().library?.catalog?.list) return;
+    const queryState = sessionStore.getState().libraryQuery;
+    const storeState = desktopStore.getState();
+    // Initial applyStore() advances revision from 0 to 1; pre-align so ReadingLibrary hits cache.
+    const targetRevision = storeState.store
+      ? storeState.libraryCatalogRevision
+      : storeState.libraryCatalogRevision + 1;
+    const key = `${queryState.pageSize}:${targetRevision}`;
+    if (lastPrefetchedKey === key) return;
+    lastPrefetchedKey = key;
+    void prefetchLibraryCatalog(queryClient, libraryCatalogInput(queryState), targetRevision);
+  };
+  if (startupPrefetchPageSize !== null) triggerCatalogPrefetch();
   void desktopStore
     .getState()
     .refreshStore()
     .then((loadedStore) => {
+      syncStartupLibraryPrefetchHint(loadedStore?.settings ?? null);
       if (
         !loadedStore ||
         !loadedStore.settings.onboardingCompletedAt ||
@@ -482,13 +504,7 @@ function createMainWindow() {
       ) {
         return;
       }
-      if (!getDesktopApi().library?.catalog?.list) return;
-      const queryState = sessionStore.getState().libraryQuery;
-      void prefetchLibraryCatalog(
-        queryClient,
-        libraryCatalogInput(queryState),
-        desktopStore.getState().libraryCatalogRevision,
-      );
+      triggerCatalogPrefetch();
     });
   import.meta.hot?.dispose(() => {
     unbindSettingsDraftEvents();

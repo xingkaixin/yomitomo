@@ -9,7 +9,7 @@ import type {
   LibraryPinPatch,
 } from '@yomitomo/shared';
 import { isRecord } from '@yomitomo/shared';
-import { getLogPath, logError, logInfo } from './app/logger';
+import { getLogPath, logError, logInfo, pruneLogFile } from './app/logger';
 import { configureDesktopAppStorage } from './app/app-environment';
 import { normalizeExternalUrlForOpen } from './app/external-url';
 import { claimDesktopAppInstance } from './app/desktop-app-instance';
@@ -95,6 +95,8 @@ let storeCollectionsModulePromise: Promise<typeof import('./store/store-collecti
 let persistenceModulesPromise: Promise<DesktopPersistenceModules> | null = null;
 let mainProcessRuntime: MainProcessRuntime | null = null;
 let backgroundRuntimeInitTimer: ReturnType<typeof setTimeout> | null = null;
+let deferredStartupWorkStarted = false;
+let deferredLogRetentionDays: number | undefined;
 let cancelBackgroundSqliteMaintenance: (() => void) | null = null;
 let readingMemoryRuntimesPromise: Promise<ReadingMemoryRuntimes> | null = null;
 let readingRelationsRuntime: ReadingRelationsRuntime | null = null;
@@ -363,8 +365,14 @@ void app.whenReady().then(async () => {
   if (!app.isPackaged && process.platform === 'darwin' && app.dock) app.dock.setIcon(appIconPath);
   const startupStoreInitialization = initializeStartupStore({
     getPersistenceModules: getStartupPersistenceModules,
+    onLogRetentionDays: (retentionDays) => {
+      deferredLogRetentionDays = retentionDays;
+    },
     recordStartupTiming,
     setSensitiveRendererEventsLocked,
+  });
+  void startupStoreInitialization.then((result) => {
+    if (result.ok) void getStoreCollectionsModule();
   });
   registerReadingMemoryIpc({
     getRuntimes: getReadingMemoryRuntimes,
@@ -386,7 +394,32 @@ void app.whenReady().then(async () => {
   await runStartupChromiumCacheCleanup();
   const windowLoadPromise = createWindow();
   await Promise.all([windowLoadPromise, startupStoreInitialization]);
+  // Defer menu installation, log pruning, and background runtimes until library.catalog_ready
+  // (with a fallback for onboarding/locked/error boots) so nothing competes with first paint.
+  backgroundRuntimeInitTimer = setTimeout(() => {
+    startDeferredStartupWork();
+  }, 1500);
+});
+
+function startDeferredStartupWork() {
+  if (deferredStartupWorkStarted || quitting) return;
+  deferredStartupWorkStarted = true;
+  if (backgroundRuntimeInitTimer) {
+    clearTimeout(backgroundRuntimeInitTimer);
+    backgroundRuntimeInitTimer = null;
+  }
+  const pruneStartedAt = performance.now();
+  recordStartupTiming('log.prune_start');
+  void pruneLogFile(deferredLogRetentionDays)
+    .then(() => {
+      recordStartupTiming('log.prune_success', { durationMs: elapsedMs(pruneStartedAt) });
+    })
+    .catch((error: unknown) => {
+      logError('log.prune_failed', error);
+      recordStartupTiming('log.prune_error', { durationMs: elapsedMs(pruneStartedAt) });
+    });
   void import('./app/app-menu').then(({ installAppMenu }) => {
+    if (quitting) return;
     installAppMenu({
       appName: 'Yomitomo',
       isPackaged: app.isPackaged,
@@ -396,54 +429,49 @@ void app.whenReady().then(async () => {
       logInfo,
     });
   });
-  // Defer background runtime & reading-memory module evaluation until after first paint so the
-  // main process stays dedicated to store:get, window.show, and the initial library catalog query.
-  backgroundRuntimeInitTimer = setTimeout(() => {
-    backgroundRuntimeInitTimer = null;
-    void Promise.all([
-      import('./app/main-process-runtime'),
-      getReadingMemoryRuntimes(),
-      import('./app/chromium-cache-maintenance'),
-    ])
-      .then(
-        ([
-          { startMainProcessRuntime },
-          readingMemoryRuntimes,
-          { scheduleChromiumCacheInspection },
-        ]) => {
-          if (quitting) return;
-          mainProcessRuntime = startMainProcessRuntime({
-            getPersistenceModules: async () => {
-              const [storeModelPricing, weReadRepository] = await Promise.all([
-                import('./store/store-model-pricing'),
-                import('./weread/weread-repository'),
-              ]);
-              return { storeModelPricing, weReadRepository };
-            },
-            getAppUpdaterModule,
-            getAppVersion: () => app.getVersion(),
-            sendWeReadStateUpdated,
-            elapsedMs,
-            logInfo,
-            logError,
-            readingMemoryControls: readingMemoryRuntimes.controls,
-          });
-          cancelBackgroundSqliteMaintenance?.();
-          cancelBackgroundSqliteMaintenance = scheduleBackgroundSqliteMaintenance({
-            logInfo,
-            logError,
-          });
-          void resumePendingAssistantRuns().catch((error: unknown) =>
-            logError('assistant_session.resume_failed', error),
-          );
-          scheduleChromiumCacheInspection({ logger: { info: logInfo, error: logError } });
-        },
-      )
-      .catch((error: unknown) => {
-        logError('main_runtime.deferred_start_failed', error);
-      });
-  }, 150);
-});
+  void Promise.all([
+    import('./app/main-process-runtime'),
+    getReadingMemoryRuntimes(),
+    import('./app/chromium-cache-maintenance'),
+  ])
+    .then(
+      ([
+        { startMainProcessRuntime },
+        readingMemoryRuntimes,
+        { scheduleChromiumCacheInspection },
+      ]) => {
+        if (quitting) return;
+        mainProcessRuntime = startMainProcessRuntime({
+          getPersistenceModules: async () => {
+            const [storeModelPricing, weReadRepository] = await Promise.all([
+              import('./store/store-model-pricing'),
+              import('./weread/weread-repository'),
+            ]);
+            return { storeModelPricing, weReadRepository };
+          },
+          getAppUpdaterModule,
+          getAppVersion: () => app.getVersion(),
+          sendWeReadStateUpdated,
+          elapsedMs,
+          logInfo,
+          logError,
+          readingMemoryControls: readingMemoryRuntimes.controls,
+        });
+        cancelBackgroundSqliteMaintenance?.();
+        cancelBackgroundSqliteMaintenance = scheduleBackgroundSqliteMaintenance({
+          logInfo,
+          logError,
+        });
+        void resumePendingAssistantRuns().catch((error: unknown) =>
+          logError('assistant_session.resume_failed', error),
+        );
+        scheduleChromiumCacheInspection({ logger: { info: logInfo, error: logError } });
+      },
+    )
+    .catch((error: unknown) => {
+      logError('main_runtime.deferred_start_failed', error);
+    });
+}
 
 app.on('window-all-closed', () => {
   if (ownsDesktopAppInstance && process.platform !== 'darwin') app.quit();
@@ -678,10 +706,12 @@ function recordPerformanceTiming(input: unknown) {
   if (!isRecord(input)) return;
   const event = typeof input.event === 'string' ? input.event : '';
   if (!/^[a-z0-9_.:-]+$/i.test(event)) return;
-  logInfo(
-    `performance.${event.replace(/^performance\./, '')}`,
-    isRecord(input.data) ? input.data : {},
-  );
+  const normalizedEvent = event.replace(/^performance\./, '');
+  logInfo(`performance.${normalizedEvent}`, isRecord(input.data) ? input.data : {});
+  if (normalizedEvent === 'startup.library.catalog_ready' && !deferredStartupWorkStarted) {
+    // Schedule on the next tick so the startup log and renderer paint settle first.
+    setTimeout(startDeferredStartupWork, 0);
+  }
 }
 
 function recordStartupTiming(event: string, data: Record<string, unknown> = {}) {

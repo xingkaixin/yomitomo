@@ -738,15 +738,124 @@ class Resources {
     }
 }
 
+const RASTER_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+const readRasterImageDimensions = (bytes, mediaType) => {
+    if (!bytes || bytes.byteLength < 10) return null
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    if (
+        (mediaType === 'image/png' || (bytes[0] === 0x89 && bytes[1] === 0x50)) &&
+        bytes.byteLength >= 24 &&
+        bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+    ) {
+        const width = view.getUint32(16, false)
+        const height = view.getUint32(20, false)
+        if (width <= 0 || height <= 0) return null
+        // Fall back to browser decoding when an eXIf chunk is present so EXIF orientation applies.
+        let offset = 8
+        while (offset + 12 <= bytes.byteLength) {
+            const length = view.getUint32(offset, false)
+            const chunkType = view.getUint32(offset + 4, false)
+            if (chunkType === 0x65584966) return null
+            if (chunkType === 0x49454e44) break
+            if (length > bytes.byteLength - offset - 12) break
+            offset += 12 + length
+        }
+        return { width, height }
+    }
+    if (
+        (mediaType === 'image/gif' || (bytes[0] === 0x47 && bytes[1] === 0x49)) &&
+        bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46
+    ) {
+        const width = view.getUint16(6, true)
+        const height = view.getUint16(8, true)
+        return width > 0 && height > 0 ? { width, height } : null
+    }
+    if (
+        bytes.byteLength >= 30 &&
+        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+    ) {
+        const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15])
+        if (chunk === 'VP8X') {
+            if ((bytes[20] & 0x08) !== 0) return null
+            const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16))
+            const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16))
+            return width > 0 && height > 0 ? { width, height } : null
+        }
+        if (chunk === 'VP8L' && bytes[20] === 0x2f) {
+            const bits = view.getUint32(21, true)
+            const width = (bits & 0x3fff) + 1
+            const height = ((bits >> 14) & 0x3fff) + 1
+            return width > 0 && height > 0 ? { width, height } : null
+        }
+        if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+            const width = view.getUint16(26, true) & 0x3fff
+            const height = view.getUint16(28, true) & 0x3fff
+            return width > 0 && height > 0 ? { width, height } : null
+        }
+    }
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+        let offset = 2
+        let dimensions = null
+        while (offset + 2 <= bytes.byteLength) {
+            if (bytes[offset] !== 0xff) break
+            while (offset < bytes.byteLength && bytes[offset] === 0xff) offset += 1
+            if (offset >= bytes.byteLength) break
+            const marker = bytes[offset]
+            offset += 1
+            if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+                continue
+            }
+            if (marker === 0xd9 || marker === 0xda) break
+            if (offset + 2 > bytes.byteLength) break
+            const size = view.getUint16(offset, false)
+            if (size < 2 || offset + size > bytes.byteLength) break
+            // Fall back to the real image for EXIF JPEGs so Chromium applies EXIF orientation.
+            if (
+                marker === 0xe1 &&
+                size >= 8 &&
+                bytes[offset + 2] === 0x45 &&
+                bytes[offset + 3] === 0x78 &&
+                bytes[offset + 4] === 0x69 &&
+                bytes[offset + 5] === 0x66 &&
+                bytes[offset + 6] === 0x00 &&
+                bytes[offset + 7] === 0x00
+            ) {
+                return null
+            }
+            if (
+                !dimensions &&
+                ((marker >= 0xc0 && marker <= 0xc3) ||
+                    (marker >= 0xc5 && marker <= 0xc7) ||
+                    (marker >= 0xc9 && marker <= 0xcb) ||
+                    (marker >= 0xcd && marker <= 0xcf))
+            ) {
+                if (offset + 7 <= bytes.byteLength) {
+                    const height = view.getUint16(offset + 3, false)
+                    const width = view.getUint16(offset + 5, false)
+                    if (width > 0 && height > 0) dimensions = { width, height }
+                }
+            }
+            offset += size
+        }
+        return dimensions
+    }
+    return null
+}
+
 class Loader {
     #cache = new Map()
     #pending = new Map()
     #children = new Map()
     #refCount = new Map()
     eventTarget = new EventTarget()
-    constructor({ loadText, loadBlob, resources }) {
+    constructor({ loadText, loadBlob, loadBytes, imageDimensionsCache, measureOnly = false, resources }) {
         this.loadText = loadText
         this.loadBlob = loadBlob
+        this.loadBytes = loadBytes
+        this.imageDimensionsCache = imageDimensionsCache
+        this.measureOnly = measureOnly
         this.manifest = resources.manifest
         this.manifestByHref = resources.manifestByHref
         this.assets = resources.manifest
@@ -812,6 +921,22 @@ class Loader {
         if (!allow) return null
 
         const parent = parents.at(-1)
+        if (this.measureOnly && RASTER_IMAGE_TYPES.has(mediaType)) {
+            let dimensions = this.imageDimensionsCache?.get(href)
+            if (dimensions === undefined) {
+                const rawBytes = this.loadBytes
+                    ? await this.loadBytes(href, { cache: false })
+                    : await Promise.resolve(this.loadBlob(href, mediaType))
+                        .then(blob => blob?.arrayBuffer?.())
+                        .then(buf => buf ? new Uint8Array(buf) : null)
+                dimensions = readRasterImageDimensions(rawBytes, mediaType)
+                this.imageDimensionsCache?.set(href, dimensions)
+            }
+            if (dimensions) {
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions.width}" height="${dimensions.height}"/>`
+                return `data:image/svg+xml,${encodeURIComponent(svg)}`
+            }
+        }
         if (this.#cache.has(href)) return this.ref(href, parent)
 
         const shouldReplace =
@@ -1050,9 +1175,11 @@ export class EPUB {
     parser = new DOMParser()
     #loader
     #encryption
-    constructor({ loadText, loadBlob, getSize, sha1 }) {
+    constructor({ loadText, loadBlob, loadBytes, imageDimensionsCache, getSize, sha1 }) {
         this.loadText = loadText
         this.loadBlob = loadBlob
+        this.loadBytes = loadBytes
+        this.imageDimensionsCache = imageDimensionsCache
         this.getSize = getSize
         this.#encryption = new Encryption(deobfuscators(sha1))
     }
@@ -1065,7 +1192,8 @@ export class EPUB {
 ${doc.querySelector('parsererror').innerText}`)
         return doc
     }
-    async init() {
+    async init(options) {
+        const measureOnly = Boolean(options?.measureOnly)
         const $container = await this.#loadXML('META-INF/container.xml')
         if (!$container) throw new Error('Failed to load container file')
 
@@ -1090,6 +1218,11 @@ ${doc.querySelector('parsererror').innerText}`)
             loadText: this.loadText,
             loadBlob: uri => Promise.resolve(this.loadBlob(uri))
                 .then(this.#encryption.getDecoder(uri)),
+            loadBytes: this.loadBytes
+                ? (uri, loadOptions) => this.loadBytes(uri, loadOptions)
+                : undefined,
+            imageDimensionsCache: this.imageDimensionsCache,
+            measureOnly: measureOnly && !$encryption,
             resources: this.resources,
         })
         this.transformTarget = this.#loader.eventTarget

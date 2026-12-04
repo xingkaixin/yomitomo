@@ -39,11 +39,17 @@ function readArticleSummaryCountsInternal(
           articleId: schema.annotations.articleId,
           annotationCount: count(),
           distillationCount: sql<number>`coalesce(sum(case when ${schema.annotations.distillationStatus} = ${'published'} then 1 else 0 end), 0)`,
+          reviewSessionCount: sql<number>`coalesce(sum(case when ${schema.annotations.distillationReviewSessions} is not null then 1 else 0 end), 0)`,
         })
         .from(schema.annotations)
         .where(articleFilter)
         .groupBy(schema.annotations.articleId)
         .all(),
+  );
+  if (annotationSummaryCounts.length === 0) return new Map<string, ArticleCounts>();
+
+  const hasReviewSessions = annotationSummaryCounts.some(
+    (row) => (row.reviewSessionCount || 0) > 0,
   );
   const commentSummaryCounts = measureStoreRead(
     profile,
@@ -62,21 +68,20 @@ function readArticleSummaryCountsInternal(
         .groupBy(schema.annotations.articleId)
         .all(),
   );
-  const distillationReviewRows = measureStoreRead(
-    profile,
-    profileName('read_distillation_review_sessions_by_article'),
-    () =>
-      database
-        .select({
-          articleId: schema.annotations.articleId,
-          reviewSessions: schema.annotations.distillationReviewSessions,
-        })
-        .from(schema.annotations)
-        .where(
-          andConditions(articleFilter, isNotNull(schema.annotations.distillationReviewSessions)),
-        )
-        .all(),
-  );
+  const distillationReviewRows = hasReviewSessions
+    ? measureStoreRead(profile, profileName('read_distillation_review_sessions_by_article'), () =>
+        database
+          .select({
+            articleId: schema.annotations.articleId,
+            reviewSessions: schema.annotations.distillationReviewSessions,
+          })
+          .from(schema.annotations)
+          .where(
+            andConditions(articleFilter, isNotNull(schema.annotations.distillationReviewSessions)),
+          )
+          .all(),
+      )
+    : [];
   const countsByArticle = new Map<string, ArticleCounts>();
 
   for (const row of annotationSummaryCounts) {
