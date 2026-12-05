@@ -1,115 +1,35 @@
-# Yomitomo Reading Library
+# Yomitomo Domain Glossary
 
-The reading library brings locally owned reading material and remotely synchronized books into
-one catalog while preserving their different identities.
+## Reading Library
 
-## Language
+- **Article**: Locally owned reading item (`web`, `ebook`, `pdf`, `text`). A WeRead Book is not an Article.
+- **WeRead Book**: Remotely synchronized WeRead item sitting alongside Articles in the library catalog and collections.
+- **Annotation Author**: Discriminated user or agent author reference on an Annotation, Comment, or review message. Persistence labels (`agent`/`ai`) are translated at the repository boundary; do not add parallel user/agent fields.
+- **Reading Progress**: Source-specific position facts (scroll for web/text, page for PDF, chapter anchor + whole-book progress for ebook). Derive common ratio via `readingProgressRatio`.
+- **Reading Activity**: Dated events for stats/heatmap. Annotations, thoughts, comments, and AI contributions count on their creation local day; published distillations count on publish day; Article read activity uses `updatedAt`. Never attribute historical annotation counts to `article.updatedAt`.
+- **Article Translation**: Source-bound translation for one target language and prompt version, keyed by source content identity; never mutates original Article content.
+- **Library Catalog Item**: Hydrated Article or WeRead Book with one discriminated source payload; derive refs and filter types from it.
 
-**Article**:
-A locally owned reading item whose source is a web page, ebook, PDF, or text document. A WeRead
-Book is not an Article.
-_Avoid_: WeRead Article
+## Assistant Sessions & Legacy Executions
 
-**WeRead Book**:
-A remotely synchronized WeRead reading item that sits alongside Articles in the library catalog
-and collections.
-_Avoid_: Article
+- **Assistant Session**: Per-(agent × Article) pi-durable conversation cache in `assistant-sessions/`. Rebuildable cache, not a source of truth, excluded from full backup.
+- **Channel**: Place where readers and agents exchange messages: annotation `thread`, top-level `annotation` thoughts, or `chat` (问一问). Source of truth lives in the main DB; sessions are never the channel history.
+- **Delivery**: Unseen channel messages appended to an Assistant Session with a reply request. Deleted messages arrive later as retraction notes rather than mutating history.
+- **Assistant Run**: One agent processing deliveries in a fork of its Assistant Session; continues in main even if a window closes.
+- **Legacy Execution Records**: Persisted `Assistant Execution Task` / `Assistant Execution Status` cover both direct generation and retired tool-loop `Assistant Runtime Task` runs; `Runtime Result` and `Annotation Retention Decision` are recorded independently.
 
-**Annotation Author**:
-The user or agent identity attached to an Annotation, Comment, or assistant review message. Domain
-objects represent it as a discriminated author reference; persistence details such as `agent` and
-`ai` labels are translated at the repository boundary.
-_Avoid_: author role plus parallel user and agent identity fields; `ai` plus copied agent fields
-
-**Reading Progress**:
-The source-specific facts needed to restore an Article's reading position. Web and text sources
-store scroll progress, PDFs store page position, and ebooks store a chapter anchor plus the
-independent whole-book progress reported by the reader. Presentation code derives a common ratio
-through `readingProgressRatio`.
-_Avoid_: one universal record padded with synthetic or redundant fields
-
-**Reading Activity**:
-The dated events behind reading stats and the activity heatmap. Annotations, thoughts, discussion
-comments and AI contributions count on the local day they were created; published distillations
-count on their publish day. An Article counts as read on the day of its `updatedAt`, which also
-moves when only reading progress or reader chat state is saved.
-_Avoid_: attributing an Article's historical annotation counts to its `updatedAt`
-
-**Article Translation**:
-A source-bound translation of an Article for one target language and prompt version. Its source
-content identity determines whether an existing translation can be reused; it does not replace the
-Article's original content.
-_Avoid_: mutating Article content; one global translation cache
-
-**Library Catalog Item**:
-An Article or WeRead Book hydrated for the mixed library catalog. Its source discriminant owns one
-required payload; content references and filter types are derived from that payload.
-_Avoid_: Library Item Entity; parallel ref, type, and optional payload discriminators
-
-# Assistant Execution
-
-**Assistant Runtime Task**:
-One of the workflows recorded by the retired tool-loop runtime: thread reply, thought creation,
-distillation review, selection-first annotation, or co-reading section annotation. New replies run
-in an Assistant Session instead.
-_Avoid_: Agent Runtime Trace Task
-
-**Assistant Execution Task**:
-The persisted kind of an AI invocation. It includes direct annotation generation as well as every
-Assistant Runtime Task; direct annotation generation is not itself a tool-loop task.
-_Avoid_: treating every execution as an Assistant Runtime Task
-
-**Runtime Result**:
-Whether an attempted tool-loop runtime produced a final action or fell back. It does not describe
-whether a generated annotation was retained.
-_Avoid_: comment; result; kept without runtime
-
-**Annotation Retention Decision**:
-Whether an annotation candidate was kept or filtered. Runtime Result is recorded independently and
-may be absent when no runtime was attempted.
-_Avoid_: encoding retention in Runtime Result
-
-**Assistant Execution Status**:
-Whether a persisted AI invocation succeeded, used a fallback path, or ended in error. It summarizes
-the whole invocation rather than the narrower tool-loop Runtime Result.
-
-# Assistant Sessions
-
-**Assistant Session**:
-The pi-durable conversation one agent keeps for one Article. It is a rebuildable cache next to the
-main database, not a source of truth, and it is not part of a full backup.
-_Avoid_: thread session; per-channel session
-
-**Channel**:
-A place where readers and agents exchange messages: an annotation thread, the top-level thoughts of
-an annotation, or one 问一问 session. Its messages live in the main database; agents only read
-deliveries and write replies back.
-_Avoid_: treating the Assistant Session as the channel's history
-
-**Delivery**:
-The channel messages an agent has not seen yet, appended to its Assistant Session together with the
-request to reply. Deleted messages arrive later as retraction notes instead of being removed.
-_Avoid_: resending the whole channel
-
-**Assistant Run**:
-One agent working on one or more deliveries in a fork of its Assistant Session. It ends with a reply
-written back to the channel or with a failure; closing a window does not stop it.
-_Avoid_: request; stream
-
-# Chinese Product Terms
-
-Product docs, issues and the UI use Chinese terms. They map to these code names:
+## Chinese Product Terms
 
 | 中文 | Code |
 | --- | --- |
 | 书库 | Library Catalog Item |
 | 合集 | `Collection` |
 | 划线 | `Annotation` |
-| 想法 | A `Comment` on an Annotation with no `replyTo` |
-| 讨论 | `Comment` replies to a thought; together they form a `thread` Channel |
+| 想法 | `Comment` on an Annotation with no `replyTo` |
+| 讨论 | `Comment` replies to a thought (`thread` Channel) |
 | 助手 | `Agent` |
 | 沉淀 | `AnnotationDistillation` |
-| 问一问 | `ReaderChatSession`; the `chat` Channel |
-| 阅读记忆 | `reading-memory` modules and IPC channels |
+| 问一问 | `ReaderChatSession` (`chat` Channel) |
+| 阅读记忆 | `reading-memory` modules & IPC channels |
 | 问书库 | `ReadingLibrary*`; `reading-memory:library:*` |
 | 重新审视 | `ReadingReview*`; `reading-memory:review:*` |

@@ -1,57 +1,8 @@
 # UI primitive boundary
 
-## Decision
-
-Yomitomo has retired Radix UI for interactive UI primitives. New primitive
-behavior must use Base UI or local wrappers built on Base UI. The CI primitive
-checker treats any Radix import, package dependency, or lockfile entry as a
-failure.
-
-Base UI supplies behavior only, without styles. Existing CSS classes, theme
-variables, and public wrapper names stay stable unless an issue explicitly
-scopes an API change.
-
-Base UI comes from a single tree-shakable React package:
-
-```ts
-import { Popover } from '@base-ui/react/popover';
-```
-
-Do not look for per-primitive packages. The project uses `@base-ui/react`
-subpath imports so each wrapper imports only the primitive it needs.
-
-## Ownership
-
-- `apps/desktop/src/renderer/src/components/ui`: desktop renderer wrappers.
-  These wrappers may use Tailwind classes, `cn`, `class-variance-authority`,
-  desktop z-index variables, and AppTheme CSS variables.
-- [Desktop renderer style ownership](./desktop-style-ownership.md) covers
-  desktop renderer CSS. Popup and dropdown open/close motion lives in
-  `styles/popup-motion.css`.
-- `packages/reader-ui/src/components/ui`: reader-ui wrappers. These wrappers
-  must not depend on desktop renderer modules, Tailwind config, Electron, or
-  desktop-only theme helpers.
-- `apps/web`: the website has no client framework. Interactions use native
-  elements and small scripts, such as `<dialog>` for the docs sheets. Do not add
-  primitive dependencies or desktop-only wrappers to it.
-
-## Base UI rules
-
-- Business code should import local wrappers, not Base UI primitives directly,
-  when the primitive already has a wrapper or is shared across more than one UI
-  surface.
-- A direct Base UI import is acceptable only for a single-use local primitive
-  whose behavior is not expected to become part of the design system. If a
-  second use appears, promote the behavior into the appropriate local wrapper.
-- Keep existing wrapper names when possible: `Select`, `Popover`, `Tooltip`,
-  `Dialog`, `DropdownMenu`, `Button`, `Input`.
-- Preserve existing CSS classes when replacing primitive behavior. Visual design
-  should not change unless the issue explicitly says so.
-
-## Radix status
-
-There are no current Radix exceptions.
-
-Do not add Radix imports, package dependencies, or lockfile references. Older
-migration notes that allowed temporary wrapper or package exceptions are no
-longer current.
+- Yomitomo 已退役 Radix UI，交互 primitive 统一使用 `@base-ui/react`（单包 subpath 导入，如 `@base-ui/react/popover`）或其本地 wrapper；禁止引入 `@radix-ui/*` 或 `radix-ui`（导入由 `.oxlintrc.json` 拦截）。
+- **归属**：
+  - `apps/desktop/src/renderer/src/components/ui`：桌面端 wrapper（可用 Tailwind、`cn`、CVA、桌面 z-index 与 `AppTheme` CSS 变量）。
+  - `packages/reader-ui/src/components/ui`：共享阅读器 wrapper，不得依赖 desktop renderer、Tailwind config、Electron 或 desktop-only 主题工具。
+  - `apps/web`：无客户端框架，使用原生元素（如 `<dialog>`）和小脚本，不引入 primitive 依赖或桌面 wrapper。
+- **使用原则**：已有 wrapper 或跨多处使用的 primitive，业务代码必须导入本地 wrapper 并尽量沿用既有名称与 CSS class；仅单处使用的局部 primitive 可直接导入 Base UI，出现第二处复用时提升为本地 wrapper。

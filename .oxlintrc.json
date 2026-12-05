@@ -29,7 +29,7 @@
               "useLayoutEffect",
               "useInsertionEffect"
             ],
-            "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and the hooks listed in docs/renderer-state.md for effects."
+            "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and useEventListener/useInterval/useDesktopEvent/useMountEffect/useStableCallback (see docs/renderer-state.md) for effects."
           },
           {
             "name": "react",
@@ -37,6 +37,15 @@
               "useEffectEvent"
             ],
             "message": "Call callbacks from ref callbacks, event handlers, timers, and subscriptions through useStableCallback. useEffectEvent belongs only in the effect primitives listed in docs/renderer-state.md."
+          }
+        ],
+        "patterns": [
+          {
+            "group": [
+              "@radix-ui/*",
+              "radix-ui"
+            ],
+            "message": "Radix UI is retired; use @base-ui/react or local wrappers under components/ui."
           }
         ]
       }
@@ -46,22 +55,22 @@
       {
         "object": "React",
         "property": "useState",
-        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and the hooks listed in docs/renderer-state.md for effects."
+        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and useEventListener/useInterval/useDesktopEvent/useMountEffect/useStableCallback (see docs/renderer-state.md) for effects."
       },
       {
         "object": "React",
         "property": "useEffect",
-        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and the hooks listed in docs/renderer-state.md for effects."
+        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and useEventListener/useInterval/useDesktopEvent/useMountEffect/useStableCallback (see docs/renderer-state.md) for effects."
       },
       {
         "object": "React",
         "property": "useLayoutEffect",
-        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and the hooks listed in docs/renderer-state.md for effects."
+        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and useEventListener/useInterval/useDesktopEvent/useMountEffect/useStableCallback (see docs/renderer-state.md) for effects."
       },
       {
         "object": "React",
         "property": "useInsertionEffect",
-        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and the hooks listed in docs/renderer-state.md for effects."
+        "message": "Use useReducer for local state, zustand or TanStack Query for shared state, and useEventListener/useInterval/useDesktopEvent/useMountEffect/useStableCallback (see docs/renderer-state.md) for effects."
       },
       {
         "object": "React",
@@ -88,6 +97,54 @@
   "overrides": [
     {
       "files": [
+        "apps/desktop/src/main/**/*.ts",
+        "apps/desktop/src/main/**/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "ipcMain",
+            "property": "handle",
+            "message": "Register desktop invoke handlers through handleDesktopIpc in apps/desktop/src/main/ipc/ipc.ts so sender, app-lock, and Zod schema checks always run."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/main/ipc/ipc.ts"
+      ],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/preload/**/*.ts",
+        "apps/desktop/src/preload/**/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "ipcRenderer",
+            "property": "invoke",
+            "message": "Call desktop invoke channels through invokeDesktopIpc in apps/desktop/src/preload/desktop-api-fragments.ts instead of raw ipcRenderer.invoke."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/preload/desktop-api-fragments.ts"
+      ],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "**/__tests__/**"
@@ -100,7 +157,6 @@
     {
       "files": [
         "apps/desktop/src/renderer/src/shell/use-desktop-event.ts",
-        "apps/web/src/components/landing/use-stable-callback.ts",
         "packages/reader-ui/src/hooks/use-event-listener.ts",
         "packages/reader-ui/src/hooks/use-interval.ts",
         "packages/reader-ui/src/hooks/use-mount-effect.ts",
