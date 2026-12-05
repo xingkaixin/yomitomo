@@ -8,12 +8,12 @@
 
 素材位于 `apps/web/public/assets/backgrounds/`，原始生成 PNG（1664×936，精确 16:9）不入库、不参与页面加载，仅提交压缩后的响应式 AVIF 与 WebP：
 
-| 文件 | 尺寸 | 格式与体积 | 用途 |
+| 文件 | 尺寸 | 格式 | 用途 |
 | --- | --- | --- | --- |
-| `home-hero.avif` / `home-hero-960.avif` | 1600×900 / 960×540 | AVIF（42 KB / 14 KB） | 首屏背景，高优先级加载 |
-| `home-hero.webp` / `home-hero-960.webp` | 1600×900 / 960×540 | WebP（50 KB / 17 KB） | 首屏 WebP 回退 |
-| `home-footer.avif` / `home-footer-960.avif` | 1600×900 / 960×540 | AVIF（43 KB / 16 KB） | 底部下载与页脚一体背景，`loading="lazy"` |
-| `home-footer.webp` / `home-footer-960.webp` | 1600×900 / 960×540 | WebP（68 KB / 26 KB） | 底部下载与页脚 WebP 回退 |
+| `home-hero.avif` / `home-hero-960.avif` | 1600×900 / 960×540 | AVIF | 首屏背景，高优先级加载 |
+| `home-hero.webp` / `home-hero-960.webp` | 1600×900 / 960×540 | WebP | 首屏 WebP 回退 |
+| `home-footer.avif` / `home-footer-960.avif` | 1600×900 / 960×540 | AVIF | 底部下载与页脚一体背景，`loading="lazy"` |
+| `home-footer.webp` / `home-footer-960.webp` | 1600×900 / 960×540 | WebP | 底部下载与页脚 WebP 回退 |
 
 编码命令：
 

@@ -1,112 +1,32 @@
 # Renderer state boundary
 
-## Decision
+业务代码（desktop renderer、`packages/reader-ui`、`apps/web`）禁止直接调用 `useState`、`useEffect`、`useLayoutEffect`、`useInsertionEffect`、`useEffectEvent`（由根 `.oxlintrc.json` 强制检查；测试文件与 5 个允许列表原语豁免）。React 使用默认导入。
 
-Business code in the desktop renderer, `packages/reader-ui`, and `apps/web` does
-not call `useState`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, or
-`useEffectEvent`. oxlint enforces this with `no-restricted-imports` and
-`no-restricted-properties` in the root `.oxlintrc.json`, and checks hook call
-order with `react/rules-of-hooks`. Import React as a default import; a namespace
-import (`import * as React`) fails `no-restricted-imports`.
-
-Test files are exempt. Production code has no other exemptions; effects go
-through the primitives in the effect allowlist below.
-
-## State ownership
+## State Ownership
 
 | State | Owner |
 | --- | --- |
-| Local UI state of one component or hook | `useReducer` |
-| State the renderer changes locally and shares across components: desktop store, articles, session navigation, theme, app lock, assistant runs, reader session | zustand |
-| Read-only IPC data driven by UI parameters such as page or search query | TanStack Query |
-| Values computable from props or other state | computed during render |
+| 单组件/单 hook 局部 UI 状态 | `useReducer` |
+| 跨组件共享且本地修改的状态（desktop store、articles、session、theme、app lock、assistant runs、reader session） | zustand（factory + React context 提供，保证测试与多阅读器隔离） |
+| 由 UI 参数驱动的只读 IPC 查询（分页、搜索等） | TanStack Query |
+| 可由 props/状态推导的值 | render 期间直接计算 |
 
-Each piece of data has one owner. Do not copy zustand state into a query or a
-query result into zustand.
+每份数据只有一个 owner，不把 zustand 复制进 query，也不把 query 结果复制进 zustand。
 
 ## Rules
 
-- Group related local state in one reducer. Name actions after what happened
-  (`queryChanged`, `opened`), not after the field they set. Do not add a generic
-  `useState` replacement.
-- State that must change when another value changes belongs in the reducer
-  transition or action that changes that value, not in an effect.
-- Read the latest props from ref callbacks, event handlers, timers, and
-  subscriptions through `useStableCallback`, and do not call the result during
-  render. `useEffectEvent` is only for the effect primitives below, because React
-  allows calling Effect Events only from Effects. Do not write `ref.current`
-  during render.
-- Pass `use` a promise created once outside render, for example in a module.
-  Promises returned through the preload bridge are new objects on every call.
-  Updates from ref callbacks render synchronously, and a synchronous render
-  that suspends on a pending promise replaces the view with the Suspense
-  fallback.
-- Attach element listeners, observers, focus, and measurement with ref callbacks
-  that return a cleanup function. When DOM work must follow a data change, attach
-  the ref to an element whose `key` changes with that data.
-- Commands from main, such as menu commands, call store actions directly. Do not
-  store a command in state for an effect to consume.
-- Create zustand stores with a factory and provide them through React context, so
-  tests get a fresh store and each opened reader gets its own session store.
+- 相关局部状态合进一个 reducer，action 按事件命名（如 `queryChanged`），不要封装通用 `useState` 替代品；联动状态在触发变更的 action/transition 里同步更新，不进 effect。
+- 在 ref callback、事件处理、定时器和订阅中通过 `useStableCallback` 读取最新 props，不在 render 期间调用它或写 `ref.current`。
+- 传给 `use()` 的 Promise 必须在 render 外创建一次（preload bridge 每次调用返回新 Promise）；ref callback 的更新会同步渲染，若在其中 suspend 会把视图替换成 fallback。
+- DOM 监听、observer、焦点和测量用带 cleanup 返回值的 ref callback；需要跟随数据重绑时通过改变元素 `key` 触发。
+- main 发来的菜单/命令直接调用 store action，不存进 state 等 effect 消费。
 
-## Electron windows
+## Electron Windows & Query Client
 
-Each window loads its initial data and subscribes to main-process push events in
-its startup module before React renders. Subscriptions update zustand actions or
-the query cache; components only read. In development, the startup module
-disposes its subscriptions through `import.meta.hot.dispose`.
+- 每个窗口在 React 渲染前的启动模块加载初始数据并订阅 main 推送，订阅直接更新 zustand action 或 query cache，组件只读；开发模式用 `import.meta.hot.dispose` 释放订阅。
+- 各窗口独立持有 store 与 query client，跨窗口一致性只通过 main 广播（如 `article:patched`），不在窗口间直接同步 store。
+- 主窗口 query client 默认 `networkMode: 'always'`、`refetchOnWindowFocus: false`、`retry: false`（IPC 不依赖 `navigator.onLine`，切窗不重复读 IPC）；应用锁定时同步清空 query cache 与 store。
 
-The main window creates its stores in `apps/desktop/src/renderer/src/main.tsx`:
-the desktop store from `apps/desktop/src/renderer/src/shell/app-desktop-store.tsx`,
-the session store from `apps/desktop/src/renderer/src/shell/app-session.tsx`, the
-theme store from `apps/desktop/src/renderer/src/theme/use-reader-theme-controller.tsx`,
-and the settings draft store from `apps/desktop/src/renderer/src/settings/app-settings-drafts.tsx`.
-Push subscriptions and reactions between these stores, such as resetting the
-session on lock, syncing theme and UI language from settings, opening the update
-dialog when update status changes, or resetting settings drafts when a sync
-snapshot arrives, live in
-`apps/desktop/src/renderer/src/shell/app-desktop-event-bindings.ts`.
+## Allowed Effect Primitives
 
-Annotation windows create their store and bind its subscriptions in
-`apps/desktop/src/renderer/src/annotation-discussion/app-annotation-discussion-window-store.tsx`
-and
-`apps/desktop/src/renderer/src/annotation-discussion/app-annotation-sedimentation-window-store.tsx`;
-`main.tsx` calls the window factory when the route selects that window.
-
-Each window has its own stores and, if it reads through Query, its own query
-client. Cross-window consistency comes
-only from main-process broadcasts such as `article:patched`; do not synchronize
-renderer stores between windows directly.
-
-The main window creates its query client with
-`apps/desktop/src/renderer/src/shell/app-query-client.ts`. The query client
-defaults to `networkMode: 'always'`, `refetchOnWindowFocus:
-false`, and `retry: false`. IPC does not depend on `navigator.onLine`, focusing
-one of several windows must not repeat IPC reads, and most IPC failures are not
-transient. Locking the app clears the query cache together with the locked
-renderer store.
-
-## Effect allowlist
-
-Only these primitives may call `useEffect`, `useLayoutEffect`,
-`useInsertionEffect`, or `useEffectEvent`. Each is added with its first caller
-and listed in the `.oxlintrc.json` allowlist override.
-
-- `useEventListener(target, type, handler, options)` in reader-ui: window or
-  document events scoped to a mounted view, such as reader keyboard shortcuts.
-  A `null` target removes the listener.
-- `useInterval(callback, delay)` in reader-ui: timers that run while a state
-  lasts. A `null` delay stops the timer.
-- `useDesktopEvent(subscribe, handler)` in the desktop renderer: push events that
-  only matter to a mounted view, such as revealing a passage in the open reader.
-- `useMountEffect(effect)` in reader-ui: work tied to a view's lifetime, such as
-  showing the main window after the first commit or scheduling idle preloads. It
-  takes no dependencies; work that follows a data change belongs in the action
-  that changes the data.
-- `useStableCallback(callback)` in reader-ui: a stable function that calls the
-  latest callback. It updates in an insertion effect, which runs before React
-  attaches refs, so ref callbacks in the same commit already call the new
-  callback. `apps/web` keeps a copy because it does not depend on reader-ui.
-
-`useWindowSize` reads window size through `useSyncExternalStore` and needs no
-effect.
+仅以下 5 个原语可使用 React effect（已在 `.oxlintrc.json` 白名单登记）：`useEventListener`、`useInterval`、`useDesktopEvent`、`useMountEffect`（无依赖，不响应数据变化）、`useStableCallback`。读取窗口尺寸用 `useSyncExternalStore`（`useWindowSize`）。
