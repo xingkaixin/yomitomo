@@ -1,0 +1,35 @@
+{
+  "version": "0.18.5",
+  "highlights": [
+    {
+      "type": "changed",
+      "title": "大书库、长批注与电子书阅读更流畅",
+      "description": "阅读器侧栏批注卡片现按视口虚拟化，打开、滚动和调整字号时更跟手；冷启动、大书库检索，以及电子书后台分页与跨章翻页速度也明显提升。",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "阅读与操作界面不再无故跳动",
+      "description": "网页文章图片、双语翻译骨架屏、加载中的按钮、表单提示与首屏书库加载现在都会提前预留占位，同时修复了阅读器工具栏气泡可能被正文遮挡的问题。",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "菜单、弹窗与抽屉动效更连贯",
+      "description": "下拉菜单、选区工具栏、居中弹窗、提示气泡与阅读关联抽屉现在沿触发方向平滑展开与收起，并完整尊重系统的减少动态效果设置。",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "全新设计的设置音量滑块",
+      "description": "通用设置中的音量调节升级为凹槽胶囊滑块，提供触感弹性反馈、动态喇叭图标、常驻数值读数与方向键微调。",
+      "audience": "settings"
+    },
+    {
+      "type": "changed",
+      "title": "更新预置模型与底层运行时",
+      "description": "已从 Gemini 预置中移除已弃用的 gemini-4-argon，并同步升级 Electron 45.6.0 与 AI 运行时依赖。",
+      "audience": "settings"
+    }
+  ]
+}

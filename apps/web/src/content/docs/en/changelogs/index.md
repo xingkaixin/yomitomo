@@ -5,6 +5,17 @@ sidebar:
   hidden: true
 ---
 
+## 0.18.5
+
+Released: 2026-12-06
+
+- Accelerated desktop performance across heavily annotated articles, cold startup, ebook background pagination and cross-chapter page turns, and large library catalog queries.
+- Eliminated layout shifts across desktop, reader, and website surfaces, and fixed portaled reader toolbar popovers rendering behind article content.
+- Redesigned the general settings volume slider, refined elastic entrance and exit motion across overlays and dialogs, and removed deprecated `gemini-4-argon` from the Gemini preset.
+- Adapted the website for mobile Safari, touch devices, and PWA installation, and upgraded Electron 45.6.0, Effect 4.2.0, `pi-ai` 1.7.0, and workspace dependencies.
+
+[View 0.18.5 release notes](/en/changelogs/v0-18-5/)
+
 ## 0.18.4
 
 Released: 2026-11-29
