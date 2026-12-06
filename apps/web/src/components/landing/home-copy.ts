@@ -33,8 +33,6 @@ export type HomeCopy = {
     mobileGithub: string;
     mobileNote: string;
     note: string;
-    localeDismiss: string;
-    localeHints: { target: Lang; href: string; label: string }[];
   };
   flow: {
     title: string;
@@ -160,11 +158,6 @@ const zh: HomeCopy = {
     mobileGithub: '在 GitHub 查看源码 →',
     mobileNote: '桌面应用 · 支持 macOS 与 Windows',
     note: 'MIT 开源',
-    localeDismiss: '关闭语言提示',
-    localeHints: [
-      { target: 'en', href: '/en/', label: 'Viewing in Chinese? Switch to English →' },
-      { target: 'ja', href: '/ja/', label: '日本語ページに切り替える →' },
-    ],
   },
   flow: {
     title: 'Yomitomo 把阅读的最小单位，从文章变成判断。',
@@ -512,11 +505,6 @@ const en: HomeCopy = {
     mobileGithub: 'View on GitHub →',
     mobileNote: 'Desktop app · macOS & Windows',
     note: 'MIT Open Source',
-    localeDismiss: 'Dismiss language banner',
-    localeHints: [
-      { target: 'zh-CN', href: '/', label: '正在浏览英文页？切换到简体中文 →' },
-      { target: 'ja', href: '/ja/', label: '日本語ページに切り替える →' },
-    ],
   },
   flow: {
     title: 'Yomitomo shrinks the smallest unit of reading from the article to the judgment.',
@@ -886,11 +874,6 @@ const ja: HomeCopy = {
     mobileGithub: 'GitHub でソースを見る →',
     mobileNote: 'デスクトップアプリ · macOS / Windows',
     note: 'MIT オープンソース',
-    localeDismiss: '言語案内を閉じる',
-    localeHints: [
-      { target: 'zh-CN', href: '/', label: '正在浏览日文页？切换到简体中文 →' },
-      { target: 'en', href: '/en/', label: 'Viewing in Japanese? Switch to English →' },
-    ],
   },
   flow: {
     title: '読書の最小単位を、記事から判断へ。',

@@ -106,7 +106,7 @@
   visibility: visible;
 }
 .safari-top-strip.has-banner {
-  background: #a01f13;
+  background: #57100b;
 }
 .safari-top-strip.is-hidden {
   visibility: hidden;
@@ -116,10 +116,10 @@
 .locale-banner {
   position: relative;
   z-index: 25;
-  background: rgba(58, 5, 8, 0.34);
-  border-bottom: 1px solid rgba(255, 244, 227, 0.16);
+  background: rgba(34, 4, 6, 0.72);
+  border-bottom: 1px solid rgba(255, 244, 227, 0.28);
   color: var(--cream);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
 }
 .locale-banner[hidden] {
   display: none;
@@ -134,15 +134,17 @@
   font-size: 13.5px;
 }
 .locale-banner-link {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 244, 227, 0.34);
+  background: rgba(255, 244, 227, 0.14);
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: rgba(255, 244, 227, 0.55);
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 .locale-banner-link:not([hidden]) {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 32px;
 }
 .locale-banner-close {
   display: inline-grid;
@@ -164,7 +166,8 @@
 }
 @media (hover: hover) {
   .locale-banner-link:hover {
-    text-decoration-color: var(--cream);
+    background: rgba(255, 244, 227, 0.24);
+    border-color: rgba(255, 244, 227, 0.56);
   }
   .locale-banner-close:hover {
     background: rgba(255, 244, 227, 0.14);

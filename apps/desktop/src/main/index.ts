@@ -659,8 +659,8 @@ function menuResourceUrls() {
   const locale = app.getLocale().toLowerCase();
   const prefix = locale.startsWith('zh') ? '' : locale.startsWith('ja') ? '/ja' : '/en';
   return {
-    docs: `${HOMEPAGE_URL}${prefix}/docs/`,
-    releaseNotes: `${HOMEPAGE_URL}${prefix}/changelogs/`,
+    docs: `${HOMEPAGE_URL}${prefix}/docs/?utm_source=desktop-app`,
+    releaseNotes: `${HOMEPAGE_URL}${prefix}/changelogs/?utm_source=desktop-app`,
   };
 }
 

@@ -1,0 +1,125 @@
+---
+import type { Lang } from './landing/home-copy';
+
+type Props = {
+  lang: Lang;
+  variant?: 'hero' | 'docs';
+  pathname?: string;
+};
+
+const { lang, variant = 'hero', pathname = Astro.url.pathname } = Astro.props;
+const basePath = pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
+const localizedHref = (target: Lang) => {
+  if (target === 'zh-CN') return basePath;
+  return basePath === '/' ? `/${target}/` : `/${target}${basePath}`;
+};
+
+const dismissLabel =
+  lang === 'en'
+    ? 'Dismiss language banner'
+    : lang === 'ja'
+      ? '言語案内を閉じる'
+      : '关闭语言提示';
+
+const hintsByLang: Record<Lang, { target: Lang; label: string }[]> = {
+  'zh-CN': [
+    { target: 'en', label: 'Viewing in Chinese? Switch to English →' },
+    { target: 'ja', label: '日本語ページに切り替える →' },
+  ],
+  en: [
+    { target: 'zh-CN', label: '正在浏览英文页？切换到简体中文 →' },
+    { target: 'ja', label: '日本語ページに切り替える →' },
+  ],
+  ja: [
+    { target: 'zh-CN', label: '正在浏览日文页？切换到简体中文 →' },
+    { target: 'en', label: 'Viewing in Japanese? Switch to English →' },
+  ],
+};
+
+const hints = hintsByLang[lang].map((hint) => ({
+  target: hint.target,
+  label: hint.label,
+  href: localizedHref(hint.target),
+}));
+const containerClass = variant === 'docs' ? 'lp-container locale-banner-in' : 'wrap locale-banner-in';
+---
+
+<div
+  class:list={['locale-banner', variant === 'docs' && 'locale-banner--docs']}
+  data-locale-banner
+  data-current-lang={lang}
+  hidden
+>
+  <div class={containerClass}>
+    {
+      hints.map((hint) => (
+        <a
+          class="locale-banner-link"
+          href={hint.href}
+          data-locale-hint={hint.target}
+          data-umami-event="locale_banner_switch"
+          data-umami-event-from={lang}
+          data-umami-event-to={hint.target}
+          data-umami-event-placement={variant}
+          hidden
+        >
+          {hint.label}
+        </a>
+      ))
+    }
+    <button
+      class="locale-banner-close"
+      type="button"
+      aria-label={dismissLabel}
+      data-locale-dismiss
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path
+          d="M3.5 3.5 10.5 10.5M10.5 3.5 3.5 10.5"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        ></path>
+      </svg>
+    </button>
+  </div>
+</div>
+<script is:inline>
+  (() => {
+    const banner = document.querySelector('[data-locale-banner]');
+    if (!(banner instanceof HTMLElement)) return;
+    const dismissKey = 'yomitomo-locale-dismissed';
+    const dismissed = (() => {
+      try {
+        return sessionStorage.getItem(dismissKey) === '1';
+      } catch {
+        return false;
+      }
+    })();
+    if (!dismissed) {
+      const current = banner.dataset.currentLang || 'zh-CN';
+      const preferred = (navigator.languages?.[0] || navigator.language || '').toLowerCase();
+      const target = preferred.startsWith('zh')
+        ? 'zh-CN'
+        : preferred.startsWith('ja')
+          ? 'ja'
+          : preferred
+            ? 'en'
+            : current;
+      if (target !== current) {
+        const hint = banner.querySelector(`[data-locale-hint="${target}"]`);
+        if (hint instanceof HTMLElement) {
+          hint.hidden = false;
+          banner.hidden = false;
+        }
+      }
+    }
+    const closeBtn = banner.querySelector('[data-locale-dismiss]');
+    closeBtn?.addEventListener('click', () => {
+      banner.hidden = true;
+      try {
+        sessionStorage.setItem(dismissKey, '1');
+      } catch {}
+    });
+  })();
+</script>
