@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.18.5 - 2026-12-06
+
+### Features
+
+- Redesigned the general settings volume slider with a recessed capsule track, tactile knob, velocity-driven spring squash-and-stretch, morphing speaker icon, floating value bubble, permanent numeric readout, off-grid keyboard stepping (`Arrow` ±5%, `Shift+Arrow` ±1%), and `prefers-reduced-motion` support. (#1137)
+- Refined entrance and exit transitions across dropdowns, popovers, the reader selection toolbar, centered dialogs, the reading relations drawer, tooltips, and source-aware discussion windows with trigger-aligned motion, crisp exit timing, and `prefers-reduced-motion` support. (#1133)
+- Updated preset models: removed deprecated `gemini-4-argon` from the Gemini preset.
+
+### Performance
+
+- Virtualized reader side-rail annotation cards by viewport band while keeping active, editing, exiting, and pending-assistant cards mounted, cutting open latency, main-thread long tasks, scroll frame gaps, and font-resize work on heavily annotated articles. (#1138)
+- Sped up cold startup by deferring background runtimes, app menu setup, and log pruning until after the library catalog is ready, pipelining catalog prefetch in parallel with initial store load, and skipping eager Recharts chunk preloading; cached per-connection SQLite catalog counts and short-circuited empty summary queries to accelerate browsing and search in large libraries. (#1138)
+- Accelerated ebook background pagination with a 3-worker pool and header-only image dimension placeholders instead of decoding full bitmaps, expanded the bounded EPUB ZIP cache to 64 MiB, and prefetched the next section on the last page of a chapter for faster cross-chapter page turns. (#1138)
+
+### Fixes
+
+- Eliminated layout shifts across desktop, reader, and website surfaces by preserving media dimensions on imported web articles, aligning bilingual translation skeletons, locking widths on busy buttons and composers, reserving form feedback slots, showing the library skeleton during initial load, adding `tabular-nums` and `scrollbar-gutter: stable`, and calibrating fallback web fonts. (#1136)
+- Fixed portaled reader toolbar popovers rendering behind the article surface by adding a fallback z-index value. (#1138)
+
+### Engineering
+
+- Adapted `yomitomo.app` for mobile Safari, touch devices, and home-screen installation with a PWA manifest and icons, touch-isolated hover styles, foldable mobile bottom navigation and docs dock, and Safari status-bar color fixes. (#1134)
+- Upgraded Electron to 45.6.0, Effect to 4.2.0, `@earendil-works/*` (`pi-ai`, `pi-durable`, `chord`, `pi-schema`) to 1.7.0, pnpm to 12.25.1, and workspace dependencies, set `minimumReleaseAge: 0` in `pnpm-workspace.yaml`, and refreshed `THIRD_PARTY_NOTICES.md`. (#1135)
+- Enforced desktop IPC helper usage and the Radix import ban in `.oxlintrc.json`, updated the translation privacy boundary in `docs/product.md`, and trimmed developer documentation. (#1139)
+
 ## 0.18.4 - 2026-11-29
 
 ### Fixes

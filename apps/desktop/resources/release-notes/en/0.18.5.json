@@ -1,0 +1,35 @@
+{
+  "version": "0.18.5",
+  "highlights": [
+    {
+      "type": "changed",
+      "title": "Faster startup, heavy-annotation reading, and ebooks",
+      "description": "Side-rail annotation cards now virtualize by viewport for smoother opening, scrolling, and font resizing, while cold startup, large-library search, ebook pagination, and cross-chapter page turns are noticeably faster.",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "Steadier layouts without sudden UI jumps",
+      "description": "Imported article media, translation skeletons, busy buttons, form feedback slots, and initial library loads now reserve space upfront, and portaled reader toolbar popovers no longer slip behind article text.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Smoother motion across menus, dialogs, and drawers",
+      "description": "Dropdowns, the reader selection toolbar, dialogs, tooltips, and the reading relations drawer now open and close with smooth, directional transitions that honor reduced-motion settings.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Redesigned volume slider in General settings",
+      "description": "The sound volume control now uses a tactile recessed capsule track with spring feedback, a morphing speaker icon, a permanent value readout, and fine keyboard stepping.",
+      "audience": "settings"
+    },
+    {
+      "type": "changed",
+      "title": "Updated preset models and runtime dependencies",
+      "description": "Removed deprecated gemini-4-argon from the Gemini preset and upgraded Electron 45.6.0 along with core AI runtime dependencies.",
+      "audience": "settings"
+    }
+  ]
+}
