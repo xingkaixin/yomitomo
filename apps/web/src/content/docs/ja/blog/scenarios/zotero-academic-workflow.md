@@ -1,10 +1,10 @@
 ---
 title: "Zotero × AI 論文精読ワークフロー：PDF注釈とローカルAI連携ガイド"
 description: Zoteroで管理する論文PDFをローカルAI（Ollama・APIキー）と精読する方法。無料オープンソース読書アプリYomitomoへの取り込み、段落ごとのAI対話、Markdown書き戻し手順を解説。
-lastUpdated: 2026-11-27
+lastUpdated: 2026-12-06
 ---
 
-Zoteroで管理している論文PDFをYomitomoに手動で取り込み、原文に注釈を付けてAIと対話できます。文献情報と正式な引用はZoteroで管理し続けます。**Zoteroアカウントの直接接続や、ハイライト・メモの自動同期はありません。**
+文献管理と引用はそのまま Zotero に任せつつ、じっくり読み解きたい論文 PDF だけを Yomitomo に取り込んで、原文の段落に紐づく注釈・Ollama によるローカル AI や自分の API キーで接続した AI との対話・Markdown 書き出しまで完結できます。まずは重要な 1 本の PDF から試せます（Zotero アカウントとの直接接続や注釈の自動同期には対応せず、ローカル PDF の手動取り込みで連携します）。
 
 Yomitomoプロジェクトがv0.18.2の機能と設定に基づいてまとめたガイドです。
 
