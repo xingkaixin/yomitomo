@@ -469,9 +469,9 @@ function localizedResourceUrls(language: unknown) {
   const prefix = normalized === 'zh-CN' ? '' : `/${normalized}`;
 
   return {
-    homepage: `${homepageUrl}${prefix}/`,
-    docs: `${homepageUrl}${prefix}/docs/`,
-    releaseNotes: `${homepageUrl}${prefix}/changelogs/`,
+    homepage: `${homepageUrl}${prefix}/?utm_source=desktop-app`,
+    docs: `${homepageUrl}${prefix}/docs/?utm_source=desktop-app`,
+    releaseNotes: `${homepageUrl}${prefix}/changelogs/?utm_source=desktop-app`,
   };
 }
 
