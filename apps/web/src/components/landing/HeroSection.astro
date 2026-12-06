@@ -1,6 +1,7 @@
 ---
 import type { ReleaseDownloads } from '../../downloads';
 import { githubUrl } from '../../site-links';
+import LocaleBanner from '../LocaleBanner.astro';
 import HomeNav from './HomeNav.astro';
 import ProductWindow from './ProductWindow.astro';
 import { getHomeCopy, type Lang } from './home-copy';
@@ -38,74 +39,7 @@ const { hero, flow } = getHomeCopy(lang);
     </picture>
   </div>
 
-  <div class="locale-banner" data-locale-banner data-current-lang={lang} hidden>
-    <div class="wrap locale-banner-in">
-      {
-        hero.localeHints.map((hint) => (
-          <a
-            class="locale-banner-link"
-            href={hint.href}
-            data-locale-hint={hint.target}
-            data-umami-event="locale_banner_switch"
-            data-umami-event-from={lang}
-            data-umami-event-to={hint.target}
-            hidden
-          >
-            {hint.label}
-          </a>
-        ))
-      }
-      <button
-        class="locale-banner-close"
-        type="button"
-        aria-label={hero.localeDismiss}
-        data-locale-dismiss
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-          <path d="M3.5 3.5 10.5 10.5M10.5 3.5 3.5 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
-        </svg>
-      </button>
-    </div>
-  </div>
-  <script is:inline>
-    (() => {
-      const banner = document.querySelector('[data-locale-banner]');
-      if (!(banner instanceof HTMLElement)) return;
-      const dismissKey = 'yomitomo-locale-dismissed';
-      const dismissed = (() => {
-        try {
-          return sessionStorage.getItem(dismissKey) === '1';
-        } catch {
-          return false;
-        }
-      })();
-      if (!dismissed) {
-        const current = banner.dataset.currentLang || 'zh-CN';
-        const preferred = (navigator.languages?.[0] || navigator.language || '').toLowerCase();
-        const target = preferred.startsWith('zh')
-          ? 'zh-CN'
-          : preferred.startsWith('ja')
-            ? 'ja'
-            : preferred
-              ? 'en'
-              : current;
-        if (target !== current) {
-          const hint = banner.querySelector(`[data-locale-hint="${target}"]`);
-          if (hint instanceof HTMLElement) {
-            hint.hidden = false;
-            banner.hidden = false;
-          }
-        }
-      }
-      const closeBtn = banner.querySelector('[data-locale-dismiss]');
-      closeBtn?.addEventListener('click', () => {
-        banner.hidden = true;
-        try {
-          sessionStorage.setItem(dismissKey, '1');
-        } catch {}
-      });
-    })();
-  </script>
+  <LocaleBanner lang={lang} variant="hero" />
 
   <HomeNav lang={lang} />
 

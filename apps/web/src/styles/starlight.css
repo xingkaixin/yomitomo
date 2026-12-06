@@ -99,17 +99,91 @@ body {
   line-height: 1.7;
 }
 
+/* ---------- Locale banner on docs ---------- */
+.locale-banner--docs {
+  background: var(--docs-accent-soft);
+  border-bottom: 1px solid var(--docs-line);
+  color: var(--docs-ink);
+}
+
+.locale-banner--docs[hidden] {
+  display: none;
+}
+
+.locale-banner--docs .locale-banner-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  padding-block: 6px;
+  font-size: 13.5px;
+}
+
+.locale-banner--docs .locale-banner-link {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(178, 50, 35, 0.28);
+  background: var(--docs-surface);
+  color: var(--docs-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.locale-banner--docs .locale-banner-link:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.locale-banner--docs .locale-banner-close {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-block: -4px;
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--docs-muted);
+  cursor: pointer;
+}
+
+.locale-banner--docs .locale-banner-close:active {
+  background: rgba(178, 50, 35, 0.14);
+  color: var(--docs-ink);
+}
+
+@media (hover: hover) {
+  .locale-banner--docs .locale-banner-link:hover {
+    border-color: var(--docs-accent);
+    background: var(--docs-accent);
+    color: var(--docs-on-accent);
+  }
+
+  .locale-banner--docs .locale-banner-close:hover {
+    background: rgba(178, 50, 35, 0.1);
+    color: var(--docs-ink);
+  }
+}
+
 .docs-promo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px 20px;
-  margin-top: 22px;
-  padding: 14px 18px;
+  margin-top: 48px;
+  padding: 16px 20px;
   border: 1px solid var(--docs-line);
   border-radius: 10px;
   background: var(--docs-surface);
+}
+
+.docs-promo[hidden] {
+  display: none;
 }
 
 .docs-promo-info {
@@ -432,6 +506,10 @@ body {
   border: 1px solid var(--docs-line);
   border-radius: 10px;
   background: var(--docs-surface);
+}
+
+.docs-promo:not([hidden]) + .docs-help {
+  margin-top: 12px;
 }
 
 .docs-help h2 {

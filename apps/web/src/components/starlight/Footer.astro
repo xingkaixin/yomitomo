@@ -1,28 +1,35 @@
 ---
 import { githubUrl } from '../../site-links';
+import DocsDownloadBar from './DocsDownloadBar.astro';
 import { getDocsLabels, helpLinks } from './docs-nav';
 
 const { hasSidebar, lang, pagination } = Astro.locals.starlightRoute;
 const labels = getDocsLabels(lang);
 const prefix = lang === 'en' ? '/en' : lang === 'ja' ? '/ja' : '';
 const umamiLang = lang === 'en' || lang === 'ja' ? lang : 'zh-CN';
+const normalizedPath = Astro.url.pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
+const hasDownloadBar =
+  normalizedPath.startsWith('/docs/') || normalizedPath.startsWith('/blog/');
 const { prev, next } = pagination;
 ---
 
 {
   hasSidebar && (
     <>
+      {hasDownloadBar && <DocsDownloadBar lang={umamiLang} pathname={Astro.url.pathname} />}
       <section class="docs-help">
-        <h2>{labels.help}</h2>
-        <a
-          class="is-primary"
-          href={`${prefix}/#download`}
-          data-umami-event="download_section_click"
-          data-umami-event-language={umamiLang}
-          data-umami-event-placement="docs-footer"
-        >
-          {labels.download}
-        </a>
+        <h2>{hasDownloadBar ? labels.feedback : labels.help}</h2>
+        {!hasDownloadBar && (
+          <a
+            class="is-primary"
+            href={`${prefix}/#download`}
+            data-umami-event="download_section_click"
+            data-umami-event-language={umamiLang}
+            data-umami-event-placement="docs-footer"
+          >
+            {labels.download}
+          </a>
+        )}
         {helpLinks.map((link) => {
           const isGitHub = link.href.startsWith(githubUrl);
           return (

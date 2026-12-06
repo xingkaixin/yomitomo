@@ -11,3 +11,11 @@
     />
   )
 }
+<script is:inline>
+  (() => {
+    if (new URLSearchParams(window.location.search).get('utm_source') !== 'desktop-app') return;
+    try {
+      sessionStorage.setItem('yomitomo-source', 'desktop-app');
+    } catch {}
+  })();
+</script>
