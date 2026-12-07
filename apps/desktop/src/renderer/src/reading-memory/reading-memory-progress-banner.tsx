@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Loading03Icon } from '@hugeicons/core-free-icons';
 import { useTranslation } from 'react-i18next';
+import { SpringProgressLine } from './spring-progress-line';
 import { readingMemoryActiveProgress, useReadingMemoryStatus } from './use-reading-memory-status';
 import './reading-memory-progress-banner.css';
 
@@ -50,7 +51,7 @@ export function ReadingMemoryProgressBanner({ className }: { className?: string 
         />
         <span>{label}</span>
       </div>
-      <progress aria-label={label} max={100} value={progress.percent} />
+      <SpringProgressLine ariaLabel={label} percent={progress.percent} size="compact" />
     </div>
   );
 }

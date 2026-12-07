@@ -1,0 +1,64 @@
+.spring-progress-line {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.spring-progress-line.is-default {
+  height: 30px;
+  border-radius: 10px;
+  background: var(--app-well);
+  box-shadow: var(--app-well-shadow);
+  padding: 0 10px;
+}
+
+.spring-progress-line.is-compact {
+  height: 16px;
+}
+
+.spring-progress-line svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.spring-progress-rail {
+  fill: none;
+  stroke: var(--app-edge);
+  stroke-linecap: round;
+  stroke-width: 2.6;
+}
+
+.spring-progress-stroke {
+  fill: none;
+  stroke: var(--app-interactive-link);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.2;
+  transition: stroke 180ms ease;
+}
+
+.spring-progress-line.is-compact .spring-progress-rail {
+  stroke-width: 2.2;
+}
+
+.spring-progress-line.is-compact .spring-progress-stroke {
+  stroke-width: 2.8;
+}
+
+.spring-progress-line.is-paused .spring-progress-stroke {
+  stroke: hsl(var(--muted-foreground));
+}
+
+.spring-progress-line.is-done .spring-progress-stroke {
+  stroke: var(--app-interactive-success-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-progress-stroke {
+    transition: none;
+  }
+}
