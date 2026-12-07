@@ -509,7 +509,12 @@ function dataManagementReducer(
     case 'actionFinished':
       return { ...state, busyAction: '' };
     case 'actionStarted':
-      return { ...state, busyAction: event.action, status: '' };
+      return {
+        ...state,
+        busyAction: event.action,
+        fullBackupReceipt: event.action === 'backup-full' ? null : state.fullBackupReceipt,
+        status: '',
+      };
     case 'confirmDismissed':
       return { ...state, confirmAction: null };
     case 'confirmRequested':

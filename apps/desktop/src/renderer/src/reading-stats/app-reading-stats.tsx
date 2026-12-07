@@ -243,13 +243,15 @@ type ActivityStampFilter =
   | 'streak';
 
 type ActivityCardState = {
-  activeIndex: number | null;
+  focusedIndex: number | null;
+  hoveredIndex: number | null;
   hoverFilter: ActivityStampFilter | null;
   lockedFilter: ActivityStampFilter | null;
 };
 
 type ActivityCardEvent =
-  | { type: 'daySelected'; index: number }
+  | { type: 'dayFocused'; index: number }
+  | { type: 'dayHovered'; index: number | null }
   | { type: 'filterHovered'; filter: ActivityStampFilter | null }
   | { type: 'filterToggled'; filter: ActivityStampFilter }
   | { type: 'filterCleared' };
@@ -259,8 +261,12 @@ function activityCardReducer(
   event: ActivityCardEvent,
 ): ActivityCardState {
   switch (event.type) {
-    case 'daySelected':
-      return state.activeIndex === event.index ? state : { ...state, activeIndex: event.index };
+    case 'dayFocused':
+      return state.focusedIndex === event.index
+        ? state
+        : { ...state, focusedIndex: event.index, hoveredIndex: null };
+    case 'dayHovered':
+      return state.hoveredIndex === event.index ? state : { ...state, hoveredIndex: event.index };
     case 'filterHovered':
       return state.hoverFilter === event.filter ? state : { ...state, hoverFilter: event.filter };
     case 'filterToggled':
@@ -273,6 +279,23 @@ function activityCardReducer(
         ? state
         : { ...state, hoverFilter: null, lockedFilter: null };
   }
+}
+
+const HEATMAP_ROW_COUNT = 7;
+
+function nextHeatmapIndex(current: number, key: string, total: number): number | null {
+  if (total <= 0) return null;
+  const row = current % HEATMAP_ROW_COUNT;
+  if (key === 'ArrowUp') return row > 0 ? current - 1 : current;
+  if (key === 'ArrowDown')
+    return row < HEATMAP_ROW_COUNT - 1 && current + 1 < total ? current + 1 : current;
+  if (key === 'ArrowLeft')
+    return current >= HEATMAP_ROW_COUNT ? current - HEATMAP_ROW_COUNT : current;
+  if (key === 'ArrowRight')
+    return current + HEATMAP_ROW_COUNT < total ? current + HEATMAP_ROW_COUNT : current;
+  if (key === 'Home') return 0;
+  if (key === 'End') return total - 1;
+  return null;
 }
 
 function matchesActivityStampFilter(
@@ -294,23 +317,26 @@ function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
   const stamps = data.activityStamps;
   const stampRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [cardState, dispatch] = useReducer(activityCardReducer, {
-    activeIndex: null,
+    focusedIndex: null,
+    hoveredIndex: null,
     hoverFilter: null,
     lockedFilter: null,
   });
 
   const lastIndex = Math.max(0, stamps.length - 1);
-  const activeIndex =
-    cardState.activeIndex === null ? lastIndex : Math.min(cardState.activeIndex, lastIndex);
-  const activeDay = stamps[activeIndex] ?? null;
+  const focusedIndex =
+    cardState.focusedIndex === null ? lastIndex : Math.min(cardState.focusedIndex, lastIndex);
+  const previewIndex =
+    cardState.hoveredIndex === null ? focusedIndex : Math.min(cardState.hoveredIndex, lastIndex);
+  const previewDay = stamps[previewIndex] ?? null;
   const activeFilter = cardState.hoverFilter ?? cardState.lockedFilter;
   const streakFilterable = data.currentStreak > 0;
 
-  function focusDay(nextIndex: number) {
-    const clamped = Math.max(0, Math.min(lastIndex, nextIndex));
-    dispatch({ type: 'daySelected', index: clamped });
-    stampRefs.current[clamped]?.focus();
-  }
+  const stampRows = Array.from({ length: HEATMAP_ROW_COUNT }, (_, rowIndex) =>
+    stamps
+      .map((day, index) => ({ day, index }))
+      .filter(({ index }) => index % HEATMAP_ROW_COUNT === rowIndex),
+  );
 
   function handleHeatmapKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (stamps.length === 0) return;
@@ -319,26 +345,15 @@ function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
       dispatch({ type: 'filterCleared' });
       return;
     }
-    const deltaByKey: Partial<Record<string, number>> = {
-      ArrowUp: -1,
-      ArrowDown: 1,
-      ArrowLeft: -7,
-      ArrowRight: 7,
-    };
-    if (event.key === 'Home') {
-      event.preventDefault();
-      focusDay(0);
-      return;
-    }
-    if (event.key === 'End') {
-      event.preventDefault();
-      focusDay(lastIndex);
-      return;
-    }
-    const delta = deltaByKey[event.key];
-    if (delta === undefined) return;
+    const activeCellIndex = stampRefs.current.indexOf(
+      document.activeElement as HTMLButtonElement | null,
+    );
+    const origin = activeCellIndex >= 0 ? activeCellIndex : focusedIndex;
+    const next = nextHeatmapIndex(origin, event.key, stamps.length);
+    if (next === null) return;
     event.preventDefault();
-    focusDay(activeIndex + delta);
+    dispatch({ type: 'dayFocused', index: next });
+    stampRefs.current[next]?.focus();
   }
 
   const levelLegendItems: Array<{ filter: ActivityStampFilter; className: string; label: string }> =
@@ -419,43 +434,55 @@ function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
         <p>{activityMapDescription(data.hasLitStamp, data.litStampCount, data.currentStreak)}</p>
       </div>
       <div
-        className={`activity-heatmap is-compact${activeFilter ? ' is-filtering' : ''}`}
+        className="activity-heatmap is-compact"
         role="grid"
         aria-label={t('readingStats.activity.mapAria')}
         onKeyDown={handleHeatmapKeyDown}
+        onMouseLeave={() => dispatch({ type: 'dayHovered', index: null })}
       >
-        {stamps.map((day, index) => {
-          const isActive = index === activeIndex;
-          const isMatched =
-            activeFilter !== null &&
-            matchesActivityStampFilter(day, index, stamps.length, data.currentStreak, activeFilter);
-          const filterClass =
-            activeFilter === null ? '' : isMatched ? ' is-highlighted' : ' is-dimmed';
-          return (
-            <button
-              ref={(element) => {
-                stampRefs.current[index] = element;
-              }}
-              aria-label={activityStampLabel(day)}
-              aria-selected={isActive}
-              className={`activity-stamp status-${day.status} level-${day.level}${
-                day.special ? ' is-special' : ''
-              }${isActive ? ' is-active' : ''}${filterClass}`}
-              key={day.date}
-              role="gridcell"
-              tabIndex={isActive ? 0 : -1}
-              title={activityStampTitle(day)}
-              type="button"
-              onClick={() => dispatch({ type: 'daySelected', index })}
-              onFocus={() => dispatch({ type: 'daySelected', index })}
-              onMouseEnter={() => dispatch({ type: 'daySelected', index })}
-            />
-          );
-        })}
+        {stampRows.map((row, rowIndex) => (
+          <div className="activity-heatmap-row" key={rowIndex} role="row">
+            {row.map(({ day, index }) => {
+              const isFocused = index === focusedIndex;
+              const isPreviewed = index === previewIndex;
+              const isMatched =
+                activeFilter !== null &&
+                matchesActivityStampFilter(
+                  day,
+                  index,
+                  stamps.length,
+                  data.currentStreak,
+                  activeFilter,
+                );
+              const filterClass =
+                activeFilter === null ? '' : isMatched ? ' is-highlighted' : ' is-dimmed';
+              return (
+                <button
+                  ref={(element) => {
+                    stampRefs.current[index] = element;
+                  }}
+                  aria-label={activityStampLabel(day)}
+                  aria-selected={isPreviewed}
+                  className={`activity-stamp status-${day.status} level-${day.level}${
+                    day.special ? ' is-special' : ''
+                  }${isPreviewed ? ' is-active' : ''}${filterClass}`}
+                  key={day.date}
+                  role="gridcell"
+                  tabIndex={isFocused ? 0 : -1}
+                  title={activityStampTitle(day)}
+                  type="button"
+                  onClick={() => dispatch({ type: 'dayFocused', index })}
+                  onFocus={() => dispatch({ type: 'dayFocused', index })}
+                  onMouseEnter={() => dispatch({ type: 'dayHovered', index })}
+                />
+              );
+            })}
+          </div>
+        ))}
       </div>
-      {activeDay ? (
+      {previewDay ? (
         <div className="activity-detail-bar" role="status" aria-live="polite">
-          {activityStampTitle(activeDay)}
+          {activityStampTitle(previewDay)}
         </div>
       ) : null}
       <div

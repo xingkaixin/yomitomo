@@ -4,11 +4,9 @@ import './spring-progress-line.css';
 
 type SpringProgressLineProps = {
   ariaLabel: string;
-  className?: string;
   paused?: boolean;
   percent: number;
   size?: 'default' | 'compact';
-  tone?: 'active' | 'paused' | 'done';
 };
 
 type SpringState = { value: number; velocity: number };
@@ -106,18 +104,23 @@ function valleyAt(runtime: SpringRuntime, end: number, width: number) {
 function buildLinePath(runtime: SpringRuntime, reduced: boolean) {
   const end = TRACK_WIDTH * runtime.progress;
   if (end <= 0.5) return 'M 0 0 L 0 0';
-  if (reduced || end < MIN_FOLD_END) return `M 0 0 L ${end.toFixed(1)} 0`;
+  if (reduced || end < 4) return `M 0 0 L ${end.toFixed(1)} 0`;
 
   const movingKnots = runtime.waves.filter((knot) => knot.y !== 0);
   const maxHeight = Math.max(...movingKnots.map((knot) => Math.abs(knot.y * knot.value))) / 11;
   if (maxHeight < 0.002) return `M 0 0 L ${end.toFixed(1)} 0`;
 
-  const width = Math.max(0.32, runtime.foldWidth.value);
-  const center = Math.max(38, Math.min(end - 34, valleyAt(runtime, end, width)));
+  const lengthScale = Math.min(1, end / MIN_FOLD_END);
+  const width = Math.max(0.32, runtime.foldWidth.value) * lengthScale;
+  const leftMargin = Math.min(38, end * 0.48);
+  const rightMargin = Math.min(34, end * 0.42);
+  const rawCenter = valleyAt(runtime, end, width);
+  const center = Math.max(leftMargin, Math.min(end - rightMargin, rawCenter));
   const xAt = (offset: number) => Math.max(0, Math.min(end, center + offset * width));
-  const tightness = Math.max(0, Math.min(1, maxHeight, (3.2 - width) / 2.2));
+  const tightness = Math.max(0, Math.min(1, maxHeight, (3.2 - runtime.foldWidth.value) / 2.2));
   const blend = tightness * tightness * (3 - 2 * tightness);
   const handleFraction = 1 / 3 + (0.82 - 1 / 3) * blend;
+  const ampScale = runtime.ampScale * Math.max(0.45, lengthScale);
 
   const commands = ['M 0 0', `L ${xAt(runtime.waves[0].x).toFixed(1)} 0`];
   for (let i = 1; i < runtime.waves.length; i++) {
@@ -125,8 +128,8 @@ function buildLinePath(runtime: SpringRuntime, reduced: boolean) {
     const right = runtime.waves[i];
     const x1 = xAt(left.x);
     const x2 = xAt(right.x);
-    const y1 = left.y * left.value * runtime.ampScale;
-    const y2 = right.y * right.value * runtime.ampScale;
+    const y1 = left.y * left.value * ampScale;
+    const y2 = right.y * right.value * ampScale;
     const handle = (x2 - x1) * handleFraction;
     commands.push(
       `C ${(x1 + handle).toFixed(1)} ${y1.toFixed(1)} ${(x2 - handle).toFixed(1)} ${y2.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
@@ -138,14 +141,12 @@ function buildLinePath(runtime: SpringRuntime, reduced: boolean) {
 
 export function SpringProgressLine({
   ariaLabel,
-  className,
   paused = false,
   percent,
   size = 'default',
-  tone,
 }: SpringProgressLineProps) {
   const clamped = clampPercent(percent);
-  const resolvedTone = tone ?? (clamped >= 100 ? 'done' : paused ? 'paused' : 'active');
+  const resolvedTone = clamped >= 100 ? 'done' : paused ? 'paused' : 'active';
   const ampScale = size === 'compact' ? 0.55 : 1;
   const pathRef = React.useRef<SVGPathElement | null>(null);
   const runtimeRef = React.useRef<SpringRuntime | null>(null);
@@ -304,9 +305,7 @@ export function SpringProgressLine({
       aria-valuemax={100}
       aria-valuemin={0}
       aria-valuenow={Math.round(clamped)}
-      className={['spring-progress-line', `is-${size}`, `is-${resolvedTone}`, className]
-        .filter(Boolean)
-        .join(' ')}
+      className={`spring-progress-line is-${size} is-${resolvedTone}`}
       role="progressbar"
     >
       <svg aria-hidden="true" preserveAspectRatio="none" viewBox={viewBox}>

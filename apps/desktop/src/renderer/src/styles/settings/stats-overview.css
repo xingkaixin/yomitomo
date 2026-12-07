@@ -552,7 +552,6 @@
 
 .activity-heatmap {
   display: grid;
-  grid-auto-flow: column;
   grid-template-rows: repeat(7, 26px);
   justify-content: start;
   gap: 7px;
@@ -560,10 +559,22 @@
   padding: 4px 3px 10px;
 }
 
+.activity-heatmap-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 26px;
+  gap: 7px;
+}
+
 .activity-heatmap.is-compact {
   grid-template-rows: repeat(7, 18px);
   gap: 5px;
   max-width: 100%;
+}
+
+.activity-heatmap.is-compact .activity-heatmap-row {
+  grid-auto-columns: 18px;
+  gap: 5px;
 }
 
 .activity-stamp {

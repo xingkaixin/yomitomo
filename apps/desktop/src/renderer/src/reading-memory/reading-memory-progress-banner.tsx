@@ -51,7 +51,12 @@ export function ReadingMemoryProgressBanner({ className }: { className?: string 
         />
         <span>{label}</span>
       </div>
-      <SpringProgressLine ariaLabel={label} percent={progress.percent} size="compact" />
+      <SpringProgressLine
+        key={progress.kind}
+        ariaLabel={label}
+        percent={progress.percent}
+        size="compact"
+      />
     </div>
   );
 }

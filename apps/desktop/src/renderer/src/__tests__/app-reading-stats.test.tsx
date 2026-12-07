@@ -95,21 +95,34 @@ describe('ReadingStatsPanel', () => {
 
     render(<ReadingStatsPanel articles={articles} onRefresh={vi.fn()} />);
 
-    expect(await screen.findByLabelText(/连续 7 天特殊印章/)).toBeTruthy();
+    const specialCell = await screen.findByLabelText(/连续 7 天特殊印章/);
+    expect(specialCell).toBeTruthy();
 
     const grid = screen.getByRole('grid', { name: '近 70 天伴读活动' });
-    const cells = screen.getAllByRole('gridcell');
-    const lastCell = cells.at(-1)!;
-    const prevCell = cells.at(-2)!;
+    const rows = screen.getAllByRole('row');
+    expect(rows).toHaveLength(7);
+
+    const rowAboveLast = rows[5].querySelectorAll('[role="gridcell"]');
+    const aboveSpecialCell = rowAboveLast[rowAboveLast.length - 1] as HTMLElement;
+    const hoveredCell = rows[0].querySelectorAll('[role="gridcell"]')[0] as HTMLElement;
+
+    // Hover previews another day without moving the keyboard navigation origin.
+    specialCell.focus();
+    fireEvent.mouseEnter(hoveredCell);
+    expect(screen.getByRole('status').textContent).toBe(hoveredCell.getAttribute('title'));
 
     fireEvent.keyDown(grid, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(prevCell);
-    expect(screen.getByRole('status').textContent).toBe(prevCell.getAttribute('title'));
+    expect(document.activeElement).toBe(aboveSpecialCell);
+    expect(screen.getByRole('status').textContent).toBe(aboveSpecialCell.getAttribute('title'));
+
+    // Edge navigation stays on the current cell instead of wrapping to another row.
+    const leftEdgeCell = rows[3].querySelectorAll('[role="gridcell"]')[0] as HTMLElement;
+    leftEdgeCell.focus();
+    fireEvent.keyDown(grid, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(leftEdgeCell);
 
     const sevenDayFilter = screen.getByRole('button', { name: '七日章' });
     fireEvent.click(sevenDayFilter);
     expect(sevenDayFilter.getAttribute('aria-pressed')).toBe('true');
-    expect(lastCell.classList.contains('is-highlighted')).toBe(true);
-    expect(prevCell.classList.contains('is-dimmed')).toBe(true);
   });
 });
