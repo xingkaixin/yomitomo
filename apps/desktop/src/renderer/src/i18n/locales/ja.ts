@@ -1860,6 +1860,13 @@ export const jaResources = {
         fullBackupBusy: 'バックアップ中…',
         fullRestoreBusy: '復元中…',
         fullBackupDone: '完全バックアップを作成しました',
+        fullBackupReceipt: {
+          folder: 'バックアップフォルダ',
+          path: '保存先',
+          completedAt: '完了時刻',
+          scope: '含まれるデータ',
+          scopeValue: '記事・注釈・議論・設定・原本ファイル',
+        },
         fullRestoreDone: '完全バックアップを復元しました',
         fullRestoreDoneDescription:
           '元のデータは {{path}} にバックアップしました。モデルキー、WeRead の認証情報、アプリロックを再設定してください。',

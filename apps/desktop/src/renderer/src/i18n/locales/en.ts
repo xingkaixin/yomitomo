@@ -1840,6 +1840,13 @@ export const enResources = {
         fullBackupBusy: 'Backing up…',
         fullRestoreBusy: 'Restoring…',
         fullBackupDone: 'Complete backup created',
+        fullBackupReceipt: {
+          folder: 'Backup folder',
+          path: 'Saved to',
+          completedAt: 'Completed at',
+          scope: 'Included',
+          scopeValue: 'Articles, annotations, discussions, settings, and source files',
+        },
         fullRestoreDone: 'Complete backup restored',
         fullRestoreDoneDescription:
           'Previous data was backed up to {{path}}. Set up model keys, WeRead credentials, and your app lock again.',

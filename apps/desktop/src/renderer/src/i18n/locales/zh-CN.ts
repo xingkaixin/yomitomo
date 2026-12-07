@@ -1753,6 +1753,13 @@ export const zhCNResources = {
         fullBackupBusy: '正在备份…',
         fullRestoreBusy: '正在恢复…',
         fullBackupDone: '完整备份已创建',
+        fullBackupReceipt: {
+          folder: '备份目录',
+          path: '保存位置',
+          completedAt: '完成时间',
+          scope: '包含内容',
+          scopeValue: '文章、批注、讨论、设置与文档原件',
+        },
         fullRestoreDone: '完整备份已恢复',
         fullRestoreDoneDescription:
           '原数据已完整备份到 {{path}}。请重新设置模型密钥、微信读书凭据和应用锁。',
