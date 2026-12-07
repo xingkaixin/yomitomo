@@ -1561,9 +1561,12 @@ export const enResources = {
         },
         legend: {
           unstarted: 'Not started',
+          empty: 'No activity',
           low: 'Low',
           high: 'High',
+          level: 'Activity level {{level}}',
           sevenDay: 'Seven-day',
+          filterGroup: 'Filter stamps by activity level',
         },
       },
       chart: {

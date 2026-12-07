@@ -25,6 +25,7 @@ import {
   nextGoalText,
   periodSummary,
   preloadReadingStatsFirstPaintData,
+  type ActivityStamp,
   type ReadingStatsViewData,
 } from './app-reading-stats-data';
 
@@ -231,11 +232,163 @@ function StatsFirstPaintOverview({ data }: { data: ReadingStatsViewData }) {
   );
 }
 
+type ActivityStampFilter =
+  | 'unstarted'
+  | 'empty'
+  | 'level-1'
+  | 'level-2'
+  | 'level-3'
+  | 'level-4'
+  | 'special'
+  | 'streak';
+
+type ActivityCardState = {
+  activeIndex: number | null;
+  hoverFilter: ActivityStampFilter | null;
+  lockedFilter: ActivityStampFilter | null;
+};
+
+type ActivityCardEvent =
+  | { type: 'daySelected'; index: number }
+  | { type: 'filterHovered'; filter: ActivityStampFilter | null }
+  | { type: 'filterToggled'; filter: ActivityStampFilter }
+  | { type: 'filterCleared' };
+
+function activityCardReducer(
+  state: ActivityCardState,
+  event: ActivityCardEvent,
+): ActivityCardState {
+  switch (event.type) {
+    case 'daySelected':
+      return state.activeIndex === event.index ? state : { ...state, activeIndex: event.index };
+    case 'filterHovered':
+      return state.hoverFilter === event.filter ? state : { ...state, hoverFilter: event.filter };
+    case 'filterToggled':
+      return {
+        ...state,
+        lockedFilter: state.lockedFilter === event.filter ? null : event.filter,
+      };
+    case 'filterCleared':
+      return state.lockedFilter === null && state.hoverFilter === null
+        ? state
+        : { ...state, hoverFilter: null, lockedFilter: null };
+  }
+}
+
+function matchesActivityStampFilter(
+  day: ActivityStamp,
+  index: number,
+  total: number,
+  currentStreak: number,
+  filter: ActivityStampFilter,
+) {
+  if (filter === 'unstarted') return day.status === 'unstarted';
+  if (filter === 'empty') return day.status === 'empty' || day.status === 'today';
+  if (filter === 'special') return day.special;
+  if (filter === 'streak') return currentStreak > 0 && index >= total - currentStreak;
+  return day.status === 'lit' && `level-${day.level}` === filter;
+}
+
 function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
   const { t } = useTranslation();
+  const stamps = data.activityStamps;
+  const stampRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [cardState, dispatch] = useReducer(activityCardReducer, {
+    activeIndex: null,
+    hoverFilter: null,
+    lockedFilter: null,
+  });
+
+  const lastIndex = Math.max(0, stamps.length - 1);
+  const activeIndex =
+    cardState.activeIndex === null ? lastIndex : Math.min(cardState.activeIndex, lastIndex);
+  const activeDay = stamps[activeIndex] ?? null;
+  const activeFilter = cardState.hoverFilter ?? cardState.lockedFilter;
+  const streakFilterable = data.currentStreak > 0;
+
+  function focusDay(nextIndex: number) {
+    const clamped = Math.max(0, Math.min(lastIndex, nextIndex));
+    dispatch({ type: 'daySelected', index: clamped });
+    stampRefs.current[clamped]?.focus();
+  }
+
+  function handleHeatmapKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (stamps.length === 0) return;
+    if (event.key === 'Escape' && cardState.lockedFilter) {
+      event.preventDefault();
+      dispatch({ type: 'filterCleared' });
+      return;
+    }
+    const deltaByKey: Partial<Record<string, number>> = {
+      ArrowUp: -1,
+      ArrowDown: 1,
+      ArrowLeft: -7,
+      ArrowRight: 7,
+    };
+    if (event.key === 'Home') {
+      event.preventDefault();
+      focusDay(0);
+      return;
+    }
+    if (event.key === 'End') {
+      event.preventDefault();
+      focusDay(lastIndex);
+      return;
+    }
+    const delta = deltaByKey[event.key];
+    if (delta === undefined) return;
+    event.preventDefault();
+    focusDay(activeIndex + delta);
+  }
+
+  const levelLegendItems: Array<{ filter: ActivityStampFilter; className: string; label: string }> =
+    [
+      {
+        filter: 'empty',
+        className: 'activity-stamp status-empty level-0',
+        label: t('readingStats.activity.legend.empty'),
+      },
+      {
+        filter: 'level-1',
+        className: 'activity-stamp status-lit level-1',
+        label: t('readingStats.activity.legend.level', { level: 1 }),
+      },
+      {
+        filter: 'level-2',
+        className: 'activity-stamp status-lit level-2',
+        label: t('readingStats.activity.legend.level', { level: 2 }),
+      },
+      {
+        filter: 'level-3',
+        className: 'activity-stamp status-lit level-3',
+        label: t('readingStats.activity.legend.level', { level: 3 }),
+      },
+      {
+        filter: 'level-4',
+        className: 'activity-stamp status-lit level-4',
+        label: t('readingStats.activity.legend.level', { level: 4 }),
+      },
+    ];
+
   return (
     <div className="stats-activity-card">
-      <div className="stats-goal-card">
+      <button
+        aria-pressed={streakFilterable ? cardState.lockedFilter === 'streak' : undefined}
+        className={`stats-goal-card${streakFilterable ? ' is-interactive' : ''}${
+          activeFilter === 'streak' ? ' is-filter-active' : ''
+        }`}
+        disabled={!streakFilterable}
+        type="button"
+        onMouseEnter={
+          streakFilterable ? () => dispatch({ type: 'filterHovered', filter: 'streak' }) : undefined
+        }
+        onMouseLeave={
+          streakFilterable ? () => dispatch({ type: 'filterHovered', filter: null }) : undefined
+        }
+        onClick={
+          streakFilterable ? () => dispatch({ type: 'filterToggled', filter: 'streak' }) : undefined
+        }
+      >
         <div className="stats-goal-copy">
           <span>{t('readingStats.activity.sevenDayProgress')}</span>
           <strong>
@@ -251,7 +404,7 @@ function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
           </p>
         </div>
         <i className="activity-stamp status-lit level-4 is-special" aria-hidden="true" />
-      </div>
+      </button>
       <div className="stats-goal-steps" aria-hidden="true">
         {Array.from({ length: 7 }, (_, index) => (
           <span className={index < data.sevenDayProgress ? 'is-lit' : ''} key={index} />
@@ -265,30 +418,92 @@ function StatsActivityCard({ data }: { data: ReadingStatsViewData }) {
         </h3>
         <p>{activityMapDescription(data.hasLitStamp, data.litStampCount, data.currentStreak)}</p>
       </div>
-      <div className="activity-heatmap is-compact" aria-label={t('readingStats.activity.mapAria')}>
-        {data.activityStamps.map((day) => (
-          <span
-            aria-label={activityStampLabel(day)}
-            className={`activity-stamp status-${day.status} level-${day.level}${day.special ? ' is-special' : ''}`}
-            key={day.date}
-            title={activityStampTitle(day)}
-          />
-        ))}
+      <div
+        className={`activity-heatmap is-compact${activeFilter ? ' is-filtering' : ''}`}
+        role="grid"
+        aria-label={t('readingStats.activity.mapAria')}
+        onKeyDown={handleHeatmapKeyDown}
+      >
+        {stamps.map((day, index) => {
+          const isActive = index === activeIndex;
+          const isMatched =
+            activeFilter !== null &&
+            matchesActivityStampFilter(day, index, stamps.length, data.currentStreak, activeFilter);
+          const filterClass =
+            activeFilter === null ? '' : isMatched ? ' is-highlighted' : ' is-dimmed';
+          return (
+            <button
+              ref={(element) => {
+                stampRefs.current[index] = element;
+              }}
+              aria-label={activityStampLabel(day)}
+              aria-selected={isActive}
+              className={`activity-stamp status-${day.status} level-${day.level}${
+                day.special ? ' is-special' : ''
+              }${isActive ? ' is-active' : ''}${filterClass}`}
+              key={day.date}
+              role="gridcell"
+              tabIndex={isActive ? 0 : -1}
+              title={activityStampTitle(day)}
+              type="button"
+              onClick={() => dispatch({ type: 'daySelected', index })}
+              onFocus={() => dispatch({ type: 'daySelected', index })}
+              onMouseEnter={() => dispatch({ type: 'daySelected', index })}
+            />
+          );
+        })}
       </div>
-      <div className="activity-legend" aria-hidden="true">
-        <span>{t('readingStats.activity.legend.unstarted')}</span>
-        <i className="activity-stamp status-unstarted level-0" />
-        <span>{t('readingStats.activity.legend.low')}</span>
-        <i className="activity-stamp status-empty level-0" />
-        <i className="activity-stamp status-lit level-1" />
-        <i className="activity-stamp status-lit level-2" />
-        <i className="activity-stamp status-lit level-3" />
-        <i className="activity-stamp status-lit level-4" />
-        <span>{t('readingStats.activity.legend.high')}</span>
-        <span className="activity-legend-special">
-          <i className="activity-stamp status-lit level-4 is-special" />
+      {activeDay ? (
+        <div className="activity-detail-bar" role="status" aria-live="polite">
+          {activityStampTitle(activeDay)}
+        </div>
+      ) : null}
+      <div
+        className="activity-legend"
+        role="group"
+        aria-label={t('readingStats.activity.legend.filterGroup')}
+      >
+        <button
+          aria-label={t('readingStats.activity.legend.unstarted')}
+          aria-pressed={cardState.lockedFilter === 'unstarted'}
+          className="activity-legend-button"
+          type="button"
+          onClick={() => dispatch({ type: 'filterToggled', filter: 'unstarted' })}
+          onMouseEnter={() => dispatch({ type: 'filterHovered', filter: 'unstarted' })}
+          onMouseLeave={() => dispatch({ type: 'filterHovered', filter: null })}
+        >
+          <span>{t('readingStats.activity.legend.unstarted')}</span>
+          <i className="activity-stamp status-unstarted level-0" aria-hidden="true" />
+        </button>
+        <span className="activity-legend-label">{t('readingStats.activity.legend.low')}</span>
+        {levelLegendItems.map((item) => (
+          <button
+            key={item.filter}
+            aria-label={item.label}
+            aria-pressed={cardState.lockedFilter === item.filter}
+            className="activity-legend-button is-swatch"
+            title={item.label}
+            type="button"
+            onClick={() => dispatch({ type: 'filterToggled', filter: item.filter })}
+            onMouseEnter={() => dispatch({ type: 'filterHovered', filter: item.filter })}
+            onMouseLeave={() => dispatch({ type: 'filterHovered', filter: null })}
+          >
+            <i className={item.className} aria-hidden="true" />
+          </button>
+        ))}
+        <span className="activity-legend-label">{t('readingStats.activity.legend.high')}</span>
+        <button
+          aria-label={t('readingStats.activity.legend.sevenDay')}
+          aria-pressed={cardState.lockedFilter === 'special'}
+          className="activity-legend-button activity-legend-special"
+          type="button"
+          onClick={() => dispatch({ type: 'filterToggled', filter: 'special' })}
+          onMouseEnter={() => dispatch({ type: 'filterHovered', filter: 'special' })}
+          onMouseLeave={() => dispatch({ type: 'filterHovered', filter: null })}
+        >
+          <i className="activity-stamp status-lit level-4 is-special" aria-hidden="true" />
           <span>{t('readingStats.activity.legend.sevenDay')}</span>
-        </span>
+        </button>
       </div>
     </div>
   );

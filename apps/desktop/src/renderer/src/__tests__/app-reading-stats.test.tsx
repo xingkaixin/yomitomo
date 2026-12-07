@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArticleRecord } from '@yomitomo/shared';
 import { initializeAppI18n } from '../i18n/app-i18n';
@@ -96,5 +96,20 @@ describe('ReadingStatsPanel', () => {
     render(<ReadingStatsPanel articles={articles} onRefresh={vi.fn()} />);
 
     expect(await screen.findByLabelText(/连续 7 天特殊印章/)).toBeTruthy();
+
+    const grid = screen.getByRole('grid', { name: '近 70 天伴读活动' });
+    const cells = screen.getAllByRole('gridcell');
+    const lastCell = cells.at(-1)!;
+    const prevCell = cells.at(-2)!;
+
+    fireEvent.keyDown(grid, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(prevCell);
+    expect(screen.getByRole('status').textContent).toBe(prevCell.getAttribute('title'));
+
+    const sevenDayFilter = screen.getByRole('button', { name: '七日章' });
+    fireEvent.click(sevenDayFilter);
+    expect(sevenDayFilter.getAttribute('aria-pressed')).toBe('true');
+    expect(lastCell.classList.contains('is-highlighted')).toBe(true);
+    expect(prevCell.classList.contains('is-dimmed')).toBe(true);
   });
 });

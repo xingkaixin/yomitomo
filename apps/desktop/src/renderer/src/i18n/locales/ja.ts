@@ -1580,9 +1580,12 @@ export const jaResources = {
         },
         legend: {
           unstarted: 'まだ開始されていません',
+          empty: '記録なし',
           low: '低',
           high: '高い',
+          level: '活動レベル {{level}}',
           sevenDay: '7日間',
+          filterGroup: '活動レベルでスタンプを絞り込む',
         },
       },
       chart: {

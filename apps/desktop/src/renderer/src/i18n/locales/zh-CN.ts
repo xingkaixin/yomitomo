@@ -1489,9 +1489,12 @@ export const zhCNResources = {
         },
         legend: {
           unstarted: '未开始',
+          empty: '无记录',
           low: '少',
           high: '多',
+          level: '活跃度 {{level}} 级',
           sevenDay: '七日章',
+          filterGroup: '按活跃度筛选印章',
         },
       },
       chart: {
