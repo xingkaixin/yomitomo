@@ -34,6 +34,7 @@ import {
   type AgentDraft,
 } from './app-settings';
 import { resolveAgentPersonaAssets } from './agent-persona-assets';
+import { AgentParticleCover } from './agent-cover-particles';
 import { ColorPicker } from './app-settings-color-picker';
 import { AvatarImage } from '../shell/app-ui';
 import type { SaveState } from '../shell/app-types';
@@ -557,10 +558,10 @@ function AgentProfileListCard({
           </span>
         ) : null}
         {cover ? (
-          <img
-            className="agent-list-cover"
-            src={cover}
+          <AgentParticleCover
             alt={t('settings.agents.coverAlt', { name: displayName })}
+            enabled={enabled}
+            src={cover}
           />
         ) : (
           <div className="agent-list-cover is-placeholder">

@@ -126,7 +126,21 @@
   min-width: 0;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: hsl(var(--muted));
+  background: var(--app-halftone-paper);
+}
+
+.agent-list-cover-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.agent-list-cover-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .agent-list-cover {
@@ -138,11 +152,31 @@
   object-position: center;
   transition:
     filter 300ms ease,
-    transform 400ms ease;
+    transform 380ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.agent-list-card:hover .agent-list-cover {
-  transform: scale(1.02);
+.agent-list-cover-stage .agent-list-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.agent-list-cover-stage[data-halftone-ready='true'] .agent-list-cover {
+  filter: none;
+  opacity: 0;
+}
+
+.agent-list-card.is-enabled
+  .agent-list-cover-stage[data-halftone-ready='true']:not([data-animating='true'])
+  .agent-list-cover {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-list-card.is-enabled:hover
+    .agent-list-cover-stage:not([data-animating='true'])
+    .agent-list-cover {
+    transform: scale(1.02);
+  }
 }
 
 .agent-list-card.is-enabled .agent-list-cover {
@@ -166,30 +200,78 @@
   flex-direction: column;
   gap: 2px;
   padding: 40px 18px 16px;
-  background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.12) 58%, transparent);
   pointer-events: none;
 }
 
+.agent-list-nameplate::before,
+.agent-list-nameplate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.agent-list-nameplate::before {
+  background: var(--app-halftone-scrim);
+  opacity: 0;
+}
+
+.agent-list-nameplate::after {
+  background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.14) 58%, transparent);
+  opacity: 1;
+}
+
 .agent-list-name {
+  position: relative;
+  z-index: 1;
   color: #fff;
   font-family: var(--font-reader-serif);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.02em;
   line-height: 28px;
+  transition: color 320ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .agent-list-pinyin {
+  position: relative;
+  z-index: 1;
   color: hsl(0 0% 100% / 0.74);
   font-family: var(--font-ui);
   font-size: 12px;
   font-style: italic;
   font-weight: 500;
   letter-spacing: 0.04em;
+  transition: color 320ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.agent-list-card:not(.is-enabled) .agent-list-nameplate {
-  background: linear-gradient(to top, rgb(0 0 0 / 0.5), transparent 62%);
+.agent-list-card:not(.is-enabled) .agent-list-nameplate::after {
+  opacity: 0.82;
+}
+
+.agent-list-card:not(.is-enabled)
+  .agent-list-photo:has(> .agent-list-cover-stage[data-halftone-ready='true'])
+  .agent-list-nameplate::before {
+  opacity: 1;
+}
+
+.agent-list-card:not(.is-enabled)
+  .agent-list-photo:has(> .agent-list-cover-stage[data-halftone-ready='true'])
+  .agent-list-nameplate::after {
+  opacity: 0;
+}
+
+.agent-list-card:not(.is-enabled)
+  .agent-list-photo:has(> .agent-list-cover-stage[data-halftone-ready='true'])
+  .agent-list-name {
+  color: hsl(var(--foreground));
+}
+
+.agent-list-card:not(.is-enabled)
+  .agent-list-photo:has(> .agent-list-cover-stage[data-halftone-ready='true'])
+  .agent-list-pinyin {
+  color: hsl(var(--muted-foreground));
 }
 
 .agent-list-role-badge {
@@ -209,6 +291,15 @@
   line-height: 16px;
   padding: 2px 7px;
   white-space: nowrap;
+  transition: opacity 260ms ease;
+}
+
+.agent-list-card:not(.is-enabled) .agent-list-role-badge {
+  color: hsl(var(--muted-foreground));
+}
+
+.agent-list-photo:has(> .agent-list-cover-stage[data-animating='true']) .agent-list-role-badge {
+  opacity: 0.4;
 }
 
 .agent-list-line-bubble {
@@ -228,7 +319,7 @@
   padding: 8px 12px;
   pointer-events: none;
   text-align: center;
-  animation: agent-line-bubble 2600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: agent-line-bubble 2400ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
 }
 
 .agent-list-line-bubble.is-entering {
@@ -502,5 +593,17 @@
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.96);
     filter: blur(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-list-cover-stage .agent-list-cover {
+    transition: opacity 180ms ease;
+  }
+
+  .agent-list-card.is-enabled:hover
+    .agent-list-cover-stage:not([data-animating='true'])
+    .agent-list-cover {
+    transform: none;
   }
 }
