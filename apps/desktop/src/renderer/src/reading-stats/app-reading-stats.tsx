@@ -262,7 +262,7 @@ function activityCardReducer(
 ): ActivityCardState {
   switch (event.type) {
     case 'dayFocused':
-      return state.focusedIndex === event.index
+      return state.focusedIndex === event.index && state.hoveredIndex === null
         ? state
         : { ...state, focusedIndex: event.index, hoveredIndex: null };
     case 'dayHovered':
