@@ -49,26 +49,6 @@
   padding: 0 16px 14px;
 }
 
-.reading-memory-progress progress {
-  width: 100%;
-  height: 6px;
-  appearance: none;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: hsl(var(--muted));
-}
-
-.reading-memory-progress progress::-webkit-progress-bar {
-  background: hsl(var(--muted));
-}
-
-.reading-memory-progress progress::-webkit-progress-value {
-  border-radius: 999px;
-  background: hsl(var(--primary));
-  transition: width 240ms ease;
-}
-
 .reading-memory-progress p,
 .reading-memory-notice {
   margin: 0;

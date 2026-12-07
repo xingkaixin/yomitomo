@@ -86,4 +86,21 @@ describe('ReadingMemoryModelSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: '下载模型' }));
     await waitFor(() => expect(api.model.download).toHaveBeenCalledWith('huggingface'));
   });
+
+  it('switches the semantic indexing progress bar between active and paused states', async () => {
+    const building = status('available');
+    building.semantic.state = 'building';
+    installApi(building);
+    renderWithQueryClient(<ReadingMemoryModelSettings />);
+
+    const bar = await screen.findByRole('progressbar', { name: /4 \/ 12/ });
+    expect(bar.getAttribute('aria-valuenow')).toBe('33');
+
+    fireEvent.click(screen.getByRole('button', { name: '暂停索引' }));
+    expect(await screen.findByRole('button', { name: '继续索引' })).toBeTruthy();
+    expect(screen.getByText(/已暂停/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '继续索引' }));
+    expect(await screen.findByRole('button', { name: '暂停索引' })).toBeTruthy();
+  });
 });

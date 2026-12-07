@@ -451,11 +451,17 @@
   position: absolute;
   inset: 0 auto auto 0;
   opacity: 0;
-  transition: opacity 120ms ease-out;
+  transition:
+    opacity 120ms ease-out,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .is-dragging .annotation-discussion-capsules-landing {
   opacity: 1;
+}
+
+.is-dragging.is-detaching .annotation-discussion-capsules-landing {
+  opacity: 0.45;
 }
 
 .annotation-discussion-capsules-outlines > span {

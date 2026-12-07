@@ -470,9 +470,16 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
 
 type DataConfirmAction = 'clear-log' | 'restore-db' | 'restore-full';
 
+type FullBackupReceipt = {
+  completedAt: number;
+  filePath: string;
+  sweepId: number;
+};
+
 type DataManagementState = {
   busyAction: string;
   confirmAction: DataConfirmAction | null;
+  fullBackupReceipt: FullBackupReceipt | null;
   lastRetentionDays: number;
   status: string;
 };
@@ -482,12 +489,14 @@ type DataManagementEvent =
   | { type: 'actionStarted'; action: string }
   | { type: 'confirmDismissed' }
   | { type: 'confirmRequested'; action: DataConfirmAction }
+  | { type: 'fullBackupCompleted'; completedAt: number; filePath: string }
   | { type: 'retentionChosen'; days: number }
   | { type: 'statusReported'; message: string };
 
 const initialDataManagementState: DataManagementState = {
   busyAction: '',
   confirmAction: null,
+  fullBackupReceipt: null,
   lastRetentionDays: 90,
   status: '',
 };
@@ -500,11 +509,25 @@ function dataManagementReducer(
     case 'actionFinished':
       return { ...state, busyAction: '' };
     case 'actionStarted':
-      return { ...state, busyAction: event.action, status: '' };
+      return {
+        ...state,
+        busyAction: event.action,
+        fullBackupReceipt: event.action === 'backup-full' ? null : state.fullBackupReceipt,
+        status: '',
+      };
     case 'confirmDismissed':
       return { ...state, confirmAction: null };
     case 'confirmRequested':
       return { ...state, confirmAction: event.action };
+    case 'fullBackupCompleted':
+      return {
+        ...state,
+        fullBackupReceipt: {
+          completedAt: event.completedAt,
+          filePath: event.filePath,
+          sweepId: (state.fullBackupReceipt?.sweepId ?? 0) + 1,
+        },
+      };
     case 'retentionChosen':
       return { ...state, lastRetentionDays: event.days };
     case 'statusReported':
@@ -519,14 +542,16 @@ export function DataManagementSettings({
   settings: AppSettingsPatch;
   onStoreUpdated: (store: DesktopStore) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const pathsQuery = useQuery({
     queryKey: ['data', 'paths'],
     queryFn: () => getDesktopApi().data.getPaths(),
   });
   const paths = pathsQuery.data;
-  const [{ busyAction, confirmAction, lastRetentionDays, status: actionStatus }, dispatch] =
-    useReducer(dataManagementReducer, initialDataManagementState);
+  const [
+    { busyAction, confirmAction, fullBackupReceipt, lastRetentionDays, status: actionStatus },
+    dispatch,
+  ] = useReducer(dataManagementReducer, initialDataManagementState);
   const status =
     actionStatus || (pathsQuery.error ? dataManagementErrorMessage(pathsQuery.error, t) : '');
   const retentionSave = useSaveStatus({
@@ -579,6 +604,13 @@ export function DataManagementSettings({
           description: t('settings.data.toast.backupCanceledDescription'),
         });
         return;
+      }
+      if (complete && result.filePath) {
+        dispatch({
+          type: 'fullBackupCompleted',
+          completedAt: Date.now(),
+          filePath: result.filePath,
+        });
       }
       appToast.success(
         t(complete ? 'settings.data.fullBackupDone' : 'settings.data.toast.backupDoneTitle'),
@@ -691,6 +723,13 @@ export function DataManagementSettings({
             {t('settings.data.fullRestore')}
           </Button>
         </div>
+        {busyAction === 'backup-full' || fullBackupReceipt ? (
+          <FullBackupReceiptCard
+            busy={busyAction === 'backup-full'}
+            language={i18n.language}
+            receipt={fullBackupReceipt}
+          />
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup label={t('settings.data.localGroup')}>
@@ -808,6 +847,66 @@ export function DataManagementSettings({
       ) : null}
     </SettingsPage>
   );
+}
+
+function FullBackupReceiptCard({
+  busy,
+  language,
+  receipt,
+}: {
+  busy: boolean;
+  language: string;
+  receipt: FullBackupReceipt | null;
+}) {
+  const { t } = useTranslation();
+  const folderName = receipt ? backupFolderName(receipt.filePath) : '';
+  const completedLabel = receipt
+    ? new Intl.DateTimeFormat(language, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(receipt.completedAt)
+    : '';
+  const ready = !busy && receipt !== null;
+
+  return (
+    <div
+      key={ready ? `ready-${receipt.sweepId}` : 'busy'}
+      className={`data-backup-receipt${ready ? ' is-ready' : ' is-busy'}`}
+      role="status"
+      aria-live="polite"
+    >
+      {ready ? <span className="data-backup-receipt-sweep" aria-hidden="true" /> : null}
+      <div className="data-backup-receipt-head">
+        <strong>
+          {busy ? t('settings.data.fullBackupBusy') : t('settings.data.fullBackupDone')}
+        </strong>
+        {ready ? <span className="data-backup-receipt-time">{completedLabel}</span> : null}
+      </div>
+      <dl className="data-backup-receipt-rows">
+        <div className="data-backup-receipt-row" data-reveal-order="3">
+          <dt>{t('settings.data.fullBackupReceipt.scope')}</dt>
+          <dd>{t('settings.data.fullBackupReceipt.scopeValue')}</dd>
+        </div>
+        {receipt ? (
+          <>
+            <div className="data-backup-receipt-row" data-reveal-order="2">
+              <dt>{t('settings.data.fullBackupReceipt.folder')}</dt>
+              <dd className="is-mono">{folderName}</dd>
+            </div>
+            <div className="data-backup-receipt-row" data-reveal-order="1">
+              <dt>{t('settings.data.fullBackupReceipt.path')}</dt>
+              <dd className="is-mono">{receipt.filePath}</dd>
+            </div>
+          </>
+        ) : null}
+      </dl>
+    </div>
+  );
+}
+
+function backupFolderName(filePath: string) {
+  const parts = filePath.split(/[/\\]+/).filter(Boolean);
+  return parts.at(-1) || filePath;
 }
 
 function DataPathRow({

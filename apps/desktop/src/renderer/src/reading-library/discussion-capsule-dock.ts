@@ -1,6 +1,7 @@
 export type DiscussionDockCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 type Point = { x: number; y: number };
+type Scale = { x: number; y: number };
 type Piece = Point & { element: HTMLElement; offset: number; vx: number; vy: number };
 type Gesture = {
   pointerId: number;
@@ -9,10 +10,38 @@ type Gesture = {
   start: Point;
   origin: Point;
   dragging: boolean;
+  detached: boolean;
+  caughtUp: boolean;
 };
+
+const DRAG_START_PX = 5;
+const DETACH_THRESHOLD_PX = 22;
+const CATCHUP_END_PX = 46;
+const HYSTERESIS_BAND_PX = 28;
+const DAMPED_AT_DETACH = DETACH_THRESHOLD_PX * 0.42 * 0.84;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(Math.max(min, max), value));
+
+function effectivePullDistance(
+  distance: number,
+  detached: boolean,
+  caughtUp: boolean,
+  reduced: boolean,
+) {
+  if (reduced || caughtUp || distance <= 0) return distance;
+  if (!detached) {
+    const ratio = clamp(distance / DETACH_THRESHOLD_PX, 0, 1);
+    return distance * 0.42 * (1 - 0.16 * ratio);
+  }
+  if (distance <= DETACH_THRESHOLD_PX) {
+    return distance * (DAMPED_AT_DETACH / DETACH_THRESHOLD_PX);
+  }
+  if (distance >= CATCHUP_END_PX) return distance;
+  const t = clamp((distance - DETACH_THRESHOLD_PX) / (CATCHUP_END_PX - DETACH_THRESHOLD_PX), 0, 1);
+  const smooth = t * t * (3 - 2 * t);
+  return DAMPED_AT_DETACH + (distance - DAMPED_AT_DETACH) * smooth;
+}
 
 export function bindDiscussionCapsuleDock(
   viewport: HTMLDivElement,
@@ -38,6 +67,7 @@ export function bindDiscussionCapsuleDock(
   let candidate = corner;
   let pieces: Piece[] = [];
   let base: Point = { x: 0, y: 0 };
+  let stretch: Scale = { x: 1, y: 1 };
   let gesture: Gesture | null = null;
   let frame = 0;
   let lastTime = 0;
@@ -61,7 +91,11 @@ export function bindDiscussionCapsuleDock(
   function paint() {
     group.style.transform = `translate3d(${base.x}px, ${base.y}px, 0)`;
     for (const piece of pieces) {
-      piece.element.style.transform = `translate3d(${piece.x - base.x}px, ${piece.y - base.y}px, 0)`;
+      const stretchTransform =
+        gesture && piece === gesture.piece && (stretch.x !== 1 || stretch.y !== 1)
+          ? ` scale(${stretch.x.toFixed(3)}, ${stretch.y.toFixed(3)})`
+          : '';
+      piece.element.style.transform = `translate3d(${piece.x - base.x}px, ${piece.y - base.y}px, 0)${stretchTransform}`;
     }
   }
 
@@ -126,12 +160,13 @@ export function bindDiscussionCapsuleDock(
     const current = gesture;
     if (!current) return;
     gesture = null;
-    viewport.classList.remove('is-dragging');
+    stretch = { x: 1, y: 1 };
+    viewport.classList.remove('is-dragging', 'is-detaching');
     current.piece.element.classList.remove('is-grabbed');
     if (current.captureElement.hasPointerCapture(current.pointerId)) {
       current.captureElement.releasePointerCapture(current.pointerId);
     }
-    if (current.dragging && !cancelled) {
+    if (current.dragging && current.detached && !cancelled) {
       corner = candidate;
       options.onDock(corner);
     }
@@ -200,6 +235,8 @@ export function bindDiscussionCapsuleDock(
       start: { x: event.clientX, y: event.clientY },
       origin: { x: piece.x, y: piece.y },
       dragging: false,
+      detached: false,
+      caughtUp: false,
     };
     // Keep clicks on the capsule while capturing before the pointer reaches an EPUB iframe.
     captureElement.setPointerCapture(event.pointerId);
@@ -209,19 +246,50 @@ export function bindDiscussionCapsuleDock(
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const dx = event.clientX - gesture.start.x;
     const dy = event.clientY - gesture.start.y;
-    if (!gesture.dragging && Math.hypot(dx, dy) <= 5) return;
+    const distance = Math.hypot(dx, dy);
+    if (!gesture.dragging && distance <= DRAG_START_PX) return;
     gesture.dragging = true;
+    const reduced = reducedMotion.matches;
+    if (!gesture.detached && (reduced || distance >= DETACH_THRESHOLD_PX)) {
+      gesture.detached = true;
+      stretch = { x: 1, y: 1 };
+    }
+    if (gesture.detached && (reduced || distance >= CATCHUP_END_PX)) {
+      gesture.caughtUp = true;
+    }
     viewport.classList.add('is-dragging');
+    viewport.classList.toggle('is-detaching', !gesture.detached);
     gesture.piece.element.classList.add('is-grabbed');
     event.preventDefault();
+
+    const scaledDistance = effectivePullDistance(
+      distance,
+      gesture.detached,
+      gesture.caughtUp,
+      reduced,
+    );
+    const scale = distance > 0 ? scaledDistance / distance : 0;
     base = {
-      x: clamp(gesture.origin.x + dx, 0, viewport.clientWidth - group.offsetWidth),
-      y: clamp(gesture.origin.y + dy, 0, viewport.clientHeight - group.offsetHeight),
+      x: clamp(gesture.origin.x + dx * scale, 0, viewport.clientWidth - group.offsetWidth),
+      y: clamp(gesture.origin.y + dy * scale, 0, viewport.clientHeight - group.offsetHeight),
     };
+
+    if (!gesture.detached) {
+      const ratio = clamp(distance / DETACH_THRESHOLD_PX, 0, 1);
+      stretch =
+        Math.abs(dx) >= Math.abs(dy)
+          ? { x: 1 + 0.045 * ratio, y: 1 - 0.032 * ratio }
+          : { x: 1 - 0.032 * ratio, y: 1 + 0.045 * ratio };
+      candidate = corner;
+      showLanding();
+      schedule();
+      return;
+    }
+
     const centerX = base.x + group.offsetWidth / 2 - viewport.clientWidth / 2;
     const centerY = base.y + group.offsetHeight / 2 - viewport.clientHeight / 2;
-    const bandX = Math.min(24, (viewport.clientWidth - group.offsetWidth) / 5);
-    const bandY = Math.min(24, (viewport.clientHeight - group.offsetHeight) / 5);
+    const bandX = Math.min(HYSTERESIS_BAND_PX, (viewport.clientWidth - group.offsetWidth) / 5);
+    const bandY = Math.min(HYSTERESIS_BAND_PX, (viewport.clientHeight - group.offsetHeight) / 5);
     let horizontal: 'left' | 'right' = candidate.endsWith('right') ? 'right' : 'left';
     let vertical: 'top' | 'bottom' = candidate.startsWith('bottom') ? 'bottom' : 'top';
     if (centerX > bandX) horizontal = 'right';
@@ -294,7 +362,7 @@ export function bindDiscussionCapsuleDock(
   return () => {
     cancelAnimationFrame(frame);
     observer.disconnect();
-    viewport.classList.remove('is-dragging');
+    viewport.classList.remove('is-dragging', 'is-detaching');
     group.style.removeProperty('transform');
     for (const piece of pieces) {
       piece.element.classList.remove('is-grabbed');

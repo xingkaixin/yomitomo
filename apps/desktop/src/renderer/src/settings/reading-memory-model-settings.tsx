@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Button } from '../components/ui/button';
+import { SpringProgressLine } from '../reading-memory/spring-progress-line';
 import {
   readingMemoryStatusPollDelay,
   readingMemoryStatusQueryKey,
@@ -236,6 +237,18 @@ export function ReadingMemoryModelSettings() {
     (modelAvailable ||
       snapshot.model.downloadedBytes > 0 ||
       semantic.coverage.indexedEntryCount > 0);
+  const downloadTotalBytes = Math.max(snapshot.model.downloadSizeBytes, 1);
+  const downloadPercent = Math.round(
+    (Math.min(snapshot.model.downloadedBytes, downloadTotalBytes) / downloadTotalBytes) * 100,
+  );
+  const semanticTotal = semantic.coverage.eligibleEntryCount;
+  const semanticIndexed = Math.min(semantic.coverage.indexedEntryCount, semanticTotal);
+  const semanticPercent =
+    semanticTotal > 0 ? Math.round((semanticIndexed / semanticTotal) * 100) : 0;
+  const showSemanticProgress =
+    modelAvailable &&
+    semanticTotal > 0 &&
+    (semantic.state === 'building' || semantic.state === 'rebuilding' || semantic.indexingPaused);
   const showQueryVersion =
     semantic.queryModelVersion !== null && semantic.queryModelVersion !== semantic.modelVersion;
   const facts: Array<{ label: string; value: string; mono?: boolean }> = [
@@ -306,29 +319,27 @@ export function ReadingMemoryModelSettings() {
               </Button>
             ) : null}
           </SettingsRow>
-          {downloading ? (
+          {downloading || (!modelAvailable && snapshot.model.downloadedBytes > 0) ? (
             <div className="reading-memory-progress">
-              <progress
-                aria-label={t('settings.models.localMemory.downloadProgress', {
+              <SpringProgressLine
+                ariaLabel={t('settings.models.localMemory.downloadProgress', {
                   downloaded: bytes(snapshot.model.downloadedBytes),
                   total: bytes(snapshot.model.downloadSizeBytes),
                 })}
-                max={Math.max(snapshot.model.downloadSizeBytes, 1)}
-                value={snapshot.model.downloadedBytes}
+                paused={!downloading}
+                percent={downloadPercent}
               />
               <p>
-                {t('settings.models.localMemory.downloadProgress', {
-                  downloaded: bytes(snapshot.model.downloadedBytes),
-                  total: bytes(snapshot.model.downloadSizeBytes),
-                })}
+                {downloading
+                  ? t('settings.models.localMemory.downloadProgress', {
+                      downloaded: bytes(snapshot.model.downloadedBytes),
+                      total: bytes(snapshot.model.downloadSizeBytes),
+                    })
+                  : t('settings.models.localMemory.retainedProgress', {
+                      bytes: bytes(snapshot.model.downloadedBytes),
+                    })}
               </p>
             </div>
-          ) : !modelAvailable && snapshot.model.downloadedBytes > 0 ? (
-            <p className="reading-memory-notice">
-              {t('settings.models.localMemory.retainedProgress', {
-                bytes: bytes(snapshot.model.downloadedBytes),
-              })}
-            </p>
           ) : null}
           {snapshot.model.failure ? (
             <p className="reading-memory-notice is-error" role="alert">
@@ -389,22 +400,36 @@ export function ReadingMemoryModelSettings() {
             {t(`settings.models.localMemory.projectionState.${projection.state}`)}
           </StatusLabel>
         </SettingsRow>
-        <SettingsRow
-          title={t('settings.models.localMemory.semantic')}
-          description={
-            <span>
-              {t('settings.models.localMemory.semanticCoverage', {
-                count: semantic.coverage.indexedEntryCount,
-                total: number(semantic.coverage.eligibleEntryCount),
-              })}
-            </span>
-          }
-        >
-          <StatusLabel tone={semantic.indexingPaused ? 'idle' : semanticTone[semantic.state]}>
-            {t(`settings.models.localMemory.semanticState.${semantic.state}`)}
-            {semantic.indexingPaused ? ` · ${t('settings.models.localMemory.paused')}` : ''}
-          </StatusLabel>
-        </SettingsRow>
+        <div>
+          <SettingsRow
+            title={t('settings.models.localMemory.semantic')}
+            description={
+              <span>
+                {t('settings.models.localMemory.semanticCoverage', {
+                  count: semantic.coverage.indexedEntryCount,
+                  total: number(semantic.coverage.eligibleEntryCount),
+                })}
+              </span>
+            }
+          >
+            <StatusLabel tone={semantic.indexingPaused ? 'idle' : semanticTone[semantic.state]}>
+              {t(`settings.models.localMemory.semanticState.${semantic.state}`)}
+              {semantic.indexingPaused ? ` · ${t('settings.models.localMemory.paused')}` : ''}
+            </StatusLabel>
+          </SettingsRow>
+          {showSemanticProgress ? (
+            <div className="reading-memory-progress">
+              <SpringProgressLine
+                ariaLabel={t('settings.models.localMemory.semanticCoverage', {
+                  count: semanticIndexed,
+                  total: number(semanticTotal),
+                })}
+                paused={semantic.indexingPaused}
+                percent={semanticPercent}
+              />
+            </div>
+          ) : null}
+        </div>
         {modelAvailable || showRemove ? (
           <div className="reading-memory-actions">
             {modelAvailable ? (
