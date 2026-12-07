@@ -63,6 +63,7 @@ export type AppTheme = {
     floatShadow: string;
     dialogShadow: string;
     distill: { top: string; bottom: string; edge: string };
+    halftone: { paper: string; ink: string; scrim: string };
     bubbleMe: BubbleMaterial;
     bubbleThem: BubbleMaterial;
   };
@@ -317,6 +318,12 @@ export const lightTheme: AppTheme = {
     dialogShadow:
       'inset 0 1px 0 #ffffff, 0 4px 16px rgba(28, 26, 23, 0.12), 0 24px 48px -12px rgba(28, 26, 23, 0.2)',
     distill: { top: '#fffaf2', bottom: '#fbf1e4', edge: 'rgba(178, 50, 35, 0.24)' },
+    halftone: {
+      paper: '#f3f0e9',
+      ink: '#221e1a',
+      scrim:
+        'linear-gradient(to top, rgba(243, 240, 233, 0.98) 0%, rgba(243, 240, 233, 0.9) 48%, rgba(243, 240, 233, 0.35) 78%, rgba(243, 240, 233, 0) 100%)',
+    },
     bubbleMe: {
       top: '#4a453e',
       bottom: '#282521',
@@ -542,6 +549,12 @@ export const darkTheme: AppTheme = {
       'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.4), 0 14px 32px -8px rgba(0, 0, 0, 0.65)',
     dialogShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 56px -12px rgba(0, 0, 0, 0.6)',
     distill: { top: '#2c2622', bottom: '#241f1b', edge: 'rgba(232, 115, 95, 0.32)' },
+    halftone: {
+      paper: '#1b1916',
+      ink: '#c6beb2',
+      scrim:
+        'linear-gradient(to top, rgba(27, 25, 22, 0.98) 0%, rgba(27, 25, 22, 0.88) 48%, rgba(27, 25, 22, 0.32) 78%, rgba(27, 25, 22, 0) 100%)',
+    },
     bubbleMe: {
       top: '#f3efe8',
       bottom: '#d9d3c9',
@@ -668,6 +681,9 @@ export function themeToCssVariables(theme: AppTheme): CssVariableMap {
     '--app-dialog-shadow': theme.surface.dialogShadow,
     '--app-distill': surfaceGradient(theme.surface.distill),
     '--app-distill-edge': theme.surface.distill.edge,
+    '--app-halftone-paper': theme.surface.halftone.paper,
+    '--app-halftone-ink': theme.surface.halftone.ink,
+    '--app-halftone-scrim': theme.surface.halftone.scrim,
     ...bubbleVariables('me', theme.surface.bubbleMe),
     ...bubbleVariables('them', theme.surface.bubbleThem),
     '--app-z-floating': theme.effect.zIndex.floating,
