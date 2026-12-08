@@ -18,7 +18,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { IconButton } from '../components/ui/icon-button';
+import { MiddleEllipsisText } from '../components/ui/middle-ellipsis';
 
 export function ProviderList({
   providers,
@@ -130,12 +132,18 @@ function ProviderCard({
       <header className="provider-card-header">
         <div className="provider-card-identity">
           <img className="provider-card-logo" src={logo} alt="" />
-          <h4>{displayName}</h4>
+          <ReaderTooltip align="start" content={displayName} onlyWhenTruncated>
+            <h4>{displayName}</h4>
+          </ReaderTooltip>
         </div>
         {used ? <span className="provider-used-label">{t('settings.models.used')}</span> : null}
       </header>
       <footer className="provider-card-footer">
-        <span className="provider-card-model">{provider.modelName}</span>
+        <MiddleEllipsisText
+          className="provider-card-model"
+          mode="identifier"
+          value={provider.modelName}
+        />
         <DropdownMenu
           open={menuOpen}
           onOpenChange={(open) => dispatch({ type: 'menuOpenChanged', open })}

@@ -9,6 +9,7 @@ import {
 import { useReducer, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { readingProgressRatio } from '@yomitomo/core';
 import type { ArticleSummaryRecord } from '@yomitomo/shared';
 import { urlHost } from '../shell/app-article-presentation';
@@ -193,33 +194,41 @@ export function ArticleLibraryCard({
       onOpen={onOpen}
     >
       <p className="library-card-author" aria-hidden={authorLabel ? undefined : true}>
-        <span>{authorLabel || ' '}</span>
+        {authorLabel ? (
+          <ReaderTooltip align="start" content={authorLabel} onlyWhenTruncated>
+            <span>{authorLabel}</span>
+          </ReaderTooltip>
+        ) : (
+          <span> </span>
+        )}
       </p>
-      <h3 title={title}>{title}</h3>
+      <ReaderTooltip align="start" content={title} onlyWhenTruncated>
+        <h3>{title}</h3>
+      </ReaderTooltip>
       <div className="library-shelf-item-meta">
         <span className="library-item-date-source">
           <time dateTime={article.createdAt}>{formatLibraryShortDate(article.createdAt)}</time>
           <span className="library-source-badge">{sourceLabel}</span>
           {pinned ? (
-            <span
-              className="library-card-pin-indicator"
-              aria-label={t('library.actions.pinned')}
-              data-tooltip={t('library.actions.pinned')}
-            >
-              <HugeiconsIcon icon={PinIcon} size={15} />
-            </span>
+            <ReaderTooltip content={t('library.actions.pinned')}>
+              <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
+                <HugeiconsIcon icon={PinIcon} size={15} />
+              </span>
+            </ReaderTooltip>
           ) : null}
         </span>
-        <div className="library-count-stats" aria-label={statsLabel} data-tooltip={statsLabel}>
-          <span className="library-count-stat">
-            <HugeiconsIcon icon={PencilEdit01Icon} size={13} />
-            <span className="library-count-value">{annotations}</span>
-          </span>
-          <span className="library-count-stat">
-            <HugeiconsIcon icon={Layers02Icon} size={13} />
-            <span className="library-count-value">{distillations}</span>
-          </span>
-        </div>
+        <ReaderTooltip content={statsLabel}>
+          <div className="library-count-stats" aria-label={statsLabel}>
+            <span className="library-count-stat">
+              <HugeiconsIcon icon={PencilEdit01Icon} size={13} />
+              <span className="library-count-value">{annotations}</span>
+            </span>
+            <span className="library-count-stat">
+              <HugeiconsIcon icon={Layers02Icon} size={13} />
+              <span className="library-count-value">{distillations}</span>
+            </span>
+          </div>
+        </ReaderTooltip>
       </div>
     </LibraryShelfItem>
   );
@@ -257,7 +266,9 @@ export function LibraryShelfItem({
         {cover}
       </div>
       {progress}
-      <div className="library-shelf-item-copy">{children}</div>
+      <div className="library-shelf-item-copy" onClick={onOpen}>
+        {children}
+      </div>
     </article>
   );
 }

@@ -53,6 +53,14 @@
   pointer-events: none;
 }
 
+.library-shelf-item-copy h3,
+.library-shelf-item-copy .library-card-author > span,
+.library-shelf-item-copy .library-card-pin-indicator,
+.library-shelf-item-copy .library-count-stats {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 .library-shelf-item .library-item-actions {
   position: absolute;
   top: 6px;

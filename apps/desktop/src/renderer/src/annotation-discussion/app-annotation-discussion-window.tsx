@@ -31,6 +31,10 @@ import {
   isEditableUserComment,
   sortAnnotations,
 } from '@yomitomo/core';
+import {
+  ReaderTooltip,
+  ReaderTooltipProvider,
+} from '@yomitomo/reader-ui/reader-component-primitives';
 import { readerLineColorOptions } from '@yomitomo/reader-ui/reader-settings';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { agentInstructionFromNote } from '../source/bookcase/app-source-agent-mention-request';
@@ -1041,200 +1045,215 @@ function AnnotationDiscussionShell({
     readerSettings.distillationColor,
   );
 
-  return (
-    <main className={className} style={style}>
-      <section
-        className="annotation-discussion-quote"
-        aria-labelledby="annotation-discussion-quote-title"
-      >
-        <div className="annotation-discussion-quote-header">
-          <strong id="annotation-discussion-quote-title">{t('discussion.quoteTitle')}</strong>
-          <div
-            className="annotation-discussion-color-swatches"
-            role="radiogroup"
-            aria-label={t('discussion.highlightColor')}
-          >
-            {readerLineColorOptions.map((color, index) => (
-              <button
-                key={color}
-                aria-checked={activeHighlightColor === color}
-                aria-label={`${t('discussion.highlightColor')} ${index + 1}`}
-                className="annotation-discussion-color-swatch"
-                role="radio"
-                style={{ '--annotation-swatch': color } as CSSProperties}
-                type="button"
-                onClick={() => void changeAnnotationColor(color)}
-              />
-            ))}
-          </div>
-        </div>
-        <p>{annotation.anchor.exact}</p>
-      </section>
+  const toggleThoughtsLabel = ideasContentCollapsed
+    ? t('discussion.expandThoughts')
+    : t('discussion.collapseThoughts');
+  const sedimentationEntryLabel =
+    annotation.distillation?.status === 'published'
+      ? t('discussion.viewDistillation')
+      : t('discussion.createDistillation');
 
-      <section
-        ref={discussionLayoutRef}
-        className={layoutClassName}
-        aria-label={t('discussion.window')}
-      >
-        <aside className="annotation-discussion-ideas" aria-expanded={!ideasContentCollapsed}>
-          <header>
-            <button
-              className="annotation-discussion-ideas-toggle"
-              type="button"
-              aria-label={
-                ideasContentCollapsed
-                  ? t('discussion.expandThoughts')
-                  : t('discussion.collapseThoughts')
-              }
-              aria-expanded={!ideasContentCollapsed}
-              onClick={() => dispatch({ type: 'ideasSidebarToggled' })}
+  return (
+    <ReaderTooltipProvider>
+      <main className={className} style={style}>
+        <section
+          className="annotation-discussion-quote"
+          aria-labelledby="annotation-discussion-quote-title"
+        >
+          <div className="annotation-discussion-quote-header">
+            <strong id="annotation-discussion-quote-title">{t('discussion.quoteTitle')}</strong>
+            <div
+              className="annotation-discussion-color-swatches"
+              role="radiogroup"
+              aria-label={t('discussion.highlightColor')}
             >
-              {ideasContentCollapsed ? (
-                <HugeiconsIcon icon={PanelLeftOpenIcon} size={15} />
-              ) : (
-                <HugeiconsIcon icon={PanelLeftCloseIcon} size={15} />
-              )}
-            </button>
-            <strong>{t('discussion.thoughts')}</strong>
-            <span className="annotation-discussion-ideas-count">{threads.length}</span>
-            <button
-              className="annotation-discussion-add-thought"
-              type="button"
-              aria-label={t('discussion.addThought.title')}
-              onClick={openNewThoughtDialog}
-            >
-              <HugeiconsIcon icon={Add01Icon} size={14} />
-            </button>
-          </header>
-          {threads.length > 0 ? (
-            <div className="annotation-discussion-idea-list">
-              {threads.map((thread) => (
-                <ThoughtListItem
-                  key={thread.root.id}
-                  isDeleting={deletingCommentId === thread.root.id}
-                  isSelected={thread.root.id === selectedThread?.root.id}
-                  thread={thread}
-                  agents={personaAgents}
-                  userProfile={userProfile}
-                  onDelete={() => void deleteComment(thread.root.id)}
-                  onPin={() => dispatch({ type: 'thoughtPinToggled', commentId: thread.root.id })}
-                  onSelect={() => dispatch({ type: 'thoughtSelected', commentId: thread.root.id })}
+              {readerLineColorOptions.map((color, index) => (
+                <button
+                  key={color}
+                  aria-checked={activeHighlightColor === color}
+                  aria-label={`${t('discussion.highlightColor')} ${index + 1}`}
+                  className="annotation-discussion-color-swatch"
+                  role="radio"
+                  style={{ '--annotation-swatch': color } as CSSProperties}
+                  type="button"
+                  onClick={() => void changeAnnotationColor(color)}
                 />
               ))}
             </div>
-          ) : (
-            <p>{t('discussion.noThoughts')}</p>
-          )}
-          <footer className="annotation-discussion-sedimentation-entry">
-            <button
-              className={annotation.distillation?.status === 'published' ? undefined : 'is-primary'}
-              type="button"
-              aria-label={
-                annotation.distillation?.status === 'published'
-                  ? t('discussion.viewDistillation')
-                  : t('discussion.createDistillation')
-              }
-              onClick={(event) => openSedimentationWindow(event.currentTarget)}
-            >
-              <HugeiconsIcon icon={GitPullRequestDraftIcon} size={14} />
-              <span>
-                {annotation.distillation?.status === 'published'
-                  ? t('discussion.viewDistillation')
-                  : t('discussion.createDistillation')}
-              </span>
-            </button>
-          </footer>
-        </aside>
-        <section
-          className="annotation-discussion-thread"
-          onTransitionEnd={(event) => {
-            if (event.target === event.currentTarget && event.propertyName === 'margin-left') {
-              dispatch({ type: 'ideasSlideEnded' });
-            }
-          }}
-        >
-          <header>
-            <strong>{t('discussion.thread')}</strong>
-            <div className="annotation-discussion-thread-actions">
-              <AnnotationLayoutControl
-                value={layoutMode}
-                onChange={(mode) => dispatch({ type: 'layoutModeChanged', layoutMode: mode })}
-              />
-            </div>
-          </header>
-          {selectedThread ? (
-            <DiscussionThreadView
-              articleId={article.id}
-              deletingCommentId={deletingCommentId}
-              layoutMode={layoutMode}
-              messageSendShortcut={settings.messageSendShortcut}
-              thread={selectedThread}
-              userProfile={userProfile}
-              onDelete={(commentId) => void deleteComment(commentId)}
-              onEdit={editComment}
-              onOpenModelSettings={() => void getDesktopApi().assistant.openModelSettings()}
-              onReplyCaretChange={(caretIndex) => dispatch({ type: 'replyCaretMoved', caretIndex })}
-              onReplyDraftChange={(draft) => dispatch({ type: 'replyDraftChanged', draft })}
-              onSubmitReply={() => void submitReply()}
-              replyDraft={replyDraft}
-              replyCaretIndex={replyCaretIndex}
-              annotationAgents={annotationAgents}
-              personaAgents={personaAgents}
-              sendingReply={sendingReply}
-              sendFailures={[
-                ...(replyError &&
-                (!replyError.threadId || replyError.threadId === selectedThread.root.id)
-                  ? [{ failure: replyError.failure }]
-                  : []),
-                ...state.deliveryErrors
-                  .filter((item) => item.threadId === selectedThread.root.id)
-                  .map((item) => ({
-                    agent: item.delivery.agent,
-                    failure: item.failure,
-                    retry: () => void retryFailedReply(item),
-                  })),
-              ]}
-            />
-          ) : replyDraft ? (
-            <label className="annotation-discussion-thread-placeholder px-4">
-              <strong>{t('discussion.unsentReply')}</strong>
-              <Textarea className="max-w-md" readOnly value={replyDraft} />
-            </label>
-          ) : (
-            <div className="annotation-discussion-thread-placeholder">
-              <HugeiconsIcon icon={BubbleChatIcon} size={22} />
-              <strong>{t('discussion.selectThoughtTitle')}</strong>
-              <p>{t('discussion.selectThoughtDescription')}</p>
-            </div>
-          )}
+          </div>
+          <p>{annotation.anchor.exact}</p>
         </section>
-      </section>
-      {newThoughtOpen ? (
-        <AddThoughtDialog
-          agents={annotationAgents}
-          caretIndex={newThoughtCaretIndex}
-          draft={newThoughtDraft}
-          messageSendShortcut={settings.messageSendShortcut}
-          mode={newThoughtMode}
-          runningAgents={addThoughtAgentRuns}
-          celebrating={addThoughtCelebrating}
-          submitting={submittingThought}
-          onCancel={closeNewThoughtDialog}
-          onCaretChange={(caretIndex) => dispatch({ type: 'newThoughtCaretMoved', caretIndex })}
-          onDraftChange={changeNewThoughtDraft}
-          onModeChange={(mode) => dispatch({ type: 'newThoughtModeChanged', mode })}
-          onRetry={(agentId) => void retryAddThoughtRuns([agentId])}
-          onRetryAll={() =>
-            void retryAddThoughtRuns(
-              addThoughtAgentRuns
-                .filter((run) => run.status === 'failed')
-                .map((run) => run.agent.id),
-            )
-          }
-          onSubmit={() => void submitNewThought()}
-        />
-      ) : null}
-    </main>
+
+        <section
+          ref={discussionLayoutRef}
+          className={layoutClassName}
+          aria-label={t('discussion.window')}
+        >
+          <aside className="annotation-discussion-ideas" aria-expanded={!ideasContentCollapsed}>
+            <header>
+              <ReaderTooltip content={toggleThoughtsLabel} side="right">
+                <button
+                  className="annotation-discussion-ideas-toggle"
+                  type="button"
+                  aria-label={toggleThoughtsLabel}
+                  aria-expanded={!ideasContentCollapsed}
+                  onClick={() => dispatch({ type: 'ideasSidebarToggled' })}
+                >
+                  {ideasContentCollapsed ? (
+                    <HugeiconsIcon icon={PanelLeftOpenIcon} size={15} />
+                  ) : (
+                    <HugeiconsIcon icon={PanelLeftCloseIcon} size={15} />
+                  )}
+                </button>
+              </ReaderTooltip>
+              <strong>{t('discussion.thoughts')}</strong>
+              <span className="annotation-discussion-ideas-count">{threads.length}</span>
+              <ReaderTooltip content={t('discussion.addThought.title')}>
+                <button
+                  className="annotation-discussion-add-thought"
+                  type="button"
+                  aria-label={t('discussion.addThought.title')}
+                  onClick={openNewThoughtDialog}
+                >
+                  <HugeiconsIcon icon={Add01Icon} size={14} />
+                </button>
+              </ReaderTooltip>
+            </header>
+            {threads.length > 0 ? (
+              <div className="annotation-discussion-idea-list">
+                {threads.map((thread) => (
+                  <ThoughtListItem
+                    key={thread.root.id}
+                    isDeleting={deletingCommentId === thread.root.id}
+                    isSelected={thread.root.id === selectedThread?.root.id}
+                    thread={thread}
+                    agents={personaAgents}
+                    userProfile={userProfile}
+                    onDelete={() => void deleteComment(thread.root.id)}
+                    onPin={() => dispatch({ type: 'thoughtPinToggled', commentId: thread.root.id })}
+                    onSelect={() =>
+                      dispatch({ type: 'thoughtSelected', commentId: thread.root.id })
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <p>{t('discussion.noThoughts')}</p>
+            )}
+            <footer className="annotation-discussion-sedimentation-entry">
+              <ReaderTooltip
+                content={sedimentationEntryLabel}
+                onlyWhenTruncated
+                side="right"
+                truncateSelector="span"
+              >
+                <button
+                  className={
+                    annotation.distillation?.status === 'published' ? undefined : 'is-primary'
+                  }
+                  type="button"
+                  aria-label={sedimentationEntryLabel}
+                  onClick={(event) => openSedimentationWindow(event.currentTarget)}
+                >
+                  <HugeiconsIcon icon={GitPullRequestDraftIcon} size={14} />
+                  <span>{sedimentationEntryLabel}</span>
+                </button>
+              </ReaderTooltip>
+            </footer>
+          </aside>
+          <section
+            className="annotation-discussion-thread"
+            onTransitionEnd={(event) => {
+              if (event.target === event.currentTarget && event.propertyName === 'margin-left') {
+                dispatch({ type: 'ideasSlideEnded' });
+              }
+            }}
+          >
+            <header>
+              <strong>{t('discussion.thread')}</strong>
+              <div className="annotation-discussion-thread-actions">
+                <AnnotationLayoutControl
+                  value={layoutMode}
+                  onChange={(mode) => dispatch({ type: 'layoutModeChanged', layoutMode: mode })}
+                />
+              </div>
+            </header>
+            {selectedThread ? (
+              <DiscussionThreadView
+                articleId={article.id}
+                deletingCommentId={deletingCommentId}
+                layoutMode={layoutMode}
+                messageSendShortcut={settings.messageSendShortcut}
+                thread={selectedThread}
+                userProfile={userProfile}
+                onDelete={(commentId) => void deleteComment(commentId)}
+                onEdit={editComment}
+                onOpenModelSettings={() => void getDesktopApi().assistant.openModelSettings()}
+                onReplyCaretChange={(caretIndex) =>
+                  dispatch({ type: 'replyCaretMoved', caretIndex })
+                }
+                onReplyDraftChange={(draft) => dispatch({ type: 'replyDraftChanged', draft })}
+                onSubmitReply={() => void submitReply()}
+                replyDraft={replyDraft}
+                replyCaretIndex={replyCaretIndex}
+                annotationAgents={annotationAgents}
+                personaAgents={personaAgents}
+                sendingReply={sendingReply}
+                sendFailures={[
+                  ...(replyError &&
+                  (!replyError.threadId || replyError.threadId === selectedThread.root.id)
+                    ? [{ failure: replyError.failure }]
+                    : []),
+                  ...state.deliveryErrors
+                    .filter((item) => item.threadId === selectedThread.root.id)
+                    .map((item) => ({
+                      agent: item.delivery.agent,
+                      failure: item.failure,
+                      retry: () => void retryFailedReply(item),
+                    })),
+                ]}
+              />
+            ) : replyDraft ? (
+              <label className="annotation-discussion-thread-placeholder px-4">
+                <strong>{t('discussion.unsentReply')}</strong>
+                <Textarea className="max-w-md" readOnly value={replyDraft} />
+              </label>
+            ) : (
+              <div className="annotation-discussion-thread-placeholder">
+                <HugeiconsIcon icon={BubbleChatIcon} size={22} />
+                <strong>{t('discussion.selectThoughtTitle')}</strong>
+                <p>{t('discussion.selectThoughtDescription')}</p>
+              </div>
+            )}
+          </section>
+        </section>
+        {newThoughtOpen ? (
+          <AddThoughtDialog
+            agents={annotationAgents}
+            caretIndex={newThoughtCaretIndex}
+            draft={newThoughtDraft}
+            messageSendShortcut={settings.messageSendShortcut}
+            mode={newThoughtMode}
+            runningAgents={addThoughtAgentRuns}
+            celebrating={addThoughtCelebrating}
+            submitting={submittingThought}
+            onCancel={closeNewThoughtDialog}
+            onCaretChange={(caretIndex) => dispatch({ type: 'newThoughtCaretMoved', caretIndex })}
+            onDraftChange={changeNewThoughtDraft}
+            onModeChange={(mode) => dispatch({ type: 'newThoughtModeChanged', mode })}
+            onRetry={(agentId) => void retryAddThoughtRuns([agentId])}
+            onRetryAll={() =>
+              void retryAddThoughtRuns(
+                addThoughtAgentRuns
+                  .filter((run) => run.status === 'failed')
+                  .map((run) => run.agent.id),
+              )
+            }
+            onSubmit={() => void submitNewThought()}
+          />
+        ) : null}
+      </main>
+    </ReaderTooltipProvider>
   );
 }
 

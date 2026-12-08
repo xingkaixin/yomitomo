@@ -56,6 +56,7 @@ import {
 } from './settings/app-settings-drafts';
 import { SettingsNavButton } from './settings/app-settings-nav-button';
 import { AppSidebarToggle, useAppSidebar } from './shell/app-sidebar';
+import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
 import { getDesktopApi } from './shell/app-desktop-api';
 import { StoreLoadErrorScreen } from './shell/app-store-load-error';
 import { ThemeSelector } from './theme/app-theme-selector';
@@ -517,7 +518,9 @@ function createMainWindow() {
         <AppSessionStoreProvider store={sessionStore}>
           <ReaderThemeStoreProvider store={themeStore}>
             <SettingsDraftStoreProvider store={settingsDraftStore}>
-              <App />
+              <ReaderTooltipProvider>
+                <App />
+              </ReaderTooltipProvider>
             </SettingsDraftStoreProvider>
           </ReaderThemeStoreProvider>
         </AppSessionStoreProvider>

@@ -149,7 +149,7 @@
 
 .weread-stats-bars div {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 74px;
+  grid-template-columns: minmax(52px, auto) minmax(0, 1fr) minmax(74px, auto);
   align-items: center;
   gap: 8px;
   color: hsl(var(--muted-foreground));
@@ -203,26 +203,44 @@
   background: hsl(var(--muted));
 }
 
-.weread-stats-book-list strong,
-.weread-stats-book-list p {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.weread-stats-book-copy {
+  min-width: 0;
 }
 
 .weread-stats-book-list strong {
   display: block;
+  overflow: hidden;
+  margin: 0;
   color: hsl(var(--foreground));
   font-size: 13px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.weread-stats-book-list p {
-  margin-top: 4px;
+.weread-stats-book-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 0;
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   font-weight: 500;
+}
+
+.weread-stats-book-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weread-stats-book-sep,
+.weread-stats-book-duration {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .is-spinning {

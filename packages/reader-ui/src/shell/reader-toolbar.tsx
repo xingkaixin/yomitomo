@@ -115,11 +115,23 @@ export function ReaderToolbar({
           <div className="reader-toolbar-article-visual">{articleLeadingVisual}</div>
         ) : null}
         <div className="reader-toolbar-article-copy">
-          <div className="reader-toolbar-article-title">{articleMeta.title}</div>
+          <ReaderTooltip align="start" content={articleMeta.title} onlyWhenTruncated side="bottom">
+            <div className="reader-toolbar-article-title" tabIndex={0}>
+              {articleMeta.title}
+            </div>
+          </ReaderTooltip>
           {metaItems.length > 0 ? (
             <p className="reader-toolbar-article-meta">
               {metaItems.map((item) => (
-                <span key={item}>{item}</span>
+                <ReaderTooltip
+                  align="start"
+                  content={item}
+                  key={item}
+                  onlyWhenTruncated
+                  side="bottom"
+                >
+                  <span tabIndex={0}>{item}</span>
+                </ReaderTooltip>
               ))}
             </p>
           ) : null}

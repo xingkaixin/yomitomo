@@ -228,13 +228,12 @@ button.license-package-row:hover {
 
 .license-package-detail dd {
   min-width: 0;
-  overflow: hidden;
   margin: 0;
   color: hsl(var(--foreground));
   font-size: 13px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 @media (max-width: 760px) {

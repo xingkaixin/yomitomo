@@ -223,6 +223,7 @@
 .library-search-input-clear .t-clear-placeholder {
   padding-left: var(--library-search-icon-pad);
   color: hsl(var(--muted-foreground));
+  text-overflow: ellipsis;
 }
 
 .library-search-input-clear.has-value {
@@ -270,12 +271,10 @@
   opacity: 0;
 }
 
-.library-search-input-clear.has-value .t-clear-mirror,
 .library-search-input-clear.is-clearing .t-clear-mirror {
   opacity: 1;
 }
 
-.library-search-input-clear.has-value > input,
 .library-search-input-clear.is-clearing > input {
   -webkit-text-fill-color: transparent;
 }

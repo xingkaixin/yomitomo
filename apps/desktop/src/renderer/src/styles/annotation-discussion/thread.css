@@ -163,6 +163,11 @@
   margin: 0 0 8px;
 }
 
+.annotation-discussion-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .annotation-discussion-markdown a {
   color: inherit;
   cursor: pointer;

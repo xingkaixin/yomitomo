@@ -136,7 +136,13 @@ function SedimentationShell({
           >
             <header>
               <div className="annotation-sedimentation-document-title">
-                <strong>{t('sedimentation.draftTitle')}</strong>
+                <ReaderTooltip
+                  align="start"
+                  content={t('sedimentation.draftTitle')}
+                  onlyWhenTruncated
+                >
+                  <strong>{t('sedimentation.draftTitle')}</strong>
+                </ReaderTooltip>
                 <span
                   className={`annotation-sedimentation-status is-${publication.isPublished ? 'published' : 'draft'}`}
                 >

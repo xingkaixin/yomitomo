@@ -6,7 +6,7 @@ export const toolbarStyles = `.reader-main {
 .reader-toolbar {
   position:relative;
   display:grid;
-  grid-template-columns:minmax(112px,1fr) minmax(0,2fr) minmax(112px,1fr);
+  grid-template-columns:minmax(88px,1fr) minmax(0,3fr) minmax(88px,1fr);
   align-items:center;
   gap:18px;
   border-bottom:0;
@@ -78,7 +78,7 @@ export const toolbarStyles = `.reader-main {
   justify-content:flex-end;
   gap:8px
 }
-.reader-back,.reader-toolbar-actions,.reader-toolbar-article-action,.reader-toolbar button {
+.reader-back,.reader-toolbar-actions,.reader-toolbar-article-action,.reader-toolbar-article-title,.reader-toolbar-article-meta span,.reader-toolbar button {
   -webkit-app-region:no-drag
 }
 .reader-toolbar-progress {
@@ -109,7 +109,9 @@ export const toolbarStyles = `.reader-main {
   max-width:min(820px,calc(100vw - 32px));
   align-items:center;
   gap:5px;
-  overflow:visible;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
   padding:3px 6px;
   border:1px solid var(--app-reader-toolbar-border);
   border-radius:6px;
@@ -122,6 +124,14 @@ export const toolbarStyles = `.reader-main {
   scrollbar-width:none;
   transform:translateX(-50%);
   -webkit-app-region:no-drag
+}
+@media(max-width:860px) {
+  .reader-floating-toolbar-controls>*+* {
+    margin-left:9px
+  }
+  .reader-floating-toolbar-controls>*+*::before {
+    left:-5px
+  }
 }
 .reader-floating-toolbar::-webkit-scrollbar {
   display:none

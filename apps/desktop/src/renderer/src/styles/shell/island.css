@@ -90,6 +90,7 @@
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .app-island-description {

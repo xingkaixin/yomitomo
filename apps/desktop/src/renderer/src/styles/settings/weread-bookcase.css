@@ -37,6 +37,7 @@
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--app-shell-background);
+  container: weread-bookcase / inline-size;
 }
 
 .weread-bookcase-header {
@@ -289,6 +290,21 @@
   padding-right: calc(var(--weread-reader-compact-width) + 40px);
 }
 
+@container weread-bookcase (max-width: 1020px) {
+  .weread-bookcase.is-reader-compact > .weread-bookcase-body,
+  .weread-bookcase.is-reader-compact > .weread-reader-compact {
+    --weread-reader-compact-width: clamp(300px, 38cqi, 400px);
+  }
+
+  .weread-bookcase.is-reader-compact > .weread-bookcase-body {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+
+  .weread-bookcase.is-reader-compact .weread-note-list {
+    padding-right: calc(var(--weread-reader-compact-width) + 32px);
+  }
+}
+
 .weread-note-list-header,
 .weread-note-list ol {
   max-width: 760px;
@@ -372,6 +388,7 @@
 
 .weread-note-row time {
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .weread-note-text {

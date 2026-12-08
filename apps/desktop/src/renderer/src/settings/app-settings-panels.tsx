@@ -41,8 +41,10 @@ import { CopyIconButton } from '../shell/app-ui';
 import { appToast } from '../shell/app-toast';
 import { AutoSaveStatus } from './app-settings-save-status';
 import { SettingsConfirmDialog } from './app-settings-confirm-dialog';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { Button } from '../components/ui/button';
 import { Kbd } from '../components/ui/kbd';
+import { MiddleEllipsisText } from '../components/ui/middle-ellipsis';
 import {
   SettingsGroup,
   SettingsPage,
@@ -216,19 +218,26 @@ export function SettingsSectionShell({
             const active = activeSection === section.key;
             const title = t(section.titleKey);
             return (
-              <button
-                aria-current={active ? 'page' : undefined}
-                className={active ? 'settings-side-nav-item is-active' : 'settings-side-nav-item'}
-                data-tooltip={title}
+              <ReaderTooltip
+                content={title}
                 key={section.key}
-                type="button"
-                onClick={() => onSectionChange(section.key)}
+                onlyWhenTruncated
+                side="right"
+                truncateSelector=".settings-side-nav-label"
               >
-                <span className="settings-side-nav-icon">{section.icon}</span>
-                <span className="settings-side-nav-label" data-label={title}>
-                  {title}
-                </span>
-              </button>
+                <button
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={title}
+                  className={active ? 'settings-side-nav-item is-active' : 'settings-side-nav-item'}
+                  type="button"
+                  onClick={() => onSectionChange(section.key)}
+                >
+                  <span className="settings-side-nav-icon">{section.icon}</span>
+                  <span className="settings-side-nav-label" data-label={title}>
+                    {title}
+                  </span>
+                </button>
+              </ReaderTooltip>
             );
           })}
         </nav>
@@ -921,23 +930,31 @@ function DataPathRow({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const openLabel = t('settings.data.openPath', { label });
   return (
     <SettingsRow
       leading={icon}
       title={label}
-      description={<code className="settings-path">{path || t('settings.data.loading')}</code>}
+      description={
+        path ? (
+          <MiddleEllipsisText as="code" className="settings-path" mode="path" value={path} />
+        ) : (
+          <code className="settings-path">{t('settings.data.loading')}</code>
+        )
+      }
     >
       {path ? <CopyIconButton label={t('settings.data.copyPath', { label })} value={path} /> : null}
-      <button
-        aria-label={t('settings.data.openPath', { label })}
-        className="settings-icon-button"
-        data-tooltip={t('settings.data.openPath', { label })}
-        disabled={!path}
-        type="button"
-        onClick={onOpen}
-      >
-        <HugeiconsIcon icon={FolderOpenIcon} size={16} />
-      </button>
+      <ReaderTooltip content={openLabel} disabled={!path}>
+        <button
+          aria-label={openLabel}
+          className="settings-icon-button"
+          disabled={!path}
+          type="button"
+          onClick={onOpen}
+        >
+          <HugeiconsIcon icon={FolderOpenIcon} size={16} />
+        </button>
+      </ReaderTooltip>
     </SettingsRow>
   );
 }

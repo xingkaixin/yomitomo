@@ -3,7 +3,6 @@ import { HighlighterIcon, Layers02Icon } from '@hugeicons/core-free-icons';
 import React from 'react';
 import type { TocItem } from '@yomitomo/core';
 import type { buildTocAnnotationStats } from '../annotations/annotation-toc-stats';
-import { TooltipProvider } from '../components/ui/tooltip';
 import { ReaderTooltip } from '../shared/reader-component-primitives';
 import type { ReaderUiLabels } from './reader-app-view-types';
 import { defaultReaderUiLabels } from './reader-app-view-types';
@@ -118,69 +117,73 @@ export function ReaderTocPanel({
       onPointerLeave={() => setTocProximity(null, 'out')}
     >
       <div className="reader-toc-title">{labels.toc}</div>
-      <TooltipProvider delayDuration={500} skipDelayDuration={0}>
-        {tocItems.map((item, tocPosition) => {
-          const active = item.index === activeTocIndex;
-          const stats = tocAnnotationStats.get(item.index);
-          const colors = stats?.colors ?? [];
-          const annotationCount = stats?.count ?? 0;
-          const annotationColor = colors[0];
-          const badgeStyle =
-            annotationCount > 0 && annotationColor
-              ? ({ '--reader-toc-count-color': annotationColor } as React.CSSProperties)
-              : undefined;
-          const buttonLabel =
-            annotationCount > 0
-              ? `${item.text}，${annotationCount} ${labels.annotations}`
-              : item.text;
-          return (
-            <ReaderTooltip content={item.text} key={`${item.index}-${item.text}`} side="right">
-              <button
-                className={active ? 'reader-toc-item is-active' : 'reader-toc-item'}
-                data-depth={Math.min(item.depth, 4)}
-                ref={active ? revealActiveItem : undefined}
-                type="button"
-                aria-label={buttonLabel}
-                aria-current={active ? 'location' : undefined}
-                onPointerEnter={() => setTocProximity(tocPosition, 'in')}
-                onFocus={() => setTocProximity(tocPosition, 'in')}
-                onBlur={() => setTocProximity(null, 'out')}
-                onClick={() => onScrollToHeading(item)}
-              >
-                <span className="reader-toc-line" aria-hidden="true" />
-                <span className="reader-toc-item-main">
-                  <span className="reader-toc-label">{item.text}</span>
-                  {annotationCount > 0 ? (
-                    <span
-                      className="reader-toc-count"
-                      style={badgeStyle}
-                      title={`${annotationCount} ${labels.annotations}`}
-                      aria-hidden="true"
-                    >
-                      {annotationCount}
-                    </span>
-                  ) : null}
-                </span>
-              </button>
-            </ReaderTooltip>
-          );
-        })}
-      </TooltipProvider>
+      {tocItems.map((item, tocPosition) => {
+        const active = item.index === activeTocIndex;
+        const stats = tocAnnotationStats.get(item.index);
+        const colors = stats?.colors ?? [];
+        const annotationCount = stats?.count ?? 0;
+        const annotationColor = colors[0];
+        const badgeStyle =
+          annotationCount > 0 && annotationColor
+            ? ({ '--reader-toc-count-color': annotationColor } as React.CSSProperties)
+            : undefined;
+        const buttonLabel =
+          annotationCount > 0
+            ? `${item.text}，${annotationCount} ${labels.annotations}`
+            : item.text;
+        return (
+          <ReaderTooltip
+            align="start"
+            content={item.text}
+            key={`${item.index}-${item.text}`}
+            onlyWhenTruncated
+            side="top"
+            truncateSelector=".reader-toc-label"
+          >
+            <button
+              className={active ? 'reader-toc-item is-active' : 'reader-toc-item'}
+              data-depth={Math.min(item.depth, 4)}
+              ref={active ? revealActiveItem : undefined}
+              type="button"
+              aria-label={buttonLabel}
+              aria-current={active ? 'location' : undefined}
+              onPointerEnter={() => setTocProximity(tocPosition, 'in')}
+              onFocus={() => setTocProximity(tocPosition, 'in')}
+              onBlur={() => setTocProximity(null, 'out')}
+              onClick={() => onScrollToHeading(item)}
+            >
+              <span className="reader-toc-line" aria-hidden="true" />
+              <span className="reader-toc-item-main">
+                <span className="reader-toc-label">{item.text}</span>
+                {annotationCount > 0 ? (
+                  <span className="reader-toc-count" style={badgeStyle} aria-hidden="true">
+                    {annotationCount}
+                  </span>
+                ) : null}
+              </span>
+            </button>
+          </ReaderTooltip>
+        );
+      })}
       <div
         className="reader-toc-summary"
         aria-label={labels.tocSummary(annotationTotals.annotations, annotationTotals.distillations)}
       >
-        <span className="reader-toc-summary-stat" title={labels.annotations}>
-          <span className="reader-toc-summary-value">{annotationTotals.annotations}</span>
-          <HugeiconsIcon icon={HighlighterIcon} size={14} aria-hidden="true" />
-        </span>
+        <ReaderTooltip content={labels.annotations} side="top">
+          <span className="reader-toc-summary-stat">
+            <span className="reader-toc-summary-value">{annotationTotals.annotations}</span>
+            <HugeiconsIcon icon={HighlighterIcon} size={14} aria-hidden="true" />
+          </span>
+        </ReaderTooltip>
         <span className="reader-toc-summary-separator" aria-hidden="true">
           ·
         </span>
-        <span className="reader-toc-summary-stat" title={labels.distillations}>
-          <span className="reader-toc-summary-value">{annotationTotals.distillations}</span>
-          <HugeiconsIcon icon={Layers02Icon} size={14} aria-hidden="true" />
-        </span>
+        <ReaderTooltip content={labels.distillations} side="top">
+          <span className="reader-toc-summary-stat">
+            <span className="reader-toc-summary-value">{annotationTotals.distillations}</span>
+            <HugeiconsIcon icon={Layers02Icon} size={14} aria-hidden="true" />
+          </span>
+        </ReaderTooltip>
       </div>
     </aside>
   );

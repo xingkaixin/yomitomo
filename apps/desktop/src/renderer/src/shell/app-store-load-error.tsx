@@ -3,6 +3,7 @@ import { DatabaseIcon, LinkSquare01Icon, Refresh01Icon } from '@hugeicons/core-f
 import type { DesktopStoreLoadErrorInfo } from '../../../app-store-errors';
 
 import { CopyIconButton } from './app-ui';
+import { MiddleEllipsisText } from '../components/ui/middle-ellipsis';
 import { useTranslation } from 'react-i18next';
 import { getDesktopApi } from './app-desktop-api';
 
@@ -61,7 +62,7 @@ export function StoreLoadErrorScreen({
         {error.logPath ? (
           <div className="store-load-error-path">
             <span>{t('storeLoadError.logFile')}</span>
-            <code>{error.logPath}</code>
+            <MiddleEllipsisText as="code" mode="path" value={error.logPath} />
             <CopyIconButton label={t('storeLoadError.copyLogPath')} value={error.logPath} />
           </div>
         ) : null}

@@ -321,6 +321,8 @@
 .annotation-discussion-composer-error > span {
   min-width: 0;
   flex: 1 1 180px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .annotation-discussion-composer-error-actions {

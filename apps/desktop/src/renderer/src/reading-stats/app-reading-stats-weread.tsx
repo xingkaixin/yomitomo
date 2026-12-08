@@ -15,6 +15,7 @@ import type {
   WeReadReadingStatsState,
 } from '@yomitomo/shared';
 import { errorMessageOrFallback, formatDateTimeValue } from '@yomitomo/shared';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { Button } from '../components/ui/button';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { appToast } from '../shell/app-toast';
@@ -286,17 +287,35 @@ function WeReadStatsSnapshotView({ snapshot }: { snapshot: WeReadReadingStatsSna
             <p>{t('readingStats.weread.topBooksDescription')}</p>
           </div>
           <div className="weread-stats-book-list">
-            {data.readLongest.slice(0, 6).map((book, index) => (
-              <article key={`${book.bookId || book.title || index}`}>
-                {book.cover ? <img alt="" src={book.cover} loading="lazy" /> : <span />}
-                <div>
-                  <strong>{book.title || t('readingStats.weread.untitledBook')}</strong>
-                  <p>
-                    {[book.author, formatDuration(book.readTime || 0)].filter(Boolean).join(' · ')}
-                  </p>
-                </div>
-              </article>
-            ))}
+            {data.readLongest.slice(0, 6).map((book, index) => {
+              const title = book.title || t('readingStats.weread.untitledBook');
+              const duration = formatDuration(book.readTime || 0);
+              return (
+                <article key={`${book.bookId || book.title || index}`}>
+                  {book.cover ? <img alt="" src={book.cover} loading="lazy" /> : <span />}
+                  <div className="weread-stats-book-copy">
+                    <ReaderTooltip align="start" content={title} onlyWhenTruncated>
+                      <strong>{title}</strong>
+                    </ReaderTooltip>
+                    <p className="weread-stats-book-meta">
+                      {book.author ? (
+                        <ReaderTooltip align="start" content={book.author} onlyWhenTruncated>
+                          <span className="weread-stats-book-author">{book.author}</span>
+                        </ReaderTooltip>
+                      ) : null}
+                      {book.author && duration ? (
+                        <span className="weread-stats-book-sep" aria-hidden="true">
+                          ·
+                        </span>
+                      ) : null}
+                      {duration ? (
+                        <span className="weread-stats-book-duration">{duration}</span>
+                      ) : null}
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       ) : null}

@@ -9,11 +9,18 @@ import {
   type ReactNode,
 } from 'react';
 import type { MessageSendShortcut, PublicAgent } from '@yomitomo/shared';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
 import { Kbd } from '../components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/ui/tooltip';
 import { messageSendShortcutKeys } from '../reader-shortcuts';
 const readerTooltipDelayDuration = 360;
-const readerTooltipSkipDelayDuration = 80;
+const readerTooltipSkipDelayDuration = 380;
+const defaultMaxVisibleAgents = 5;
 
 export function AvatarBadge({ avatar, fallback = 'AI' }: { avatar?: string; fallback?: string }) {
   const value = avatar || fallback;
@@ -30,6 +37,7 @@ type AgentAvatarStackProps = {
   activeAgentIds?: Set<string> | string[];
   ariaLabel?: string;
   className?: string;
+  maxVisible?: number;
   revealLabelOnDoubleClick?: boolean;
   itemClassName?: string;
   onAgentClick?: (agent: PublicAgent) => void;
@@ -50,6 +58,7 @@ export function AgentAvatarStack({
   activeAgentIds,
   ariaLabel,
   className,
+  maxVisible = defaultMaxVisibleAgents,
   revealLabelOnDoubleClick = true,
   itemClassName,
   onAgentClick,
@@ -59,6 +68,16 @@ export function AgentAvatarStack({
   if (agents.length === 0) return null;
 
   const activeIds = activeAgentIds instanceof Set ? activeAgentIds : new Set(activeAgentIds || []);
+  const orderedAgents =
+    agents.length > maxVisible
+      ? [
+          ...agents.filter((agent) => activeIds.has(agent.id)),
+          ...agents.filter((agent) => !activeIds.has(agent.id)),
+        ]
+      : agents;
+  const visibleAgents =
+    orderedAgents.length > maxVisible ? orderedAgents.slice(0, maxVisible) : orderedAgents;
+  const overflowAgents = orderedAgents.length > maxVisible ? orderedAgents.slice(maxVisible) : [];
 
   function revealAgent(event: MouseEvent<HTMLElement>, agentId: string) {
     if (!revealLabelOnDoubleClick) return;
@@ -129,7 +148,7 @@ export function AgentAvatarStack({
       onPointerMove={updateAvatarProximity}
       onPointerLeave={() => setAvatarProximity(null, 'out')}
     >
-      {agents.map((agent, index) => {
+      {visibleAgents.map((agent, index) => {
         const active = activeIds.has(agent.id);
         const classes = [
           'reader-agent-avatar-stack-item',
@@ -174,6 +193,41 @@ export function AgentAvatarStack({
           </ReaderTooltip>
         );
       })}
+      {overflowAgents.length > 0 ? (
+        onAgentClick ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="reader-agent-avatar-stack-more"
+                aria-label={`+${overflowAgents.length}`}
+              >
+                +{overflowAgents.length}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="reader-chat-session-menu">
+              {overflowAgents.map((agent) => (
+                <DropdownMenuItem
+                  key={agent.id}
+                  className={
+                    activeIds.has(agent.id)
+                      ? 'reader-chat-session-option is-active'
+                      : 'reader-chat-session-option'
+                  }
+                  onClick={() => onAgentClick(agent)}
+                >
+                  <AvatarBadge avatar={agent.avatar} fallback={agent.nickname.slice(0, 1)} />
+                  <span>{agent.nickname}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <ReaderTooltip content={overflowAgents.map((agent) => agent.nickname).join('、')}>
+            <span className="reader-agent-avatar-stack-more">+{overflowAgents.length}</span>
+          </ReaderTooltip>
+        )
+      ) : null}
     </span>
   );
 }
@@ -253,22 +307,104 @@ export function ReaderTooltipProvider({ children }: { children: ReactNode }) {
   );
 }
 
+function isElementTruncated(root: HTMLElement | null, selector?: string) {
+  if (!root) return false;
+  const targets = selector ? Array.from(root.querySelectorAll<HTMLElement>(selector)) : [root];
+  const elements = targets.length > 0 ? targets : [root];
+  return elements.some((target) => {
+    const hiddenCollapsedLabel =
+      Boolean(selector) &&
+      target !== root &&
+      Boolean(target.textContent?.trim()) &&
+      target.offsetWidth === 0 &&
+      target.offsetHeight === 0;
+    return (
+      hiddenCollapsedLabel ||
+      target.scrollWidth > target.clientWidth + 1 ||
+      target.scrollHeight > target.clientHeight + 1
+    );
+  });
+}
+
+function tooltipOpenReducer(_open: boolean, nextOpen: boolean) {
+  return nextOpen;
+}
+
+function TruncatedReaderTooltip({
+  align,
+  children,
+  content,
+  side = 'top',
+  truncateSelector,
+}: {
+  align?: ComponentPropsWithoutRef<typeof TooltipContent>['align'];
+  children: ReactElement;
+  content: ReactNode;
+  side?: ComponentPropsWithoutRef<typeof TooltipContent>['side'];
+  truncateSelector?: string;
+}) {
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const [open, setOpen] = useReducer(tooltipOpenReducer, false);
+
+  return (
+    <Tooltip
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          setOpen(false);
+          return;
+        }
+        if (isElementTruncated(triggerRef.current, truncateSelector)) {
+          setOpen(true);
+        }
+      }}
+    >
+      <TooltipTrigger asChild ref={triggerRef}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent align={align} side={side}>
+        {content}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function ReaderTooltip({
+  align,
   children,
   content,
   disabled = false,
+  onlyWhenTruncated = false,
   side = 'top',
+  truncateSelector,
 }: {
+  align?: ComponentPropsWithoutRef<typeof TooltipContent>['align'];
   children: ReactElement;
   content: ReactNode;
   disabled?: boolean;
+  onlyWhenTruncated?: boolean;
   side?: ComponentPropsWithoutRef<typeof TooltipContent>['side'];
+  truncateSelector?: string;
 }) {
   if (disabled) return children;
+  if (onlyWhenTruncated) {
+    return (
+      <TruncatedReaderTooltip
+        align={align}
+        content={content}
+        side={side}
+        truncateSelector={truncateSelector}
+      >
+        {children}
+      </TruncatedReaderTooltip>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side}>{content}</TooltipContent>
+      <TooltipContent align={align} side={side}>
+        {content}
+      </TooltipContent>
     </Tooltip>
   );
 }
