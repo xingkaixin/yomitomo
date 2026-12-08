@@ -4,6 +4,7 @@ import React, { useReducer } from 'react';
 import type { ArticleRecord } from '@yomitomo/shared';
 import { articleExternalUrl } from './app-article-presentation';
 import { isImageAvatar, isSvgAvatar } from './app-avatar';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { IconButton } from '../components/ui/icon-button';
 import { useTranslation } from 'react-i18next';
 import { getOptionalDesktopApi } from './app-desktop-api';
@@ -18,19 +19,21 @@ export function CopyIconButton({ label, value }: { label: string; value: string 
     window.setTimeout(() => dispatch({ type: 'copiedNoticeExpired' }), 2000);
   }
 
+  const tooltipLabel = copied ? t('common.copied') : label;
   return (
-    <IconButton
-      aria-label={copied ? t('common.copied') : label}
-      className={copied ? 'copy-icon-button is-copied' : 'copy-icon-button'}
-      data-tooltip={copied ? t('common.copied') : label}
-      onClick={copy}
-    >
-      {copied ? (
-        <HugeiconsIcon icon={Tick01Icon} size={15} />
-      ) : (
-        <HugeiconsIcon icon={ClipboardIcon} size={14} />
-      )}
-    </IconButton>
+    <ReaderTooltip content={tooltipLabel}>
+      <IconButton
+        aria-label={tooltipLabel}
+        className={copied ? 'copy-icon-button is-copied' : 'copy-icon-button'}
+        onClick={copy}
+      >
+        {copied ? (
+          <HugeiconsIcon icon={Tick01Icon} size={15} />
+        ) : (
+          <HugeiconsIcon icon={ClipboardIcon} size={14} />
+        )}
+      </IconButton>
+    </ReaderTooltip>
   );
 }
 
@@ -65,32 +68,35 @@ export function OpenArticleButton({
     }
   }
 
+  const unavailableLabel = t('common.originalLinkUnavailable');
   if (iconOnly) {
     return (
-      <IconButton
-        aria-label={t('common.openOriginalLink')}
-        className="open-article-button is-icon-only"
-        disabled={!url}
-        title={url ? t('common.openOriginalLink') : t('common.originalLinkUnavailable')}
-        onClick={open}
-      >
-        <HugeiconsIcon icon={LinkSquare01Icon} size={16} />
-      </IconButton>
+      <ReaderTooltip content={url ? t('common.openOriginalLink') : unavailableLabel} side="bottom">
+        <IconButton
+          aria-label={t('common.openOriginalLink')}
+          className="open-article-button is-icon-only"
+          disabled={!url}
+          onClick={open}
+        >
+          <HugeiconsIcon icon={LinkSquare01Icon} size={16} />
+        </IconButton>
+      </ReaderTooltip>
     );
   }
 
   return (
-    <button
-      aria-label={t('common.openOriginalLink')}
-      className="open-article-button"
-      disabled={!url}
-      type="button"
-      title={url ? t('common.openOriginalLink') : t('common.originalLinkUnavailable')}
-      onClick={open}
-    >
-      <HugeiconsIcon icon={LinkSquare01Icon} size={16} />
-      <span>{t('common.openOriginalLink')}</span>
-    </button>
+    <ReaderTooltip content={unavailableLabel} disabled={Boolean(url)} side="bottom">
+      <button
+        aria-label={t('common.openOriginalLink')}
+        className="open-article-button"
+        disabled={!url}
+        type="button"
+        onClick={open}
+      >
+        <HugeiconsIcon icon={LinkSquare01Icon} size={16} />
+        <span>{t('common.openOriginalLink')}</span>
+      </button>
+    </ReaderTooltip>
   );
 }
 
@@ -107,11 +113,11 @@ export function PanelHeader({
 }) {
   return (
     <header className="panel-header">
-      <div className="flex items-center gap-3">
-        <div className="grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground">
           {icon}
         </div>
-        <div>
+        <div className="min-w-0">
           <h2>{title}</h2>
           <p>{description}</p>
         </div>

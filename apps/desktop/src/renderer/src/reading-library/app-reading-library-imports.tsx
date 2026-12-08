@@ -16,8 +16,10 @@ import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import type { ResolvedAppSettings, ArticleRecord } from '@yomitomo/shared';
 import { clampNumber } from '@yomitomo/reader-ui/reader-settings';
 import { useTranslation } from 'react-i18next';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
+import { MiddleEllipsisText } from '../components/ui/middle-ellipsis';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1481,8 +1483,16 @@ function FileImportDialog({
                       key={item.id}
                     >
                       <span className="library-file-import-result-copy">
-                        <strong>{item.article?.title || item.fileName}</strong>
-                        {item.message ? <em>{item.message}</em> : null}
+                        <MiddleEllipsisText
+                          as="strong"
+                          mode="filename"
+                          value={item.article?.title || item.fileName}
+                        />
+                        {item.message ? (
+                          <ReaderTooltip align="start" content={item.message} onlyWhenTruncated>
+                            <em>{item.message}</em>
+                          </ReaderTooltip>
+                        ) : null}
                       </span>
                       {settled && duplicateArticle ? (
                         <Button

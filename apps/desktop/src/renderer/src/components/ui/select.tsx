@@ -35,7 +35,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     data-slot="select-trigger"
     className={cn(
-      'flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm border-[color:var(--app-edge)] bg-[image:var(--app-field)] text-[hsl(var(--foreground))] shadow-[var(--app-field-shadow)] placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--app-interactive-focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 [&>span]:line-clamp-1',
+      'flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm border-[color:var(--app-edge)] bg-[image:var(--app-field)] text-[hsl(var(--foreground))] shadow-[var(--app-field-shadow)] placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--app-interactive-focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 [&>span]:min-w-0 [&>span]:line-clamp-1',
       className,
     )}
     ref={ref}
@@ -75,7 +75,7 @@ const SelectContent = React.forwardRef<
       >
         <SelectPrimitive.Popup
           className={composePopupClassName(
-            'ui-popup-content ui-select-content t-dropdown relative max-h-96 min-w-[var(--anchor-width)] overflow-hidden rounded-xl border border-[color:var(--app-edge)] bg-[image:var(--app-card-surface)] text-[hsl(var(--foreground))] shadow-[var(--app-float-shadow)]',
+            'ui-popup-content ui-select-content t-dropdown relative max-h-96 min-w-[var(--anchor-width)] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-[color:var(--app-edge)] bg-[image:var(--app-card-surface)] text-[hsl(var(--foreground))] shadow-[var(--app-float-shadow)]',
             className,
           )}
           ref={ref}
@@ -113,7 +113,7 @@ const SelectItem = React.forwardRef<
         <HugeiconsIcon icon={Tick01Icon} className="size-4" />
       </SelectPrimitive.ItemIndicator>
     </span>
-    <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+    <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ));
 SelectItem.displayName = 'SelectItem';

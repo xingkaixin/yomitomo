@@ -29,8 +29,10 @@ import type {
 import { AvatarImage, PanelHeader } from './app-ui';
 import { resolveAgentPersonaAssets } from '../settings/agent-persona-assets';
 import { providerLogoMap } from '../settings/app-settings-provider-assets';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { Button } from '../components/ui/button';
 import { Calendar } from '../components/ui/calendar';
+import { MiddleEllipsisText } from '../components/ui/middle-ellipsis';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import { useTranslation } from 'react-i18next';
@@ -180,11 +182,13 @@ export function AiTraceSettingsPanel({ agents, providers }: DiagnosticsProps) {
               <AgentIdentity agent={agentById.get(run.agentId)} fallbackName={agentName(run)}>
                 <em>{formatDateTime(run.createdAt)}</em>
               </AgentIdentity>
-              <span>{run.taskType}</span>
-              <span>{run.effectiveMode}</span>
-              <span>
-                {run.providerName} / {run.modelName}
-              </span>
+              <span className="diagnostics-run-task">{run.taskType}</span>
+              <span className="diagnostics-run-mode">{run.effectiveMode}</span>
+              <MiddleEllipsisText
+                className="diagnostics-run-model"
+                mode="identifier"
+                value={`${run.providerName} / ${run.modelName}`}
+              />
               <span>{statusLabel(run)}</span>
               <span>{formatTokens(run.usage.totalTokens, i18n.language)}</span>
               <span>
@@ -539,10 +543,14 @@ function TraceRunDetails({
             <div className="diagnostics-step-row" key={`${run.id}:${step.stepIndex}`}>
               <strong>#{step.stepIndex}</strong>
               <span>{step.eventType}</span>
-              <span>{step.toolName || ''}</span>
+              <ReaderTooltip align="start" content={step.toolName || ''} onlyWhenTruncated>
+                <span>{step.toolName || ''}</span>
+              </ReaderTooltip>
               <span>{formatDuration(step.latencyMs)}</span>
               <span>{t('diagnostics.results', { count: step.resultCount })}</span>
-              <em>{step.failureReason || ''}</em>
+              <ReaderTooltip align="start" content={step.failureReason || ''} onlyWhenTruncated>
+                <em>{step.failureReason || ''}</em>
+              </ReaderTooltip>
             </div>
           ))}
         </div>

@@ -358,6 +358,10 @@
   animation: log-refresh-spin 720ms linear infinite;
 }
 
+.diagnostics-panel {
+  container: diagnostics-panel / inline-size;
+}
+
 .diagnostics-summary-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -381,12 +385,10 @@
 }
 
 .diagnostics-summary-card strong {
-  overflow: hidden;
   color: hsl(var(--foreground));
-  font-size: 18px;
+  font-size: clamp(14px, 1.8cqi, 18px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -430,8 +432,8 @@
 .diagnostics-run-header {
   display: grid;
   grid-template-columns:
-    12px minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(120px, 0.9fr) minmax(170px, 1.25fr)
-    minmax(120px, 1fr) minmax(80px, 0.7fr) minmax(96px, 0.8fr) 20px;
+    12px minmax(136px, 1.35fr) minmax(88px, 0.85fr) minmax(96px, 0.85fr) minmax(136px, 1.25fr)
+    minmax(84px, 0.85fr) minmax(68px, 0.7fr) minmax(78px, 0.75fr) 20px;
   width: 100%;
   min-width: 0;
   align-items: center;
@@ -537,6 +539,7 @@
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .diagnostics-step-list {
@@ -546,7 +549,7 @@
 
 .diagnostics-step-row {
   display: grid;
-  grid-template-columns: 48px minmax(100px, 1fr) minmax(120px, 1fr) 80px 90px minmax(140px, 1.3fr);
+  grid-template-columns: 44px minmax(88px, 0.9fr) minmax(100px, 1fr) 72px 80px minmax(120px, 1.4fr);
   gap: 8px;
   align-items: center;
   border: 1px solid hsl(var(--border) / 0.46);
@@ -556,7 +559,6 @@
 }
 
 .diagnostics-step-row span,
-.diagnostics-step-row em,
 .diagnostics-step-row strong {
   overflow: hidden;
   font-size: 12px;
@@ -566,8 +568,65 @@
 }
 
 .diagnostics-step-row em {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   color: hsl(var(--muted-foreground));
+  font-size: 12px;
   font-style: normal;
+  line-height: 1.35;
+}
+
+@container diagnostics-panel (max-width: 920px) {
+  .diagnostics-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .diagnostics-run-header {
+    grid-template-columns:
+      12px minmax(124px, 1.35fr) minmax(80px, 0.8fr) minmax(124px, 1.25fr)
+      minmax(68px, auto) minmax(60px, auto) minmax(66px, auto) 20px;
+  }
+
+  .diagnostics-run-mode {
+    display: none;
+  }
+}
+
+@container diagnostics-panel (max-width: 680px) {
+  .diagnostics-usage-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .diagnostics-run-header {
+    grid-template-columns:
+      12px minmax(112px, 1.35fr) minmax(112px, 1.25fr)
+      minmax(62px, auto) minmax(56px, auto) minmax(60px, auto) 20px;
+  }
+
+  .diagnostics-run-task {
+    display: none;
+  }
+
+  .diagnostics-step-row {
+    grid-template-columns: 38px minmax(72px, 0.9fr) minmax(72px, 1fr) 60px 64px;
+  }
+
+  .diagnostics-step-row em {
+    grid-column: 1 / -1;
+  }
+
+  .diagnostics-date-field {
+    grid-column: span 1;
+  }
+}
+
+@container diagnostics-panel (max-width: 520px) {
+  .diagnostics-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 720px) {
