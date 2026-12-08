@@ -16,6 +16,7 @@ import {
   Tick01Icon,
 } from '@hugeicons/core-free-icons';
 import React, { Suspense, lazy, useMemo, useReducer, useRef } from 'react';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import {
   type ResolvedAppSettings,
@@ -403,20 +404,27 @@ export function LibraryHome({
       <header className="library-home-header" ref={measureLibraryHeader}>
         <div className="library-home-header-main">
           {activeCollection ? (
-            <button
-              className="library-collection-inline-back"
-              type="button"
-              aria-label={t('library.collection.back')}
-              onClick={() =>
-                closeCollectionWithTransition(
-                  activeCollection.id,
-                  libraryQueryActions.closeCollection,
-                )
-              }
+            <ReaderTooltip
+              content={t('library.collection.back')}
+              onlyWhenTruncated
+              side="bottom"
+              truncateSelector="span"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
-              <span>{t('library.title')}</span>
-            </button>
+              <button
+                className="library-collection-inline-back"
+                type="button"
+                aria-label={t('library.collection.back')}
+                onClick={() =>
+                  closeCollectionWithTransition(
+                    activeCollection.id,
+                    libraryQueryActions.closeCollection,
+                  )
+                }
+              >
+                <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+                <span>{t('library.title')}</span>
+              </button>
+            </ReaderTooltip>
           ) : null}
           <div className="library-search-typed">
             <Popover
@@ -474,7 +482,7 @@ export function LibraryHome({
             <div className="library-search-field">
               {selectedTypeChips.length > 0 ? (
                 <span className="library-type-filter-chips">
-                  {selectedTypeChips.map((chip) => (
+                  {selectedTypeChips.slice(0, 2).map((chip) => (
                     <span className="library-type-filter-chip" key={chip.value}>
                       {chip.label}
                       <button
@@ -487,6 +495,23 @@ export function LibraryHome({
                       </button>
                     </span>
                   ))}
+                  {selectedTypeChips.length > 2 ? (
+                    <ReaderTooltip
+                      content={selectedTypeChips
+                        .slice(2)
+                        .map((chip) => chip.label)
+                        .join('、')}
+                      side="bottom"
+                    >
+                      <button
+                        className="library-type-filter-chip"
+                        type="button"
+                        onClick={() => dispatchOverlay({ type: 'typeMenuOpenChanged', open: true })}
+                      >
+                        +{selectedTypeChips.length - 2}
+                      </button>
+                    </ReaderTooltip>
+                  ) : null}
                 </span>
               ) : null}
               <div

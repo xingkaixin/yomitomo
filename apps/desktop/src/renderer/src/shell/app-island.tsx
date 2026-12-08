@@ -9,6 +9,7 @@ import {
   InformationCircleIcon,
   Tick01Icon,
 } from '@hugeicons/core-free-icons';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import {
   islandControls,
   useIslandNotice,
@@ -165,9 +166,9 @@ function IslandContent({ notice, shape }: { notice: IslandNotice; shape: IslandS
       <div className="app-island-copy">
         <p className="app-island-title">{notice.title}</p>
         {notice.description ? (
-          <p className="app-island-description" title={notice.description}>
-            {notice.description}
-          </p>
+          <ReaderTooltip align="start" content={notice.description} onlyWhenTruncated>
+            <p className="app-island-description">{notice.description}</p>
+          </ReaderTooltip>
         ) : null}
         {notice.progress ? (
           <span aria-hidden="true" className="app-island-progress">

@@ -265,9 +265,10 @@
 
 .stats-chart-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 10px;
 }
 
@@ -793,9 +794,7 @@ button.activity-stamp:focus-visible {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .activity-legend {

@@ -281,6 +281,7 @@
   padding: 0 10px;
   color: hsl(var(--foreground));
   font: 500 12px/16px var(--font-ui);
+  white-space: nowrap;
 }
 
 :is(.distillation-library, .reading-library-question, .reading-review, .reading-relations-panel)
@@ -357,12 +358,14 @@
 }
 
 .distillation-library-message h2 {
+  max-width: 100%;
   margin: 0;
   color: hsl(var(--foreground));
   font-family: var(--font-reader-serif);
   font-size: 17px;
   font-weight: 600;
   line-height: 26px;
+  overflow-wrap: anywhere;
 }
 
 .distillation-library-message p {

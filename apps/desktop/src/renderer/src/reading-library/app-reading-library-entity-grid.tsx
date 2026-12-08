@@ -18,6 +18,7 @@ import {
   type LibraryCatalogItem,
 } from '../../../ipc-contract';
 import { useTranslation } from 'react-i18next';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { SettingsConfirmDialog } from '../settings/app-settings-confirm-dialog';
 import { ArticleBook } from '../shell/app-article-book';
 import {
@@ -243,25 +244,35 @@ function WeReadLibraryCard({
       onOpen={onOpen}
     >
       <p className="library-card-author">
-        <span>{book.author || t('library.fallback.weread')}</span>
+        <ReaderTooltip
+          align="start"
+          content={book.author || t('library.fallback.weread')}
+          onlyWhenTruncated
+        >
+          <span>{book.author || t('library.fallback.weread')}</span>
+        </ReaderTooltip>
       </p>
-      <h3 title={book.title}>{book.title}</h3>
+      <ReaderTooltip align="start" content={book.title} onlyWhenTruncated>
+        <h3>{book.title}</h3>
+      </ReaderTooltip>
       <div className="library-shelf-item-meta">
         <span className="library-item-date-source">
           <time dateTime={libraryDate}>{formatLibraryShortDate(libraryDate)}</time>
           <span className="library-source-badge">{t('library.sources.wereadShort')}</span>
           <PinnedIndicator pinned={pinned} />
         </span>
-        <div className="library-count-stats" aria-label={statsLabel} data-tooltip={statsLabel}>
-          <span className="library-count-stat">
-            <HugeiconsIcon icon={HighlighterIcon} size={13} />
-            <span className="library-count-value">{book.noteCount}</span>
-          </span>
-          <span className="library-count-stat">
-            <HugeiconsIcon icon={Layers02Icon} size={13} />
-            <span className="library-count-value">0</span>
-          </span>
-        </div>
+        <ReaderTooltip content={statsLabel}>
+          <div className="library-count-stats" aria-label={statsLabel}>
+            <span className="library-count-stat">
+              <HugeiconsIcon icon={HighlighterIcon} size={13} />
+              <span className="library-count-value">{book.noteCount}</span>
+            </span>
+            <span className="library-count-stat">
+              <HugeiconsIcon icon={Layers02Icon} size={13} />
+              <span className="library-count-value">0</span>
+            </span>
+          </div>
+        </ReaderTooltip>
       </div>
     </LibraryShelfItem>
   );
@@ -411,7 +422,9 @@ function LibraryCollectionCard({
       onOpen={onOpen}
     >
       <p className="library-shelf-item-kicker">{t('library.collection.coverKicker')}</p>
-      <h3 title={title}>{title}</h3>
+      <ReaderTooltip align="start" content={title} onlyWhenTruncated>
+        <h3>{title}</h3>
+      </ReaderTooltip>
       <div className="library-shelf-item-meta">
         <span className="library-item-date-source">
           <span className="library-count-stat" aria-label={statsLabel}>
@@ -463,13 +476,11 @@ function PinnedIndicator({ pinned }: { pinned: boolean }) {
   const { t } = useTranslation();
   if (!pinned) return null;
   return (
-    <span
-      className="library-card-pin-indicator"
-      aria-label={t('library.actions.pinned')}
-      data-tooltip={t('library.actions.pinned')}
-    >
-      <HugeiconsIcon icon={PinIcon} size={15} />
-    </span>
+    <ReaderTooltip content={t('library.actions.pinned')}>
+      <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
+        <HugeiconsIcon icon={PinIcon} size={15} />
+      </span>
+    </ReaderTooltip>
   );
 }
 

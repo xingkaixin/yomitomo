@@ -199,7 +199,19 @@
 }
 
 .annotation-discussion-capsule-title.is-overflowing {
-  mask-image: linear-gradient(to right, #000 92%, transparent);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 12px,
+    #000 calc(100% - 16px),
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .annotation-discussion-capsule-title.is-overflowing {
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  }
 }
 
 .is-overflowing .annotation-discussion-capsule-quote-track {
@@ -241,12 +253,10 @@
 }
 
 .annotation-discussion-capsule-meta {
-  overflow: hidden;
-  min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -280,10 +290,12 @@
 }
 
 .annotation-discussion-capsule-replying {
+  flex: 0 0 auto;
   margin-left: auto;
   color: var(--app-interactive-link);
   font-size: 12px;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .annotation-discussion-capsules-viewport {
