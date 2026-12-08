@@ -116,7 +116,9 @@ export function ReaderToolbar({
         ) : null}
         <div className="reader-toolbar-article-copy">
           <ReaderTooltip align="start" content={articleMeta.title} onlyWhenTruncated side="bottom">
-            <div className="reader-toolbar-article-title">{articleMeta.title}</div>
+            <div className="reader-toolbar-article-title" tabIndex={0}>
+              {articleMeta.title}
+            </div>
           </ReaderTooltip>
           {metaItems.length > 0 ? (
             <p className="reader-toolbar-article-meta">
@@ -128,7 +130,7 @@ export function ReaderToolbar({
                   onlyWhenTruncated
                   side="bottom"
                 >
-                  <span>{item}</span>
+                  <span tabIndex={0}>{item}</span>
                 </ReaderTooltip>
               ))}
             </p>

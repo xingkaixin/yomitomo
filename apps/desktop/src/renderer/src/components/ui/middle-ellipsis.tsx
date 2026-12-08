@@ -30,10 +30,20 @@ export function splitMiddleEllipsis(
   if (mode === 'path') {
     const slashIndex = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'));
     if (slashIndex > 0 && slashIndex < value.length - 1) {
-      return {
-        head: value.slice(0, slashIndex),
-        tail: value.slice(slashIndex),
-      };
+      const trailing = value.slice(slashIndex);
+      if (splitGraphemes(trailing).length <= 18) {
+        return {
+          head: value.slice(0, slashIndex),
+          tail: trailing,
+        };
+      }
+      const nested = splitMiddleEllipsis(trailing.slice(1), 'filename');
+      if (nested.tail) {
+        return {
+          head: `${value.slice(0, slashIndex + 1)}${nested.head}`,
+          tail: nested.tail,
+        };
+      }
     }
   }
 
