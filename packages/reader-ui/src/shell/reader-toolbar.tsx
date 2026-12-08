@@ -121,7 +121,13 @@ export function ReaderToolbar({
           {metaItems.length > 0 ? (
             <p className="reader-toolbar-article-meta">
               {metaItems.map((item) => (
-                <ReaderTooltip align="start" content={item} key={item} onlyWhenTruncated side="bottom">
+                <ReaderTooltip
+                  align="start"
+                  content={item}
+                  key={item}
+                  onlyWhenTruncated
+                  side="bottom"
+                >
                   <span>{item}</span>
                 </ReaderTooltip>
               ))}

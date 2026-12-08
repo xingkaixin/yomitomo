@@ -138,7 +138,11 @@ function SedimentationShell({
           >
             <header>
               <div className="annotation-sedimentation-document-title">
-                <ReaderTooltip align="start" content={t('sedimentation.draftTitle')} onlyWhenTruncated>
+                <ReaderTooltip
+                  align="start"
+                  content={t('sedimentation.draftTitle')}
+                  onlyWhenTruncated
+                >
                   <strong>{t('sedimentation.draftTitle')}</strong>
                 </ReaderTooltip>
                 <span

@@ -31,7 +31,10 @@ import {
   isEditableUserComment,
   sortAnnotations,
 } from '@yomitomo/core';
-import { ReaderTooltip, ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
+import {
+  ReaderTooltip,
+  ReaderTooltipProvider,
+} from '@yomitomo/reader-ui/reader-component-primitives';
 import { readerLineColorOptions } from '@yomitomo/reader-ui/reader-settings';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { agentInstructionFromNote } from '../source/bookcase/app-source-agent-mention-request';
@@ -1130,7 +1133,9 @@ function AnnotationDiscussionShell({
                     userProfile={userProfile}
                     onDelete={() => void deleteComment(thread.root.id)}
                     onPin={() => dispatch({ type: 'thoughtPinToggled', commentId: thread.root.id })}
-                    onSelect={() => dispatch({ type: 'thoughtSelected', commentId: thread.root.id })}
+                    onSelect={() =>
+                      dispatch({ type: 'thoughtSelected', commentId: thread.root.id })
+                    }
                   />
                 ))}
               </div>
@@ -1158,95 +1163,97 @@ function AnnotationDiscussionShell({
               </ReaderTooltip>
             </footer>
           </aside>
-        <section
-          className="annotation-discussion-thread"
-          onTransitionEnd={(event) => {
-            if (event.target === event.currentTarget && event.propertyName === 'margin-left') {
-              dispatch({ type: 'ideasSlideEnded' });
-            }
-          }}
-        >
-          <header>
-            <strong>{t('discussion.thread')}</strong>
-            <div className="annotation-discussion-thread-actions">
-              <AnnotationLayoutControl
-                value={layoutMode}
-                onChange={(mode) => dispatch({ type: 'layoutModeChanged', layoutMode: mode })}
+          <section
+            className="annotation-discussion-thread"
+            onTransitionEnd={(event) => {
+              if (event.target === event.currentTarget && event.propertyName === 'margin-left') {
+                dispatch({ type: 'ideasSlideEnded' });
+              }
+            }}
+          >
+            <header>
+              <strong>{t('discussion.thread')}</strong>
+              <div className="annotation-discussion-thread-actions">
+                <AnnotationLayoutControl
+                  value={layoutMode}
+                  onChange={(mode) => dispatch({ type: 'layoutModeChanged', layoutMode: mode })}
+                />
+              </div>
+            </header>
+            {selectedThread ? (
+              <DiscussionThreadView
+                articleId={article.id}
+                deletingCommentId={deletingCommentId}
+                layoutMode={layoutMode}
+                messageSendShortcut={settings.messageSendShortcut}
+                thread={selectedThread}
+                userProfile={userProfile}
+                onDelete={(commentId) => void deleteComment(commentId)}
+                onEdit={editComment}
+                onOpenModelSettings={() => void getDesktopApi().assistant.openModelSettings()}
+                onReplyCaretChange={(caretIndex) =>
+                  dispatch({ type: 'replyCaretMoved', caretIndex })
+                }
+                onReplyDraftChange={(draft) => dispatch({ type: 'replyDraftChanged', draft })}
+                onSubmitReply={() => void submitReply()}
+                replyDraft={replyDraft}
+                replyCaretIndex={replyCaretIndex}
+                annotationAgents={annotationAgents}
+                personaAgents={personaAgents}
+                sendingReply={sendingReply}
+                sendFailures={[
+                  ...(replyError &&
+                  (!replyError.threadId || replyError.threadId === selectedThread.root.id)
+                    ? [{ failure: replyError.failure }]
+                    : []),
+                  ...state.deliveryErrors
+                    .filter((item) => item.threadId === selectedThread.root.id)
+                    .map((item) => ({
+                      agent: item.delivery.agent,
+                      failure: item.failure,
+                      retry: () => void retryFailedReply(item),
+                    })),
+                ]}
               />
-            </div>
-          </header>
-          {selectedThread ? (
-            <DiscussionThreadView
-              articleId={article.id}
-              deletingCommentId={deletingCommentId}
-              layoutMode={layoutMode}
-              messageSendShortcut={settings.messageSendShortcut}
-              thread={selectedThread}
-              userProfile={userProfile}
-              onDelete={(commentId) => void deleteComment(commentId)}
-              onEdit={editComment}
-              onOpenModelSettings={() => void getDesktopApi().assistant.openModelSettings()}
-              onReplyCaretChange={(caretIndex) => dispatch({ type: 'replyCaretMoved', caretIndex })}
-              onReplyDraftChange={(draft) => dispatch({ type: 'replyDraftChanged', draft })}
-              onSubmitReply={() => void submitReply()}
-              replyDraft={replyDraft}
-              replyCaretIndex={replyCaretIndex}
-              annotationAgents={annotationAgents}
-              personaAgents={personaAgents}
-              sendingReply={sendingReply}
-              sendFailures={[
-                ...(replyError &&
-                (!replyError.threadId || replyError.threadId === selectedThread.root.id)
-                  ? [{ failure: replyError.failure }]
-                  : []),
-                ...state.deliveryErrors
-                  .filter((item) => item.threadId === selectedThread.root.id)
-                  .map((item) => ({
-                    agent: item.delivery.agent,
-                    failure: item.failure,
-                    retry: () => void retryFailedReply(item),
-                  })),
-              ]}
-            />
-          ) : replyDraft ? (
-            <label className="annotation-discussion-thread-placeholder px-4">
-              <strong>{t('discussion.unsentReply')}</strong>
-              <Textarea className="max-w-md" readOnly value={replyDraft} />
-            </label>
-          ) : (
-            <div className="annotation-discussion-thread-placeholder">
-              <HugeiconsIcon icon={BubbleChatIcon} size={22} />
-              <strong>{t('discussion.selectThoughtTitle')}</strong>
-              <p>{t('discussion.selectThoughtDescription')}</p>
-            </div>
-          )}
+            ) : replyDraft ? (
+              <label className="annotation-discussion-thread-placeholder px-4">
+                <strong>{t('discussion.unsentReply')}</strong>
+                <Textarea className="max-w-md" readOnly value={replyDraft} />
+              </label>
+            ) : (
+              <div className="annotation-discussion-thread-placeholder">
+                <HugeiconsIcon icon={BubbleChatIcon} size={22} />
+                <strong>{t('discussion.selectThoughtTitle')}</strong>
+                <p>{t('discussion.selectThoughtDescription')}</p>
+              </div>
+            )}
+          </section>
         </section>
-      </section>
-      {newThoughtOpen ? (
-        <AddThoughtDialog
-          agents={annotationAgents}
-          caretIndex={newThoughtCaretIndex}
-          draft={newThoughtDraft}
-          messageSendShortcut={settings.messageSendShortcut}
-          mode={newThoughtMode}
-          runningAgents={addThoughtAgentRuns}
-          celebrating={addThoughtCelebrating}
-          submitting={submittingThought}
-          onCancel={closeNewThoughtDialog}
-          onCaretChange={(caretIndex) => dispatch({ type: 'newThoughtCaretMoved', caretIndex })}
-          onDraftChange={changeNewThoughtDraft}
-          onModeChange={(mode) => dispatch({ type: 'newThoughtModeChanged', mode })}
-          onRetry={(agentId) => void retryAddThoughtRuns([agentId])}
-          onRetryAll={() =>
-            void retryAddThoughtRuns(
-              addThoughtAgentRuns
-                .filter((run) => run.status === 'failed')
-                .map((run) => run.agent.id),
-            )
-          }
-          onSubmit={() => void submitNewThought()}
-        />
-      ) : null}
+        {newThoughtOpen ? (
+          <AddThoughtDialog
+            agents={annotationAgents}
+            caretIndex={newThoughtCaretIndex}
+            draft={newThoughtDraft}
+            messageSendShortcut={settings.messageSendShortcut}
+            mode={newThoughtMode}
+            runningAgents={addThoughtAgentRuns}
+            celebrating={addThoughtCelebrating}
+            submitting={submittingThought}
+            onCancel={closeNewThoughtDialog}
+            onCaretChange={(caretIndex) => dispatch({ type: 'newThoughtCaretMoved', caretIndex })}
+            onDraftChange={changeNewThoughtDraft}
+            onModeChange={(mode) => dispatch({ type: 'newThoughtModeChanged', mode })}
+            onRetry={(agentId) => void retryAddThoughtRuns([agentId])}
+            onRetryAll={() =>
+              void retryAddThoughtRuns(
+                addThoughtAgentRuns
+                  .filter((run) => run.status === 'failed')
+                  .map((run) => run.agent.id),
+              )
+            }
+            onSubmit={() => void submitNewThought()}
+          />
+        ) : null}
       </main>
     </ReaderTooltipProvider>
   );

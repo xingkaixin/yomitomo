@@ -308,7 +308,9 @@ function WeReadStatsSnapshotView({ snapshot }: { snapshot: WeReadReadingStatsSna
                           ·
                         </span>
                       ) : null}
-                      {duration ? <span className="weread-stats-book-duration">{duration}</span> : null}
+                      {duration ? (
+                        <span className="weread-stats-book-duration">{duration}</span>
+                      ) : null}
                     </p>
                   </div>
                 </article>

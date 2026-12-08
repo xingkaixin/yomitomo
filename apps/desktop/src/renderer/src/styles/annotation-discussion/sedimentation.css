@@ -656,7 +656,9 @@
   line-height: 17px;
 }
 
-.annotation-sedimentation-organize-card.is-minimized .annotation-sedimentation-organize-title strong,
+.annotation-sedimentation-organize-card.is-minimized
+  .annotation-sedimentation-organize-title
+  strong,
 .annotation-sedimentation-organize-card.is-minimized .annotation-sedimentation-organize-title span {
   overflow: hidden;
   text-overflow: ellipsis;

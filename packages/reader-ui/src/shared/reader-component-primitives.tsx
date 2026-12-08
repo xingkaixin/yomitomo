@@ -1,7 +1,6 @@
 import {
   useReducer,
   useRef,
-  useState,
   type ComponentPropsWithoutRef,
   type CSSProperties,
   type MouseEvent,
@@ -10,7 +9,12 @@ import {
   type ReactNode,
 } from 'react';
 import type { MessageSendShortcut, PublicAgent } from '@yomitomo/shared';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
 import { Kbd } from '../components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/ui/tooltip';
 import { messageSendShortcutKeys } from '../reader-shortcuts';
@@ -73,8 +77,7 @@ export function AgentAvatarStack({
       : agents;
   const visibleAgents =
     orderedAgents.length > maxVisible ? orderedAgents.slice(0, maxVisible) : orderedAgents;
-  const overflowAgents =
-    orderedAgents.length > maxVisible ? orderedAgents.slice(maxVisible) : [];
+  const overflowAgents = orderedAgents.length > maxVisible ? orderedAgents.slice(maxVisible) : [];
 
   function revealAgent(event: MouseEvent<HTMLElement>, agentId: string) {
     if (!revealLabelOnDoubleClick) return;
@@ -317,6 +320,10 @@ function isElementTruncated(root: HTMLElement | null, selector?: string) {
   );
 }
 
+function tooltipOpenReducer(_open: boolean, nextOpen: boolean) {
+  return nextOpen;
+}
+
 function TruncatedReaderTooltip({
   align,
   children,
@@ -331,7 +338,7 @@ function TruncatedReaderTooltip({
   truncateSelector?: string;
 }) {
   const triggerRef = useRef<HTMLElement | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useReducer(tooltipOpenReducer, false);
 
   return (
     <Tooltip

@@ -9,10 +9,11 @@ type SegmenterLike = {
 
 const graphemeSegmenter: SegmenterLike | null =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? new (Intl as unknown as { Segmenter: new (locale: string, opts: { granularity: 'grapheme' }) => SegmenterLike }).Segmenter(
-        'en',
-        { granularity: 'grapheme' },
-      )
+    ? new (
+        Intl as unknown as {
+          Segmenter: new (locale: string, opts: { granularity: 'grapheme' }) => SegmenterLike;
+        }
+      ).Segmenter('en', { granularity: 'grapheme' })
     : null;
 
 function splitGraphemes(text: string): string[] {
