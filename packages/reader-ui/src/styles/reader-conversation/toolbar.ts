@@ -78,7 +78,7 @@ export const toolbarStyles = `.reader-main {
   justify-content:flex-end;
   gap:8px
 }
-.reader-back,.reader-toolbar-actions,.reader-toolbar-article-action,.reader-toolbar button {
+.reader-back,.reader-toolbar-actions,.reader-toolbar-article-action,.reader-toolbar-article-title,.reader-toolbar-article-meta span,.reader-toolbar button {
   -webkit-app-region:no-drag
 }
 .reader-toolbar-progress {
@@ -126,9 +126,6 @@ export const toolbarStyles = `.reader-main {
   -webkit-app-region:no-drag
 }
 @media(max-width:860px) {
-  .reader-floating-toolbar .reader-floating-slider {
-    display:none
-  }
   .reader-floating-toolbar-controls>*+* {
     margin-left:9px
   }

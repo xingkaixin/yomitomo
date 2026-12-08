@@ -586,28 +586,28 @@
 
   .diagnostics-run-header {
     grid-template-columns:
-      12px minmax(124px, 1.35fr) minmax(80px, 0.8fr) minmax(124px, 1.25fr)
-      minmax(68px, auto) minmax(60px, auto) minmax(66px, auto) 20px;
+      12px minmax(96px, 1.35fr) minmax(96px, 1.25fr)
+      minmax(60px, auto) minmax(52px, auto) minmax(56px, auto) 20px;
+    grid-auto-flow: dense;
+    row-gap: 6px;
+  }
+
+  .diagnostics-run-task {
+    grid-column: 2;
+    grid-row: 2;
+    color: hsl(var(--muted-foreground));
   }
 
   .diagnostics-run-mode {
-    display: none;
+    grid-column: 3;
+    grid-row: 2;
+    color: hsl(var(--muted-foreground));
   }
 }
 
 @container diagnostics-panel (max-width: 680px) {
   .diagnostics-usage-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .diagnostics-run-header {
-    grid-template-columns:
-      12px minmax(112px, 1.35fr) minmax(112px, 1.25fr)
-      minmax(62px, auto) minmax(56px, auto) minmax(60px, auto) 20px;
-  }
-
-  .diagnostics-run-task {
-    display: none;
   }
 
   .diagnostics-step-row {

@@ -1081,9 +1081,7 @@ function AnnotationDiscussionShell({
               ))}
             </div>
           </div>
-          <ReaderTooltip align="start" content={annotation.anchor.exact} onlyWhenTruncated>
-            <p>{annotation.anchor.exact}</p>
-          </ReaderTooltip>
+          <p>{annotation.anchor.exact}</p>
         </section>
 
         <section

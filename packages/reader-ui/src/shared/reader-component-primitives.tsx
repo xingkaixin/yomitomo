@@ -309,15 +309,21 @@ export function ReaderTooltipProvider({ children }: { children: ReactNode }) {
 
 function isElementTruncated(root: HTMLElement | null, selector?: string) {
   if (!root) return false;
-  const target = selector ? (root.querySelector<HTMLElement>(selector) ?? root) : root;
-  const hiddenCollapsedLabel =
-    Boolean(selector) && target !== root && target.offsetWidth === 0 && target.offsetHeight === 0;
-  return (
-    hiddenCollapsedLabel ||
-    target.dataset.truncated === 'true' ||
-    target.scrollWidth > target.clientWidth + 1 ||
-    target.scrollHeight > target.clientHeight + 1
-  );
+  const targets = selector ? Array.from(root.querySelectorAll<HTMLElement>(selector)) : [root];
+  const elements = targets.length > 0 ? targets : [root];
+  return elements.some((target) => {
+    const hiddenCollapsedLabel =
+      Boolean(selector) &&
+      target !== root &&
+      Boolean(target.textContent?.trim()) &&
+      target.offsetWidth === 0 &&
+      target.offsetHeight === 0;
+    return (
+      hiddenCollapsedLabel ||
+      target.scrollWidth > target.clientWidth + 1 ||
+      target.scrollHeight > target.clientHeight + 1
+    );
+  });
 }
 
 function tooltipOpenReducer(_open: boolean, nextOpen: boolean) {

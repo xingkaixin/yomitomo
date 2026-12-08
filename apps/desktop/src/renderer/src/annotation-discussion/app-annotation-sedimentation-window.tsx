@@ -126,9 +126,7 @@ function SedimentationShell({
       >
         <section className="annotation-sedimentation-quote" aria-label={t('sedimentation.quote')}>
           <span aria-hidden="true">“</span>
-          <ReaderTooltip align="start" content={annotation.anchor.exact} onlyWhenTruncated>
-            <p>{annotation.anchor.exact}</p>
-          </ReaderTooltip>
+          <p>{annotation.anchor.exact}</p>
         </section>
         <section className="annotation-sedimentation-body">
           <section

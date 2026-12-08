@@ -206,13 +206,11 @@
 }
 
 .annotation-discussion-quote p {
-  display: -webkit-box;
   min-width: 0;
+  max-height: 96px;
   margin: 0;
-  overflow: hidden;
+  overflow-y: auto;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   color: hsl(var(--foreground));
   font-family: var(--font-reader-serif);
   font-size: 20px;

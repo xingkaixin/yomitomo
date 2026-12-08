@@ -26,13 +26,11 @@
 }
 
 .annotation-sedimentation-quote p {
-  display: -webkit-box;
   min-width: 0;
+  max-height: 96px;
   margin: 4px 0 0;
-  overflow: hidden;
+  overflow-y: auto;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   font-family: var(--font-reader-serif, Georgia, Cambria, 'Times New Roman', serif);
   font-size: 20px;
   font-weight: 600;

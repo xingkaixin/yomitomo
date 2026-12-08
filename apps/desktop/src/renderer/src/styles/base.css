@@ -129,7 +129,7 @@
 }
 
 .ui-middle-ellipsis-head {
-  flex: 0 1 auto;
+  flex: 0 100000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -137,8 +137,8 @@
 }
 
 .ui-middle-ellipsis-tail {
-  flex: 0 0 auto;
-  max-width: 65%;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

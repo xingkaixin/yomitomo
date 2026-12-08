@@ -291,20 +291,17 @@
 }
 
 @container weread-bookcase (max-width: 1020px) {
-  .weread-bookcase.is-reader-compact {
-    --weread-reader-compact-width: min(420px, 46cqi);
+  .weread-bookcase.is-reader-compact > .weread-bookcase-body,
+  .weread-bookcase.is-reader-compact > .weread-reader-compact {
+    --weread-reader-compact-width: clamp(300px, 38cqi, 400px);
   }
 
-  .weread-bookcase.is-reader-compact .weread-bookcase-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .weread-bookcase.is-reader-compact .weread-toc {
-    display: none;
+  .weread-bookcase.is-reader-compact > .weread-bookcase-body {
+    grid-template-columns: 188px minmax(0, 1fr);
   }
 
   .weread-bookcase.is-reader-compact .weread-note-list {
-    padding-left: 24px;
+    padding-right: calc(var(--weread-reader-compact-width) + 32px);
   }
 }
 

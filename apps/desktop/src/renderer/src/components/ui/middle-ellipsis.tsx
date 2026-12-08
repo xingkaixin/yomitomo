@@ -93,7 +93,7 @@ export function MiddleEllipsisText({
       content={value}
       onlyWhenTruncated
       side={tooltipSide}
-      truncateSelector=".ui-middle-ellipsis-head"
+      truncateSelector=".ui-middle-ellipsis-head, .ui-middle-ellipsis-tail"
     >
       <Tag className={classes} aria-label={value}>
         <span className="ui-middle-ellipsis-head">{head}</span>
