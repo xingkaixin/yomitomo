@@ -514,7 +514,14 @@ export function ReaderChatPanel({
                     disabled={sending}
                     aria-label={labels.readerChatSwitchSession}
                   >
-                    <span>{activeSessionTitle}</span>
+                    <ReaderTooltip
+                      align="start"
+                      content={activeSessionTitle}
+                      onlyWhenTruncated
+                      side="bottom"
+                    >
+                      <span>{activeSessionTitle}</span>
+                    </ReaderTooltip>
                     <HugeiconsIcon icon={ArrowDown01Icon} size={14} />
                   </button>
                 </DropdownMenuTrigger>

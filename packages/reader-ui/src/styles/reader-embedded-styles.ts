@@ -15,5 +15,5 @@ export const readerDesktopEmbeddedStyles = `
 .reader-toolbar-article-action .open-article-button.is-icon-only{--annotation-control-size:40px;border-color:transparent;border-radius:6px;background:transparent;color:var(--reader-ink)}
 .reader-toolbar-article-action .open-article-button.is-icon-only:hover{background:var(--app-reader-toolbar-control-hover-bg)}
 	.reader-app.is-embedded.has-toc .reader-toc{position:absolute}
-@media(max-width:760px){.reader-toolbar-article-action{display:none}.reader-toolbar-article-title{font-size:13px}.reader-toolbar-article-meta{font-size:11px}}
+@media(max-width:760px){.reader-toolbar-article-title{font-size:13px}.reader-toolbar-article-meta{font-size:11px}}
 `;

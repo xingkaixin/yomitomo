@@ -22,10 +22,10 @@ type TooltipTriggerProps = React.ComponentPropsWithoutRef<typeof TooltipPrimitiv
   asChild?: boolean;
 };
 
-export const TooltipTrigger = React.forwardRef<HTMLButtonElement, TooltipTriggerProps>(
+export const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
   ({ asChild, children, ...props }, ref) => (
     <TooltipPrimitive.Trigger
-      ref={ref}
+      ref={ref as React.Ref<HTMLButtonElement>}
       render={asChild && React.isValidElement(children) ? children : undefined}
       {...props}
     >

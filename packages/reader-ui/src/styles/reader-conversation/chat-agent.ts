@@ -211,9 +211,11 @@ export const chatAgentStyles = `.reader-chat-fab {
 }
 .reader-chat-session-option span {
   min-width:0;
+  flex:1 1 auto;
   overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap
+  white-space:nowrap;
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)
 }
 .reader-chat-session-option svg {
   flex:0 0 auto;
@@ -291,6 +293,8 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-chat-context blockquote {
   max-height:84px;
   overflow:auto;
+  overflow-wrap:anywhere;
+  word-break:break-word;
   margin:0;
   color:hsl(var(--muted-foreground));
   font-family:var(--font-reader-serif, Charter, Georgia, Cambria, "Times New Roman", serif);
@@ -430,9 +434,11 @@ export const chatAgentStyles = `.reader-chat-fab {
   opacity:1
 }
 .reader-chat-message-context {
-  display:block;
-  max-height:42px;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
   overflow:hidden;
+  overflow-wrap:anywhere;
   border:0;
   border-left:3px solid currentColor;
   background:transparent;
@@ -548,7 +554,9 @@ export const chatAgentStyles = `.reader-chat-fab {
 }
 .reader-chat-error>span {
   min-width:0;
-  flex:1 1 160px
+  flex:1 1 160px;
+  overflow-wrap:anywhere;
+  word-break:break-word
 }
 .reader-chat-error-actions {
   display:inline-flex;

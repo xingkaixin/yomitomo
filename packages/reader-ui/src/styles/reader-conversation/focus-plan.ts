@@ -47,6 +47,32 @@ export const focusPlanStyles = `.reader-agent-avatar-stack {
   width:24px;
   height:24px
 }
+.reader-agent-avatar-stack-more {
+  display:inline-flex;
+  flex:0 0 auto;
+  min-width:26px;
+  height:26px;
+  align-items:center;
+  justify-content:center;
+  margin-left:4px;
+  padding:0 6px;
+  border:1px solid var(--app-reader-selection-menu-border);
+  border-radius:999px;
+  background:var(--reader-paper);
+  color:var(--reader-muted);
+  font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
+  font-size:11px;
+  font-weight:760;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+  cursor:pointer;
+  transition:background .14s ease,color .14s ease
+}
+.reader-agent-avatar-stack-more:hover,.reader-agent-avatar-stack-more:focus-visible {
+  background:var(--reader-paper-hover);
+  color:var(--reader-ink);
+  outline:0
+}
 .reader-agent-avatar-stack-label {
   position:absolute;
   left:50%;
