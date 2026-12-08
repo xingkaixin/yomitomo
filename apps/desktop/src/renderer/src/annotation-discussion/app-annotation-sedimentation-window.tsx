@@ -126,7 +126,9 @@ function SedimentationShell({
       >
         <section className="annotation-sedimentation-quote" aria-label={t('sedimentation.quote')}>
           <span aria-hidden="true">“</span>
-          <p>{annotation.anchor.exact}</p>
+          <ReaderTooltip align="start" content={annotation.anchor.exact} onlyWhenTruncated>
+            <p>{annotation.anchor.exact}</p>
+          </ReaderTooltip>
         </section>
         <section className="annotation-sedimentation-body">
           <section
@@ -136,7 +138,9 @@ function SedimentationShell({
           >
             <header>
               <div className="annotation-sedimentation-document-title">
-                <strong>{t('sedimentation.draftTitle')}</strong>
+                <ReaderTooltip align="start" content={t('sedimentation.draftTitle')} onlyWhenTruncated>
+                  <strong>{t('sedimentation.draftTitle')}</strong>
+                </ReaderTooltip>
                 <span
                   className={`annotation-sedimentation-status is-${publication.isPublished ? 'published' : 'draft'}`}
                 >

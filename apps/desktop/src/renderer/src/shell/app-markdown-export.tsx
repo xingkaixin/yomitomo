@@ -121,7 +121,7 @@ export function MarkdownExportMenu({
           aria-label={label}
           className={buttonClassName}
           disabled={disabled || busy}
-          title={buttonTitle}
+          title={triggerLabel ? undefined : buttonTitle}
           type="button"
         >
           <HugeiconsIcon icon={Download01Icon} size={iconSize} />

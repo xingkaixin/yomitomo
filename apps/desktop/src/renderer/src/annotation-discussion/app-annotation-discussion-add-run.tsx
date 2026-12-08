@@ -8,7 +8,7 @@ import {
   type UiLanguage,
 } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
-import { AvatarBadge } from '@yomitomo/reader-ui/reader-component-primitives';
+import { AvatarBadge, ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { AssistantRuntimeProgressList } from '../shell/app-assistant-runtime-progress';
 import {
   agentWritingAnimationDuration,
@@ -102,7 +102,13 @@ export function AddThoughtAssistantRunPanel({
             <AssistantRuntimeProgressList progress={run.progress} />
             {run.status === 'failed' ? (
               <div className="annotation-discussion-add-run-failure">
-                <p>{run.errorMessage || t('discussion.addThought.failed')}</p>
+                <ReaderTooltip
+                  align="start"
+                  content={run.errorMessage || t('discussion.addThought.failed')}
+                  onlyWhenTruncated
+                >
+                  <p>{run.errorMessage || t('discussion.addThought.failed')}</p>
+                </ReaderTooltip>
                 {settled ? (
                   <button type="button" onClick={() => onRetry(run.agent.id)}>
                     {t('discussion.retry')}
