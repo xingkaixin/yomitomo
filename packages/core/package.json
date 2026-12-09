@@ -23,7 +23,7 @@
     "@mozilla/readability": "^0.6.0",
     "@yomitomo/shared": "workspace:*",
     "defuddle": "^0.19.13",
-    "dompurify": "^3.5.0",
+    "dompurify": "^3.5.1",
     "effect": "catalog:"
   },
   "devDependencies": {
