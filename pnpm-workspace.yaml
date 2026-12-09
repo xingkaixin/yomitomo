@@ -3,12 +3,12 @@ packages:
   - "packages/*"
 catalog:
   "@base-ui/react": "^1.9.0"
-  "@cloudflare/workers-types": "^5.20261201.1"
-  "@earendil-works/chord": "1.7.0"
-  "@earendil-works/pi-ai": "1.7.0"
-  "@earendil-works/pi-durable": "1.7.0"
-  "@earendil-works/pi-schema": "1.7.0"
-  "@effect/vitest": "4.2.0"
+  "@cloudflare/workers-types": "^5.20261207.1"
+  "@earendil-works/chord": "1.8.0"
+  "@earendil-works/pi-ai": "1.8.0"
+  "@earendil-works/pi-durable": "1.8.0"
+  "@earendil-works/pi-schema": "1.8.0"
+  "@effect/vitest": "4.2.1"
   "@hugeicons/core-free-icons": "^4.4.0"
   "@hugeicons/react": "^1.1.10"
   "@huggingface/transformers": "4.2.0"
@@ -18,15 +18,15 @@ catalog:
   "@types/jsdom": "^30.0.0"
   "@types/react": "^19.3.3"
   "@types/react-dom": "^19.3.0"
-  "effect": "4.2.0"
+  "effect": "4.2.1"
   "jsdom": "^31.0.1"
   "react": "^19.3.1"
   "react-dom": "^19.3.1"
   "tailwindcss": "^4.3.5"
   "typescript": "^7.0.2"
-  "vite": "^8.4.1"
+  "vite": "^8.4.2"
   "vitest": "^5.1.2"
-  "wrangler": "^4.170.0"
+  "wrangler": "^4.172.1"
 allowBuilds:
   "@google/genai": false
   better-sqlite3: false
@@ -41,7 +41,7 @@ allowBuilds:
   workerd: true
 minimumReleaseAge: 0
 overrides:
-  "@electron/get>undici": "7.30.2"
+  "@electron/get>undici": "7.30.5"
   "@babel/core@<=7.29.0": "7.29.7"
   "@xmldom/xmldom@>=0.7.0 <0.8.15": "0.8.15"
   "adm-zip@<0.6.1": "0.6.1"
@@ -50,15 +50,16 @@ overrides:
   "brace-expansion@5.0.6": "5.0.12"
   "electron-publish>form-data": "4.0.6"
   "esbuild@<=0.28.1": "0.28.2"
-  "fast-uri@>=3.0.0 <3.1.8": "3.1.8"
+  "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
   "js-yaml@>=4.0.0 <5.0.0": "4.3.2"
-  "jsdom>undici": "8.14.0"
-  "miniflare>undici": "7.30.2"
-  "node-gyp>undici": "6.29.1"
+  "jsdom>undici": "8.14.1"
+  "miniflare>undici": "7.30.5"
+  "node-gyp>undici": "6.29.2"
   "postcss@>=8.5.0 <8.5.18": "8.5.28"
   "sharp@>=0.34.0 <0.35.0": "0.35.5"
   "tar@>=7.0.0 <7.5.22": "7.5.22"
-  "unifont>undici": "8.14.0"
+  "unifont>undici": "8.14.1"
+  "ws@>=8.0.0 <8.23.0": "8.23.1"
 packageExtensions:
   "@astrojs/astro2tsx":
     dependencies:
