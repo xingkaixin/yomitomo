@@ -682,6 +682,18 @@ export const zhCNResources = {
       chooseTimeRange: '选择时间范围',
       results: '{{count}} 个结果',
     },
+    quickSearch: {
+      title: '快速搜索',
+      placeholder: '搜索书名、作者、文章、合集、划线、想法和沉淀',
+      searching: '正在搜索…',
+      empty: '没有匹配的结果',
+      error: '搜索失败，请重试',
+      highlight: '划线',
+      thought: '想法',
+      distillation: '沉淀',
+      select: '选择',
+      open: '打开',
+    },
     nav: {
       readingMemory: '阅读记忆',
       collapseSidebar: '收起侧栏',

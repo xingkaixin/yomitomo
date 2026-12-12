@@ -1,9 +1,15 @@
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Cancel01Icon, LockKeyIcon, Settings02Icon } from '@hugeicons/core-free-icons';
+import {
+  Cancel01Icon,
+  LockKeyIcon,
+  Search01Icon,
+  Settings02Icon,
+} from '@hugeicons/core-free-icons';
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AppSettingsPatch, DesktopStore } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
+import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 
 import {
@@ -69,6 +75,8 @@ import { AppUpdateCard } from './shell/app-update-card';
 import { useAppUpdateState } from './shell/use-app-update-state';
 import { ensureAppI18nLanguage, initializeAppI18n } from './i18n/app-i18n';
 import { readCachedUiLanguage } from './i18n/app-language-cache';
+import { getShortcutModifier } from '@yomitomo/reader-ui/reader-shortcuts';
+import { Kbd } from './components/ui/kbd';
 import { AppIslandHost } from './shell/app-island-host';
 import {
   libraryCatalogInput,
@@ -78,6 +86,8 @@ import {
 import { prefetchLibraryCatalog } from './reading-library/use-library-catalog';
 import { applyWeReadLibraryState } from './reading-library/use-weread-library-session';
 import './styles.css';
+
+const QuickSearch = lazy(() => import('./shell/app-quick-search'));
 
 const UpdateReleaseDialog = lazy(() =>
   import('./shell/app-update-dialog').then((module) => ({ default: module.UpdateReleaseDialog })),
@@ -152,6 +162,17 @@ function ReadyApp({
   const sidebar = useAppSidebar();
 
   useMountEffect(() => recordStoreReadyForUi(true));
+  useEventListener(appLocked || session.showOnboarding ? null : window, 'keydown', (event) => {
+    if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.isComposing)
+      return;
+    const shortcut =
+      desktopPlatform() === 'darwin'
+        ? event.metaKey && !event.ctrlKey
+        : event.ctrlKey && !event.metaKey;
+    if (!shortcut || event.defaultPrevented) return;
+    event.preventDefault();
+    session.actions.runMenuCommand('quick-search');
+  });
 
   const articleActions = useAppArticleStoreActions({ articleStore });
   const {
@@ -207,6 +228,16 @@ function ReadyApp({
           <IdleModulePreload />
           <AppMasthead settings={store.settings}>
             <nav className="app-section-nav" aria-label={t('nav.main')}>
+              <button
+                className="settings-nav-item quick-search-trigger"
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => session.actions.runMenuCommand('quick-search')}
+              >
+                <HugeiconsIcon icon={Search01Icon} aria-hidden="true" size={16} />
+                {t('quickSearch.title')}
+                <Kbd className="ml-auto">{getShortcutModifier()}+K</Kbd>
+              </button>
               <div className="app-section-links">
                 <SettingsNavButton
                   active={session.surface === 'library'}
@@ -292,13 +323,11 @@ function ReadyApp({
                   readerTheme={theme.readerTheme}
                   settings={store.settings}
                   selectionActionShortcuts={store.settings.selectionActionShortcuts}
-                  openArticleTarget={session.pendingOpenArticle}
                   userProfile={store.user}
                   weReadObscured={session.topLevelModalOpen || lockOverlayVisible}
                   onAddCollectionMembers={addCollectionMembers}
                   onCreateCollection={createCollection}
                   onDeleteCollection={deleteCollection}
-                  onArticleOpened={session.actions.setPendingArticleOpened}
                   onReadingModeChange={session.actions.setReaderOpen}
                   onRemoveCollectionMember={removeCollectionMember}
                   onRenameCollection={renameCollection}
@@ -381,6 +410,14 @@ function ReadyApp({
           </section>
           {/* Stays after the masthead: a later drag region overrides an earlier no-drag one. */}
           <AppSidebarToggle collapsed={sidebar.collapsed} onToggle={sidebar.toggle} />
+          {session.quickSearchOpen ? (
+            <Suspense fallback={null}>
+              <QuickSearch
+                onClose={session.actions.closeQuickSearch}
+                onSelect={session.actions.openSearchResult}
+              />
+            </Suspense>
+          ) : null}
           {session.modelSettingsDialogOpen ? (
             <Dialog
               open

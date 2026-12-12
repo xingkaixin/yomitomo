@@ -180,6 +180,7 @@ function isAppMenuCommand(value: unknown): value is AppMenuCommand {
     value === 'open-release-notes' ||
     value === 'open-settings' ||
     value === 'open-help-docs' ||
+    value === 'quick-search' ||
     value === 'report-issue' ||
     value === 'restore-database' ||
     value === 'sync-weread'

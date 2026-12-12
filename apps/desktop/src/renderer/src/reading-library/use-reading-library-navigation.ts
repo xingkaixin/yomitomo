@@ -8,6 +8,7 @@ import type {
   ContentRef,
   WeReadBookDetail,
 } from '@yomitomo/shared';
+import type { WeReadNoteTarget } from '../shell/app-session';
 import type { CurrentArticleSink } from '../shell/app-article-store';
 
 type ReadingLibraryRoute =
@@ -19,13 +20,18 @@ type ReadingLibraryRoute =
       selectedAnnotationId: string | null;
       focusAnnotationId: string | null;
     }
-  | { type: 'weread'; location: 'library' | 'source'; detail: WeReadBookDetail };
+  | {
+      type: 'weread';
+      location: 'library' | 'source';
+      detail: WeReadBookDetail;
+      focusNote?: WeReadNoteTarget;
+    };
 
 type ReadingLibraryNavigationEvent =
   | { type: 'reset-library' }
   | { type: 'return-to-library' }
   | { type: 'show-article'; article: ArticleRecord; focusAnnotationId?: string }
-  | { type: 'show-weread'; detail: WeReadBookDetail }
+  | { type: 'show-weread'; detail: WeReadBookDetail; focusNote?: WeReadNoteTarget }
   | { type: 'select-annotation'; annotationId: string | null }
   | { type: 'consume-article-focus' }
   | { type: 'replace-article'; article: ArticleRecord }
@@ -168,9 +174,9 @@ export function useReadingLibraryNavigation({
   );
 
   const openWeReadBook = useCallback(
-    (bookId: string, read: () => Promise<WeReadBookDetail | null>) =>
+    (bookId: string, read: () => Promise<WeReadBookDetail | null>, focusNote?: WeReadNoteTarget) =>
       loadContent({ kind: 'weread', id: bookId }, read, (detail) => {
-        send(detail ? { type: 'show-weread', detail } : { type: 'reset-library' });
+        send(detail ? { type: 'show-weread', detail, focusNote } : { type: 'reset-library' });
       }),
     [loadContent, send],
   );
@@ -316,7 +322,12 @@ function readingLibraryRoute(
         focusAnnotationId: event.focusAnnotationId || null,
       };
     case 'show-weread':
-      return { type: 'weread', location: 'source', detail: event.detail };
+      return {
+        type: 'weread',
+        location: 'source',
+        detail: event.detail,
+        focusNote: event.focusNote,
+      };
     case 'select-annotation':
       return route.type === 'article'
         ? { ...route, selectedAnnotationId: event.annotationId }
@@ -343,6 +354,7 @@ function readingLibraryNavigationModel(route: ReadingLibraryRoute) {
     routeType: route.type,
     routeTransition: location === 'source' ? ('enter-source' as const) : ('none' as const),
     selectedAnnotationId: route.type === 'article' ? route.selectedAnnotationId : null,
+    focusNote: route.type === 'weread' ? route.focusNote : undefined,
     wereadBook: route.type === 'weread' ? route.detail : null,
   };
 }

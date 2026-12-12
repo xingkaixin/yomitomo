@@ -8,6 +8,7 @@ export type AppMenuCommand =
   | 'open-about'
   | 'open-model-settings'
   | 'open-release-notes'
+  | 'quick-search'
   | 'open-settings'
   | 'open-help-docs'
   | 'report-issue'

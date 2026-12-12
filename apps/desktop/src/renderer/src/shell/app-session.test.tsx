@@ -74,7 +74,7 @@ describe('app session store', () => {
     desktopStore.getState().applyStore(makeStore({ appLockEnabled: true, appLockLocked: true }));
 
     expect(sessionStore.getState()).toMatchObject({
-      navigation: { pendingOpenArticle: null, readerOpen: false, surface: 'library' },
+      navigation: { pendingOpenSource: null, readerOpen: false, surface: 'library' },
       pendingRevealPassage: null,
       profileDialogOpen: false,
       statsArticles: null,
@@ -91,29 +91,30 @@ describe('app session store', () => {
     actions.revealPassage({ articleId: 'article_2', start: 10, end: 40 });
     expect(sessionStore.getState().navigation).toEqual({
       importDialog: null,
-      pendingOpenArticle: { articleId: 'article_2', view: 'source' },
+      pendingOpenSource: { articleId: 'article_2', view: 'source' },
       readerOpen: false,
       surface: 'library',
     });
     const firstToken = sessionStore.getState().pendingRevealPassage?.token;
     expect(firstToken).toBeTypeOf('number');
 
-    const openArticle = vi.fn();
+    const openSource = vi.fn();
     let currentArticleId: string | null = 'article_1';
     const unregister = actions.registerLibraryView({
       isReadingArticle: (articleId) => currentArticleId === articleId,
-      openArticle,
+      openSource,
       receiveWeReadState: vi.fn(),
       showHome: vi.fn(),
     });
 
+    openSource.mockClear();
     actions.revealPassage({ articleId: 'article_2', start: 20, end: 50 });
-    expect(openArticle).toHaveBeenCalledWith('article_2');
+    expect(openSource).toHaveBeenCalledWith({ articleId: 'article_2', view: 'source' });
 
-    openArticle.mockClear();
+    openSource.mockClear();
     currentArticleId = 'article_2';
     actions.revealPassage({ articleId: 'article_2', start: 30, end: 60 });
-    expect(openArticle).not.toHaveBeenCalled();
+    expect(openSource).not.toHaveBeenCalled();
 
     const latestToken = sessionStore.getState().pendingRevealPassage?.token ?? 0;
     actions.consumePendingRevealPassage(latestToken);

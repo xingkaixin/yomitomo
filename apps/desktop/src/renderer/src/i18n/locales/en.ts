@@ -716,6 +716,18 @@ export const enResources = {
       chooseTimeRange: 'Choose time range',
       results: '{{count}} results',
     },
+    quickSearch: {
+      title: 'Quick search',
+      placeholder: 'Search titles, authors, collections, highlights, thoughts and distillations',
+      searching: 'Searching…',
+      empty: 'No matches',
+      error: 'Search failed. Try again.',
+      highlight: 'Highlight',
+      thought: 'Thought',
+      distillation: 'Distillation',
+      select: 'Select',
+      open: 'Open',
+    },
     nav: {
       readingMemory: 'Reading memory',
       collapseSidebar: 'Collapse sidebar',

@@ -722,6 +722,18 @@ export const jaResources = {
       chooseTimeRange: '時間範囲を選択してください',
       results: '{{count}} 件の結果',
     },
+    quickSearch: {
+      title: 'クイック検索',
+      placeholder: '書名、著者、記事、コレクション、ハイライト、感想、まとめを検索',
+      searching: '検索中…',
+      empty: '一致する結果はありません',
+      error: '検索できませんでした。もう一度お試しください。',
+      highlight: 'ハイライト',
+      thought: '感想',
+      distillation: 'まとめ',
+      select: '選択',
+      open: '開く',
+    },
     nav: {
       readingMemory: '読書メモリー',
       collapseSidebar: 'サイドバーを閉じる',
