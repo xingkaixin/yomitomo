@@ -201,14 +201,11 @@ export function ReadingMemoryModelSettings() {
     model && model.status !== 'checking' && !downloading && !busy && error !== 'load';
   const number = (value: number) => new Intl.NumberFormat(i18n.language).format(value);
   const bytes = (value: number) =>
-    t('settings.models.localMemory.byteSize', {
-      size: new Intl.NumberFormat(i18n.language, {
-        style: 'unit',
-        unit: 'megabyte',
-        maximumFractionDigits: 1,
-      }).format(value / 1_000_000),
-      bytes: number(value),
-    });
+    new Intl.NumberFormat(i18n.language, {
+      style: 'unit',
+      unit: value < 1_000_000 ? 'kilobyte' : 'megabyte',
+      maximumFractionDigits: 1,
+    }).format(value / (value < 1_000_000 ? 1_000 : 1_000_000));
 
   if (!snapshot) {
     return (
@@ -245,6 +242,7 @@ export function ReadingMemoryModelSettings() {
   const semanticIndexed = Math.min(semantic.coverage.indexedEntryCount, semanticTotal);
   const semanticPercent =
     semanticTotal > 0 ? Math.round((semanticIndexed / semanticTotal) * 100) : 0;
+  const showPaused = semantic.indexingPaused && semantic.state !== 'failed';
   const showSemanticProgress =
     modelAvailable &&
     semanticTotal > 0 &&
@@ -253,8 +251,16 @@ export function ReadingMemoryModelSettings() {
     semantic.queryModelVersion !== null && semantic.queryModelVersion !== semantic.modelVersion;
   const facts: Array<{ label: string; value: string; mono?: boolean }> = [
     {
+      label: t('settings.models.localMemory.model'),
+      value: snapshot.model.internalId,
+      mono: true,
+    },
+    {
       label: t('settings.models.localMemory.downloadSize'),
-      value: bytes(snapshot.model.downloadSizeBytes),
+      value: t('settings.models.localMemory.byteSize', {
+        size: bytes(snapshot.model.downloadSizeBytes),
+        bytes: number(snapshot.model.downloadSizeBytes),
+      }),
     },
     {
       label: t('settings.models.localMemory.source'),
@@ -285,7 +291,9 @@ export function ReadingMemoryModelSettings() {
         <div>
           <SettingsRow
             title={t('settings.models.localMemory.model')}
-            description={<span className="reading-memory-id">{snapshot.model.internalId}</span>}
+            description={
+              downloading ? undefined : <span>{bytes(snapshot.model.downloadSizeBytes)}</span>
+            }
             className="flex-wrap"
           >
             <StatusLabel tone={modelTone[snapshot.model.status]} live>
@@ -377,14 +385,6 @@ export function ReadingMemoryModelSettings() {
             </Select>
           </SettingsRow>
         )}
-        <dl className="reading-memory-facts">
-          {facts.map((fact) => (
-            <div key={fact.label}>
-              <dt>{fact.label}</dt>
-              <dd className={fact.mono ? 'is-mono' : undefined}>{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
         <SettingsRow
           title={t('settings.models.localMemory.projection')}
           description={
@@ -400,36 +400,39 @@ export function ReadingMemoryModelSettings() {
             {t(`settings.models.localMemory.projectionState.${projection.state}`)}
           </StatusLabel>
         </SettingsRow>
-        <div>
-          <SettingsRow
-            title={t('settings.models.localMemory.semantic')}
-            description={
-              <span>
-                {t('settings.models.localMemory.semanticCoverage', {
-                  count: semantic.coverage.indexedEntryCount,
-                  total: number(semantic.coverage.eligibleEntryCount),
-                })}
-              </span>
-            }
-          >
-            <StatusLabel tone={semantic.indexingPaused ? 'idle' : semanticTone[semantic.state]}>
-              {t(`settings.models.localMemory.semanticState.${semantic.state}`)}
-              {semantic.indexingPaused ? ` · ${t('settings.models.localMemory.paused')}` : ''}
-            </StatusLabel>
-          </SettingsRow>
-          {showSemanticProgress ? (
-            <div className="reading-memory-progress">
-              <SpringProgressLine
-                ariaLabel={t('settings.models.localMemory.semanticCoverage', {
-                  count: semanticIndexed,
-                  total: number(semanticTotal),
-                })}
-                paused={semantic.indexingPaused}
-                percent={semanticPercent}
-              />
-            </div>
-          ) : null}
-        </div>
+        {modelAvailable || semantic.state === 'failed' || semantic.indexingPaused ? (
+          <div>
+            <SettingsRow
+              title={t('settings.models.localMemory.semantic')}
+              description={
+                <span>
+                  {t('settings.models.localMemory.semanticCoverage', {
+                    count: semantic.coverage.indexedEntryCount,
+                    total: number(semantic.coverage.eligibleEntryCount),
+                  })}
+                </span>
+              }
+            >
+              <StatusLabel tone={showPaused ? 'idle' : semanticTone[semantic.state]}>
+                {showPaused
+                  ? t('settings.models.localMemory.paused')
+                  : t(`settings.models.localMemory.semanticState.${semantic.state}`)}
+              </StatusLabel>
+            </SettingsRow>
+            {showSemanticProgress ? (
+              <div className="reading-memory-progress">
+                <SpringProgressLine
+                  ariaLabel={t('settings.models.localMemory.semanticCoverage', {
+                    count: semanticIndexed,
+                    total: number(semanticTotal),
+                  })}
+                  paused={semantic.indexingPaused}
+                  percent={semanticPercent}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {modelAvailable || showRemove ? (
           <div className="reading-memory-actions">
             {modelAvailable ? (
@@ -469,19 +472,30 @@ export function ReadingMemoryModelSettings() {
             ) : null}
           </div>
         ) : null}
+        <details className="reading-memory-details">
+          <summary>{t('settings.models.localMemory.details')}</summary>
+          <dl className="reading-memory-facts">
+            {facts.map((fact) => (
+              <div key={fact.label}>
+                <dt>{fact.label}</dt>
+                <dd className={fact.mono ? 'is-mono' : undefined}>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
         {pending && pending !== 'download' ? (
           <p className="px-4 py-3 text-xs text-muted-foreground" role="status">
             {t('settings.models.localMemory.working')}
           </p>
         ) : null}
         {error === 'action' ? (
-          <p className="px-4 py-3 text-sm text-destructive" role="alert">
+          <p className="px-4 py-3 text-sm text-accent-foreground" role="alert">
             {t('settings.models.localMemory.actionFailed')}
           </p>
         ) : null}
         {error === 'load' ? (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <p className="m-0 text-sm text-destructive" role="alert">
+            <p className="m-0 text-sm text-accent-foreground" role="alert">
               {t('settings.models.localMemory.loadFailed')}
             </p>
             <LoadRetry onRetry={() => void refresh()} />

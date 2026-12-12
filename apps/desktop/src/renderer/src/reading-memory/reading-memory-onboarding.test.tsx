@@ -224,7 +224,7 @@ describe('reading memory onboarding, progress, and markdown copy', () => {
         question="如何加深阅读理解？"
         output={output}
         evidence={evidence}
-        onOpenEvidenceSource={vi.fn()}
+        onShowCitation={vi.fn()}
         onSaveThought={vi.fn()}
       />,
     );

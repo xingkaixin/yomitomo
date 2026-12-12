@@ -36,6 +36,39 @@ describe('distillation library repository', () => {
     ]);
   });
 
+  it('filters published results before counting and paging within a collection or selected sources', () => {
+    const database = createDistillationDatabase();
+    database.$client.exec(`
+      INSERT INTO collections (id, name, created_at, updated_at) VALUES ('c', 'Notes', '1', '1');
+      INSERT INTO collection_members VALUES ('c', 'article', 'article_web', '1'), ('c', 'weread', 'article_ebook', '1');
+      INSERT INTO annotations (id, article_id, anchor, author, color, distillation_status, distillation_content,
+        distillation_updated_at, created_at, updated_at)
+      VALUES ('older', 'article_web', '{}', 'user', 'color', 'published', 'Good O(n) example', '1', '1', '1');
+    `);
+    const scope = { kind: 'collection', collectionId: 'c' } as const;
+    expect(
+      readDistillationLibraryRows(database, { scope, page: 2, pageSize: 1, query: 'O(' }),
+    ).toMatchObject({
+      items: [{ annotationId: 'older' }],
+      totalCount: 2,
+      unfilteredCount: 3,
+      page: 2,
+    });
+    expect(
+      readDistillationLibraryRows(database, { scope, query: 'Good', page: 2, pageSize: 1 }),
+    ).toMatchObject({
+      items: [{ annotationId: 'older' }],
+      totalCount: 1,
+      page: 1,
+    });
+    expect(
+      readDistillationLibraryRows(database, {
+        scope: { kind: 'sources', sources: [{ kind: 'article', id: 'article_ebook' }] },
+        query: 'Good',
+      }).items.map((item) => item.annotationId),
+    ).toEqual(['annotation_newer']);
+  });
+
   it('searches long queries with trigram FTS and short queries with escaped LIKE', () => {
     const database = createDistillationDatabase();
 

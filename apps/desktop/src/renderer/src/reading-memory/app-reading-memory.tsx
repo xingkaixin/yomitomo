@@ -32,8 +32,14 @@ export function ReadingMemory({
   );
   const { tab } = view;
 
-  if (!readingMemoryEnabled)
-    return <DistillationLibrary onOpenEvidenceSource={onOpenEvidenceSource} />;
+  const distillations = (
+    <DistillationLibrary
+      collections={collections}
+      catalogRevision={catalogRevision}
+      onOpenEvidenceSource={onOpenEvidenceSource}
+    />
+  );
+  if (!readingMemoryEnabled) return distillations;
 
   return (
     <section className="reading-memory" aria-label={t('readingMemory.title')}>
@@ -55,17 +61,13 @@ export function ReadingMemory({
           ]}
         />
       </header>
-      <div className="reading-memory-progress-slot">
-        <ReadingMemoryProgressBanner className="reading-memory-top-progress" />
-      </div>
+      <ReadingMemoryProgressBanner className="reading-memory-top-progress" />
       <div
         className="reading-memory-content"
         role="tabpanel"
         aria-label={t(`readingMemory.tabs.${tab}`)}
       >
-        {tab === 'distillations' ? (
-          <DistillationLibrary onOpenEvidenceSource={onOpenEvidenceSource} />
-        ) : null}
+        {tab === 'distillations' ? distillations : null}
         {tab === 'library' ? (
           <ReadingLibraryQuestion
             collections={collections}

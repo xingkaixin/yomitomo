@@ -96,6 +96,21 @@ describe('ask reading library', () => {
             path: `${artifactsDir}/rd971-library-answer.png`,
             fullPage: true,
           });
+          const citation = view
+            .getByRole('region', { name: 'Supporting evidence', exact: true })
+            .getByRole('button', { name: /^View evidence / })
+            .nth(1);
+          await citation.click();
+          const citedText = await page.evaluate(() => document.activeElement?.textContent);
+          expect(citedText).toContain(input.evidence[1].text);
+          const citedSource = sources.find((source) => citedText?.includes(source.title));
+          expect(await citation.innerText()).toContain(citedSource?.title);
+          await page.screenshot({ path: `${artifactsDir}/library-cited-evidence.png` });
+          await view.getByRole('button', { name: 'Back to answer' }).click();
+          expect(await citation.evaluate((element) => document.activeElement === element)).toBe(
+            true,
+          );
+          await page.screenshot({ path: `${artifactsDir}/library-answer-return.png` });
           const scroller = view.locator('.reading-library-question');
           const geometry = await scroller.evaluate((element) => ({
             height: element.clientHeight,
