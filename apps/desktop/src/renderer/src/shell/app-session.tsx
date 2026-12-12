@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { ArticleSummaryRecord, AssistantPassageRevealRequest } from '@yomitomo/shared';
 import type { AppMenuCommand } from '../../../app-menu-types';
 import type { AppUpdateState } from '../../../app-update-types';
-import type { WeReadState } from '../../../ipc-contract';
+import type { ReadingReviewQueueItem, WeReadState } from '../../../ipc-contract';
 import type { SettingsSectionKey } from '../settings/app-settings-panels';
 import type { DesktopStoreApi } from './app-desktop-store';
 import { getDesktopApi } from './app-desktop-api';
@@ -53,7 +53,11 @@ type AppNavigationState =
       surface: 'library';
     }
   | {
-      surface: Exclude<AppSurfaceKey, 'library'>;
+      surface: 'reading-memory';
+      initialReview?: ReadingReviewQueueItem;
+    }
+  | {
+      surface: Exclude<AppSurfaceKey, 'library' | 'reading-memory'>;
     };
 
 type AppNavigationEvent =
@@ -61,6 +65,7 @@ type AppNavigationEvent =
   | { type: 'import-dialog-closed' }
   | { type: 'import-dialog-opened'; kind: LibraryImportDialogKind }
   | { type: 'open-article'; target: ReadingEvidenceSourceTarget }
+  | { type: 'open-review'; item: ReadingReviewQueueItem }
   | { type: 'open-surface'; surface: AppSurfaceKey }
   | { type: 'reset-transients' }
   | { type: 'set-reader-open'; open: boolean };
@@ -77,6 +82,8 @@ export function appNavigationReducer(
   event: AppNavigationEvent,
 ): AppNavigationState {
   switch (event.type) {
+    case 'open-review':
+      return { surface: 'reading-memory', initialReview: event.item };
     case 'open-surface':
       if (event.surface === 'library') {
         return state.surface === 'library' ? state : initialNavigation;
@@ -103,6 +110,7 @@ export function appNavigationReducer(
     case 'article-opened':
       return state.surface === 'library' ? { ...state, pendingOpenArticle: null } : state;
     case 'reset-transients':
+      if (state.surface === 'reading-memory') return { surface: 'reading-memory' };
       return state.surface === 'library' ? initialNavigation : state;
   }
 }
@@ -132,6 +140,7 @@ export type AppSessionActions = {
   openLibraryImport: (kind: LibraryImportDialogKind) => void;
   openProfileDialog: (sourceElement?: Element) => void;
   openReadingMemory: () => void;
+  openReadingReview: (item: ReadingReviewQueueItem) => void;
   openSettings: () => void;
   openSettingsSection: (section: SettingsSectionKey, anchor?: SettingsSectionAnchor) => void;
   openStats: () => Promise<void>;
@@ -359,6 +368,7 @@ export function createAppSessionStore(
           });
         },
         openReadingMemory: () => navigate({ type: 'open-surface', surface: 'reading-memory' }),
+        openReadingReview: (item) => navigate({ type: 'open-review', item }),
         openSettings,
         openSettingsSection,
         openStats,
@@ -474,6 +484,7 @@ export function useAppSession(input: {
 
   return {
     onboardingFlowKey: state.onboardingFlowKey,
+    initialReview: navigation.surface === 'reading-memory' ? navigation.initialReview : undefined,
     pendingOpenArticle: navigation.surface === 'library' ? navigation.pendingOpenArticle : null,
     modelSettingsDialogOpen: state.modelSettingsDialogOpen,
     profileDialogOpen: state.profileDialogOpen,

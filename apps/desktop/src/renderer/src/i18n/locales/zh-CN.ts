@@ -737,6 +737,7 @@ export const zhCNResources = {
     },
     library: {
       title: '阅读库',
+      continueReading: '继续阅读',
       articleLoadFailed: '阅读内容不可用，本地来源数据可能已损坏',
       catalog: {
         loading: '正在读取阅读库',
@@ -814,7 +815,9 @@ export const zhCNResources = {
         },
         count: {
           annotations: '{{count}} 条划线',
+          annotations_other: '{{count}} 条划线',
           distillations: '{{count}} 条沉淀',
+          distillations_other: '{{count}} 条沉淀',
         },
       },
       dateGroup: {
@@ -886,9 +889,6 @@ export const zhCNResources = {
         unpin: '取消置顶',
         pinned: '已置顶',
         progress: '阅读进度',
-      },
-      stats: {
-        label: '{{annotations}} 条划线 · {{distillations}} 条沉淀',
       },
       meta: {
         readingMinutes: '约 {{count}} 分钟',

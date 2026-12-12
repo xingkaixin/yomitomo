@@ -771,6 +771,7 @@ export const enResources = {
     },
     library: {
       title: 'Library',
+      continueReading: 'Continue reading',
       articleLoadFailed: 'This content is unavailable because its local source data may be damaged',
       catalog: {
         loading: 'Loading library',
@@ -847,8 +848,10 @@ export const enResources = {
           distillations: 'No distillations',
         },
         count: {
-          annotations: '{{count}} highlights',
-          distillations: '{{count}} distillations',
+          annotations: '{{count}} highlight',
+          annotations_other: '{{count}} highlights',
+          distillations: '{{count}} distillation',
+          distillations_other: '{{count}} distillations',
         },
       },
       dateGroup: {
@@ -921,9 +924,6 @@ export const enResources = {
         unpin: 'Unpin',
         pinned: 'Pinned',
         progress: 'Reading progress',
-      },
-      stats: {
-        label: '{{annotations}} highlights · {{distillations}} distilled notes',
       },
       meta: {
         readingMinutes: 'About {{count}} min',

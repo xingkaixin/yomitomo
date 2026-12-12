@@ -21,6 +21,7 @@ import type {
   LibraryCatalogStatusFilter,
   LibraryCatalogType,
 } from '../../ipc-contract';
+import { readArticleSummaryRows } from '../articles/article-row-queries';
 import * as schema from '../db/schema';
 import type { StoreDatabase } from '../store/store-db';
 import { hydrateCatalogCandidates } from './library-catalog-hydration';
@@ -42,6 +43,17 @@ const ALL_STATUSES = new Set<LibraryCatalogStatusFilter>([
 const COMPLETED_PROGRESS_THRESHOLD = 0.99;
 const memberArticle = alias(schema.articles, 'member_article');
 const memberWeReadBook = alias(schema.wereadBooks, 'member_weread_book');
+
+export function readRecentReading(database: StoreDatabase) {
+  const row = database.get<{ id: string }>(sql`
+    select ${schema.articles.id} as id
+    from ${schema.articles}
+    where ${articleStatusFilterSql('reading')}
+    order by json_extract(${schema.articles.readingProgress}, '$.updatedAt') desc
+    limit 1
+  `);
+  return row ? readArticleSummaryRows(database, row.id) : null;
+}
 
 export function readLibraryCatalogRows(
   database: StoreDatabase,

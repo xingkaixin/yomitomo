@@ -7,7 +7,7 @@ import { libraryCatalogItemRef } from '../../ipc-contract';
 import * as schema from '../db/schema';
 import { migrations } from '../db/migrations';
 import { updateArticleMetadataRows } from '../articles/article-row-writes';
-import { readLibraryCatalogRows } from './library-catalog-repository';
+import { readLibraryCatalogRows, readRecentReading } from './library-catalog-repository';
 
 describe('library catalog repository', () => {
   it('keeps source, collection, picker, and member-search scopes consistent', () => {
@@ -124,6 +124,20 @@ describe('library catalog repository', () => {
       'article:a_done',
       'collection_1',
     ]);
+  });
+
+  it('resumes the latest progress even inside a collection, ignoring pins and later edits', () => {
+    const database = sortAndStatusDatabase();
+    database.run(sql`update articles set reading_progress =
+      '{"kind":"scroll","progress":0.3,"updatedAt":"2026-07-04T00:00:00.000Z"}'
+      where id = 'a_in_collection'`);
+    database.run(sql`update articles set reading_progress =
+      '{"kind":"scroll","progress":0.5,"updatedAt":"2026-07-02T00:00:00.000Z"}',
+      updated_at = '2026-07-08T00:00:00.000Z' where id = 'a_pinned'`);
+
+    expect(readRecentReading(database)?.id).toBe('a_in_collection');
+    database.run(sql`update articles set reading_progress = null where id != 'a_done'`);
+    expect(readRecentReading(database)).toBeNull();
   });
 
   it('filters by reading status across library items including collection members', () => {

@@ -1,6 +1,7 @@
 import { useReducer } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Collection } from '@yomitomo/shared';
+import type { ReadingReviewQueueItem } from '../../../ipc-contract';
 import { readingMemoryEnabled } from '../../../reading-memory-release';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { DistillationLibrary } from '../distillations/app-distillation-library';
@@ -16,14 +17,20 @@ type ReadingMemoryTab = 'distillations' | 'library' | 'review';
 export function ReadingMemory({
   collections,
   catalogRevision,
+  initialReview,
   onOpenEvidenceSource,
 }: {
   collections: Collection[];
   catalogRevision: unknown;
+  initialReview?: ReadingReviewQueueItem;
   onOpenEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
 }) {
   const { t } = useTranslation();
-  const [tab, dispatch] = useReducer(readingMemoryTabReducer, 'distillations');
+  const [view, dispatch] = useReducer(
+    readingMemoryTabReducer,
+    initialReview ? { tab: 'review', initialReview } : { tab: 'distillations' },
+  );
+  const { tab } = view;
 
   if (!readingMemoryEnabled)
     return <DistillationLibrary onOpenEvidenceSource={onOpenEvidenceSource} />;
@@ -68,6 +75,7 @@ export function ReadingMemory({
         ) : null}
         {tab === 'review' ? (
           <ReadingReview
+            initialItem={view.initialReview}
             catalogRevision={catalogRevision}
             onOpenEvidenceSource={onOpenEvidenceSource}
           />
@@ -77,9 +85,11 @@ export function ReadingMemory({
   );
 }
 
+type ReadingMemoryView = { tab: ReadingMemoryTab; initialReview?: ReadingReviewQueueItem };
+
 function readingMemoryTabReducer(
-  _tab: ReadingMemoryTab,
+  _view: ReadingMemoryView,
   event: { type: 'tabSelected'; tab: ReadingMemoryTab },
-): ReadingMemoryTab {
-  return event.tab;
+): ReadingMemoryView {
+  return { tab: event.tab };
 }

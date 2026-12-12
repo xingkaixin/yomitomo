@@ -36,7 +36,7 @@ describe('reader progress', () => {
       await waitForLibraryArticle(page, progressTitle);
       await waitForLibraryCardProgress(page, progressTitle, targetProgressPercent);
 
-      await openReaderArticle(page, progressTitle);
+      await page.getByRole('button', { name: /Continue reading/ }).click();
       await waitForReaderProgress(page, targetProgressPercent);
     });
   });

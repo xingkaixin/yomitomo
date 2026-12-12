@@ -61,6 +61,7 @@ import {
   type TextImportCommitInput,
 } from '../../../ipc-contract';
 import { libraryContentSourceBaseOptions } from './app-library-content-sources';
+import { LibraryHomeActions } from './library-home-actions';
 import { LibraryEntityGrid } from './app-reading-library-entity-grid';
 import { CollectionIcon } from './collection-icon';
 import {
@@ -243,6 +244,13 @@ export function LibraryHome({
     state: libraryQuery,
   } = querySession;
   const { page, pageSize, searchQuery, selectedTypes, sort, statusFilter } = libraryQuery;
+  const defaultHome =
+    libraryQuery.scope.kind === 'library' &&
+    page === 1 &&
+    !searchQuery &&
+    selectedTypes.size === 0 &&
+    sort === 'recent' &&
+    statusFilter === 'all';
   const activeCollectionId =
     libraryQuery.scope.kind === 'collection' ? libraryQuery.scope.collectionId : null;
   const activeCollection = activeCollectionId
@@ -679,6 +687,14 @@ export function LibraryHome({
               </LibraryEmptyState>
             ) : activeItemsLength > 0 ? (
               <LibraryEntityGrid
+                header={
+                  defaultHome && libraryHasItems ? (
+                    <LibraryHomeActions
+                      catalogRevision={catalogRevision}
+                      onOpenArticle={onOpenArticle}
+                    />
+                  ) : null
+                }
                 activeCollectionId={activeCollection?.id || null}
                 actions={{
                   deleteArticle: (article) => onDeleteArticle(article.id),

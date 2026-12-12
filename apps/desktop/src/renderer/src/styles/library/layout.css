@@ -176,6 +176,34 @@
     calc(var(--library-bottom-height, 0px) + 40px);
 }
 
+.library-home-reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 8px 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--app-edge-soft);
+}
+
+.library-reading-action {
+  min-width: 0;
+  height: auto;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.library-reading-action > svg:first-child,
+.library-reading-action strong {
+  color: var(--app-interactive-link);
+}
+
+.library-reading-content {
+  color: hsl(var(--foreground));
+  font-family: var(--font-reader-serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .library-source-panel {
   display: grid;
   height: 100%;

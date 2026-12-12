@@ -1,8 +1,6 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   Delete02Icon,
-  HighlighterIcon,
-  Layers02Icon,
   MoreHorizontalIcon,
   PencilEdit01Icon,
   PinIcon,
@@ -29,6 +27,7 @@ import {
 } from '../components/ui/dropdown-menu';
 import {
   ArticleLibraryCard,
+  LibraryCounts,
   LibraryCoverProgress,
   LibraryShelfItem,
 } from './app-reading-library-card';
@@ -41,13 +40,16 @@ export function LibraryEntityGrid({
   activeCollectionId,
   actions,
   entities,
+  header,
 }: {
+  header?: React.ReactNode;
   activeCollectionId: string | null;
   actions: LibraryEntityActions;
   entities: LibraryCatalogEntity[];
 }) {
   return (
     <div className="library-entity-scroll">
+      {header}
       <div className="library-shelf-grid">
         {entities.map((entity) => {
           const key = libraryEntityKey(entity);
@@ -157,10 +159,6 @@ function WeReadLibraryCard({
 }) {
   const { t } = useTranslation();
   const [menuOpen, dispatchMenu] = useReducer(libraryMenuReducer, false);
-  const statsLabel = t('library.stats.label', {
-    annotations: book.noteCount,
-    distillations: 0,
-  });
   const libraryDate = weReadBookLibraryDate(book);
 
   return (
@@ -261,18 +259,7 @@ function WeReadLibraryCard({
           <span className="library-source-badge">{t('library.sources.wereadShort')}</span>
           <PinnedIndicator pinned={pinned} />
         </span>
-        <ReaderTooltip content={statsLabel}>
-          <div className="library-count-stats" aria-label={statsLabel}>
-            <span className="library-count-stat">
-              <HugeiconsIcon icon={HighlighterIcon} size={13} />
-              <span className="library-count-value">{book.noteCount}</span>
-            </span>
-            <span className="library-count-stat">
-              <HugeiconsIcon icon={Layers02Icon} size={13} />
-              <span className="library-count-value">0</span>
-            </span>
-          </div>
-        </ReaderTooltip>
+        <LibraryCounts annotations={book.noteCount} />
       </div>
     </LibraryShelfItem>
   );
