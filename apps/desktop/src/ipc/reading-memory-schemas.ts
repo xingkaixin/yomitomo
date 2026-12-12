@@ -71,7 +71,7 @@ const searchArgsSchema: z.ZodType<[ReadingRelationsSearchInput]> = z.tuple([
 
 const requestArgsSchema = z.tuple([z.strictObject({ requestId: requestIdSchema })]);
 
-const libraryScopeSchema = z.discriminatedUnion('kind', [
+export const libraryScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('library') }),
   z.strictObject({ kind: z.literal('collection'), collectionId: idSchema }),
   z.strictObject({

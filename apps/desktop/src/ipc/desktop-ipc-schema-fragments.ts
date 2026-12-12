@@ -19,7 +19,7 @@ import {
   providerDomainIpcInvokeSchemas,
   updateDomainIpcInvokeSchemas,
 } from './desktop-ipc-domain-schema-fragments';
-import { readingMemoryIpcInvokeSchemas } from './reading-memory-schemas';
+import { libraryScopeSchema, readingMemoryIpcInvokeSchemas } from './reading-memory-schemas';
 
 const idSchema = z.string().min(1).max(256);
 const requestIdSchema = z.string().min(1).max(128);
@@ -170,6 +170,7 @@ export const dataIpcInvokeSchemas = {
 export const libraryCollectionIpcInvokeSchemas = {
   'distillation-library:list': z.tuple([
     z.object({
+      scope: libraryScopeSchema.optional(),
       page: z.number().int().positive().max(10_000).optional(),
       pageSize: z.number().int().positive().max(100).optional(),
       query: z.string().max(500).optional(),

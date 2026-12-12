@@ -348,7 +348,7 @@ export const enResources = {
         sourcePicker: {
           title: 'Choose sources',
           description:
-            'Search annotations, discussions, and published distillations in the selected sources. Collections are unchanged.',
+            'Search reading records in the selected books or articles. Collections are unchanged.',
           searchLabel: 'Search sources',
           searchPlaceholder: 'Search by title or author',
           available: 'Available sources',
@@ -732,6 +732,9 @@ export const enResources = {
       updateFailed: 'Download failed',
     },
     distillationLibrary: {
+      allSources: 'All sources',
+      chooseSources: 'Choose books or articles…',
+      emptyScope: 'No published distillations in this selection',
       title: 'Distillations',
       description: 'Revisit your published thinking across books and articles.',
       totalLabel: 'distilled',

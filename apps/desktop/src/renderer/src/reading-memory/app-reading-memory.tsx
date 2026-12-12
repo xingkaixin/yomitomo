@@ -25,8 +25,14 @@ export function ReadingMemory({
   const { t } = useTranslation();
   const [tab, dispatch] = useReducer(readingMemoryTabReducer, 'distillations');
 
-  if (!readingMemoryEnabled)
-    return <DistillationLibrary onOpenEvidenceSource={onOpenEvidenceSource} />;
+  const distillations = (
+    <DistillationLibrary
+      collections={collections}
+      catalogRevision={catalogRevision}
+      onOpenEvidenceSource={onOpenEvidenceSource}
+    />
+  );
+  if (!readingMemoryEnabled) return distillations;
 
   return (
     <section className="reading-memory" aria-label={t('readingMemory.title')}>
@@ -56,9 +62,7 @@ export function ReadingMemory({
         role="tabpanel"
         aria-label={t(`readingMemory.tabs.${tab}`)}
       >
-        {tab === 'distillations' ? (
-          <DistillationLibrary onOpenEvidenceSource={onOpenEvidenceSource} />
-        ) : null}
+        {tab === 'distillations' ? distillations : null}
         {tab === 'library' ? (
           <ReadingLibraryQuestion
             collections={collections}

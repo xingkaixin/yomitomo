@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { normalizeArticleSourceType } from '@yomitomo/shared';
 import type {
   DistillationLibraryItem,
@@ -18,7 +18,10 @@ export function readDistillationLibraryRows(
   rawInput: DistillationLibraryListInput,
 ): DistillationLibraryListResult {
   const input = normalizeInput(rawInput);
-  const filter = distillationFilter(input.query);
+  const scope = rawInput.scope;
+  const filter = distillationFilter(database, input.query, scope);
+  const totalCount = countDistillations(database, filter);
+  const page = Math.min(input.page, Math.max(1, Math.ceil(totalCount / input.pageSize)));
   const rows = database
     .select({
       annotationId: schema.annotations.id,
@@ -43,16 +46,16 @@ export function readDistillationLibraryRows(
       desc(schema.annotations.id),
     )
     .limit(input.pageSize)
-    .offset((input.page - 1) * input.pageSize)
+    .offset((page - 1) * input.pageSize)
     .all();
-  const totalCount = countDistillations(database, filter);
-  const unfilteredCount = input.query
-    ? countDistillations(database, distillationFilter(''))
-    : totalCount;
+  const unfilteredCount =
+    input.query || (scope && scope.kind !== 'library')
+      ? countDistillations(database, distillationFilter(database, ''))
+      : totalCount;
 
   return {
     items: rows.map(toLibraryItem),
-    page: input.page,
+    page,
     pageSize: input.pageSize,
     query: input.query,
     totalCount,
@@ -81,11 +84,35 @@ function normalizePositiveInteger(value: unknown, fallback: number, maximum: num
   return Math.min(integer, maximum);
 }
 
-function distillationFilter(query: string) {
+function distillationFilter(
+  database: StoreDatabase,
+  query: string,
+  scope?: DistillationLibraryListInput['scope'],
+) {
+  const members = schema.collectionMembers;
+  const articleId = schema.annotations.articleId;
+  const scopeFilter =
+    scope?.kind === 'collection'
+      ? inArray(
+          articleId,
+          database
+            .select({ id: members.memberId })
+            .from(members)
+            .where(
+              and(eq(members.collectionId, scope.collectionId), eq(members.memberKind, 'article')),
+            ),
+        )
+      : scope?.kind === 'sources'
+        ? inArray(
+            articleId,
+            scope.sources.map((source) => source.id),
+          )
+        : undefined;
   return and(
     eq(schema.annotations.distillationStatus, 'published'),
     isNotNull(schema.annotations.distillationContent),
     sql`trim(${schema.annotations.distillationContent}) <> ''`,
+    scopeFilter,
     searchCondition(query),
   ) as SQL;
 }

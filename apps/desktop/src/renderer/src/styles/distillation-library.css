@@ -60,12 +60,53 @@
   line-height: 17px;
 }
 
+.distillation-library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.distillation-filter-menu {
+  width: min(260px, 80vw);
+  max-height: min(360px, var(--available-height));
+  overflow-y: auto;
+  border: 1px solid var(--app-edge);
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--app-panel);
+  box-shadow: var(--app-panel-shadow);
+  color: hsl(var(--foreground));
+  font: 500 13px/20px var(--font-ui);
+}
+
+.distillation-filter-heading {
+  margin-top: 4px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--app-edge);
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+
+.distillation-filter-menu [role='menuitem'] {
+  border-radius: 7px;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.distillation-filter-menu [data-highlighted] {
+  background: var(--app-interactive-hover-bg);
+}
+
 .distillation-library-search {
+  min-width: 0;
+  flex: 1 1 220px;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 38px;
-  margin: 18px 0;
   border: 1px solid var(--app-edge);
   border-radius: 12px;
   background: var(--app-field);

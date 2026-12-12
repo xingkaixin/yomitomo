@@ -183,7 +183,7 @@ export const zhCNResources = {
       authors: {
         user: '我的判断',
         ai: '助手讨论',
-        aiAssisted: 'AI 参与的提炼',
+        aiAssisted: 'AI 参与的沉淀',
         source: '原文证据',
       },
       relations: { same: '相同', complementary: '补充', opposite: '相反' },
@@ -197,7 +197,7 @@ export const zhCNResources = {
       title: '阅读记忆',
       tabs: {
         label: '阅读记忆视图',
-        distillations: '提炼',
+        distillations: '沉淀',
         library: '问书库',
         review: '重新审视',
       },
@@ -295,12 +295,12 @@ export const zhCNResources = {
         scopeHint: '仅搜索所选资料中的阅读记录，不搜索书籍或文章全文，也不包含未发布的沉淀草稿。',
         scope: '阅读记录范围',
         scopeLibrary: '全部资料的阅读记录',
-        scopeCollection: '收藏夹',
+        scopeCollection: '合集',
         scopeSources: '手选资料',
-        collection: '选择收藏夹',
+        collection: '选择合集',
         chooseSources: '选择资料',
         selectedSources: '已选 {{count}} 份资料',
-        chooseCollection: '请先选择一个收藏夹。',
+        chooseCollection: '请先选择一个合集。',
         chooseSomeSources: '请至少选择一份资料。',
         question: '你的问题',
         keywordHint:
@@ -308,11 +308,11 @@ export const zhCNResources = {
         placeholder: '例如：我对学习的看法在哪些地方发生过变化？',
         ask: '问书库',
         context: '当前范围和发送目标',
-        actualCollection: '收藏夹：{{name}}',
+        actualCollection: '合集：{{name}}',
         counts: '{{sources}} 份资料 · {{judgments}} 条已保存判断',
         emptyScope: '此范围内还没有阅读资料。',
         sparse:
-          '此范围不足 2 份资料或 5 条判断。阅读时保存真正想保留的思考、发布提炼，或选择已有判断更多的范围；不会自动查询范围外的内容。',
+          '此范围不足 2 份资料或 5 条判断。阅读时保存真正想保留的思考、发布沉淀，或选择已有判断更多的范围；不会自动查询范围外的内容。',
         contextLoading: '正在核对范围和发送目标…',
         contextFailed: '未能核对此范围，请重试后再提问。',
         reloadContext: '重新核对范围',
@@ -330,8 +330,8 @@ export const zhCNResources = {
         submittedQuestion: '本次提交的问题',
         historyLabel: '本次提问记录',
         sourcePicker: {
-          title: '选择问书库资料',
-          description: '仅查询所选资料中的批注、讨论与已发布提炼，不修改收藏夹。',
+          title: '选择资料',
+          description: '仅在所选书籍或文章中查找阅读记录，不会修改合集。',
           searchLabel: '搜索资料',
           searchPlaceholder: '按标题或作者搜索',
           available: '可选资料',
@@ -392,7 +392,7 @@ export const zhCNResources = {
         content:
           '本地检索不会发送阅读内容。判断关系时，只发送当前选区、补充问题、有限段落和最多 3 条候选证据；问书库最多 12 条，比较复审证据最多 6 条，均受输入预算限制。',
         excluded:
-          '不发送资料标题、收藏夹名称、本地资产标识、整篇文章、整本书或完整讨论历史。模型输出只作为建议，不会自动修改或保存你的判断。',
+          '不发送资料标题、合集名称、本地资产标识、整篇文章、整本书或完整讨论历史。模型输出只作为建议，不会自动修改或保存你的判断。',
         control:
           '内容将交给你配置的提供商处理。本确认只记录你已了解这项边界，之后每次远程请求仍须由你主动操作；关闭面板会清除本次会话。',
         recipient: '提供商：{{provider}} · 模型：{{model}}',
@@ -401,7 +401,7 @@ export const zhCNResources = {
       },
       relations: {
         title: '阅读关联',
-        description: '从已划过、想过和提炼过的内容中，找回过去的判断。',
+        description: '从划线、想法和已发布的沉淀中找回过去的判断。',
         close: '关闭阅读关联',
         question: '补充一个问题（可选）',
         questionPlaceholder: '例如：我以前是否有不同的看法？',
@@ -698,6 +698,9 @@ export const zhCNResources = {
       updateFailed: '下载失败',
     },
     distillationLibrary: {
+      allSources: '全部资料',
+      chooseSources: '选择书籍或文章…',
+      emptyScope: '所选范围内还没有已发布的沉淀',
       title: '沉淀',
       description: '把已发布的思考放在一起，跨越书籍与文章重新发现它们。',
       totalLabel: '已沉淀',
