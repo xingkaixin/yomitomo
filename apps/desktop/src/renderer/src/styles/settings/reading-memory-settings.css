@@ -1,7 +1,12 @@
-.reading-memory-id {
-  font-family: var(--font-mono);
+.reading-memory-details summary {
+  padding: 10px 16px;
+  color: hsl(var(--muted-foreground));
   font-size: 12px;
-  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reading-memory-details summary:hover {
+  color: hsl(var(--foreground));
 }
 
 .reading-memory-status {
@@ -40,7 +45,7 @@
 
 .reading-memory-status[data-tone='error'] {
   background: hsl(var(--destructive) / 0.1);
-  color: hsl(var(--destructive));
+  color: hsl(var(--accent-foreground));
 }
 
 .reading-memory-progress {
@@ -63,7 +68,7 @@
 }
 
 .reading-memory-notice.is-error {
-  color: hsl(var(--destructive));
+  color: hsl(var(--accent-foreground));
   font-size: 13px;
 }
 
@@ -110,10 +115,10 @@
 
 .reading-memory-remove {
   margin-left: auto;
-  color: hsl(var(--destructive));
+  color: hsl(var(--accent-foreground));
 }
 
 .reading-memory-remove:hover:not(:disabled) {
   background: hsl(var(--destructive) / 0.08);
-  color: hsl(var(--destructive));
+  color: hsl(var(--accent-foreground));
 }

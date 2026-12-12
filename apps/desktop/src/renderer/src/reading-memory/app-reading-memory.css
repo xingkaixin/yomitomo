@@ -26,31 +26,15 @@
   line-height: 36px;
 }
 
-.reading-memory-progress-slot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  height: 50px;
-  padding: 6px 32px 0;
-}
-
 .reading-memory-top-progress {
-  width: 100%;
-  margin: 0;
-  padding: 7px 12px;
-  gap: 5px;
-}
-
-.reading-memory-top-progress .reading-memory-progress-banner-copy > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: none;
+  margin: 12px 32px 0;
 }
 
 .reading-memory .distillation-library-inner,
 .reading-memory .reading-library-question-inner,
 .reading-memory .reading-review-inner {
-  padding-top: 10px;
+  padding-top: 22px;
 }
 
 .reading-memory-content {
@@ -77,7 +61,7 @@
     padding: 20px 16px 0;
   }
 
-  .reading-memory-progress-slot {
-    padding: 6px 16px 0;
+  .reading-memory-top-progress {
+    margin-inline: 16px;
   }
 }

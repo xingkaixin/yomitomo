@@ -318,8 +318,7 @@ export const enResources = {
         chooseCollection: 'Choose a collection to ask.',
         chooseSomeSources: 'Choose at least one source to ask.',
         question: 'Your question',
-        keywordHint:
-          'Keyword search is active. Try a short phrase from your saved highlights or thoughts. Full natural-language questions may not match when the semantic model is not installed or is unavailable.',
+        keywordHint: 'Keyword search is active. Try a phrase from a saved highlight or thought.',
         placeholder: 'For example: where have my views on learning changed?',
         ask: 'Ask library',
         context: 'Current scope and destination',
@@ -392,10 +391,9 @@ export const enResources = {
         configureProvider: 'Configure provider',
       },
       progress: {
-        downloadingModel:
-          'Downloading local semantic model: {{downloaded}} / {{total}} ({{percent}}%)',
-        buildingSemantic: 'Building semantic index: {{count}} / {{total}} entries ({{percent}}%)',
-        buildingProjection: 'Indexing reading records: {{count}} / {{total}} items ({{percent}}%)',
+        downloading: 'Downloading model {{percent}}%',
+        semantic: 'Indexing for semantic search {{percent}}%',
+        projection: 'Indexing reading records {{percent}}%',
       },
       scopeLibrary: 'Scope: saved reading assets across the library',
       coverage: 'Index coverage for this query',
@@ -2136,6 +2134,7 @@ export const enResources = {
       },
       models: {
         localMemory: {
+          details: 'Model details',
           downloadSource: 'Download source',
           downloadSourceHint:
             'Use ModelScope in mainland China. Interrupted downloads can resume from either source.',

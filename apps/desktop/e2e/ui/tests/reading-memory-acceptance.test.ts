@@ -166,7 +166,7 @@ describe('reading memory release acceptance', () => {
               exact: true,
             });
             await currentScope
-              .getByText('Semantic index: 2 / 4 entries · Building', { exact: true })
+              .getByText('Semantic index: 2 / 4 entries · Paused', { exact: true })
               .waitFor();
             expect(await localEvidence.locator('.reading-evidence-card').count()).toBe(2);
             expect(await localEvidence.getByText(indexed.title, { exact: true }).count()).toBe(2);

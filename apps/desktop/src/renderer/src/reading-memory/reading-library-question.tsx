@@ -87,10 +87,14 @@ export function ReadingLibraryQuestion({
   const showKeywordHint =
     context?.semantic.queryModelVersion === null ||
     (state?.phase === 'ready' && state.result.mode === 'keyword');
-  const showDownload =
+  const needsAttention =
+    liveStatus?.model.status === 'failed' ||
+    liveStatus?.semantic.state === 'failed' ||
+    liveStatus?.semantic.indexingPaused;
+  const showLocalModelSettings =
     canNavigateSettings &&
     (liveStatus
-      ? liveStatus.model.status === 'not-installed'
+      ? liveStatus.model.status === 'not-installed' || needsAttention
       : context?.semantic.state === 'not_installed');
   const ready = state?.phase === 'ready' ? state : null;
   const result = ready?.result;
@@ -239,10 +243,10 @@ export function ReadingLibraryQuestion({
                 onOpenModelSettings={canNavigateSettings ? openModelSettings : undefined}
               />
             ) : null}
-            {showKeywordHint || showDownload ? (
+            {showKeywordHint || showLocalModelSettings ? (
               <div className="reading-library-onboarding-row">
                 {showKeywordHint ? <p>{t('readingMemory.library.keywordHint')}</p> : null}
-                {showDownload ? (
+                {showLocalModelSettings ? (
                   <Button
                     className="reading-library-inline-cta"
                     type="button"
@@ -250,7 +254,11 @@ export function ReadingLibraryQuestion({
                     size="sm"
                     onClick={openLocalModelSettings}
                   >
-                    {t('readingMemory.onboarding.downloadLocalModel')}
+                    {t(
+                      needsAttention
+                        ? 'settings.models.localMemory.title'
+                        : 'readingMemory.onboarding.downloadLocalModel',
+                    )}
                   </Button>
                 ) : null}
               </div>
@@ -561,6 +569,15 @@ function LibraryContextSummary({
   onOpenModelSettings?: () => void;
 }) {
   const { t } = useTranslation();
+  const { projection, semantic } = context;
+  const showProjection =
+    projection.state !== 'available' ||
+    projection.coverage.projectedAssetCount < projection.coverage.eligibleAssetCount;
+  const showSemantic =
+    semantic.indexingPaused ||
+    semantic.state === 'failed' ||
+    (semantic.queryModelVersion !== null &&
+      semantic.coverage.indexedEntryCount < semantic.coverage.eligibleEntryCount);
   return (
     <>
       <p className="reading-library-context-scope">
@@ -597,22 +614,31 @@ function LibraryContextSummary({
           </Button>
         ) : null}
       </div>
-      <div className="reading-library-coverage" aria-label={t('readingMemory.coverage')}>
-        <p>
-          {t('readingMemory.projectionCoverage', {
-            count: context.projection.coverage.projectedAssetCount,
-            total: context.projection.coverage.eligibleAssetCount,
-          })}{' '}
-          · {t(`settings.models.localMemory.projectionState.${context.projection.state}`)}
-        </p>
-        <p>
-          {t('readingMemory.semanticCoverage', {
-            count: context.semantic.coverage.indexedEntryCount,
-            total: context.semantic.coverage.eligibleEntryCount,
-          })}{' '}
-          · {t(`settings.models.localMemory.semanticState.${context.semantic.state}`)}
-        </p>
-      </div>
+      {showProjection || showSemantic ? (
+        <div className="reading-library-coverage" aria-label={t('readingMemory.coverage')}>
+          {showProjection ? (
+            <p>
+              {t('readingMemory.projectionCoverage', {
+                count: projection.coverage.projectedAssetCount,
+                total: projection.coverage.eligibleAssetCount,
+              })}{' '}
+              · {t(`settings.models.localMemory.projectionState.${projection.state}`)}
+            </p>
+          ) : null}
+          {showSemantic ? (
+            <p>
+              {t('readingMemory.semanticCoverage', {
+                count: semantic.coverage.indexedEntryCount,
+                total: semantic.coverage.eligibleEntryCount,
+              })}{' '}
+              ·{' '}
+              {semantic.indexingPaused && semantic.state !== 'failed'
+                ? t('settings.models.localMemory.paused')
+                : t(`settings.models.localMemory.semanticState.${semantic.state}`)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {context.sourceCount === 0 ? <p>{t('readingMemory.library.emptyScope')}</p> : null}
       {context.sourceCount < 2 || context.judgmentCount < 5 ? (
         <p className="reading-library-sparse">{t('readingMemory.library.sparse')}</p>

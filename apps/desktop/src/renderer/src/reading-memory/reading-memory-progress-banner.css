@@ -1,39 +1,9 @@
 .reading-memory-progress-banner {
   display: grid;
-  gap: 6px;
-  padding: 10px 14px;
-  border: 1px solid var(--app-edge);
-  border-radius: 12px;
-  background: var(--app-card-surface);
-  box-shadow: var(--app-card-shadow);
-  color: hsl(var(--foreground));
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
-}
-
-.reading-memory-progress-banner-copy {
-  display: flex;
+  grid-template-columns: auto minmax(48px, 1fr);
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.reading-memory-progress-banner-spinner {
-  flex: none;
-  color: var(--app-interactive-link);
-  animation: reading-memory-progress-spin 0.9s linear infinite;
-}
-
-@keyframes reading-memory-progress-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reading-memory-progress-banner-spinner {
-    animation: none;
-  }
+  gap: 12px;
+  color: hsl(var(--muted-foreground));
+  font: 500 12px/18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }

@@ -303,8 +303,7 @@ export const zhCNResources = {
         chooseCollection: '请先选择一个合集。',
         chooseSomeSources: '请至少选择一份资料。',
         question: '你的问题',
-        keywordHint:
-          '当前仅用关键词检索，可尝试已保存的划线或想法中出现过的短语。语义模型未安装或暂不可用时，完整自然语言问题可能找不到匹配。',
+        keywordHint: '当前仅用关键词检索，试试划线或想法中的短语。',
         placeholder: '例如：我对学习的看法在哪些地方发生过变化？',
         ask: '问书库',
         context: '当前范围和发送目标',
@@ -373,9 +372,9 @@ export const zhCNResources = {
         configureProvider: '前往配置模型服务',
       },
       progress: {
-        downloadingModel: '正在下载本地语义模型：{{downloaded}} / {{total}}（{{percent}}%）',
-        buildingSemantic: '正在构建语义索引：{{count}} / {{total}} 条（{{percent}}%）',
-        buildingProjection: '正在建立阅读记录索引：{{count}} / {{total}} 项（{{percent}}%）',
+        downloading: '下载模型 {{percent}}%',
+        semantic: '建立语义索引 {{percent}}%',
+        projection: '整理阅读记录 {{percent}}%',
       },
       scopeLibrary: '范围：整个书库中已有的阅读资产',
       coverage: '本次查询的索引覆盖',
@@ -2042,6 +2041,7 @@ export const zhCNResources = {
       },
       models: {
         localMemory: {
+          details: '模型详情',
           downloadSource: '下载源',
           downloadSourceHint: '中国大陆建议使用 ModelScope；下载中断后可以换源继续。',
           title: '本地阅读记忆',

@@ -317,7 +317,7 @@ export const jaResources = {
         chooseSomeSources: '資料を1件以上選択してください。',
         question: '質問',
         keywordHint:
-          '現在はキーワード検索を使用しています。保存したハイライトや考えに含まれる短い語句をお試しください。意味検索モデルが未インストールまたは利用できない場合、自然文の質問では一致しないことがあります。',
+          '現在はキーワード検索のみです。ハイライトや考えに含まれる短い語句で検索してください。',
         placeholder: '例：学びに対する自分の考えはどこで変わった？',
         ask: 'ライブラリに質問',
         context: '現在の範囲と送信先',
@@ -391,11 +391,9 @@ export const jaResources = {
         configureProvider: 'モデルサービスを設定',
       },
       progress: {
-        downloadingModel:
-          'ローカル意味検索モデルをダウンロード中：{{downloaded}} / {{total}}（{{percent}}%）',
-        buildingSemantic: '意味検索インデックスを構築中：{{count}} / {{total}} 件（{{percent}}%）',
-        buildingProjection:
-          '読書記録インデックスを構築中：{{count}} / {{total}} 件（{{percent}}%）',
+        downloading: 'モデルをダウンロード中 {{percent}}%',
+        semantic: '意味検索の索引を作成中 {{percent}}%',
+        projection: '読書記録を整理中 {{percent}}%',
       },
       scopeLibrary: '範囲：ライブラリ全体の保存済み読書記録',
       coverage: '今回の検索のインデックス範囲',
@@ -2162,6 +2160,7 @@ export const jaResources = {
       },
       models: {
         localMemory: {
+          details: 'モデルの詳細',
           downloadSource: 'ダウンロード元',
           downloadSourceHint:
             '中国本土では ModelScope を推奨します。中断後は取得元を切り替えて再開できます。',
