@@ -458,8 +458,10 @@ export function useSourceReaderApp({
         relatedHighlight && relatedHighlight.articleId === article.id
           ? createElement('span', {
               hidden: true,
-              ref: () => {
-                appSessionStore?.getState().actions.consumeRelatedHighlight();
+              ref: (node: HTMLSpanElement | null) => {
+                const sessionState = appSessionStore?.getState();
+                if (!node || sessionState?.pendingRelatedHighlight !== relatedHighlight) return;
+                sessionState.actions.consumeRelatedHighlight();
                 const match = session.annotations.find(
                   (item) => item.id === relatedHighlight.annotationId,
                 );
