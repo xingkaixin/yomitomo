@@ -230,7 +230,7 @@ export function OnboardingFlow({
               </DialogTrigger>
               <DialogPortal>
                 <DialogOverlay className="settings-confirm-dialog-overlay">
-                  <DialogContent className="onboarding-source-dialog">
+                  <DialogContent className="onboarding-source-dialog" lang={language}>
                     <div className="flex items-center justify-between">
                       <DialogTitle>{t('onboarding.import')}</DialogTitle>
                       <DialogClose asChild>

@@ -1,4 +1,4 @@
-import { useReducer } from 'react';
+import { Fragment, useReducer } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowRight01Icon, PencilEdit01Icon, Tick01Icon } from '@hugeicons/core-free-icons';
 import type { UiLanguage } from '@yomitomo/shared';
@@ -106,23 +106,24 @@ export function OnboardingSample({ active, language }: { active: boolean; langua
           {paragraphs.map((group) => (
             <p key={group[0]}>
               {group.map((id, index) => (
-                <span
-                  key={id}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      dispatch({ type: 'mark', passage: id });
-                    }
-                  }}
-                  aria-pressed={Boolean(notes[id])}
-                  aria-current={id === selected}
-                  onClick={() => dispatch({ type: 'mark', passage: id })}
-                >
-                  {language === 'en' && index > 0 ? ' ' : ''}
-                  {t(`onboarding.passages.${id}.text`)}
-                </span>
+                <Fragment key={id}>
+                  {language === 'en' && index > 0 ? ' ' : null}
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        dispatch({ type: 'mark', passage: id });
+                      }
+                    }}
+                    aria-pressed={Boolean(notes[id])}
+                    aria-current={id === selected}
+                    onClick={() => dispatch({ type: 'mark', passage: id })}
+                  >
+                    {t(`onboarding.passages.${id}.text`)}
+                  </span>
+                </Fragment>
               ))}
             </p>
           ))}
