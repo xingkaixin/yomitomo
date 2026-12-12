@@ -12,6 +12,7 @@ import {
 } from '../collections/collection-repository';
 import { getDatabase } from './store-db';
 import { readLibraryCatalogRows, readRecentReading } from '../library/library-catalog-repository';
+import { searchLibrary } from '../library/quick-search';
 import { readDistillationLibraryRows } from '../distillations/distillation-library-repository';
 
 export async function listDistillationLibrary(
@@ -22,6 +23,10 @@ export async function listDistillationLibrary(
 
 export function getRecentReading() {
   return readRecentReading(getDatabase());
+}
+
+export function quickSearch(query: string) {
+  return searchLibrary(getDatabase(), query);
 }
 
 export async function listLibraryCatalog(input: LibraryCatalogListInput) {

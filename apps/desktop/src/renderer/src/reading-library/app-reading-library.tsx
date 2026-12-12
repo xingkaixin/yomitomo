@@ -36,9 +36,9 @@ import {
   useReadingLibraryNavigation,
   type ReadingLibraryNavigationModel,
 } from './use-reading-library-navigation';
-import { getOptionalDesktopApi } from '../shell/app-desktop-api';
+import { getDesktopApi, getOptionalDesktopApi } from '../shell/app-desktop-api';
 import { useDesktopStoreApi } from '../shell/app-desktop-store';
-import { useLibrarySession } from '../shell/app-session';
+import { useLibrarySession, type LibrarySourceTarget } from '../shell/app-session';
 import { useDesktopEvent } from '../shell/use-desktop-event';
 import { emptyDesktopStore } from '../../../app-store';
 import { useLibraryQuerySession } from './use-library-query-session';
@@ -84,10 +84,8 @@ export function ReadingLibrary({
   readerTheme,
   settings,
   selectionActionShortcuts,
-  openArticleTarget,
   userProfile,
   weReadObscured = false,
-  onArticleOpened,
   onAddCollectionMembers,
   onCreateCollection,
   onDeleteCollection,
@@ -108,10 +106,8 @@ export function ReadingLibrary({
   readerTheme: ReaderTheme;
   settings?: ResolvedAppSettings;
   selectionActionShortcuts?: Partial<SelectionActionShortcuts>;
-  openArticleTarget?: ReadingEvidenceSourceTarget | null;
   userProfile: UserProfile;
   weReadObscured?: boolean;
-  onArticleOpened?: (articleId: string) => void;
   onAddCollectionMembers: (collectionId: string, members: ContentRef[]) => Promise<void>;
   onCreateCollection: (name: string) => Promise<Collection>;
   onDeleteCollection: (collectionId: string) => Promise<void>;
@@ -306,8 +302,23 @@ export function ReadingLibrary({
   const isReadingArticle = useStableCallback(
     (articleId: string) => activeShelf === 'source' && selectedArticleId === articleId,
   );
-  const openArticleById = useStableCallback((articleId: string) => {
-    void openLibraryArticle(articleId);
+  const openSource = useStableCallback((target: LibrarySourceTarget) => {
+    if ('articleId' in target) {
+      void openEvidenceSource(target);
+      return;
+    }
+    sourceJumpRef.current = null;
+    dispatchWeReadReader({ type: 'readerClosed' });
+    void navigation.actions
+      .openWeReadBook(
+        target.bookId,
+        () => getDesktopApi().weRead.getBook(target.bookId),
+        target.note,
+      )
+      .then((detail) => {
+        if (!detail) reportArticleLoadError();
+      })
+      .catch(reportArticleLoadError);
   });
   const receiveWeReadState = useStableCallback((state: WeReadState) => {
     void weRead.receiveState(state);
@@ -324,7 +335,7 @@ export function ReadingLibrary({
     });
     const unregisterView = librarySession.actions.registerLibraryView({
       isReadingArticle: (articleId) => isReadingArticle(articleId),
-      openArticle: (articleId) => openArticleById(articleId),
+      openSource,
       showHome: () => showLibraryHome(),
       receiveWeReadState: (state) => receiveWeReadState(state),
     });
@@ -336,13 +347,6 @@ export function ReadingLibrary({
       sourceJumpRef.current = null;
       notifyReadingModeChange(false);
     };
-  });
-
-  useMountEffect(() => {
-    if (!openArticleTarget) return;
-    void openEvidenceSource(openArticleTarget).then((openedArticle) => {
-      if (openedArticle) onArticleOpened?.(openedArticle.id);
-    });
   });
 
   async function deleteLibraryArticle(articleId: string) {
@@ -484,6 +488,8 @@ export function ReadingLibrary({
             <Suspense fallback={null}>
               {selectedWeReadBook ? (
                 <WeReadBookcase
+                  key={selectedWeReadBook.book.bookId}
+                  focusNote={navigation.model.focusNote}
                   currentNoteKey={
                     weReadReader?.bookId === selectedWeReadBook.book.bookId
                       ? weReadReader.noteKey

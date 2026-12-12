@@ -71,6 +71,8 @@ function buildMacAppMenu(
 
 function buildFileMenu(options: AppMenuOptions, labels: AppMenuLabels): MenuItemConstructorOptions {
   const submenu: MenuItemConstructorOptions[] = [
+    commandItem(labels.quickSearch, 'quick-search', options, 'CmdOrCtrl+K'),
+    { type: 'separator' },
     commandItem(labels.importWeb, 'import-web', options, 'CmdOrCtrl+N'),
     commandItem(labels.importEbook, 'import-ebook', options, 'CmdOrCtrl+Shift+N'),
     commandItem(labels.importPdf, 'import-pdf', options, 'CmdOrCtrl+Alt+N'),
@@ -201,6 +203,7 @@ function appMenuLabels(locale: string) {
       importPdf: '导入 PDF...',
       importText: '导入文本...',
       importWeb: '导入网页文章...',
+      quickSearch: '快速搜索…',
       releaseNotes: '更新日志',
       reload: '重新载入',
       reportIssue: '反馈问题',
@@ -235,6 +238,7 @@ function appMenuLabels(locale: string) {
       importPdf: 'PDF を読み込む...',
       importText: 'テキストを読み込む...',
       importWeb: 'Web 記事を追加...',
+      quickSearch: 'クイック検索…',
       releaseNotes: '更新履歴',
       reload: '再読み込み',
       reportIssue: '問題を報告',
@@ -268,6 +272,7 @@ function appMenuLabels(locale: string) {
     importPdf: 'Import PDF...',
     importText: 'Import Text...',
     importWeb: 'New Web Article...',
+    quickSearch: 'Quick Search…',
     releaseNotes: 'Release Notes',
     reload: 'Reload',
     reportIssue: 'Report Issue',

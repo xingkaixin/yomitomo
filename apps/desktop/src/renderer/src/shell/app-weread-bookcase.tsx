@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowLeft01Icon, LinkSquare01Icon, Refresh01Icon } from '@hugeicons/core-free-icons';
-import React, { useMemo, useReducer } from 'react';
+import React, { useCallback, useMemo, useReducer } from 'react';
 import type {
   WeReadBookDetail,
   WeReadChapter,
@@ -11,6 +11,7 @@ import { formatWeReadBookMarkdown } from '@yomitomo/core';
 import { WeReadCover } from '../reading-library/app-reading-library-covers';
 import { useTranslation } from 'react-i18next';
 import { MarkdownExportMenu, markdownExportLabels } from './app-markdown-export';
+import type { WeReadNoteTarget } from './app-session';
 import type { WeReadReaderEvent, WeReadReaderMode } from './app-weread-reader-pane';
 import { closeWeReadReader, WeReadReaderCompact, WeReadReaderFull } from './app-weread-reader-pane';
 
@@ -32,6 +33,7 @@ type WeReadOpenTarget = {
 
 export function WeReadBookcase({
   currentNoteKey,
+  focusNote,
   detail,
   inAppReader,
   readerMode,
@@ -44,6 +46,7 @@ export function WeReadBookcase({
   onSync,
 }: {
   currentNoteKey: string | null;
+  focusNote?: WeReadNoteTarget;
   detail: WeReadBookDetail;
   inAppReader: boolean;
   readerMode: WeReadReaderMode | null;
@@ -68,15 +71,27 @@ export function WeReadBookcase({
   };
   const reading = readerMode === 'full';
   const chapters = useChaptersWithCounts(detail, t);
-  const [activeChapterUid, dispatch] = useReducer(
-    activeChapterReducer,
-    chapters,
-    (initialChapters) =>
-      initialChapters.find((chapter) => chapter.count > 0)?.chapterUid ??
-      initialChapters[0]?.chapterUid ??
-      null,
-  );
   const groups = useMemo(() => groupWeReadNotes(detail), [detail]);
+  const [selection, dispatch] = useReducer(activeChapterReducer, null);
+  const focusedGroup =
+    focusNote && selection?.focusNote !== focusNote
+      ? groups.find((group) =>
+          focusNote.kind === 'highlight'
+            ? group.highlight?.bookmarkId === focusNote.id
+            : group.thoughts.some((thought) => thought.reviewId === focusNote.id),
+        )
+      : undefined;
+  const activeChapterUid = focusedGroup
+    ? focusedGroup.chapterUid
+    : (selection?.chapterUid ??
+      chapters.find((chapter) => chapter.count > 0)?.chapterUid ??
+      chapters[0]?.chapterUid);
+  const revealNote = useCallback(
+    (row: HTMLLIElement | null) => {
+      if (focusNote) row?.scrollIntoView({ block: 'center' });
+    },
+    [focusNote],
+  );
   const bookUserVid = useMemo(
     () => detail.thoughts.find((thought) => thought.userVid !== undefined)?.userVid,
     [detail.thoughts],
@@ -187,7 +202,7 @@ export function WeReadBookcase({
               style={{ '--toc-level': Math.max(0, chapter.level - 1) } as React.CSSProperties}
               key={chapter.chapterUid}
               onClick={() => {
-                dispatch({ type: 'chapterSelected', chapterUid: chapter.chapterUid });
+                dispatch({ chapterUid: chapter.chapterUid, focusNote });
                 if (readerMode === 'compact') {
                   openTarget({ chapterUid: chapter.chapterUid }, 'compact', null);
                 }
@@ -208,9 +223,9 @@ export function WeReadBookcase({
           {visibleGroups.length > 0 ? (
             <ol>
               {visibleGroups.map((group, index) => (
-                <li key={group.key}>
+                <li key={group.key} ref={group === focusedGroup ? revealNote : undefined}>
                   <WeReadNoteRow
-                    current={group.key === currentNoteKey}
+                    current={group.key === (currentNoteKey ?? focusedGroup?.key)}
                     group={group}
                     index={index + 1}
                     onOpen={() =>
@@ -307,11 +322,10 @@ function formatNoteDate(date: Date, locale: string) {
   }).format(date);
 }
 
-function activeChapterReducer(
-  _activeChapterUid: number | null,
-  event: { type: 'chapterSelected'; chapterUid: number },
-) {
-  return event.chapterUid;
+type ChapterSelection = { chapterUid: number; focusNote?: WeReadNoteTarget };
+
+function activeChapterReducer(_selection: ChapterSelection | null, event: ChapterSelection) {
+  return event;
 }
 
 function useChaptersWithCounts(detail: WeReadBookDetail, t: AppT) {

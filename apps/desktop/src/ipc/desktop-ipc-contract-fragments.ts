@@ -51,6 +51,7 @@ import type {
   TextImportPrepareResult,
   TextImportCommitResult,
   LibraryCatalogListResult,
+  QuickSearchResult,
   MarkdownExportResult,
   ProviderTestResult,
   ProviderStorePatch,
@@ -606,6 +607,14 @@ export const libraryCollectionIpcInvokeDescriptors = {
     route: ['library', 'catalog', 'recentReading'],
     roles: mainOnly,
     validation: { exempt: 'no-args' },
+  }),
+  'library:quick-search': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'library:quick-search'>,
+    QuickSearchResult[]
+  >()({
+    route: ['library', 'quickSearch'],
+    roles: mainOnly,
+    validation: 'schema',
   }),
   'library-catalog:list': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'library-catalog:list'>,

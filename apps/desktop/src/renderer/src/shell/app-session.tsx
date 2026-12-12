@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { ArticleSummaryRecord, AssistantPassageRevealRequest } from '@yomitomo/shared';
 import type { AppMenuCommand } from '../../../app-menu-types';
 import type { AppUpdateState } from '../../../app-update-types';
-import type { ReadingReviewQueueItem, WeReadState } from '../../../ipc-contract';
+import type { QuickSearchResult, ReadingReviewQueueItem, WeReadState } from '../../../ipc-contract';
 import type { SettingsSectionKey } from '../settings/app-settings-panels';
 import type { DesktopStoreApi } from './app-desktop-store';
 import { getDesktopApi } from './app-desktop-api';
@@ -34,9 +34,14 @@ export type AppSurfaceKey = 'agents' | 'reading-memory' | 'library' | 'settings'
 
 export type LibraryImportDialogKind = 'article' | 'ebook' | 'pdf' | 'text';
 
+export type WeReadNoteTarget = { kind: 'highlight' | 'thought'; id: string };
+export type LibrarySourceTarget =
+  | ReadingEvidenceSourceTarget
+  | { bookId: string; note?: WeReadNoteTarget };
+
 export type LibraryView = {
   isReadingArticle: (articleId: string) => boolean;
-  openArticle: (articleId: string) => void;
+  openSource: (target: LibrarySourceTarget) => void;
   showHome: () => void;
   receiveWeReadState: (state: WeReadState) => void;
 };
@@ -50,7 +55,7 @@ export type PendingPassageReveal = AssistantPassageRevealRequest & {
 type AppNavigationState =
   | {
       importDialog: LibraryImportDialogKind | null;
-      pendingOpenArticle: ReadingEvidenceSourceTarget | null;
+      pendingOpenSource: LibrarySourceTarget | null;
       readerOpen: boolean;
       surface: 'library';
     }
@@ -63,10 +68,10 @@ type AppNavigationState =
     };
 
 type AppNavigationEvent =
-  | { type: 'article-opened' }
+  | { type: 'source-opened' }
   | { type: 'import-dialog-closed' }
   | { type: 'import-dialog-opened'; kind: LibraryImportDialogKind }
-  | { type: 'open-article'; target: ReadingEvidenceSourceTarget }
+  | { type: 'open-source'; target: LibrarySourceTarget }
   | { type: 'open-review'; item: ReadingReviewQueueItem }
   | { type: 'open-surface'; surface: AppSurfaceKey }
   | { type: 'reset-transients' }
@@ -74,7 +79,7 @@ type AppNavigationEvent =
 
 const initialNavigation: AppNavigationState = {
   importDialog: null,
-  pendingOpenArticle: null,
+  pendingOpenSource: null,
   readerOpen: false,
   surface: 'library',
 };
@@ -102,15 +107,15 @@ export function appNavigationReducer(
       return state.surface === 'library' && state.importDialog
         ? { ...state, importDialog: null }
         : state;
-    case 'open-article':
+    case 'open-source':
       return {
         importDialog: null,
-        pendingOpenArticle: event.target,
+        pendingOpenSource: event.target,
         readerOpen: false,
         surface: 'library',
       };
-    case 'article-opened':
-      return state.surface === 'library' ? { ...state, pendingOpenArticle: null } : state;
+    case 'source-opened':
+      return state.surface === 'library' ? { ...state, pendingOpenSource: null } : state;
     case 'reset-transients':
       if (state.surface === 'reading-memory') return { surface: 'reading-memory' };
       return state.surface === 'library' ? initialNavigation : state;
@@ -132,6 +137,7 @@ export type AppSessionActions = {
   closeLibraryImport: () => void;
   closeModelSettingsDialog: () => void;
   closeProfileDialog: () => void;
+  closeQuickSearch: () => void;
   completeOnboarding: () => void;
   findRelated: (target: RelatedHighlight) => void;
   consumeRelatedHighlight: () => void;
@@ -145,6 +151,7 @@ export type AppSessionActions = {
   openProfileDialog: (sourceElement?: Element) => void;
   openReadingMemory: () => void;
   openReadingReview: (item: ReadingReviewQueueItem) => void;
+  openSearchResult: (result: QuickSearchResult) => void;
   openSettings: () => void;
   openSettingsSection: (section: SettingsSectionKey, anchor?: SettingsSectionAnchor) => void;
   openStats: () => Promise<void>;
@@ -155,7 +162,6 @@ export type AppSessionActions = {
   revealPassage: (request: AssistantPassageRevealRequest) => void;
   runMenuCommand: (command: AppMenuCommand) => void;
   setLibraryImportBusy: (busy: boolean) => void;
-  setPendingArticleOpened: () => void;
   setReaderOpen: (open: boolean) => void;
   startOnboarding: () => void;
   syncWeReadLibrary: () => Promise<void>;
@@ -173,6 +179,7 @@ export type AppSessionState = {
   statsArticles: ArticleSummaryRecord[] | null;
   statsNavigationStartedAt: number | undefined;
   modelSettingsDialogOpen: boolean;
+  quickSearchOpen: boolean;
   profileDialogOpen: boolean;
   profileDialogSourceRect: DialogSourceRect | undefined;
   updateDialog: UpdateDialogState;
@@ -217,11 +224,9 @@ export function createAppSessionStore(
     }
 
     function ensureReaderOpen(articleId: string) {
-      if (get().navigation.surface === 'library' && libraryView) {
-        if (!libraryView.isReadingArticle(articleId)) libraryView.openArticle(articleId);
-        return;
+      if (get().navigation.surface !== 'library' || !libraryView?.isReadingArticle(articleId)) {
+        openSource({ articleId, view: 'source' });
       }
-      navigate({ type: 'open-article', target: { articleId, view: 'source' } });
     }
 
     function openSettings() {
@@ -281,7 +286,53 @@ export function createAppSessionStore(
       }
     }
 
+    function openSource(target: LibrarySourceTarget) {
+      if (get().navigation.surface === 'library' && libraryView) {
+        libraryView.openSource(target);
+      } else {
+        navigate({ type: 'open-source', target });
+      }
+    }
+
+    function openSearchResult(result: QuickSearchResult) {
+      set({ quickSearchOpen: false });
+      if (result.source === 'collection') {
+        libraryView?.showHome();
+        set(({ libraryQuery }) => ({
+          navigation: initialNavigation,
+          libraryQuery: createLibraryQuerySessionState({
+            ...libraryQuery,
+            activeCollectionId: result.sourceId,
+            searchQuery: '',
+            selectedTypes: new Set(),
+            statusFilter: 'all',
+            page: 1,
+          }),
+        }));
+      } else if (result.source === 'weread') {
+        const { kind, itemId, sourceId } = result;
+        openSource({
+          bookId: sourceId,
+          note: kind === 'highlight' || kind === 'thought' ? { kind, id: itemId } : undefined,
+        });
+      } else {
+        openSource({ articleId: result.sourceId, annotationId: result.annotationId ?? undefined });
+      }
+    }
+
     function runMenuCommand(command: AppMenuCommand) {
+      if (command === 'quick-search') {
+        const state = get();
+        if (
+          hasTopLevelModalOpen(state) ||
+          state.onboardingForced ||
+          !desktopStore.getState().store?.settings.onboardingCompletedAt ||
+          (state.navigation.surface === 'library' && state.navigation.importDialog)
+        ) {
+          return;
+        }
+        return set({ quickSearchOpen: true });
+      }
       if (command === 'open-settings') return openSettings();
       if (command === 'open-model-settings') return set({ modelSettingsDialogOpen: true });
       if (command === 'open-about') return openSettingsSection('about');
@@ -336,6 +387,7 @@ export function createAppSessionStore(
       statsArticles: null,
       statsNavigationStartedAt: undefined,
       modelSettingsDialogOpen: false,
+      quickSearchOpen: false,
       profileDialogOpen: false,
       profileDialogSourceRect: undefined,
       updateDialog: initialUpdateDialogState,
@@ -348,6 +400,7 @@ export function createAppSessionStore(
         },
         closeModelSettingsDialog: () => set({ modelSettingsDialogOpen: false }),
         closeProfileDialog: () => set({ profileDialogOpen: false }),
+        closeQuickSearch: () => set({ quickSearchOpen: false }),
         completeOnboarding: () => set({ onboardingForced: false }),
         findRelated: (target) => {
           set({ pendingRelatedHighlight: target });
@@ -371,7 +424,7 @@ export function createAppSessionStore(
           });
           navigate({ type: 'open-surface', surface: 'agents' });
         },
-        openEvidenceSource: (target) => navigate({ type: 'open-article', target }),
+        openEvidenceSource: openSource,
         openLibrary: () => navigate({ type: 'open-surface', surface: 'library' }),
         openLibraryImport,
         openProfileDialog: (sourceElement) => {
@@ -388,12 +441,18 @@ export function createAppSessionStore(
         },
         openReadingMemory: () => navigate({ type: 'open-surface', surface: 'reading-memory' }),
         openReadingReview: (item) => navigate({ type: 'open-review', item }),
+        openSearchResult,
         openSettings,
         openSettingsSection,
         openStats,
         refreshStatsArticles: () => void refreshStatsArticles(),
         registerLibraryView: (view) => {
           libraryView = view;
+          const { navigation } = get();
+          if (navigation.surface === 'library' && navigation.pendingOpenSource) {
+            navigate({ type: 'source-opened' });
+            view.openSource(navigation.pendingOpenSource);
+          }
           return () => {
             if (libraryView === view) libraryView = null;
           };
@@ -408,6 +467,7 @@ export function createAppSessionStore(
             pendingRelatedHighlight: null,
             pendingRevealPassage: null,
             modelSettingsDialogOpen: false,
+            quickSearchOpen: false,
             profileDialogOpen: false,
             profileDialogSourceRect: undefined,
             statsArticles: null,
@@ -424,7 +484,6 @@ export function createAppSessionStore(
         setLibraryImportBusy: (busy) => {
           libraryImportBusy = busy;
         },
-        setPendingArticleOpened: () => navigate({ type: 'article-opened' }),
         setReaderOpen: (open) => navigate({ type: 'set-reader-open', open }),
         startOnboarding: () =>
           set((state) => ({
@@ -460,11 +519,15 @@ export function useOptionalAppSessionStoreApi() {
 }
 
 export function hasTopLevelModalOpen(
-  state: Pick<AppSessionState, 'modelSettingsDialogOpen' | 'profileDialogOpen' | 'updateDialog'>,
+  state: Pick<
+    AppSessionState,
+    'quickSearchOpen' | 'modelSettingsDialogOpen' | 'profileDialogOpen' | 'updateDialog'
+  >,
   lockOverlayVisible = false,
 ) {
   return (
     lockOverlayVisible ||
+    state.quickSearchOpen ||
     state.modelSettingsDialogOpen ||
     state.profileDialogOpen ||
     state.updateDialog.dialog !== null
@@ -487,7 +550,7 @@ export function useAppSession(input: {
         ...sessionState
       }: AppSessionState) => ({
         ...sessionState,
-        updateDialogOpen: updateDialog.dialog !== null,
+        topLevelModalOpen: hasTopLevelModalOpen({ ...sessionState, updateDialog }),
       }),
     ),
   );
@@ -496,7 +559,7 @@ export function useAppSession(input: {
   return {
     onboardingFlowKey: state.onboardingFlowKey,
     initialReview: navigation.surface === 'reading-memory' ? navigation.initialReview : undefined,
-    pendingOpenArticle: navigation.surface === 'library' ? navigation.pendingOpenArticle : null,
+    quickSearchOpen: state.quickSearchOpen,
     modelSettingsDialogOpen: state.modelSettingsDialogOpen,
     profileDialogOpen: state.profileDialogOpen,
     profileDialogSourceRect: state.profileDialogSourceRect,
@@ -509,11 +572,7 @@ export function useAppSession(input: {
     statsArticles: state.statsArticles,
     statsNavigationStartedAt: state.statsNavigationStartedAt,
     surface: navigation.surface,
-    topLevelModalOpen:
-      input.appLocked ||
-      state.modelSettingsDialogOpen ||
-      state.profileDialogOpen ||
-      state.updateDialogOpen,
+    topLevelModalOpen: input.appLocked || state.topLevelModalOpen,
     actions: sessionStore.getState().actions,
   };
 }

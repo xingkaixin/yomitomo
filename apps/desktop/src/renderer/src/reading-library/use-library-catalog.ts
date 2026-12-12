@@ -97,7 +97,7 @@ async function listCatalog(
   if (!list) throw new Error('LIBRARY_CATALOG_API_UNAVAILABLE');
   // Reading the signal lets Query cancel an abandoned request, so a superseded search never
   // reaches IPC and a late response is discarded.
-  if (debounce) await delay(CATALOG_SEARCH_DEBOUNCE_MS, signal);
+  if (debounce) await waitForSearchInput(signal);
   const result = await list(request);
   if (!initialCatalogReadyRecorded) {
     initialCatalogReadyRecorded = true;
@@ -128,9 +128,9 @@ function latestRequest(query: CatalogQuery) {
   return query.queryKey[3] as LibraryCatalogListInput;
 }
 
-function delay(ms: number, signal: AbortSignal) {
+export function waitForSearchInput(signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(resolve, ms);
+    const timer = window.setTimeout(resolve, CATALOG_SEARCH_DEBOUNCE_MS);
     signal.addEventListener(
       'abort',
       () => {

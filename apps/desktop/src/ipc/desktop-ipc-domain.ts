@@ -129,6 +129,17 @@ export type LibraryCatalogItemType = ArticleLibrarySource | 'weread';
 
 export type LibraryCatalogType = LibraryCatalogItemType | 'collection';
 
+export type QuickSearchResult = {
+  source: LibraryCatalogType;
+  sourceId: string;
+  title: string;
+  kind: 'title' | 'highlight' | 'thought' | 'distillation';
+  itemId: string;
+  annotationId: string | null;
+  excerpt: string;
+  occurredAt: string;
+};
+
 export type LibraryCatalogScope =
   | { kind: 'library' }
   | { kind: 'collection'; collectionId: string }

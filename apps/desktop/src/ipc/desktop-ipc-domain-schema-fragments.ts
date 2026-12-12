@@ -614,6 +614,7 @@ export const articleDomainIpcInvokeSchemas = {
 };
 
 export const libraryDomainIpcInvokeSchemas = {
+  'library:quick-search': z.tuple([z.string().trim().min(1).max(500)]),
   'library-catalog:list': z.tuple([
     z.object({
       scope: z.discriminatedUnion('kind', [
