@@ -856,7 +856,9 @@ export const jaResources = {
         },
         count: {
           annotations: '{{count}} 件のハイライト',
+          annotations_other: '{{count}} 件のハイライト',
           distillations: '{{count}} 回の蒸留',
+          distillations_other: '{{count}} 回の蒸留',
         },
       },
       dateGroup: {
@@ -929,9 +931,6 @@ export const jaResources = {
         unpin: 'ピンを外します',
         pinned: '固定されました',
         progress: '読書の進捗状況',
-      },
-      stats: {
-        label: '{{annotations}} 件のハイライト · {{distillations}} 件の蒸留メモ',
       },
       meta: {
         readingMinutes: '約 {{count}} 分',

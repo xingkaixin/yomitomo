@@ -54,7 +54,6 @@ export function ArticleLibraryCard({
   const [menuOpen, dispatchMenu] = useReducer(libraryMenuReducer, false);
   const annotations = articleAnnotationCount(article);
   const distillations = articleDistillationCount(article);
-  const statsLabel = t('library.stats.label', { annotations, distillations });
   const isEbook = article.sourceType === 'ebook';
   const isPdf = article.sourceType === 'pdf';
   const progress = article.readingProgress;
@@ -217,20 +216,44 @@ export function ArticleLibraryCard({
             </ReaderTooltip>
           ) : null}
         </span>
-        <ReaderTooltip content={statsLabel}>
-          <div className="library-count-stats" aria-label={statsLabel}>
-            <span className="library-count-stat">
-              <HugeiconsIcon icon={PencilEdit01Icon} size={13} />
-              <span className="library-count-value">{annotations}</span>
-            </span>
-            <span className="library-count-stat">
-              <HugeiconsIcon icon={Layers02Icon} size={13} />
-              <span className="library-count-value">{distillations}</span>
-            </span>
-          </div>
-        </ReaderTooltip>
+        <LibraryCounts annotations={annotations} distillations={distillations} />
       </div>
     </LibraryShelfItem>
+  );
+}
+
+export function LibraryCounts({
+  annotations,
+  distillations = 0,
+}: {
+  annotations: number;
+  distillations?: number;
+}) {
+  const { t } = useTranslation();
+  if (!annotations && !distillations) return null;
+  const label = [
+    annotations && t('library.group.count.annotations', { count: annotations }),
+    distillations && t('library.group.count.distillations', { count: distillations }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <ReaderTooltip content={label}>
+      <div className="library-count-stats" aria-label={label}>
+        {annotations > 0 ? (
+          <span className="library-count-stat">
+            <HugeiconsIcon icon={PencilEdit01Icon} size={13} />
+            <span className="library-count-value">{annotations}</span>
+          </span>
+        ) : null}
+        {distillations > 0 ? (
+          <span className="library-count-stat">
+            <HugeiconsIcon icon={Layers02Icon} size={13} />
+            <span className="library-count-value">{distillations}</span>
+          </span>
+        ) : null}
+      </div>
+    </ReaderTooltip>
   );
 }
 
