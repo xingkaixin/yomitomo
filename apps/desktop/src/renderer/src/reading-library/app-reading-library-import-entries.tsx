@@ -66,14 +66,6 @@ function LocalImportEntries({
   );
 }
 
-export function LibraryLocalImportEntryGrid(handlers: LibraryLocalImportEntryHandlers) {
-  return (
-    <div className="library-empty-entries">
-      <LocalImportEntries {...handlers} />
-    </div>
-  );
-}
-
 export function LibraryImportEntryGrid({
   weReadConfigured,
   weReadSyncing,

@@ -78,27 +78,90 @@ export const enResources = {
     },
     onboarding: {
       ariaLabel: 'Start your first reading',
-      titleStart: 'Read a passage.',
-      titleEnd: 'Save a thought.',
-      description:
-        'Highlight the text, write down a thought, and talk it over with a reading assistant.',
-      enter: 'Enter Yomitomo',
-      skipShow: 'Skip',
+      title: 'Read a page together',
+      description: 'Underline a passage, leave a note, or talk it over with an AI reading partner.',
+      open: 'Read a sample by Su Shi',
+      orImport: 'Or bring your own',
+      local: 'Reading material and notes stay on this device',
+      enter: 'Go to library',
+      unmuteMusic: 'Play music',
       muteMusic: 'Mute music',
-      unmuteMusic: 'Unmute music',
+      dark: 'Use dark mode',
+      light: 'Use light mode',
+      back: 'Back',
+      sample: 'Sample',
+      mark: 'Mark a sentence',
+      hint: 'Click a sentence to underline it and write a note in the margin.',
+      try: 'Try “Huaimin, too…”',
+      temporary: 'Sample annotations only last for this preview.',
+      import: 'Import my own',
+      library: 'Go to library',
+      marked: 'Underlined',
+      remove: 'Remove',
+      write: 'Write a thought…',
+      save: 'Save note',
+      edit: 'Edit',
+      show: 'See a sample discussion',
+      example: 'Example',
+      hide: 'Hide',
+      aiNote:
+        'This example is prewritten. Connect your own AI model in Settings for a live discussion.',
+      removeNote: 'Removing this underline also deletes its note.',
+      saved: 'Saved for this preview',
       entering: 'Entering',
       enterFailed: 'Failed to enter the app.',
       languageFailed: 'Failed to change the language.',
-      aiNote:
-        'Reading and highlighting work without AI. Connect your own model in Settings when you want to talk with an assistant.',
-      demo: {
-        before: 'The best moment in a book is often not when you understand something. ',
-        highlight: 'It is when one sentence makes you stop and remember something of your own.',
-        after:
-          ' The page stays open while your mind wanders off, and it takes a while to come back.',
-        thought: 'Last time this happened, I was reading about a father repairing a watch.',
-        reply:
-          'That pause sounds a lot like the watch scene: one small thing pulling you back into the past.',
+      book: 'A Night Walk at Chengtian Temple',
+      author: 'Su Shi · Song dynasty',
+      passages: {
+        moon: {
+          text: 'On the twelfth night of the tenth month in 1083, I was undressing for bed when moonlight spilled through my door. Delighted, I got up.',
+          question: 'Why tell us he was undressing?',
+          answer:
+            'He was ready to call it a day. A little moonlight was enough to change his plans, and “delighted” tells us how gladly he changed them.',
+        },
+        friend: {
+          text: 'I had no one to share it with, so I went to Chengtian Temple to find Zhang Huaimin.',
+          question: 'Why seek out Huaimin?',
+          answer:
+            'Su Shi thinks nothing of calling on him so late. The very next line suggests he knew his friend well.',
+        },
+        awake: {
+          text: 'Huaimin, too, was still awake.',
+          question: 'What does “too” add?',
+          answer:
+            'Read it without “too” and you learn that Huaimin is awake. Put it back, and the two friends are already sharing the night.',
+        },
+        walk: {
+          text: 'We walked together in the courtyard.',
+          question: 'Why leave out their greeting?',
+          answer:
+            'He finds his friend and the two are walking together in the next breath. Do they even need to discuss where to go?',
+        },
+        water: {
+          text: 'The courtyard seemed flooded with clear water, crisscrossed by water plants. They were the shadows of bamboo and cypress.',
+          question: 'Was there really water?',
+          answer:
+            'Only at the end do we learn that the water is moonlight and the plants are shadows. For a moment we share his illusion.',
+        },
+        night: {
+          text: 'What night has no moon?',
+          question: 'Surely some nights are moonless?',
+          answer:
+            'Read on to the last line. He makes moonlight seem ordinary so we notice the two people who stopped to enjoy it.',
+        },
+        trees: {
+          text: 'What place lacks bamboo and cypress?',
+          question: 'Why ask twice?',
+          answer:
+            'First he asks about time, then place. Only in the last line does he turn to the people looking at the scene.',
+        },
+        leisure: {
+          text: 'Only idle souls like us two are rare.',
+          question: 'Is he teasing himself?',
+          answer:
+            'A little, perhaps. But there is pride in “us two” as well. On such a lovely night, here were two people willing to go out and look.',
+        },
       },
     },
     theme: {
