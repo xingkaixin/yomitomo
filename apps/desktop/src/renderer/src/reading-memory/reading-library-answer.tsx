@@ -10,9 +10,7 @@ import type {
 import { useInterval } from '@yomitomo/reader-ui/use-interval';
 import { Button } from '../components/ui/button';
 import { WordReveal } from '../components/ui/word-reveal';
-import type { ReadingEvidenceSourceTarget } from '../shell/app-reading-types';
 import { formatReadingLibraryAnswerMarkdown } from './reading-library-markdown';
-import { ReadingMemoryEvidenceCard } from './reading-memory-evidence-card';
 import './reading-library-answer.css';
 
 const sections = ['judgments', 'supporting', 'opposingOrLimiting', 'gaps'] as const;
@@ -26,13 +24,13 @@ export function ReadingLibraryAnswer({
   question,
   output,
   evidence,
-  onOpenEvidenceSource,
+  onShowCitation,
   onSaveThought,
 }: {
   question?: string;
   output: Extract<ReadingJudgmentOutput, { kind: 'library-answer' }>;
   evidence: ReadingEvidence[];
-  onOpenEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
+  onShowCitation: (index: number, originId: string) => void;
   onSaveThought: (claim: ReadingJudgmentClaim) => void;
 }) {
   const { t } = useTranslation();
@@ -116,27 +114,37 @@ export function ReadingLibraryAnswer({
                         spreadMs={CLAIM_SPREAD_MS}
                       />
                     </p>
-                    <details className="reading-library-answer-citations">
-                      <summary>
-                        {t('readingMemory.library.answer.citations', { count: citations.length })}
-                      </summary>
-                      <div className="reading-library-answer-evidence">
-                        {citations.map((item) => (
-                          <ReadingMemoryEvidenceCard
+                    <div className="reading-library-answer-citations">
+                      {citations.map((item) => {
+                        const evidenceIndex = evidence.indexOf(item);
+                        const originId = `citation-${section}-${index}-${evidenceIndex}`;
+                        const sourceTitle = item.source.title || t('discussion.untitledArticle');
+                        return (
+                          <button
+                            type="button"
+                            className="reading-library-citation"
                             key={item.id}
-                            evidence={item}
-                            onOpenEvidenceSource={onOpenEvidenceSource}
-                          />
-                        ))}
-                      </div>
-                    </details>
-                    <button
-                      className="reading-library-answer-save"
-                      type="button"
-                      onClick={() => onSaveThought(claim)}
-                    >
-                      {t('readingMemory.library.answer.saveThought')}
-                    </button>
+                            id={originId}
+                            title={sourceTitle}
+                            aria-label={t('readingMemory.library.answer.citation', {
+                              number: evidenceIndex + 1,
+                              title: sourceTitle,
+                            })}
+                            onClick={() => onShowCitation(evidenceIndex, originId)}
+                          >
+                            <span>[{evidenceIndex + 1}]</span>
+                            <span className="truncate">{sourceTitle}</span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        className="reading-library-answer-save"
+                        type="button"
+                        onClick={() => onSaveThought(claim)}
+                      >
+                        {t('readingMemory.library.answer.saveThought')}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

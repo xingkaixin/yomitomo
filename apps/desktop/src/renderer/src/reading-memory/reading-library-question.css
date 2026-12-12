@@ -453,6 +453,38 @@
   gap: 10px;
 }
 
+.reading-library-evidence-item {
+  min-width: 0;
+  outline: none;
+}
+
+.reading-library-evidence-item[data-selected] .reading-evidence-card {
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
+}
+
+.reading-library-evidence-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+  color: hsl(var(--muted-foreground));
+  font: 500 12px/24px var(--font-ui);
+}
+
+.reading-library-evidence-label button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--app-interactive-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reading-library-evidence-label button:hover {
+  text-decoration: underline;
+}
+
 .reading-library-evidence > header {
   display: grid;
   gap: 2px;

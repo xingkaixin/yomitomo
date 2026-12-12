@@ -57,7 +57,7 @@ export function ReadingLibraryQuestion({
   const canNavigateSettings = Boolean(
     onOpenModelSettings || onOpenLocalModelSettings || appSessionStore,
   );
-  const [{ draft, question, selection, sourcePickerOpen }, dispatch] = useReducer(
+  const [{ citation, draft, question, selection, sourcePickerOpen }, dispatch] = useReducer(
     libraryQuestionReducer,
     initialLibraryQuestionState,
   );
@@ -401,7 +401,10 @@ export function ReadingLibraryQuestion({
               question={state?.request.question}
               output={output}
               evidence={evidence}
-              onOpenEvidenceSource={onOpenEvidenceSource}
+              onShowCitation={(index, originId) => {
+                dispatch({ type: 'citationOpened', citation: { result: judged, index, originId } });
+                focusReadingTarget(`library-evidence-${index}`);
+              }}
               onSaveThought={(claim) =>
                 dispatch({ type: 'thoughtDraftOpened', claim, result: judged })
               }
@@ -420,13 +423,41 @@ export function ReadingLibraryQuestion({
                 </p>
               </header>
               {evidence.length === 0 ? <p>{t('readingMemory.library.emptyEvidence')}</p> : null}
-              {evidence.map((item) => (
-                <ReadingMemoryEvidenceCard
-                  key={item.id}
-                  evidence={item}
-                  onOpenEvidenceSource={onOpenEvidenceSource}
-                />
-              ))}
+              {evidence.map((item, index) => {
+                const selected = citation && citation.result === judged && citation.index === index;
+                return (
+                  <div
+                    key={item.id}
+                    id={`library-evidence-${index}`}
+                    tabIndex={-1}
+                    className="reading-library-evidence-item"
+                    data-selected={selected || undefined}
+                  >
+                    {output ? (
+                      <div className="reading-library-evidence-label">
+                        <span>
+                          {t('readingMemory.library.answer.evidenceNumber', { number: index + 1 })}
+                        </span>
+                        {selected ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              focusReadingTarget(citation.originId);
+                              dispatch({ type: 'citationClosed' });
+                            }}
+                          >
+                            {t('readingMemory.library.answer.backToAnswer')}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <ReadingMemoryEvidenceCard
+                      evidence={item}
+                      onOpenEvidenceSource={onOpenEvidenceSource}
+                    />
+                  </div>
+                );
+              })}
             </section>
           ) : null}
           {sourcePickerOpen && selection.kind === 'sources' ? (
@@ -450,7 +481,16 @@ export function ReadingLibraryQuestion({
   );
 }
 
+function focusReadingTarget(id: string) {
+  const target = document.getElementById(id);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({
+    block: target.clientHeight > window.innerHeight / 2 ? 'start' : 'center',
+  });
+}
+
 type LibraryQuestionState = {
+  citation: { result: ReadingLibraryAnswerResult; index: number; originId: string } | null;
   draft: { claim: ReadingJudgmentClaim; result: ReadingLibraryAnswerResult } | null;
   question: string;
   selection: ScopeSelection;
@@ -458,6 +498,8 @@ type LibraryQuestionState = {
 };
 
 type LibraryQuestionEvent =
+  | { type: 'citationOpened'; citation: NonNullable<LibraryQuestionState['citation']> }
+  | { type: 'citationClosed' }
   | { type: 'collectionChosen'; id: string }
   | { type: 'questionEdited'; question: string }
   | { type: 'scopeKindChosen'; kind: string }
@@ -468,6 +510,7 @@ type LibraryQuestionEvent =
   | { type: 'thoughtDraftOpened'; claim: ReadingJudgmentClaim; result: ReadingLibraryAnswerResult };
 
 const initialLibraryQuestionState: LibraryQuestionState = {
+  citation: null,
   draft: null,
   question: '',
   selection: { kind: 'library' },
@@ -479,6 +522,10 @@ function libraryQuestionReducer(
   event: LibraryQuestionEvent,
 ): LibraryQuestionState {
   switch (event.type) {
+    case 'citationOpened':
+      return { ...state, citation: event.citation };
+    case 'citationClosed':
+      return { ...state, citation: null };
     case 'collectionChosen':
       return { ...state, selection: { kind: 'collection', id: event.id } };
     case 'questionEdited':

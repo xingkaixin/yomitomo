@@ -12,8 +12,7 @@
 
 .reading-library-answer-section > h3,
 .reading-library-answer-empty,
-.reading-library-answer-citations,
-.reading-library-answer-save {
+.reading-library-answer-citations {
   animation: reading-library-answer-follow 400ms ease var(--reveal-after, 0ms) backwards;
 }
 
@@ -41,8 +40,7 @@
   .reading-library-answer,
   .reading-library-answer-section > h3,
   .reading-library-answer-empty,
-  .reading-library-answer-citations,
-  .reading-library-answer-save {
+  .reading-library-answer-citations {
     animation: none;
   }
 }
@@ -100,69 +98,49 @@
 }
 
 .reading-library-answer-citations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  interpolate-size: allow-keywords;
 }
 
-.reading-library-answer-citations::details-content {
-  block-size: 0;
-  overflow: clip;
-  opacity: 0;
-  transition:
-    block-size 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease-out,
-    content-visibility 220ms allow-discrete;
-}
-
-.reading-library-answer-citations[open]::details-content {
-  block-size: auto;
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reading-library-answer-citations::details-content {
-    transition: none;
-  }
-}
-
-.reading-library-answer-citations summary {
-  width: fit-content;
-  max-width: 100%;
-  border-radius: 6px;
+.reading-library-citation {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: min(100%, 240px);
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--app-interactive-selected-bg);
   color: var(--app-interactive-link);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
+  font: 500 12px/20px var(--font-ui);
   cursor: pointer;
 }
 
-.reading-library-answer-evidence {
-  display: grid;
-  gap: 10px;
-  padding: 10px 0 2px;
-}
-
 .reading-library-answer-save {
-  justify-self: start;
+  margin-left: auto;
   min-height: 26px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  margin-left: -8px;
   padding: 0 8px;
   color: hsl(var(--muted-foreground));
   font: 500 12px/16px var(--font-ui);
   cursor: pointer;
 }
 
-.reading-library-answer-citations summary:focus-visible,
+.reading-library-citation:focus,
 .reading-library-answer-save:focus-visible {
   outline: 2px solid var(--app-interactive-focus-ring);
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .reading-library-answer-citations summary:hover {
+  .reading-library-citation:hover {
+    background: var(--app-interactive-hover-bg);
     color: var(--app-interactive-link-hover);
   }
 
