@@ -1,6 +1,6 @@
 import { ArrowRight01Icon, BookOpen01Icon, QuoteUpIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { readingProgressRatio } from '@yomitomo/core';
 import type { ArticleSummaryRecord } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
@@ -23,10 +23,12 @@ export function LibraryHomeActions({
   const { data: article } = useQuery({
     queryKey: ['library', 'recentReading', catalogRevision],
     queryFn: () => getDesktopApi().library.catalog.recentReading(),
+    placeholderData: keepPreviousData,
     staleTime: Infinity,
   });
   const queue = useQuery({
     ...readingReviewQueueQuery(catalogRevision),
+    placeholderData: keepPreviousData,
     enabled: readingMemoryEnabled,
   });
   const item =
