@@ -12,7 +12,7 @@ type UseWeReadLibrarySessionInput = {
   onOpenBook: (
     bookId: string,
     read: () => Promise<WeReadBookDetail | null>,
-  ) => Promise<WeReadBookDetail | null>;
+  ) => Promise<WeReadBookDetail | null | undefined>;
 };
 
 type WeReadActivity = { pendingBookSyncs: number; openMessage: string };

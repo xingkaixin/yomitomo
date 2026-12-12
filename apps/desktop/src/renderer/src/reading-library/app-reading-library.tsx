@@ -316,7 +316,7 @@ export function ReadingLibrary({
         target.note,
       )
       .then((detail) => {
-        if (!detail) reportArticleLoadError();
+        if (detail === null) reportArticleLoadError();
       })
       .catch(reportArticleLoadError);
   });

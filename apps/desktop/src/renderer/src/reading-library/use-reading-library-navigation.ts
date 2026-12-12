@@ -133,10 +133,12 @@ export function useReadingLibraryNavigation({
       try {
         value = await read();
       } catch (error) {
-        if (contentLoadRef.current === target) contentLoadRef.current = null;
+        if (contentLoadRef.current !== target) return;
+        contentLoadRef.current = null;
         throw error;
       }
-      if (contentLoadRef.current !== target) return null;
+      // A current read can return null for a missing source. Cancelled reads have no result.
+      if (contentLoadRef.current !== target) return;
       contentLoadRef.current = null;
       onLoaded(value);
       return value;
