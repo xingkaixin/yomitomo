@@ -41,6 +41,8 @@ export type LibraryView = {
   receiveWeReadState: (state: WeReadState) => void;
 };
 
+type RelatedHighlight = { articleId: string; annotationId: string };
+
 export type PendingPassageReveal = AssistantPassageRevealRequest & {
   token: number;
 };
@@ -123,6 +125,8 @@ export type AppSessionActions = {
   closeModelSettingsDialog: () => void;
   closeProfileDialog: () => void;
   completeOnboarding: () => void;
+  findRelated: (target: RelatedHighlight) => void;
+  consumeRelatedHighlight: () => void;
   consumePendingRevealPassage: (token: number) => void;
   dispatchLibraryQuery: (event: LibraryQuerySessionEvent) => void;
   dispatchUpdateDialog: (event: UpdateDialogEvent) => void;
@@ -151,6 +155,7 @@ export type AppSessionActions = {
 export type AppSessionState = {
   libraryQuery: LibraryQuerySessionState;
   navigation: AppNavigationState;
+  pendingRelatedHighlight: RelatedHighlight | null;
   pendingRevealPassage: PendingPassageReveal | null;
   requestedSettingsAnchor: SettingsSectionAnchor | null;
   requestedSettingsSection: SettingsSectionKey;
@@ -200,6 +205,14 @@ export function createAppSessionStore(
       } catch {
         set({ statsArticles: storeArticles() });
       }
+    }
+
+    function ensureReaderOpen(articleId: string) {
+      if (get().navigation.surface === 'library' && libraryView) {
+        if (!libraryView.isReadingArticle(articleId)) libraryView.openArticle(articleId);
+        return;
+      }
+      navigate({ type: 'open-article', target: { articleId, view: 'source' } });
     }
 
     function openSettings() {
@@ -305,6 +318,7 @@ export function createAppSessionStore(
         selectedTypes: new Set(),
       }),
       navigation: initialNavigation,
+      pendingRelatedHighlight: null,
       pendingRevealPassage: null,
       requestedSettingsAnchor: null,
       requestedSettingsSection: 'collection',
@@ -326,6 +340,11 @@ export function createAppSessionStore(
         closeModelSettingsDialog: () => set({ modelSettingsDialogOpen: false }),
         closeProfileDialog: () => set({ profileDialogOpen: false }),
         completeOnboarding: () => set({ onboardingForced: false }),
+        findRelated: (target) => {
+          set({ pendingRelatedHighlight: target });
+          ensureReaderOpen(target.articleId);
+        },
+        consumeRelatedHighlight: () => set({ pendingRelatedHighlight: null }),
         consumePendingRevealPassage: (token) =>
           set((state) =>
             state.pendingRevealPassage?.token === token ? { pendingRevealPassage: null } : state,
@@ -376,6 +395,7 @@ export function createAppSessionStore(
         resetForLock: () => {
           navigate({ type: 'reset-transients' });
           set({
+            pendingRelatedHighlight: null,
             pendingRevealPassage: null,
             modelSettingsDialogOpen: false,
             profileDialogOpen: false,
@@ -388,16 +408,7 @@ export function createAppSessionStore(
         revealPassage: (request) => {
           nextRevealPassageToken += 1;
           set({ pendingRevealPassage: { ...request, token: nextRevealPassageToken } });
-          if (get().navigation.surface === 'library' && libraryView) {
-            if (!libraryView.isReadingArticle(request.articleId)) {
-              libraryView.openArticle(request.articleId);
-            }
-            return;
-          }
-          navigate({
-            type: 'open-article',
-            target: { articleId: request.articleId, view: 'source' },
-          });
+          ensureReaderOpen(request.articleId);
         },
         runMenuCommand,
         setLibraryImportBusy: (busy) => {

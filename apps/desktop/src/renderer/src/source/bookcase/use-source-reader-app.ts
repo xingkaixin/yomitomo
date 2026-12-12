@@ -1,4 +1,4 @@
-import { createElement, useCallback, useReducer, useRef } from 'react';
+import { createElement, useCallback, useReducer, useRef, useSyncExternalStore } from 'react';
 import type {
   Annotation,
   ResolvedAppSettings,
@@ -163,6 +163,8 @@ export type UseSourceReaderAppInput = {
   session: SourceReaderSessionInput;
 };
 
+const noSubscription = () => () => undefined;
+
 export function useSourceReaderApp({
   articleActions,
   onOpenEvidenceSource,
@@ -175,6 +177,10 @@ export function useSourceReaderApp({
   const surface = useSourceReaderSurface();
   const appSessionStore = useOptionalAppSessionStoreApi();
   const relations = useReadingRelations(sessionInput.article.id);
+  const relatedHighlight = useSyncExternalStore(
+    appSessionStore?.subscribe ?? noSubscription,
+    () => appSessionStore?.getState().pendingRelatedHighlight ?? null,
+  );
   const [panels, dispatchPanels] = useReducer(
     sourceReaderPanelsReducer,
     sessionInput.article.id,
@@ -366,8 +372,8 @@ export function useSourceReaderApp({
       selection: {
         onFindRelated:
           readingMemoryEnabled && onOpenEvidenceSource
-            ? (action) => {
-                void relations.search(adapter.questionContext(action.anchor));
+            ? (anchor) => {
+                void relations.search(adapter.questionContext(anchor));
                 adapter.lifecycle?.onClearSelection?.();
                 workspace.selection.clearSelection();
               }
@@ -449,20 +455,32 @@ export function useSourceReaderApp({
       labels: workspace.labels,
       options: { embedded: true },
       overlays:
-        readingMemoryEnabled && relations.state
-          ? createElement(ReadingRelationsPanel, {
-              state: relations.state,
-              returnFocus: surface.canvasRef,
-              onClose: relations.close,
-              onSearch: (question) => {
-                if (relations.state)
-                  void relations.search(relations.state.request.context, question);
+        relatedHighlight && relatedHighlight.articleId === article.id
+          ? createElement('span', {
+              hidden: true,
+              ref: () => {
+                appSessionStore?.getState().actions.consumeRelatedHighlight();
+                const match = session.annotations.find(
+                  (item) => item.id === relatedHighlight.annotationId,
+                );
+                if (match) actions.selection.onFindRelated?.(match.anchor);
+                else appToast.error(i18next.t('readingEvidence.sourceUnavailable'));
               },
-              onJudge: (confirmPrivacy) => void relations.judge(confirmPrivacy),
-              onDismissPrivacy: relations.dismissPrivacy,
-              onOpenEvidenceSource,
             })
-          : null,
+          : readingMemoryEnabled && relations.state
+            ? createElement(ReadingRelationsPanel, {
+                state: relations.state,
+                returnFocus: surface.canvasRef,
+                onClose: relations.close,
+                onSearch: (question) => {
+                  if (relations.state)
+                    void relations.search(relations.state.request.context, question);
+                },
+                onJudge: (confirmPrivacy) => void relations.judge(confirmPrivacy),
+                onDismissPrivacy: relations.dismissPrivacy,
+                onOpenEvidenceSource,
+              })
+            : null,
       selection: {
         composer: workspace.selection.composer,
         highlightChoice: workspace.selection.highlightChoice,

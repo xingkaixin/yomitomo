@@ -10,6 +10,7 @@ import {
   annotationWindowRoutes,
   closeArticleAnnotationWindows,
   consumeAnnotationThoughtDraft,
+  findRelatedFromDiscussion,
   openAnnotationWindow,
   type AnnotationWindowConfiguration,
   type AnnotationWindowIpcContext,
@@ -63,6 +64,9 @@ export function registerAnnotationDiscussionWindowIpc(
   });
   handleDesktopIpc('annotation-discussion:close-article', (_event, input) =>
     closeArticleDiscussionWindows(input),
+  );
+  handleDesktopIpc('annotation-discussion:find-related', (event) =>
+    findRelatedFromDiscussion(context, event.sender),
   );
   handleDesktopIpc('annotation-discussion:consume-thought-draft', (event) =>
     consumeAnnotationThoughtDraft(event.sender),

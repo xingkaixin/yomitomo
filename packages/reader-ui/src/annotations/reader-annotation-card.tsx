@@ -7,6 +7,7 @@ import {
   BubbleChatIcon,
   MoreHorizontalIcon,
   PencilEdit01Icon,
+  Search01Icon,
 } from '@hugeicons/core-free-icons';
 import React, { useMemo, useReducer, useRef } from 'react';
 import type { Annotation, PublicAgent, UserProfile } from '@yomitomo/shared';
@@ -58,6 +59,7 @@ type AnnotationCardLabels = Pick<
   | 'distillations'
   | 'editThought'
   | 'enterDiscussion'
+  | 'findRelated'
   | 'highlightColor'
   | 'openDistillationActions'
   | 'openHighlightActions'
@@ -78,6 +80,7 @@ type DeleteActionMenuLabels = Pick<
   | 'deleteAnnotationConfirmTitle'
   | 'editThought'
   | 'enterDiscussion'
+  | 'findRelated'
   | 'highlightColor'
 >;
 
@@ -117,6 +120,7 @@ type AnnotationCardProps = {
     commentId: string,
     content: string,
   ) => void | Promise<void>;
+  onFindRelated?: (anchor: Annotation['anchor']) => void;
   onEditingChange?: (annotationId: string, editing: boolean) => void;
   onFocus: (annotationId: string) => void;
   onOpenDiscussion?: (annotationId: string, sourceRect?: ReaderWindowSourceRect) => void;
@@ -301,6 +305,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
   onChangeColor,
   onDelete,
   onEditComment,
+  onFindRelated,
   onEditingChange,
   onFocus,
   onOpenDiscussion,
@@ -462,6 +467,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
               onChangeColor ? (color) => void onChangeColor(annotation.id, color) : undefined
             }
             onDelete={() => onDelete(annotation.id)}
+            onFindRelated={onFindRelated ? () => onFindRelated(annotation.anchor) : undefined}
             onEdit={canEditFirstThought ? startEditingThought : undefined}
           />
           <footer className={toolbarClassName}>
@@ -525,6 +531,7 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
               onChangeColor ? (color) => void onChangeColor(annotation.id, color) : undefined
             }
             onDelete={() => onDelete(annotation.id)}
+            onFindRelated={onFindRelated ? () => onFindRelated(annotation.anchor) : undefined}
             onOpenDiscussion={openDiscussion}
           />
         </div>
@@ -695,6 +702,7 @@ function DeleteActionMenu({
   onChangeColor,
   onDelete,
   onEdit,
+  onFindRelated,
   onOpenDiscussion,
 }: {
   activeColor: string;
@@ -706,6 +714,7 @@ function DeleteActionMenu({
   onChangeColor?: (color: string) => void;
   onDelete: () => void;
   onEdit?: () => void;
+  onFindRelated?: () => void;
   onOpenDiscussion?: (sourceElement: Element) => void;
 }) {
   const [{ confirmOpen, open }, dispatch] = useReducer(deleteActionMenuReducer, {
@@ -769,6 +778,14 @@ function DeleteActionMenu({
               <button className="reader-action-menu-item" type="button" onClick={editAndClose}>
                 <HugeiconsIcon icon={PencilEdit01Icon} size={13} />
                 <span>{labels.editThought}</span>
+              </button>
+            </DropdownMenuItem>
+          ) : null}
+          {onFindRelated ? (
+            <DropdownMenuItem asChild>
+              <button type="button" className="reader-action-menu-item" onClick={onFindRelated}>
+                <HugeiconsIcon icon={Search01Icon} size={13} />
+                <span>{labels.findRelated}</span>
               </button>
             </DropdownMenuItem>
           ) : null}
