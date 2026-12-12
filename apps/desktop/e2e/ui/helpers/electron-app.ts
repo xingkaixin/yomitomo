@@ -150,7 +150,6 @@ export async function launchDesktopE2eApp(
   let closed = false;
 
   const app = await electron.launch({
-    // A fresh profile opens on onboarding, which plays music; keep test runs silent.
     args: packagedExecutable
       ? ['--no-sandbox', '--mute-audio']
       : ['--no-sandbox', '--mute-audio', '.'],
