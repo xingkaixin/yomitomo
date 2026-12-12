@@ -52,18 +52,26 @@ type QueueState =
   | { status: 'loading' | 'failed' }
   | { status: 'ready'; result: ReadingReviewQueue };
 
-function readingReviewQueueQuery(catalogRevision: unknown) {
+export function readingReviewQueueQuery(catalogRevision: unknown) {
   return queryOptions({
     queryKey: ['readingMemory', 'review', 'queue', catalogRevision],
     queryFn: () => getDesktopApi().readingMemory.review.queue(),
   });
 }
 
-export function useReadingReview(catalogRevision: unknown) {
-  const queueQuery = useQuery(readingReviewQueueQuery(catalogRevision));
+export function useReadingReview(catalogRevision: unknown, initialItem?: ReadingReviewQueueItem) {
+  const queueQuery = useQuery({
+    ...readingReviewQueueQuery(catalogRevision),
+    refetchOnMount: !initialItem,
+  });
   const [{ comparison, completed, historyStatus, state }, dispatch] = useReducer(
     readingReviewReducer,
-    initialReadingReviewState,
+    initialItem
+      ? {
+          ...initialReadingReviewState,
+          state: { phase: 'blind', status: 'starting', item: initialItem },
+        }
+      : initialReadingReviewState,
   );
   const activeRequest = useRef<ReadingReviewStartInput | null>(null);
   const activeComparison = useRef<ReadingReviewEvidenceSearchInput | null>(null);
@@ -75,7 +83,10 @@ export function useReadingReview(catalogRevision: unknown) {
       ? { status: 'failed' }
       : { status: 'ready', result: queueQuery.data };
 
-  useMountEffect(() => () => endRequest());
+  useMountEffect(() => {
+    if (initialItem) void start(initialItem);
+    return endRequest;
+  });
 
   function isCurrent(request: ReadingReviewStartInput) {
     return activeRequest.current === request;

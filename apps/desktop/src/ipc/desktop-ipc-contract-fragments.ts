@@ -4,6 +4,7 @@ import type {
   ArticleReadingProgressPatch,
   ArticleRecord,
   ArticleStatsRecord,
+  ArticleSummaryRecord,
   ArticleTranslation,
   ArticleUpsertPatch,
   AssistantRunEvent,
@@ -595,6 +596,11 @@ export const libraryCollectionIpcInvokeDescriptors = {
     route: ['library', 'distillations', 'list'],
     roles: mainOnly,
     validation: 'schema',
+  }),
+  'library-catalog:recent-reading': desktopIpcInvoke<[], ArticleSummaryRecord | null>()({
+    route: ['library', 'catalog', 'recentReading'],
+    roles: mainOnly,
+    validation: { exempt: 'no-args' },
   }),
   'library-catalog:list': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'library-catalog:list'>,

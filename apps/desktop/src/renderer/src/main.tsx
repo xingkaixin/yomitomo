@@ -311,6 +311,7 @@ function ReadyApp({
               ) : null}
               {session.surface === 'reading-memory' ? (
                 <ReadingMemory
+                  initialReview={session.initialReview}
                   collections={store.collections}
                   catalogRevision={libraryCatalogRevision}
                   onOpenEvidenceSource={session.actions.openEvidenceSource}

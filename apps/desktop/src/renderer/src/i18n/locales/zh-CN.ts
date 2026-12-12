@@ -737,6 +737,7 @@ export const zhCNResources = {
     },
     library: {
       title: '阅读库',
+      continueReading: '继续阅读',
       articleLoadFailed: '阅读内容不可用，本地来源数据可能已损坏',
       catalog: {
         loading: '正在读取阅读库',

@@ -771,6 +771,7 @@ export const enResources = {
     },
     library: {
       title: 'Library',
+      continueReading: 'Continue reading',
       articleLoadFailed: 'This content is unavailable because its local source data may be damaged',
       catalog: {
         loading: 'Loading library',

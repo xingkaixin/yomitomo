@@ -49,7 +49,18 @@ describe('reconsider reading judgments', () => {
           const before = readReviewFacts(userDataDir);
           expect(before.comments).toHaveLength(3);
           expect(before.reviews).toEqual([]);
-          let view = await openReviewQueue(page);
+          const review = page.getByRole('button', { name: /Reconsideration/ });
+          const preview = await review.innerText();
+          const selected = sources.find((source) => preview.includes(source.title));
+          if (!selected) throw new Error('Missing review source on library home');
+          expect(preview).toContain(selected.quote);
+          expect(preview).not.toContain(selected.judgment);
+          await review.click();
+          let view = page.getByRole('tabpanel', { name: 'Reconsideration', exact: true });
+          await view.getByRole('textbox', { name: 'Your current view' }).waitFor();
+          await view.getByText(selected.title, { exact: true }).waitFor();
+          expect(await page.getByText(selected.judgment, { exact: true }).count()).toBe(0);
+          await view.getByRole('button', { name: 'Cancel review' }).click();
           for (const source of sources) {
             expect(
               await view.getByRole('article', { name: source.title, exact: true }).count(),

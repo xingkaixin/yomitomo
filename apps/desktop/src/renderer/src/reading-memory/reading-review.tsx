@@ -15,13 +15,15 @@ const decisions: ReadingReviewDecision[] = ['still_agree', 'changed', 'need_evid
 
 export function ReadingReview({
   catalogRevision,
+  initialItem,
   onOpenEvidenceSource,
 }: {
   catalogRevision: unknown;
+  initialItem?: ReadingReviewQueueItem;
   onOpenEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
 }) {
   const { t } = useTranslation();
-  const review = useReadingReview(catalogRevision);
+  const review = useReadingReview(catalogRevision, initialItem);
   const { state, queue } = review;
   const queueRegion = useRef<HTMLElement>(null);
   const stageTitle = useRef<HTMLHeadingElement>(null);

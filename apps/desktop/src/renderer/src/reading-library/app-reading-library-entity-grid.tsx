@@ -40,13 +40,16 @@ export function LibraryEntityGrid({
   activeCollectionId,
   actions,
   entities,
+  header,
 }: {
+  header?: React.ReactNode;
   activeCollectionId: string | null;
   actions: LibraryEntityActions;
   entities: LibraryCatalogEntity[];
 }) {
   return (
     <div className="library-entity-scroll">
+      {header}
       <div className="library-shelf-grid">
         {entities.map((entity) => {
           const key = libraryEntityKey(entity);

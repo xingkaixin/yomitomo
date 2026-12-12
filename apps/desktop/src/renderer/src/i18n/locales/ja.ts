@@ -777,6 +777,7 @@ export const jaResources = {
     },
     library: {
       title: 'ライブラリ',
+      continueReading: '続きを読む',
       articleLoadFailed:
         'ローカルのソースデータが破損している可能性があるため、このコンテンツを利用できません',
       catalog: {
