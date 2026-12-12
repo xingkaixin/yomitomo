@@ -821,7 +821,7 @@ function articleSourceFilter(
   return inArray(schema.articles.sourceType, sources);
 }
 
-function articleDisplayTitleSql(hasEbooks = true) {
+export function articleDisplayTitleSql(hasEbooks = true) {
   if (!hasEbooks) return sql`${schema.articles.title}`;
   return sql`case when ${schema.articles.sourceType} = 'ebook' then coalesce(nullif(json_extract(${schema.articles.ebookMetadata}, '$.displayTitle'), ''), ${schema.articles.title}) else ${schema.articles.title} end`;
 }

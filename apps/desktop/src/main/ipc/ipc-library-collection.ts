@@ -19,6 +19,10 @@ export function registerLibraryCollectionIpc(context: LibraryCollectionIpcContex
     const { storeCollections } = await context.getPersistenceModules();
     return storeCollections.getRecentReading();
   });
+  handleDesktopIpc('library:quick-search', async (_event, query) => {
+    const { storeCollections } = await context.getPersistenceModules();
+    return storeCollections.quickSearch(query);
+  });
   handleDesktopIpc('library-catalog:list', async (_event, input) => {
     const { storeCollections: collectionPersistence } = await context.getPersistenceModules();
     return collectionPersistence.listLibraryCatalog(input);
