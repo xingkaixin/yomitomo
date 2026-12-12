@@ -149,7 +149,7 @@ export async function openAnnotationWindow<Input extends AnnotationWindowOpenInp
   return { reused: false, windowId: window.id };
 }
 
-export function consumeAnnotationThoughtDraft(sender: WebContents): string | null {
+function discussionForSender(sender: WebContents) {
   for (const entry of annotationWindows.values()) {
     if (
       entry.route !== annotationWindowRoutes.discussion ||
@@ -158,11 +158,31 @@ export function consumeAnnotationThoughtDraft(sender: WebContents): string | nul
     ) {
       continue;
     }
-    const draft = entry.pendingThoughtDraft;
-    entry.pendingThoughtDraft = null;
-    return draft;
+    return entry;
   }
   return null;
+}
+
+export function consumeAnnotationThoughtDraft(sender: WebContents): string | null {
+  const entry = discussionForSender(sender);
+  if (!entry) return null;
+  const draft = entry.pendingThoughtDraft;
+  entry.pendingThoughtDraft = null;
+  return draft;
+}
+
+export function findRelatedFromDiscussion(
+  context: AnnotationWindowIpcContext,
+  sender: WebContents,
+) {
+  const entry = discussionForSender(sender);
+  const main = context.getMainWindow();
+  if (!entry || !main || main.isDestroyed()) return;
+  restoreAndFocus(main);
+  sendDesktopIpcRendererEvent(main.webContents, 'annotation-discussion:find-related', {
+    articleId: entry.articleId,
+    annotationId: entry.annotationId,
+  });
 }
 
 export function closeAnnotationWindow(

@@ -99,6 +99,7 @@ export type DesktopIpcToRendererEventMap = {
   'store:updated': DesktopStore;
   'annotation-discussion:window-state': AnnotationDiscussionWindowStateEvent;
   'annotation-discussion:transition': AnnotationDiscussionWindowTransition;
+  'annotation-discussion:find-related': { articleId: string; annotationId: string };
   'annotation-discussion:thought-draft-available': undefined;
   'annotation-distillation:committed': AnnotationDistillationCommittedEvent;
   'annotation-window:closing': undefined;

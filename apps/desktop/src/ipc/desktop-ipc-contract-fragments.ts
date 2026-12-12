@@ -141,6 +141,11 @@ export const annotationWindowIpcInvokeDescriptors = {
     roles: mainOnly,
     validation: 'schema',
   }),
+  'annotation-discussion:find-related': desktopIpcInvoke<[], void>()({
+    route: ['annotations', 'discussion', 'findRelated'],
+    roles: ['annotation'],
+    validation: { exempt: 'no-args' },
+  }),
   'annotation-discussion:consume-thought-draft': desktopIpcInvoke<[], string | null>()({
     route: ['annotations', 'discussion', 'consumeThoughtDraft'],
     roles: ['annotation'],

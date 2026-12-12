@@ -6,6 +6,7 @@ import {
   BubbleChatIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  Search01Icon,
 } from '@hugeicons/core-free-icons';
 import { useMemo, useReducer, useRef, type CSSProperties } from 'react';
 import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
@@ -83,6 +84,7 @@ import {
 } from './app-annotation-discussion-window-store';
 import { readAnnotationWindowRoute, type AnnotationWindowRoute } from './annotation-window-startup';
 import { annotationWindowActions } from './app-annotation-window-actions';
+import { readingMemoryEnabled } from '../../../reading-memory-release';
 import { getDesktopApi } from '../shell/app-desktop-api';
 import { AppIsland } from '../shell/app-island';
 import { Textarea } from '../components/ui/textarea';
@@ -1062,6 +1064,16 @@ function AnnotationDiscussionShell({
         >
           <div className="annotation-discussion-quote-header">
             <strong id="annotation-discussion-quote-title">{t('discussion.quoteTitle')}</strong>
+            {readingMemoryEnabled ? (
+              <button
+                type="button"
+                className="annotation-discussion-find-related"
+                onClick={() => void getDesktopApi().annotations.discussion.findRelated()}
+              >
+                <HugeiconsIcon icon={Search01Icon} size={14} />
+                {t('readerUi.findRelated')}
+              </button>
+            ) : null}
             <div
               className="annotation-discussion-color-swatches"
               role="radiogroup"

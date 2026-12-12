@@ -54,6 +54,12 @@ export function bindMainWindowEvents(stores: {
     if (isStoreLocked(desktopStore.getState().store)) return;
     sessionStore.getState().actions.runMenuCommand(command);
   });
+  const unsubscribeFindRelated = getDesktopApi().annotations?.discussion?.onFindRelated?.(
+    (target) => {
+      if (isStoreLocked(desktopStore.getState().store)) return;
+      sessionStore.getState().actions.findRelated(target);
+    },
+  );
   const unsubscribeRevealPassage = getDesktopApi().assistant?.onRevealPassage?.((request) => {
     if (isStoreLocked(desktopStore.getState().store)) return;
     sessionStore.getState().actions.revealPassage(request);
@@ -101,6 +107,7 @@ export function bindMainWindowEvents(stores: {
   return () => {
     unsubscribeStore();
     unsubscribeMenuCommands();
+    unsubscribeFindRelated?.();
     unsubscribeRevealPassage?.();
     unsubscribeUpdateStatus();
     unsubscribeWeReadState?.();

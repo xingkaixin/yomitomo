@@ -382,6 +382,9 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
     dispatchEditingAnnotationIds({ type: 'editingChanged', annotationId, editing });
   }, []);
   const timeFormatter = React.useMemo(() => createReaderTimeFormatter(labels), [labels]);
+  const findRelated = useStableCallback((anchor: Annotation['anchor']) =>
+    selectionActions.onFindRelated?.(anchor),
+  );
   const latestAnnotationActions = useStableCallback(() => annotationActions);
   const cardActions = React.useMemo(
     () => ({
@@ -606,6 +609,7 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
                     annotationActions.onEditComment ? cardActions.onEditComment : undefined
                   }
                   onEditingChange={handleCardEditingChange}
+                  onFindRelated={selectionActions.onFindRelated ? findRelated : undefined}
                   onFocus={cardActions.onFocus}
                   onOpenDiscussion={
                     annotationActions.onOpenAnnotationDiscussion
@@ -629,7 +633,7 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
               }
               onFindRelated={
                 selectionActions.onFindRelated
-                  ? () => selectionActions.onFindRelated?.(selectionAction)
+                  ? () => findRelated(selectionAction.anchor)
                   : undefined
               }
               onCopy={() => selectionActions.onCopySelection(selectionAction)}

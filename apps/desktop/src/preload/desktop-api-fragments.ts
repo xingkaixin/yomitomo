@@ -70,6 +70,8 @@ export function createYomitomoDesktopApi(input: DesktopPreloadApiInput) {
         ...invokeApi.annotations.discussion,
         onTransition: (callback: (event: AnnotationDiscussionWindowTransition) => void) =>
           onDesktopIpcRendererEvent('annotation-discussion:transition', callback),
+        onFindRelated: (callback: (target: { articleId: string; annotationId: string }) => void) =>
+          onDesktopIpcRendererEvent('annotation-discussion:find-related', callback),
         onThoughtDraftAvailable: (callback: () => void) =>
           onDesktopIpcRendererEvent('annotation-discussion:thought-draft-available', callback),
       },
