@@ -244,13 +244,6 @@ export function LibraryHome({
     state: libraryQuery,
   } = querySession;
   const { page, pageSize, searchQuery, selectedTypes, sort, statusFilter } = libraryQuery;
-  const defaultHome =
-    libraryQuery.scope.kind === 'library' &&
-    page === 1 &&
-    !searchQuery &&
-    selectedTypes.size === 0 &&
-    sort === 'recent' &&
-    statusFilter === 'all';
   const activeCollectionId =
     libraryQuery.scope.kind === 'collection' ? libraryQuery.scope.collectionId : null;
   const activeCollection = activeCollectionId
@@ -298,6 +291,13 @@ export function LibraryHome({
     totalCount: 0,
     unfilteredCount: 0,
   };
+  const defaultHome =
+    libraryQuery.scope.kind === 'library' &&
+    catalog.page === 1 &&
+    !searchQuery &&
+    selectedTypes.size === 0 &&
+    sort === 'recent' &&
+    statusFilter === 'all';
   const activeItemsLength = catalog.totalCount;
   const pageEntities = catalog.entities;
   const pageNumbers = useMemo(() => {

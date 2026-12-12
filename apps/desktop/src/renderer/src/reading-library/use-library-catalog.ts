@@ -1,5 +1,6 @@
 import {
   hashKey,
+  partialMatchKey,
   useQuery,
   useQueryClient,
   type Query,
@@ -36,6 +37,10 @@ export function useLibraryCatalog(
   const catalog = useQuery({
     queryKey: [...libraryCatalogQueryKey, input.scope, request, revision],
     queryFn: ({ signal }) => listCatalog(request, debounce, signal),
+    placeholderData: (previous, query) =>
+      query && partialMatchKey(query.queryKey, [...libraryCatalogQueryKey, input.scope])
+        ? previous
+        : undefined,
     enabled,
     staleTime: Infinity,
   });
