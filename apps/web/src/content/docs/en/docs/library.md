@@ -104,6 +104,8 @@ Use “All” on the left of the search field to select Collections, Web, Ebooks
 
 Filters, search terms, and the current collection persist across navigation. Sort the library by recently updated, title, reading progress, or annotation count, and filter by unread, reading, finished, or annotated. Pin frequently used items or collections; other items follow the selected order. Use the footer to change pages and the number of items per page.
 
+On the default first page of the library, quick home actions let you resume your latest in-progress local read (with chapter or page details) or jump directly into blind review for an earlier excerpt. From anywhere in the main window, press `⌘K` (`Ctrl+K` on Windows) or open quick search to search titles, authors, collections, highlights, original thoughts, published distillations, and synced WeRead notes offline and jump straight to the source.
+
 ## Edit Info and Relink Files
 
 Choose **Edit info** from an item's card menu to change its title and author; the change applies only to your local library. If the original file of a local PDF or ebook is missing, the reader shows a notice; click **Choose local file** to restore it.
