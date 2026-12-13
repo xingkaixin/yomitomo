@@ -102,11 +102,11 @@ export const providerPresets: ProviderPreset[] = [
       'deepseek-v4-1-flash-260910',
     ],
     maxOutputTokens: {
-      'doubao-seed-2-1-lite-260915': 256_000,
-      'doubao-seed-2-1-pro-260915': 256_000,
-      'doubao-seed-2-1-turbo-260628': 256_000,
+      'doubao-seed-2-1-lite-260915': 262_144,
+      'doubao-seed-2-1-pro-260915': 262_144,
+      'doubao-seed-2-1-turbo-260628': 262_144,
       'doubao-seed-2-0-mini-260428': 131_072,
-      'deepseek-v4-1-flash-260910': 384_000,
+      'deepseek-v4-1-flash-260910': 393_216,
     },
   },
   {

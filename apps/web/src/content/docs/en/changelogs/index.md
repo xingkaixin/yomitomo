@@ -5,6 +5,17 @@ sidebar:
   hidden: true
 ---
 
+## 0.18.6
+
+Released: 2026-12-13
+
+- Added offline quick search (`Cmd/Ctrl+K`) across saved reading and library home actions to resume your latest unfinished read or revisit a quote directly.
+- Replaced timed onboarding with an interactive offline sample reading (*A Night Walk at Chengtian Temple*), added "Find related" on saved highlights and discussion quotes, scoped published distillations by book or collection, and added round-trip evidence navigation from Ask Library citations.
+- Added lightweight micro-interactions across the stats heatmap, reading-memory progress line, backup receipt, assistant halftone toggle, and discussion capsules, alongside wide narrow-layout, overflow, tooltip, and library-refresh fixes.
+- Redesigned `yomitomo.app` around an interactive coastal reading demo, aligned Volcengine output limits with models.dev, and upgraded Electron 45.6.2, Effect 4.2.1, `pi-ai` 1.8.0, and security overrides.
+
+[View 0.18.6 release notes](/en/changelogs/v0-18-6/)
+
 ## 0.18.5
 
 Released: 2026-12-06

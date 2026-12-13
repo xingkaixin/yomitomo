@@ -64,6 +64,7 @@ When your reflections around a passage mature into a concrete takeaway, framewor
 | `A`                        | Create a highlight from selected text       |
 | `Q`                        | Ask AI about selected text                  |
 | `⌘F` / `Ctrl+F`            | Search the current document                 |
+| `⌘K` / `Ctrl+K`            | Quick search across saved reading and notes |
 | `←` / `→`                  | Previous / next page in ebooks and PDFs     |
 | `⌘/Ctrl` + `+` / `−` / `0` | Zoom a PDF in, out, or back to default      |
 | `⌘L` / `Ctrl+L`            | Lock the app (when App Lock is enabled)     |
