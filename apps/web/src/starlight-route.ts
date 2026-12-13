@@ -94,8 +94,21 @@ export const onRequest = defineRouteMiddleware((context) => {
       (a, b) => compareVersionLabelsDesc(a.label, b.label),
     );
   } else if (pathname.startsWith(docsPrefix)) {
-    context.locals.starlightRoute.sidebar = flattenNestedGroups(
-      flattenSidebarGroup(sidebar, '产品文档'),
+    const sections = [
+      '',
+      'library',
+      'reader',
+      'ai-companions',
+      'sedimentation',
+      'settings',
+      'weread-api-key',
+      'stats-and-faq',
+    ];
+    const order = sections.map((section) => docsPrefix + '/' + (section ? section + '/' : ''));
+    const rank = (item: StarlightRouteData['sidebar'][number]) =>
+      item.type === 'link' ? order.indexOf(item.href) + 1 || Infinity : Infinity;
+    route.sidebar = flattenNestedGroups(flattenSidebarGroup(sidebar, '产品文档')).toSorted(
+      (a, b) => rank(a) - rank(b),
     );
   } else if (pathname.startsWith(blogPrefix)) {
     context.locals.starlightRoute.sidebar = flattenNestedGroups(

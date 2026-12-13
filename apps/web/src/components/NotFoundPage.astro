@@ -1,12 +1,11 @@
 ---
 import Analytics from './Analytics.astro';
-import FontPreloads from './FontPreloads.astro';
+import ThemeProvider from './starlight/ThemeProvider.astro';
 import PwaHead from './PwaHead.astro';
 import HomeNav from './landing/HomeNav.astro';
 import LandingFooter from './landing/LandingFooter.astro';
 import type { Lang } from './landing/home-copy';
 import '../styles/landing-base.css';
-import '../styles/home.css';
 
 type Props = {
   lang?: Lang;
@@ -47,43 +46,38 @@ const copy = {
     <meta name="robots" content="noindex" />
     <title>{copy.pageTitle}</title>
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png" />
-    <PwaHead themeColor="#df2f19" />
-    <FontPreloads />
+    <PwaHead themeColor="#fffef9" />
+    <ThemeProvider />
     <Analytics />
   </head>
   <body>
-    <div class="lp lp-root">
-      <div class="safari-top-strip" data-safari-top-strip aria-hidden="true"></div>
-      <main class="nf">
-        <div class="nf-book"></div>
-        <img
-          class="nf-rabbit"
-          src="/assets/rabbit.webp"
-          srcset="/assets/rabbit-640.webp 640w, /assets/rabbit.webp 1000w"
-          sizes="(max-width: 720px) 60vw, min(43vw, 620px)"
-          alt=""
-          width="1000"
-          height="673"
-          decoding="async"
-        />
-        <HomeNav lang={lang} downloadHref={`${prefix}/#download`} />
-        <div class="wrap nf-copy">
-          <p class="nf-code">404</p>
-          <h1>{copy.title}</h1>
-          <p class="nf-sub">{copy.sub}</p>
-          <div class="hero-cta">
-            <a class="btn-main" href={`${prefix}/`}>{copy.home}</a>
-            <a href={`${prefix}/docs/`}>{copy.docs}</a>
-          </div>
-        </div>
-      </main>
-      <LandingFooter lang={lang} />
-    </div>
-    <script>
-      import { enableTouchActiveStates, setupSafariTopStrip } from '../scripts/bottom-bar';
-
-      enableTouchActiveStates();
-      setupSafariTopStrip();
-    </script>
+    <HomeNav lang={lang} />
+    <main class="wrap">
+      <img src="/assets/backgrounds/cover2.webp" width="460" alt="" />
+      <p>404</p>
+      <h1>{copy.title}</h1>
+      <p>{copy.sub}</p>
+      <a href={prefix + '/'}>{copy.home}</a>
+      <a href={prefix + '/docs/'}>{copy.docs}</a>
+    </main>
+    <LandingFooter lang={lang} />
   </body>
 </html>
+<style>
+  main {
+    text-align: center;
+    padding: 125px 0 90px;
+  }
+  img {
+    margin: 0 auto 32px;
+    border-radius: 18px;
+  }
+  p {
+    margin: 16px auto;
+  }
+  a {
+    display: inline-block;
+    color: var(--link);
+    padding: 12px;
+  }
+</style>

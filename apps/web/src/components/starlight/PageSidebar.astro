@@ -1,24 +1,31 @@
 ---
 import { getOutline } from './docs-nav';
-
 const { toc } = Astro.locals.starlightRoute;
-const items = getOutline(toc);
-const title = Astro.locals.t('tableOfContents.onThisPage');
+const items = getOutline(toc).filter((item) => item.depth === 2);
 ---
 
-{
-  items.length > 0 && (
-    <nav class="docs-toc" aria-label={title}>
-      <h2>{title}</h2>
-      <ul>
-        {items.map((item) => (
-          <li>
-            <a class:list={[item.depth > 2 && 'is-sub']} href={`#${item.slug}`} data-head={item.slug}>
-              {item.text}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
+{!Astro.url.pathname.includes('/changelogs/') && items.length > 0 && (
+  <aside class="toc">
+    <h3>{Astro.locals.t('tableOfContents.onThisPage')}</h3>
+    {items.map((item) => (
+      <a href={'#' + item.slug}>
+        <span>{item.text}</span>
+      </a>
+    ))}
+  </aside>
+)}
+<script>
+  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc a'));
+  if (links.length) {
+    const headings = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+    function update() {
+      const active = Math.max(
+        0,
+        headings.findLastIndex((h) => h && h.getBoundingClientRect().top < 140),
+      );
+      links.forEach((link, i) => link.classList.toggle('current', i === active));
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  }
+</script>

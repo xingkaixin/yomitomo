@@ -1,14 +1,15 @@
 ---
 import Analytics from './Analytics.astro';
-import FontPreloads from './FontPreloads.astro';
+import ThemeProvider from './starlight/ThemeProvider.astro';
+import HomeNav from './landing/HomeNav.astro';
+import LandingFooter from './landing/LandingFooter.astro';
 import PwaHead from './PwaHead.astro';
 import HeroSection from './landing/HeroSection.astro';
 import FlowSection from './landing/FlowSection.astro';
-import BentoSection from './landing/BentoSection.astro';
+import LibraryDemo from './landing/LibraryDemo.astro';
 import CompanionsBand from './landing/CompanionsBand.astro';
 import HelpSection from './landing/HelpSection.astro';
 import DownloadSection from './landing/DownloadSection.astro';
-import MobileTabBar from './landing/MobileTabBar.astro';
 import { getFaqItems } from './landing/faq-data';
 import { releaseDownloads } from '../downloads';
 import { githubUrl, xUrl, youtubeUrl } from '../site-links';
@@ -73,11 +74,9 @@ const jsonLd = buildLandingStructuredData({
     <meta name="description" content={pageDescription} />
     <title>{pageTitle}</title>
     <link rel="canonical" href={canonicalUrl} />
-    {
-      Object.entries(localeUrls).map(([locale, url]) => (
-        <link rel="alternate" hreflang={locale} href={url} />
-      ))
-    }
+    {Object.entries(localeUrls).map(([locale, url]) => (
+      <link rel="alternate" hreflang={locale} href={url} />
+    ))}
     <link rel="alternate" hreflang="x-default" href={defaultLocaleUrl} />
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png" />
 
@@ -94,27 +93,27 @@ const jsonLd = buildLandingStructuredData({
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={pageDescription} />
     <meta name="twitter:image" content={ogImageUrl} />
-    <PwaHead themeColor="#df2f19" />
+    <PwaHead themeColor="#a5d4ff" />
 
     <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
-    <FontPreloads preloadSerifRegular={lang === 'en'} />
+    <ThemeProvider />
     <Analytics />
   </head>
   <body>
-    <div class="lp lp-root">
-      <div class="safari-top-strip" data-safari-top-strip aria-hidden="true"></div>
-      <a class="lp-skip-link" href="#main-content">{skipLinkLabel}</a>
-      <main id="main-content" tabindex="-1">
-        <HeroSection lang={lang} downloads={downloads} />
-        <FlowSection lang={lang} />
-        <BentoSection lang={lang} />
-        <CompanionsBand lang={lang} />
-        <HelpSection lang={lang} />
-      </main>
-      <DownloadSection lang={lang} downloads={downloads} />
-      <MobileTabBar lang={lang} active="home" />
-    </div>
-
+    <a class="skip" href="#main-content">
+      {skipLinkLabel}
+    </a>
+    <HomeNav lang={lang} home />
+    <main id="main-content" tabindex="-1">
+      <HeroSection lang={lang} />
+      <FlowSection lang={lang} />
+      <CompanionsBand lang={lang} />
+      <LibraryDemo lang={lang} />
+      <HelpSection lang={lang} faqItems={faqItems} />
+    </main>
+    <LandingFooter lang={lang}>
+      <DownloadSection lang={lang} />
+    </LandingFooter>
     <script src="../scripts/home.ts"></script>
   </body>
 </html>

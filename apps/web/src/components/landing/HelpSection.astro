@@ -1,45 +1,82 @@
 ---
-import { getFaqItems } from './faq-data';
 import { getHomeCopy, type Lang } from './home-copy';
-
-type Props = {
-  lang?: Lang;
-};
-
-const { lang = 'zh-CN' } = Astro.props;
-const { help } = getHomeCopy(lang);
-const faqItems = getFaqItems(lang);
+import type { FaqItem } from './faq-data';
+import Icon from './Icon.astro';
+type Props = { lang: Lang; faqItems: FaqItem[] };
+const { lang, faqItems } = Astro.props;
+const { t, prefix } = getHomeCopy(lang);
+const guides = [
+  {
+    slug: 'academic-paper-reading',
+    cover: 0,
+    title: t('用 AI 伴读精读学术论文', 'Read research papers with AI', 'AI と論文を精読する'),
+  },
+  {
+    slug: 'local-ai-reading-with-ollama',
+    cover: 1,
+    title: t('用 Ollama 在本地读书', 'Read locally with Ollama', 'Ollama でローカル読書'),
+  },
+  {
+    slug: 'weread-migration',
+    cover: 3,
+    title: t('把微信读书笔记带回本地', 'Bring WeRead notes home', 'WeRead のメモを手元に残す'),
+  },
+];
 ---
 
-<section class="wrap help-sec">
-  <div>
-    <h2 class="sec-title">{help.title}</h2>
-    <ul class="guides">
-      {
-        help.links.map((link) => (
-          <li>
-            <a href={link.href}>
-              {link.title}
-              <span aria-hidden="true">→</span>
-            </a>
-          </li>
-        ))
-      }
-    </ul>
+<section class="guides">
+  <div class="wrap">
+    <div class="guidetop">
+      <h2>{t('从哪儿开始读？', 'Where to start?', 'どこから読む？')}</h2>
+      <a class="more" href={prefix + '/blog/'}>
+        {t('全部博客', 'All posts', '記事一覧')}
+        <Icon name="arrow" />
+      </a>
+    </div>
+    <div id="reading">
+      {guides.map(({ slug, title, cover }) => (
+        <a class="feature" href={prefix + '/blog/scenarios/' + slug + '/'}>
+          <div>
+            <img loading="lazy" src={`/assets/backgrounds/cover${cover}.webp`} alt="" />
+          </div>
+          <h3>{title}</h3>
+        </a>
+      ))}
+    </div>
+    <div class="guide-links">
+      <a href={prefix + '/docs/weread-api-key/'}>
+        {t('获取微信读书 API Key', 'Get a WeRead API key', 'WeRead API キーを取得')}
+      </a>
+      <a href={prefix + '/blog/scenarios/readwise-reader-alternative/'}>
+        {t('对比 Readwise Reader', 'Compare Readwise Reader', 'Readwise Reader と比較')}
+      </a>
+      <a href={prefix + '/docs/settings/'}>
+        {t('阅读记忆与问书库', 'Reading memory and library Q&A', '読書メモリとライブラリへの質問')}
+      </a>
+      <a href={prefix + '/docs/stats-and-faq/'}>
+        {t('阅读统计', 'Reading statistics', '読書統計')}
+      </a>
+    </div>
   </div>
-  <div class="faq">
-    {
-      faqItems.map((item) => (
-        <details>
-          <summary>
-            {item.question}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </summary>
-          <p>{item.answer}</p>
-        </details>
-      ))
-    }
+</section>
+<section class="questions">
+  <div class="wrap">
+    <div class="qa">
+      <div class="guidetop">
+        <h2>{t('常见问题', 'FAQ', 'よくある質問')}</h2>
+        <a class="more" href={prefix + '/docs/'}>
+          {t('阅读文档', 'Read docs', 'ガイド')}
+          <Icon name="arrow" />
+        </a>
+      </div>
+      <div id="faq">
+        {faqItems.map(({ question, answer }) => (
+          <details>
+            <summary>{question}</summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </div>
   </div>
 </section>

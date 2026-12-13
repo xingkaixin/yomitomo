@@ -1,53 +1,61 @@
 ---
-import { getDocsLabels, getPageLinks } from './docs-nav';
-
+import { getCollection } from 'astro:content';
+import { getHomeCopy } from '../landing/home-copy';
+import Icon from '../landing/Icon.astro';
+import { getPageLinks, siteLanguage } from './docs-nav';
 const { sidebar, lang } = Astro.locals.starlightRoute;
-const labels = getDocsLabels(lang);
-const links = getPageLinks(sidebar);
-const scrollKey = Astro.url.pathname.match(/^(?:\/(?:en|ja))?\/[^/]+/)?.[0] ?? '/';
+const { t } = getHomeCopy(siteLanguage(lang));
+const search = t('查找文档', 'Search docs', 'ガイドを検索');
+const pages = getPageLinks(sidebar);
+const docs = await getCollection('docs', (entry) =>
+  pages.some((page) => page.href === '/' + entry.id + '/'),
+);
+const index = pages.map((page) =>
+  docs
+    .find((entry) => page.href === '/' + entry.id + '/')
+    ?.body?.replace(/<[^>]+>/g, '')
+    .toLowerCase(),
+);
 ---
 
-<aside class="docs-side" aria-label={labels.pages}>
-  <div class="pages-wrap" data-pages-wrap>
-    <ul class="pages" data-pages data-scroll-key={scrollKey}>
-      {
-        links.map((link) => (
-          <li>
-            <a href={link.href} aria-current={link.isCurrent ? 'page' : undefined}>
-              {link.label}
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-    <button class="arrow arrow-up" type="button" tabindex="-1" aria-hidden="true" data-pages-up>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2.5 7.5 6 4l3.5 3.5"></path>
-      </svg>
-    </button>
-    <button class="arrow arrow-down" type="button" tabindex="-1" aria-hidden="true" data-pages-down>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2.5 4.5 6 8l3.5-3.5"></path>
-      </svg>
-    </button>
+<aside>
+  <h3>{t('使用文档', 'Documentation', 'ドキュメント')}</h3>
+  <label>
+    <Icon name="search" />
+    <input id="search" type="search" placeholder={search} aria-label={search} />
+  </label>
+  <div id="doclinks">
+    {pages.map((page) => (
+      <a
+        href={page.href}
+        class:list={[page.isCurrent && 'current']}
+        aria-current={page.isCurrent ? 'page' : undefined}
+      >
+        <span>
+          {page.href.endsWith('/weread-api-key/')
+            ? t('微信读书 API Key', 'WeRead API key', 'WeRead API キー')
+            : page.label}
+        </span>
+      </a>
+    ))}
   </div>
+  <small id="empty" hidden>
+    {t('没有匹配的文档', 'No matching documents', '該当するガイドがありません')}
+  </small>
 </aside>
-
-<script is:inline>
-  // Runs before first paint so the list never visibly jumps to the current page.
-  (() => {
-    const pages = document.querySelector('[data-pages]');
-    if (!pages) return;
-    try {
-      const saved = sessionStorage.getItem(`docs-pages:${pages.dataset.scrollKey}`);
-      if (saved !== null) pages.scrollTop = Number(saved);
-    } catch {}
-    const current = pages.querySelector('[aria-current="page"]');
-    if (!current) return;
-    const top = current.offsetTop - pages.offsetTop;
-    const bottom = top + current.offsetHeight;
-    if (top < pages.scrollTop || bottom > pages.scrollTop + pages.clientHeight) {
-      pages.scrollTop = top - (pages.clientHeight - current.offsetHeight) / 2;
-    }
-  })();
+<script is:inline define:vars={{ index }}>
+  const search = document.querySelector('#search');
+  const links = document.querySelectorAll('#doclinks a');
+  const current = document.querySelector('#doclinks .current');
+  if (current)
+    current.parentElement.scrollLeft = current.offsetLeft - current.parentElement.offsetLeft;
+  search.addEventListener('input', () => {
+    const term = search.value.trim().toLowerCase();
+    let found = false;
+    links.forEach((a, i) => {
+      a.hidden = !a.textContent.toLowerCase().includes(term) && !index[i]?.includes(term);
+      if (!a.hidden) found = true;
+    });
+    document.getElementById('empty').hidden = !found;
+  });
 </script>

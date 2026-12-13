@@ -1,0 +1,65 @@
+---
+import { releaseDownloads as downloads } from '../../downloads';
+import { siteUrl } from '../../structured-data';
+import { getHomeCopy, type Lang } from './home-copy';
+import Icon from './Icon.astro';
+type Props = { lang: Lang; intro?: boolean };
+const { lang, intro = false } = Astro.props;
+const { hero, t, prefix } = getHomeCopy(lang);
+const placement = intro ? 'hero' : 'download-section';
+const tracking = {
+  'data-umami-event': 'download_click',
+  'data-umami-event-language': lang,
+  'data-umami-event-version': downloads.version,
+};
+---
+
+<div class="actions">
+  <a
+    class="cta mac"
+    href={downloads.mac}
+    data-hero-primary={intro || undefined}
+    {...tracking}
+    data-umami-event-platform="macos-arm64"
+    data-umami-event-placement={placement}
+  >
+    <Icon name="mac" />
+    {hero.ctaMac}
+  </a>
+  <a
+    class="cta win"
+    href={downloads.windows}
+    data-hero-alt={intro || undefined}
+    {...tracking}
+    data-umami-event-platform="windows-x64"
+    data-umami-event-placement={intro ? 'hero-alternative' : placement}
+  >
+    <Icon name="win" />
+    {hero.ctaWin}
+  </a>
+  {intro ? (
+    <a
+      class="cta phone"
+      href="#download"
+      data-umami-event="download_section_click"
+      data-umami-event-language={lang}
+      data-umami-event-placement={placement}
+    >
+      <Icon name="get" />
+      {t('下载桌面版', 'Get the desktop app', 'デスクトップ版を入手')}
+    </a>
+  ) : (
+    <button
+      class="phone cta"
+      id="copyLink"
+      data-url={siteUrl + prefix + '/#download'}
+      data-copied={hero.mobileCopied}
+      data-umami-event="mobile_copy_link"
+      data-umami-event-language={lang}
+      data-umami-event-placement={placement}
+      aria-live="polite"
+    >
+      {hero.mobileCopy}
+    </button>
+  )}
+</div>
