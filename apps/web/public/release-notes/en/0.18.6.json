@@ -1,0 +1,41 @@
+{
+  "version": "0.18.6",
+  "highlights": [
+    {
+      "type": "new",
+      "title": "Offline quick search straight to the source",
+      "description": "Press Cmd/Ctrl+K or open search from the main window to search titles, authors, collections, highlights, original thoughts, published distillations, and synced WeRead notes without an AI model, and jump straight to the exact source.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Resume reading or revisit a quote from the library",
+      "description": "The first page of your library now surfaces your latest unfinished local read with chapter or page progress, plus a one-click blind review entry for an earlier excerpt.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Find related reading from highlights and verify citations",
+      "description": "Trigger Find related directly from saved highlights, published distillations, or discussion quotes; filter published distillations by book or collection, and jump between Ask Library citations and their source evidence.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Interactive sample reading in onboarding",
+      "description": "First-time onboarding now opens an offline edition of A Night Walk at Chengtian Temple so you can try highlighting, notes, and discussions immediately—or import your own material and enter the library right away.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Refined micro-interactions for stats, assistants, and backups",
+      "description": "Filter and navigate the reading stats heatmap with legend controls and arrow keys, toggle assistants with a halftone particle transition, see a completion receipt after full backups, and enjoy smoother capsule docking.",
+      "audience": "settings"
+    },
+    {
+      "type": "fixed",
+      "title": "Cleaner narrow layouts, tooltips, and steadier refreshes",
+      "description": "Long paths and model IDs keep their distinguishing tails with middle ellipsis, tooltips appear only when truncated and switch smoothly, and library home actions and rapid WeRead opens no longer flicker or report stale errors.",
+      "audience": "reader"
+    }
+  ]
+}
