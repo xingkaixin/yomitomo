@@ -36,37 +36,15 @@ Workers 静态资源由 Cloudflare 缓存，无需另加 R2 或全站 Cache Ever
 
 ## 字体
 
-保留现有 Source Serif 4、JetBrains Mono、Noto Serif SC 和 Noto Sans SC，不改变字形、字重和字体回退顺序。`font-display: swap` 保持不变。原始 WOFF2 文件保存在 `apps/web/font-sources`，不随站点部署，同时保留原有许可证。
-
-构建不处理字体。子集由手动脚本生成，输出提交到 Git：
-
-```bash
-pnpm --filter @yomitomo/web fonts
-```
-
-命令先构建站点，再用 Chromium 打开 `dist` 的全部页面，按 computed style 和字体回退顺序判断每个字符实际由哪个字体绘制，然后重写 `apps/web/src/fonts` 下的 12 个 WOFF2 和 `web-fonts.css`。首次运行需要 `pnpm --filter @yomitomo/web exec playwright-core install chromium`。
-
-出现以下情况时重新运行并提交结果：
-
-- 文档、博客、更新日志或首页文案出现此前没有的字符。CJK 新字尤其要注意：字体里没有的字符会静默回退到系统字体，标题里能看出字形不一致。
-- 修改 `font-family`、`font-weight`、`font-style`，或新增 `font-feature-settings`、`font-variant-*`、`hyphens: auto`。
-- 替换 `font-sources` 里的字体。
-
-运行时注意两条警告：斜体文字用到 Source Serif 4，说明需要恢复已移除的 Italic；页面出现脚本不保留的 OpenType 特性，需要先把特性加进脚本。
-
-每个字体拆成两个文件。`.core` 含 ASCII、卷曲引号、破折号、省略号、全站用到的非 CJK 字符和英文页面用到的字符，所以英文页面只下载 `.core`。`.ext` 含其余用到的字符和 Latin-1、Latin Extended-A，放在 `unicode-range` 后面按需下载。`unicode-range` 由生成文件的 cmap 反推，只列出文件真实包含的字符。字距和标点压缩都不跨文件生效，Noto 给假名和 `、。` 配了字距，所以 CJK 标点必须和 CJK 文字一起留在 `.ext`。
-
-Source Serif 4 Bold、Noto Sans SC 和 JetBrains Mono Regular 的 `.core` 是全部页面都用到的文件，由 `apps/web/src/components/FontPreloads.astro` 预加载；英文首页（`/en/`）额外按需预加载用于正文的 Source Serif 4 Regular `.core`（`preloadSerifRegular`）。其他文件只在部分页面使用，不预加载。
-
-字体裁剪去掉了提示、竖排度量和未使用的 OpenType 特性。`calt`、`clig`、`liga` 只在站点文字经 HarfBuzz 塑形后确实有变化时保留，例如 JetBrains Mono Regular 的 `://`。Source Serif 4 的保留字体名是 `Source`，脚本把嵌入的字体名改为 Yomitomo Serif，CSS 的 `font-family` 名不变。Source Serif 4 Italic 没有绘制过任何字符，只因空的 `<i>` 被下载，已经移除；这些空元素不受影响。
+首页与内容页使用系统字体，试读和卡片使用宋体或系统衬线字体。页面不再预加载旧版字体子集。旧版字库、许可和生成脚本仍保存在仓库中。
 
 ## 图片
 
-首页首屏只有首屏背景图（`home-hero.avif` / `home-hero.webp`）和兔子图 `rabbit.webp` 使用高请求优先级；底部下载与页脚背景图（`home-footer.avif` / `home-footer.webp`）使用 `loading="lazy"` 按需加载。产品窗口是 HTML 和 CSS，除头像外不加载图片；内容页页边背景不预加载。
+首屏优先请求日景，夜景由主题切换与下载区复用。试读配图、助手和指南卡片按需加载。各图的用途和尺寸见 [官网插画](web-backgrounds.md)。
 
 文档里的产品截图通过 `srcset` 提供 640、960、1280、1600 和 2360 像素宽度，浏览器按显示宽度与像素密度选择，并声明实际宽高。更新截图时同时替换各尺寸资源和三语文档中的宽高；日文文档共用英文截图。结构化数据中的产品截图也引用这组资源。
 
-伴读卡片使用 192、320 像素头像；产品窗口和 bento 里的小头像单独使用 96 像素资源，避免提前下载并缓存卡片的大图。更新原始产品图或头像时，应同步生成对应尺寸的 WebP，编码参数如下：
+伴读卡片使用 192、320 像素头像；试读演示里的小头像单独使用 96 像素资源，避免提前下载并缓存卡片的大图。更新原始产品图或头像时，应同步生成对应尺寸的 WebP，编码参数如下：
 
 ```bash
 cwebp -quiet -q 82 -m 6 -resize WIDTH 0 SOURCE -o OUTPUT
@@ -78,4 +56,4 @@ cwebp -quiet -q 82 -m 6 -resize WIDTH 0 SOURCE -o OUTPUT
 
 使用生产构建和 Lighthouse 13.4.1，中文首页、文档、博客列表、文章页分别测试移动端与桌面端。移动端首页重复三次；另使用 DevTools 请求级限速核对模拟 LCP，避免把模拟模型的估计当作实际等待时间。
 
-另外检查三语页面的字体与版式，并核对全部构建页面可见文本的字体覆盖：原字体支持的字符在子集中仍然存在，字符宽度与边距保持一致。
+另外检查三语页面的字体、换行与版式。
