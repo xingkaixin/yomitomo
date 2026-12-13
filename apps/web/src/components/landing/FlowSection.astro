@@ -1,27 +1,135 @@
 ---
 import { getHomeCopy, type Lang } from './home-copy';
-
-type Props = {
-  lang?: Lang;
-};
-
-const { lang = 'zh-CN' } = Astro.props;
-const { flow } = getHomeCopy(lang);
+type Props = { lang: Lang };
+const { lang } = Astro.props;
+const { t, companions } = getHomeCopy(lang);
+const mentor = companions['question-mentor'].name;
+const avatar = `/assets/landing-avatars/${lang}/question-mentor-96.webp`;
+const steps = [
+  t('划线', 'Mark', '線を引く'),
+  t('写想法', 'Note', 'メモ'),
+  t('问一问', 'Ask', '質問'),
+  t('沉淀', 'Save', 'まとめ'),
+];
+const title = t('慢读的理由', 'Why Read Slowly', 'ゆっくり読む理由');
+const author = t('林见', 'Lin Jian', '林見');
+const first = t('真正留下来的，是你当时', 'What stays is the judgment', '本当に残るのは、');
+const second = t('停下来的那个判断。', 'you made when you stopped.', '立ち止まったときの判断だ。');
 ---
 
-<section class="wrap flow">
-  <h2 class="sec-title">{flow.title}</h2>
-  <p class="sec-lead">{flow.lead}</p>
-  <ul class="flow-scenarios">
-    {
-      flow.scenarios.map((item) => (
-        <li>
-          <a href={item.href}>
-            {item.label}
-            <span aria-hidden="true">→</span>
-          </a>
-        </li>
-      ))
-    }
-  </ul>
+<section class="story" id="read">
+  <div class="scene">
+    <div class="demo">
+      <div id="chapters" aria-label={t('试读步骤', 'Reading steps', '試し読みの手順')}>
+        {steps.map((label) => (
+          <button>{label}</button>
+        ))}
+      </div>
+      <div class="journal">
+        <div class="rightPage">
+          <div class="compactQuote">
+            {title}　·　{author}
+            <br />
+            <mark>{first}</mark>
+            <br />
+            <mark>{second}</mark>
+            <span class="pencil miniPencil" aria-hidden="true">
+              <i></i>
+            </span>
+          </div>
+          <div class="drawing">
+            <div class="snapshot">
+              <img loading="lazy" src="/assets/backgrounds/cover2.webp" alt="" />
+            </div>
+            <h2>{t('你为什么停在这句？', 'Why pause here?', 'なぜここで立ち止まった？')}</h2>
+            <div class="selection">
+              <button id="takeNote">{t('写下想法', 'Add note', 'メモする')}</button>
+              <button id="ask">{steps[2]}</button>
+            </div>
+          </div>
+          <div class="conversation">
+            <div class="mine">
+              <b>{t('我的想法', 'My note', '私のメモ')}</b>
+              <p>
+                {t(
+                  '如果当时想错了，这句话还值得记吗？',
+                  'If I was wrong, is this line still worth keeping?',
+                  'あのとき間違っていたとしても、この一節を残す価値はある？',
+                )}
+              </p>
+            </div>
+            <button id="invite">
+              <img src={avatar} alt="" />@ {mentor} {t('一起想想', 'Join in', '一緒に考えよう')}
+            </button>
+            <div class="response">
+              <b>
+                <img src={avatar} alt="" />
+                {mentor}
+              </b>
+              <p>
+                {t(
+                  '你是从哪一次重读开始，发现自己想错了的？',
+                  'When you reread it, what made you change your mind?',
+                  '読み返したとき、何がきっかけで間違いに気づいたの？',
+                )}
+              </p>
+            </div>
+          </div>
+          <div class="memo">
+            <h3>{t('我的沉淀', 'My takeaway', '考えのまとめ')}</h3>
+            <p>
+              {t(
+                '我想留下当时的判断，也想记住，后来是哪句话让我改了主意。',
+                'I want to keep what I thought then, and the line that changed my mind.',
+                '当時の判断も、考えが変わるきっかけになった言葉も覚えておきたい。',
+              )}
+            </p>
+            <button id="backline">↶　{t('回到原文', 'Back to text', '原文へ')}</button>
+            <div class="seal" aria-hidden="true">
+              {t('已留存', 'Saved', '保存済')}
+            </div>
+          </div>
+        </div>
+        <div class="turn">
+          <button
+            id="openCover"
+            class="binding"
+            aria-label={t('翻开慢读的理由', 'Open the book', '本を開く')}
+          >
+            <span class="foil">
+              <strong>{title}</strong>
+              <img loading="lazy" src="/assets/backgrounds/cover0.webp" alt="" />
+              <span>Yomitomo</span>
+            </span>
+          </button>
+          <div class="leftPage">
+            <h2>{title}</h2>
+            <small>{author}</small>
+            <p>
+              {t(
+                '一篇文章读完，合上页面，三天之后还剩什么？往往只剩一个模糊的印象。',
+                'Three days after you close an article, what remains? Often just a vague impression.',
+                '記事を閉じて三日後、何が残っているだろう。ぼんやりした印象だけかもしれない。',
+              )}
+            </p>
+            <p class="passage">
+              <span>{first}</span>
+              <br />
+              <span>{second}</span>
+            </p>
+            <p>
+              {t(
+                '三个月后再翻到那条高亮，你看到的只是一句脱离上下文的话，当时的疑问已经找不回来了。',
+                'Months later you find a highlight, stripped of context. The question you had is gone.',
+                '三か月後にハイライトを開いても、文脈を失った一文からは、当時の疑問を思い出せない。',
+              )}
+            </p>
+            <div class="pencil" aria-hidden="true">
+              <i></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>

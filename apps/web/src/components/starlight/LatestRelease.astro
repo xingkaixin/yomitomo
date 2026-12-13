@@ -1,0 +1,30 @@
+---
+import { getEntry, render } from 'astro:content';
+import { getHomeCopy, type Lang } from '../landing/home-copy';
+type Props = { lang: Lang };
+const { lang } = Astro.props;
+const { t, latestRelease } = getHomeCopy(lang);
+const entry = await getEntry('docs', latestRelease.slice(1, -1));
+const { Content } = await render(entry!);
+---
+
+<template id="latest-release">
+  <details>
+    <summary>{t('完整更新记录', 'Full release notes', '更新内容の詳細')}</summary>
+    <div class="sl-markdown-content">
+      <Content />
+    </div>
+    <a class="more" href={latestRelease}>
+      {t('版本链接', 'Permalink', '個別ページ')} ↗
+    </a>
+  </details>
+</template>
+<script>
+  const template = document.querySelector<HTMLTemplateElement>('#latest-release');
+  if (template) {
+    const link = template.content.querySelector<HTMLAnchorElement>('a.more')!;
+    const first = document.querySelector('.history .sl-markdown-content p a');
+    if (first && first.getAttribute('href') === link.getAttribute('href'))
+      first.parentElement!.replaceWith(template.content);
+  }
+</script>

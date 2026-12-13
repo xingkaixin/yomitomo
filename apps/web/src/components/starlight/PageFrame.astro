@@ -1,33 +1,46 @@
 ---
 import LandingFooter from '../landing/LandingFooter.astro';
-import LocaleBanner from '../LocaleBanner.astro';
-import DocsDock from './DocsDock.astro';
-
-const { entry, hasSidebar, lang } = Astro.locals.starlightRoute;
-const footerLang = lang === 'en' || lang === 'ja' ? lang : 'zh-CN';
-const { title, description, hero } = entry.data;
+import Icon from '../landing/Icon.astro';
+import { getHomeCopy } from '../landing/home-copy';
+import LatestRelease from './LatestRelease.astro';
+import BlogIndex from './BlogIndex.astro';
+import { siteLanguage } from './docs-nav';
+const lang = siteLanguage(Astro.locals.starlightRoute.lang);
+const { nav, t, prefix } = getHomeCopy(lang);
+const path = Astro.url.pathname.slice(prefix.length);
+const index = path === '/changelogs/';
+const docs = path.startsWith('/docs/');
 ---
 
-<div class="docs-page">
-  <div class="docs-banner" data-docs-banner>
-    <LocaleBanner lang={footerLang} variant="docs" pathname={Astro.url.pathname} />
-    <slot name="header" />
-    {
-      !hero && (
-        <div class="lp-container docs-head">
-          <h1 id="_top">{title}</h1>
-          {description && <p>{description}</p>}
-        </div>
-      )
-    }
-  </div>
-  <div class:list={['lp-container', hasSidebar ? 'docs-layout' : 'docs-single']}>
-    <slot name="sidebar" />
-    <slot />
-  </div>
-  {hasSidebar && <div class="docs-scrim" data-docs-scrim aria-hidden="true"></div>}
+<slot name="header" />
+<div id="inside">
+  {path === '/blog/' ? (
+    <BlogIndex lang={lang} />
+  ) : path.startsWith('/changelogs/') ? (
+    <div class="wrap log">
+      <aside>
+        <h1 id="_top">{nav.changelogs}</h1>
+        <img src="/assets/backgrounds/cover3.webp" alt="" />
+        <a class="more" href={prefix + (index ? '/#download' : '/changelogs/')}>
+          {index
+            ? t('下载最新版', 'Get the latest version', '最新版をダウンロード')
+            : t('查看全部版本', 'All versions', '全バージョン')}
+          <Icon name="arrow" />
+        </a>
+      </aside>
+      <div
+        class:list={['timeline', index && 'history']}
+        style={{ '--latest': JSON.stringify(t('最新版', 'Latest', '最新版')) }}
+      >
+        <slot />
+        {index && <LatestRelease lang={lang} />}
+      </div>
+    </div>
+  ) : (
+    <div class:list={['wrap article', docs ? 'doc' : 'post']}>
+      {docs && <slot name="sidebar" />}
+      <slot />
+    </div>
+  )}
 </div>
-{hasSidebar && <DocsDock />}
-<LandingFooter lang={footerLang} />
-
-<script src="../../scripts/docs-shell.ts"></script>
+<LandingFooter lang={lang} />

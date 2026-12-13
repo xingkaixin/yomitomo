@@ -1,100 +1,93 @@
 ---
-import {
-  authorBlogUrl,
-  changelogsUrl,
-  englishAuthorBlogUrl,
-  englishChangelogsUrl,
-  githubUrl,
-  japaneseChangelogsUrl,
-  xUrl,
-  youtubeUrl,
-} from '../../site-links';
-
-type Props = {
-  lang?: 'zh-CN' | 'en' | 'ja';
-};
-
-const { lang = 'zh-CN' } = Astro.props;
-const isEnglish = lang === 'en';
-const isJapanese = lang === 'ja';
-const prefix = isEnglish ? '/en' : isJapanese ? '/ja' : '';
-const authorUrl = isEnglish || isJapanese ? englishAuthorBlogUrl : authorBlogUrl;
-const year = new Date().getFullYear();
-
-const links = [
-  { label: isEnglish ? 'Docs' : isJapanese ? 'ドキュメント' : '文档', href: `${prefix}/docs/` },
-  { label: isEnglish ? 'Blog' : isJapanese ? 'ブログ' : '博客', href: `${prefix}/blog/` },
+import { authorBlogUrl, englishAuthorBlogUrl, githubUrl, xUrl, youtubeUrl } from '../../site-links';
+import { getHomeCopy, type Lang } from './home-copy';
+import Icon from './Icon.astro';
+type Props = { lang: Lang };
+const { lang } = Astro.props;
+const { columns, resources, prefix, t, latestRelease } = getHomeCopy(lang);
+const directory = [
+  ...columns,
   {
-    label: isEnglish ? 'Release Notes' : isJapanese ? '更新履歴' : '更新日志',
-    href: isEnglish
-      ? englishChangelogsUrl
-      : isJapanese
-        ? japaneseChangelogsUrl
-        : changelogsUrl,
+    title: t('资源', 'Resources', 'リソース'),
+    links: [
+      ...resources.slice(0, 2),
+      { label: resources[2].label, href: latestRelease },
+      { label: 'GitHub', href: githubUrl },
+    ],
   },
 ];
-
-const finePrefix = isEnglish
-  ? `© ${year} YOMITOMO · MIT License · Built by `
-  : isJapanese
-    ? `© ${year} YOMITOMO · MITライセンス · 制作：`
-    : `© ${year} YOMITOMO · MIT 协议 · 由 `;
-const fineSuffix = isEnglish || isJapanese ? '' : ' 制作';
 ---
 
-<footer class="lp-footer">
-  <div class="lp-container">
-    <div class="row">
-      <a class="brand" href={isEnglish ? '/en/' : isJapanese ? '/ja/' : '/'}>
-        <img src="/assets/yomitomo-logo-96.webp" alt="" width="26" height="26" loading="lazy" decoding="async" />
-        Yomitomo
-      </a>
-      <div class="links">
-        <a
-          href={`${prefix}/#download`}
-          data-umami-event="download_section_click"
-          data-umami-event-language={lang}
-          data-umami-event-placement="footer"
-        >{isEnglish ? 'Download' : isJapanese ? 'ダウンロード' : '下载'}</a>
-        {links.map((link) => <a href={link.href}>{link.label}</a>)}
-        <span class="social-sep"></span>
-        <a
-          class="social"
-          href={githubUrl}
-          target="_blank"
-          rel="noopener"
-          aria-label="GitHub"
-          data-umami-event="github_click"
-          data-umami-event-language={lang}
-          data-umami-event-placement="footer-social"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.61 8.21 11.17.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.33-1.74-1.33-1.74-1.09-.73.08-.72.08-.72 1.2.08 1.84 1.21 1.84 1.21 1.07 1.8 2.81 1.28 3.5.98.11-.76.42-1.28.76-1.57-2.67-.3-5.47-1.31-5.47-5.84 0-1.29.47-2.35 1.24-3.18-.12-.3-.54-1.51.12-3.15 0 0 1.01-.32 3.3 1.21a11.6 11.6 0 0 1 3-.4c1.02 0 2.05.13 3 .4 2.29-1.53 3.3-1.21 3.3-1.21.66 1.64.24 2.85.12 3.15.77.83 1.24 1.89 1.24 3.18 0 4.54-2.81 5.54-5.49 5.83.43.37.81 1.1.81 2.22 0 1.6-.01 2.89-.01 3.28 0 .31.21.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"
-            ></path>
-          </svg>
+<footer class="site-footer">
+  <slot />
+  <div class="wrap">
+    <div class="directory">
+      <div>
+        <a class="brand" href={prefix + '/'}>
+          <img src="/assets/yomitomo-logo-96.webp" alt="" />
+          Yomitomo
         </a>
-        <a class="social" href={xUrl} target="_blank" rel="noopener" aria-label="X">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25h6.83l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
-            ></path>
-          </svg>
-        </a>
-        <a class="social" href={youtubeUrl} target="_blank" rel="noopener" aria-label="YouTube">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12z"
-            ></path>
-          </svg>
-        </a>
+        <p>
+          {t(
+            '免费开源的本地 AI 伴读应用',
+            'A free, open-source, local-first AI reader',
+            '無料で使えるオープンソースのローカル AI 読書アプリ',
+          )}
+        </p>
+        <div class="socials">
+          <a
+            aria-label="GitHub"
+            href={githubUrl}
+            data-umami-event="github_click"
+            data-umami-event-language={lang}
+            data-umami-event-placement="footer-social"
+          >
+            <Icon name="github" />
+          </a>
+          <a aria-label="X" href={xUrl}>
+            <Icon name="x" />
+          </a>
+          <a aria-label="YouTube" href={youtubeUrl}>
+            <Icon name="youtube" />
+          </a>
+        </div>
       </div>
+      {directory.map((column) => (
+        <div>
+          <h3>{column.title}</h3>
+          {column.links.map(({ href, label }) => (
+            <a
+              href={href}
+              data-umami-event={href === githubUrl ? 'github_click' : undefined}
+              data-umami-event-language={href === githubUrl ? lang : undefined}
+              data-umami-event-placement={href === githubUrl ? 'footer-resources' : undefined}
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      ))}
     </div>
-    <p class="fine">
-      {finePrefix}<a href={authorUrl} target="_blank" rel="noopener">XingKaiXin</a>{fineSuffix}
-    </p>
+    <div class="legal">
+      <span>
+        © {new Date().getFullYear()} Yomitomo　{t('由 ', 'Built by ', '制作：')}
+        <a href={prefix ? englishAuthorBlogUrl : authorBlogUrl}>XingKaiXin</a>
+        {t(' 制作　·　MIT 协议', ' · MIT License', ' · MITライセンス')}
+      </span>
+      <div>
+        <a href="/">中文</a>
+        <a href="/en/">English</a>
+        <a href="/ja/">日本語</a>
+      </div>
+      <button id="top">{t('回到顶部', 'Back to top', 'トップへ')} ↑</button>
+    </div>
   </div>
 </footer>
+<script>
+  document.getElementById('top')?.addEventListener('click', () =>
+    window.scrollTo({
+      top: 0,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    }),
+  );
+</script>

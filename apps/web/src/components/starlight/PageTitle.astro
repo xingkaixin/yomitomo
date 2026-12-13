@@ -1,3 +1,24 @@
 ---
-// PageFrame renders the title in the banner, above the three-column layout.
+import { getHomeCopy } from '../landing/home-copy';
+import { siteLanguage, groupFor } from './docs-nav';
+const { lang, entry } = Astro.locals.starlightRoute;
+const { t, prefix } = getHomeCopy(siteLanguage(lang));
+const path = Astro.url.pathname.slice(prefix.length);
+const blog = path.startsWith('/blog/');
 ---
+
+{path.startsWith('/changelogs/') ? (
+  path !== '/changelogs/' && <h2 class="version">v{entry.data.title}</h2>
+) : (
+  <>
+    <a class="crumb" href={prefix + (blog ? '/blog/' : '/docs/')}>
+      {blog
+        ? t('← 返回博客', '← Back to blog', '← ブログへ')
+        : t('使用文档', 'Documentation', 'ドキュメント')}
+    </a>
+    <h1 id="_top">{entry.data.title}</h1>
+    {blog && (
+      <img class="cover" alt="" src={`/assets/backgrounds/cover${groupFor(entry.id)}.webp`} />
+    )}
+  </>
+)}

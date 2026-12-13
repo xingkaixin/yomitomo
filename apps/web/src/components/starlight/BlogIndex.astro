@@ -1,0 +1,72 @@
+---
+import { getCollection } from 'astro:content';
+import { getHomeCopy, type Lang } from '../landing/home-copy';
+import Icon from '../landing/Icon.astro';
+import { blogGroups, groupFor } from './docs-nav';
+type Props = { lang: Lang };
+const { lang } = Astro.props;
+const { nav, t, prefix } = getHomeCopy(lang);
+const categories = [
+  t('深度阅读', 'Close reading', '精読'),
+  t('AI 伴读', 'AI reading', 'AI 読書'),
+  t('知识整理', 'Knowledge', '知識整理'),
+  t('数据与迁移', 'Data & migration', 'データ移行'),
+];
+const order = blogGroups.flat().map((slug) => (prefix + '/blog/scenarios/' + slug).slice(1));
+const posts = (
+  await getCollection(
+    'docs',
+    (entry) => !entry.data.draft && ('/' + entry.id).startsWith(prefix + '/blog/scenarios/'),
+  )
+).toSorted((a, b) => (order.indexOf(a.id) + 1 || Infinity) - (order.indexOf(b.id) + 1 || Infinity));
+---
+
+<main class="wrap posts">
+  <h1 id="_top">{nav.blog}</h1>
+  <div id="filters">
+    {[t('全部', 'All', 'すべて'), ...categories].map((category, i) => (
+      <button aria-pressed={i === 0}>
+        <span>{category}</span>
+      </button>
+    ))}
+  </div>
+  <div id="feed">
+    {posts.map(({ id, data }, i) => {
+      const group = groupFor(id);
+      return (
+        <a class={i === 0 ? 'headline' : 'row'} data-category={group} href={'/' + id + '/'}>
+          <img
+            src={`/assets/backgrounds/cover${group}.webp`}
+            alt=""
+            loading={i === 0 ? 'eager' : 'lazy'}
+          />
+          <small>{categories[group]}</small>
+          <div>
+            <h2>{data.title}</h2>
+            <p>{data.description}</p>
+            <strong class="more">
+              {t('阅读全文', 'Read article', '続きを読む')}
+              <Icon name="arrow" />
+            </strong>
+          </div>
+          <Icon name="arrow" />
+        </a>
+      );
+    })}
+  </div>
+</main>
+<script>
+  const filters = document.querySelectorAll('#filters button');
+  const posts = document.querySelectorAll<HTMLAnchorElement>('#feed a');
+  filters.forEach((filter, i) =>
+    filter.addEventListener('click', () => {
+      filters.forEach((button) => button.setAttribute('aria-pressed', String(button === filter)));
+      let first = true;
+      posts.forEach((post) => {
+        post.hidden = i > 0 && Number(post.dataset.category) !== i - 1;
+        post.className = first && !post.hidden ? 'headline' : 'row';
+        if (!post.hidden) first = false;
+      });
+    }),
+  );
+</script>

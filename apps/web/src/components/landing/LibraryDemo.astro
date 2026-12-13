@@ -1,0 +1,398 @@
+---
+import { getHomeCopy, type Lang } from './home-copy';
+import Icon from './Icon.astro';
+type Props = { lang: Lang };
+const { lang } = Astro.props;
+const { t, prefix } = getHomeCopy(lang);
+const library = t('阅读库', 'Library', 'ライブラリ');
+const sources = [
+  {
+    name: t('电子书', 'Ebooks', '電子書籍'),
+    note: t(
+      '支持 EPUB、AZW3 和 MOBI。打开任意一本，接着上次的进度往下读。',
+      'Pick up any EPUB, AZW3 or MOBI book where you left off.',
+      'EPUB、AZW3、MOBI の本を前回の続きから読めます。',
+    ),
+  },
+  {
+    name: 'PDF',
+    note: t(
+      '保留论文原有的版式，划线与讨论都能定位到原文。',
+      'Keep the original layout and jump from a discussion back to the passage.',
+      '元のレイアウトを保ち、ハイライトや対話から原文に戻れます。',
+    ),
+  },
+  {
+    name: t('网页', 'Web', 'ウェブ'),
+    note: t(
+      '粘贴文章链接，把正文存到本机，随时回来读。',
+      'Paste a URL and save the article on your device for later.',
+      'リンクを貼って本文を手元に保存。いつでも読み返せます。',
+    ),
+  },
+  {
+    name: t('微信读书', 'WeRead', 'WeRead'),
+    note: t(
+      '用自己的微信读书 API Key，同步书籍、进度、划线和想法。',
+      'Sync books, progress, highlights and notes with your WeRead API key.',
+      'WeRead API キーで書籍、進捗、ハイライト、メモを同期します。',
+    ),
+  },
+];
+const books: [string, string, number, string, string][][] = [
+  [
+    [
+      t('瓦尔登湖', 'Walden', '森の生活'),
+      t('亨利·梭罗', 'Henry Thoreau', 'ソロー'),
+      62,
+      t('湖畔的四季', 'Seasons', '湖畔の四季'),
+      t(
+        '我为什么总把独处和孤独混在一起？',
+        'Why do I confuse solitude with loneliness?',
+        '一人でいることと孤独をなぜ混同するのだろう？',
+      ),
+    ],
+    [
+      t('傲慢与偏见', 'Pride and Prejudice', '高慢と偏見'),
+      t('简·奥斯汀', 'Jane Austen', 'ジェイン・オースティン'),
+      38,
+      t('第二十三章', 'Chapter 23', '第23章'),
+      t(
+        '先入为主的判断，究竟遮住了哪些细节？',
+        'What did first impressions hide?',
+        '先入観で何を見落とした？',
+      ),
+    ],
+    [
+      t('论语', 'Analects', '論語'),
+      t('孔子', 'Confucius', '孔子'),
+      81,
+      t('学而第一', 'Book I', '学而第一'),
+      t(
+        '我想再读一遍关于“习”的那句话。',
+        'I want to reread that line about practice.',
+        '「習う」の一文を読み返したい。',
+      ),
+    ],
+    [
+      t('物种起源', 'On the Origin of Species', '種の起源'),
+      t('查尔斯·达尔文', 'Charles Darwin', 'ダーウィン'),
+      24,
+      t('生存斗争', 'Struggle for existence', '生存競争'),
+      t(
+        '适应环境和改变环境，可以同时发生吗？',
+        'Can we adapt to an environment while changing it?',
+        '環境に適応しながら環境を変えられる？',
+      ),
+    ],
+  ],
+  [
+    [
+      'Attention Is All You Need',
+      'Vaswani et al.',
+      52,
+      'Self-Attention',
+      t(
+        '为什么模型需要知道词的位置？',
+        'Why does word position matter?',
+        'なぜ単語の位置が重要なのか？',
+      ),
+    ],
+    [
+      'The Bitter Lesson',
+      'Richard Sutton',
+      86,
+      'General Methods',
+      t(
+        '哪些经验可以跨任务复用？',
+        'What carries over between tasks?',
+        '別の課題にも使える経験は？',
+      ),
+    ],
+    [
+      'Deep Residual Learning',
+      'He et al.',
+      32,
+      'Residual Learning',
+      t(
+        '一条捷径，如何让深层网络更容易训练？',
+        'How do shortcuts help training?',
+        '近道で学習が楽になるのはなぜ？',
+      ),
+    ],
+  ],
+  [
+    [
+      t('慢读的理由', 'Why Read Slowly', 'ゆっくり読む理由'),
+      t('林见', 'Lin Jian', '林見'),
+      76,
+      t('阅读与判断', 'Judgment', '判断'),
+      t(
+        '如果当时想错了，这句话还值得记吗？',
+        'If I was wrong, is this worth keeping?',
+        '間違っていても残す価値はある？',
+      ),
+    ],
+    [
+      'As We May Think',
+      'Vannevar Bush',
+      42,
+      'Memex',
+      t(
+        '沿着一条线索往回找，比记住分类更容易。',
+        'Following a trail is easier than memorizing categories.',
+        '分類を覚えるより、手がかりをたどる方が簡単だ。',
+      ),
+    ],
+    [
+      'A Mathematician’s Lament',
+      'Paul Lockhart',
+      26,
+      'Mathematics and Culture',
+      t(
+        '从问题本身开始，会不会更有趣？',
+        'What if we start with the question?',
+        '問いから始めてみたら？',
+      ),
+    ],
+  ],
+  [
+    [
+      t('人间词话', 'Poetic Remarks', '人間詞話'),
+      t('王国维', 'Wang Guowei', '王国維'),
+      85,
+      t('上卷', 'Part I', '上巻'),
+      t(
+        '同一句词，换个时候读，心境就变了。',
+        'The same verse feels different today.',
+        '同じ詩でも時が変われば違って響く。',
+      ),
+    ],
+    [
+      t('边城', 'Border Town', '辺城'),
+      t('沈从文', 'Shen Congwen', '沈従文'),
+      54,
+      t('第十章', 'Chapter 10', '第10章'),
+      t(
+        '渡船在这里既连接两岸，也让人等候。',
+        'The ferry connects two banks and keeps people waiting.',
+        '渡し船は両岸をつなぎ、人を待たせる。',
+      ),
+    ],
+    [
+      t('小王子', 'The Little Prince', '星の王子さま'),
+      t('圣埃克苏佩里', 'Saint-Exupéry', 'サン＝テグジュペリ'),
+      71,
+      t('第二十一章', 'Chapter 21', '第21章'),
+      t(
+        '花在一朵花上的时间，改变了它的分量。',
+        'Time spent on a flower changes its value.',
+        '花に費やした時間がその重みを変える。',
+      ),
+    ],
+    [
+      t('呐喊', 'Call to Arms', '吶喊'),
+      t('鲁迅', 'Lu Xun', '魯迅'),
+      31,
+      t('故乡', 'Hometown', '故郷'),
+      t(
+        '多年后回来，眼前的故乡与记忆有多远？',
+        'How far is home from what I remember?',
+        '今の故郷は記憶とどれだけ違うだろう？',
+      ),
+    ],
+  ],
+];
+---
+
+<section class="shelf wrap">
+  <div class="library">
+    <h2>
+      {t('想读的，', 'Your reading,', '読みたい本を')}
+      <br />
+      {t('都在这里', 'in one place', 'ひとつに')}
+    </h2>
+    <p class="lead">
+      {t(
+        '把不同来源的内容收进一个阅读库，划线和想法跟着原文走。',
+        'Keep everything in one library, with highlights and notes attached to the text.',
+        'さまざまな資料をまとめ、ハイライトもメモも原文と一緒に残せます。',
+      )}
+    </p>
+    <div id="sources">
+      {sources.map(({ name, note }, i) => (
+        <button data-note={note} aria-pressed={i === 0}>
+          {name}
+        </button>
+      ))}
+      <p>{sources[0].note}</p>
+    </div>
+    <a href={prefix + '/docs/library/'} class="more">
+      {t('查看导入指南', 'Import guide', '取り込みガイド')}
+      <Icon name="arrow" />
+    </a>
+  </div>
+  <div class="case">
+    <div
+      class="mock"
+      role="group"
+      aria-label={t('阅读库交互示例', 'Sample library', 'ライブラリの例')}
+    >
+      <div class="titlebar">
+        <i></i>
+        <i></i>
+        <i></i>
+        <b>Yomitomo</b>
+      </div>
+      <div id="shelves">
+        <div class="libhead">
+          <h3>{library}</h3>
+          <label id="findBook">
+            <Icon name="search" />
+            <input
+              type="search"
+              id="look"
+              placeholder={t('搜索书名或作者', 'Title or author', '書名・著者')}
+              aria-label={t('搜索示例书目', 'Search books', 'サンプルを検索')}
+            />
+          </label>
+          <button
+            id="view"
+            aria-label={t('列表视图', 'List view', 'リスト表示')}
+            aria-pressed="false"
+          >
+            <Icon name="list" />
+            <Icon name="grid" />
+          </button>
+        </div>
+        <div class="catalog">
+          {books.map((group, index) =>
+            group.map(([title, author, progress, part, note], i) => (
+              <button
+                hidden={index !== 0}
+                data-source={index}
+                data-part={part}
+                data-note={note}
+                style={`--n:${i}`}
+              >
+                <span class={`jacket j${(i + index) % 4}`}>
+                  <strong>{title}</strong>
+                  <i></i>
+                </span>
+                <span class="caption">
+                  <b>{title}</b>
+                  <small>{author}</small>
+                </span>
+                <span class="meter">
+                  <i style={{ width: progress + '%' }}></i>
+                </span>
+                <small>{progress}%</small>
+              </button>
+            )),
+          )}
+          <p hidden>
+            {t(
+              '没找到这本书，换个关键词试试。',
+              'No matches. Try another keyword.',
+              '一致する本が見つかりません。',
+            )}
+          </p>
+        </div>
+        <div class="libfoot">
+          <span aria-live="polite">
+            <span id="amount">
+              {sources[0].name}　·　{books[0].length}
+            </span>
+            {t(' 项', '', ' 件')}
+          </span>
+          <span>{t('慢读书单', 'Slow reading', 'じっくり読む本')}</span>
+        </div>
+      </div>
+      <div id="peek" hidden>
+        <button id="closebook">←　{library}</button>
+        <div>
+          <span class="jacket"></span>
+          <div>
+            <small></small>
+            <h3></h3>
+            <p></p>
+            <b>
+              {t('我的想法', 'My note', '私のメモ')}　·　<span></span>
+            </b>
+            <p></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  const sources = document.querySelectorAll<HTMLButtonElement>('#sources button');
+  const catalog = document.querySelector<HTMLElement>('.catalog')!;
+  const shelves = document.getElementById('shelves')!;
+  const books = catalog.querySelectorAll('button');
+  const view = document.getElementById('view')!;
+  const search = document.querySelector<HTMLInputElement>('#look')!;
+  const peek = document.getElementById('peek')!;
+  const back = document.getElementById('closebook')!;
+  let category = 0;
+  let selected: HTMLButtonElement | undefined;
+  function closeBook() {
+    peek.hidden = true;
+    shelves.inert = false;
+    selected?.focus({ preventScroll: true });
+    selected = undefined;
+  }
+  back.addEventListener('click', closeBook);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selected) closeBook();
+  });
+  books.forEach((book) =>
+    book.addEventListener('click', () => {
+      selected = book;
+      peek.querySelector('.jacket')!.replaceWith(book.querySelector('.jacket')!.cloneNode(true));
+      peek.querySelector('small')!.textContent =
+        sources[category].textContent + ' · ' + book.querySelector(':scope > small')!.textContent;
+      peek.querySelector('h3')!.textContent = book.querySelector('b')!.textContent;
+      peek.querySelector('p')!.textContent = book.querySelector('small')!.textContent;
+      peek.querySelector('b span')!.textContent = book.dataset.part!;
+      peek.querySelector('p:last-child')!.textContent = book.dataset.note!;
+      shelves.inert = true;
+      peek.hidden = false;
+      back.focus({ preventScroll: true });
+      const bounds = peek.getBoundingClientRect();
+      if (bounds.top < 76 || bounds.bottom > innerHeight) peek.scrollIntoView({ block: 'center' });
+    }),
+  );
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    let count = 0;
+    books.forEach((book) => {
+      book.hidden =
+        Number(book.dataset.source) !== category ||
+        !book.querySelector('.caption')!.textContent.toLowerCase().includes(term);
+      if (!book.hidden) count++;
+    });
+    catalog.querySelector('p')!.hidden = count > 0;
+    document.getElementById('amount')!.textContent =
+      sources[category].textContent + '　·　' + count;
+  }
+  view.addEventListener('click', () =>
+    view.setAttribute('aria-pressed', String(catalog.classList.toggle('list'))),
+  );
+  search.addEventListener('input', filter);
+  sources.forEach((source, index) =>
+    source.addEventListener('click', () => {
+      category = index;
+      document.querySelector<HTMLElement>('.mock')!.dataset.kind = ['epub', 'pdf', 'web', 'sync'][
+        index
+      ];
+      selected = undefined;
+      closeBook();
+      search.value = '';
+      sources.forEach((button) => button.setAttribute('aria-pressed', String(button === source)));
+      document.querySelector('#sources p')!.textContent = source.dataset.note!;
+      filter();
+    }),
+  );
+</script>

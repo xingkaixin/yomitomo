@@ -1,18 +1,6 @@
 ---
-import LandingMasthead from '../landing/LandingMasthead.astro';
-import '../../styles/landing.css';
-
-const path = Astro.url.pathname;
-const routeLang = Astro.locals.starlightRoute.lang;
-const lang = routeLang === 'en' || routeLang === 'ja' ? routeLang : 'zh-CN';
-const normalized = path.replace(/^\/(?:en|ja)/, '');
-const active = normalized.startsWith('/blog')
-  ? 'blog'
-  : normalized.startsWith('/changelogs')
-    ? 'changelogs'
-    : normalized.startsWith('/docs')
-      ? 'docs'
-      : undefined;
+import HomeNav from '../landing/HomeNav.astro';
+import { siteLanguage } from './docs-nav';
 ---
 
-<LandingMasthead lang={lang} active={active} />
+<HomeNav lang={siteLanguage(Astro.locals.starlightRoute.lang)} />

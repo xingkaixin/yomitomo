@@ -1,91 +1,163 @@
-import { enableTouchActiveStates, setupFoldableBar, setupSafariTopStrip } from './bottom-bar';
-
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const canHover = window.matchMedia('(hover: hover)').matches;
-
-function pressOnly(buttons: Iterable<HTMLElement>, active: HTMLElement) {
-  for (const button of buttons) {
-    button.classList.toggle('is-on', button === active);
-    button.setAttribute('aria-pressed', String(button === active));
+const get = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+const all = (selector: string) => document.querySelectorAll<HTMLElement>(selector);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const copyLink = get('#copyLink');
+copyLink.addEventListener('click', async () => {
+  const url = copyLink.dataset.url!;
+  try {
+    await navigator.clipboard.writeText(url);
+    copyLink.textContent = copyLink.dataset.copied!;
+  } catch {
+    const link = document.createElement('a');
+    link.className = 'phone cta';
+    link.href = url;
+    link.textContent = url.replace('https://', '');
+    copyLink.replaceWith(link);
   }
-}
+});
+const bunny = get('#bunny');
+const greetings = JSON.parse(bunny.dataset.greetings!) as string[];
+let hello = 0;
+let timer: number;
+bunny.addEventListener('click', () => {
+  get('#bunny span').textContent = greetings[hello++ % greetings.length];
+  bunny.classList.add('talk');
+  clearTimeout(timer);
+  timer = window.setTimeout(() => bunny.classList.remove('talk'), 2600);
+});
+const players = all('.people button');
+const answer = get('#answer');
+players.forEach((player, i) =>
+  player.addEventListener('click', () => {
+    answer.style.setProperty('--point', 12 + 15.2 * i + '%');
+    players.forEach((button) => button.setAttribute('aria-pressed', String(button === player)));
+    const quote = document.createElement('q');
+    quote.textContent = player.dataset.answer!;
+    answer.replaceChildren(quote);
+  }),
+);
 
-function setupCompanions() {
-  const people = [...document.querySelectorAll<HTMLElement>('[data-person]')];
-  const notes = [...document.querySelectorAll<HTMLElement>('.say .note')];
-  for (const person of people) {
-    person.addEventListener('click', () => {
-      pressOnly(people, person);
-      for (const note of notes) {
-        const active = note.dataset.k === person.dataset.person;
-        note.classList.toggle('is-active', active);
-        if (active) note.removeAttribute('aria-hidden');
-        else note.setAttribute('aria-hidden', 'true');
-      }
+const story = get('.story'),
+  demo = get('.demo'),
+  scene = get('.scene');
+// Fractions of the sticky scroll distance where each page has settled.
+const stops = [0.285, 0.49, 0.705, 0.95];
+const blocks = all('#chapters button');
+function goStep(i: number) {
+  if (reduce.matches) {
+    selectStep(i);
+    window.scrollTo({
+      top: story.offsetTop + (story.offsetHeight - innerHeight) / 2,
+      behavior: 'instant',
     });
+    return;
   }
+  window.scrollTo({
+    top: story.offsetTop + (story.offsetHeight - scene.offsetHeight) * stops[i],
+    behavior: 'smooth',
+  });
 }
+blocks.forEach((b, i) => b.addEventListener('click', () => goStep(i)));
+get('.down').addEventListener('click', (e) => {
+  e.preventDefault();
+  goStep(0);
+});
+get('.binding').addEventListener('click', () => goStep(0));
+get('#takeNote').addEventListener('click', () => goStep(1));
+get('#ask').addEventListener('click', () => goStep(2));
+get('#invite').addEventListener('click', () => goStep(2));
+get('#backline').addEventListener('click', () => goStep(0));
 
-function setupFloatingNav() {
-  const stage = document.querySelector('[data-hero-stage]');
-  const nav = document.querySelector('[data-home-nav]');
-  if (!stage || !nav) return;
-  const desktopNav = window.matchMedia('(min-width: 641px)');
-  const sync = () =>
-    nav.classList.toggle('is-float', desktopNav.matches && stage.getBoundingClientRect().top <= 0);
-  window.addEventListener('scroll', sync, { passive: true });
-  desktopNav.addEventListener('change', sync);
-  sync();
+const clip = (x: number) => Math.min(1, Math.max(0, x));
+let last = -1,
+  requested = false;
+function selectStep(n: number) {
+  if (last === n) return;
+  last = n;
+  blocks.forEach((b, i) => b.setAttribute('aria-pressed', String(n === i)));
+  demo.dataset.step = String(n);
 }
-
-function setupBento() {
-  if (reducedMotion) return;
-  const playingUntil = new WeakMap<HTMLElement, number>();
-  let nextAt = 0;
-
-  const setState = (tile: HTMLElement, ...states: string[]) => {
-    tile.classList.remove('hold', 'seen', 'play', 'blur');
-    tile.classList.add(...states);
-  };
-  const play = (tile: HTMLElement) => {
-    playingUntil.set(tile, performance.now() + 3000);
-    setState(tile, 'seen', 'play');
-  };
-  const replay = (tile: HTMLElement) => {
-    if (performance.now() < (playingUntil.get(tile) ?? 0)) return;
-    playingUntil.set(tile, performance.now() + 3200);
-    setState(tile, 'seen', 'play', 'blur');
-    window.setTimeout(() => {
-      setState(tile, 'seen', 'blur');
-      // Two frames so the removed animation commits before it is re-added.
-      requestAnimationFrame(() => requestAnimationFrame(() => setState(tile, 'seen', 'play')));
-    }, 160);
-  };
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        const now = performance.now();
-        nextAt = Math.max(now + 200, nextAt + 250);
-        window.setTimeout(() => play(entry.target as HTMLElement), nextAt - now);
-      }
-    },
-    { threshold: 0.7 },
+function frame() {
+  requested = false;
+  const motion = !reduce.matches;
+  const y = scrollY,
+    h = innerHeight;
+  const t = clip(y / story.offsetTop);
+  get('.panorama').style.transform = motion
+    ? `translateY(${t * 19}%) scale(${1 + t * 0.065})`
+    : 'none';
+  get('#bunny').style.transform = motion ? `translateY(${t * 42}%)` : 'none';
+  get('.intro').style.transform = motion ? `translateY(${t * -55}px)` : 'none';
+  get('.intro').style.opacity = String(motion ? clip(1 - t * 2.1) : 1);
+  const distance = story.offsetHeight - scene.offsetHeight;
+  const p = clip((y - story.offsetTop) / Math.max(1, distance));
+  const entry = (h - story.getBoundingClientRect().top) / h;
+  const mobile = get('.compactQuote').offsetWidth > 0;
+  const opened = motion ? clip((entry - 0.97) / 0.46) : 1;
+  const angle = opened * opened * (3 - 2 * opened);
+  get('.turn').style.transform = `rotateY(${-180 * angle}deg)`;
+  demo.style.transform = motion
+    ? `translateX(${mobile ? 0 : -25 * (1 - angle)}%) rotate(${-7 * (1 - angle)}deg)`
+    : 'none';
+  get('#chapters').style.opacity = String(clip((opened - 0.75) * 4));
+  get('#chapters').inert = opened < 0.75;
+  get('.rightPage').inert = opened < 0.6;
+  get('.binding').inert = opened > 0.5;
+  if (motion || last < 0) selectStep(p < 0.39 ? 0 : p < 0.59 ? 1 : p < 0.82 ? 2 : 3);
+  const line = motion ? clip((entry - 1.43) / 0.235) : 1;
+  const marks = mobile ? all('.compactQuote mark') : all('.passage span');
+  marks.forEach((s, i) =>
+    s.style.setProperty('--linecut', 100 * clip(marks.length * line - i) + '%'),
   );
+  const current = marks[line < 0.5 ? 0 : 1];
+  const pencil = mobile ? get('.miniPencil') : get('.leftPage .pencil');
+  const x =
+    current.offsetLeft + current.offsetWidth * clip(line * marks.length - (line < 0.5 ? 0 : 1));
+  const top = current.offsetTop + current.offsetHeight;
+  pencil.style.transform = `translate3d(${x}px,${top}px,0) rotate(${-39 + Math.sin(line * 21) * 2}deg)`;
+  pencil.style.opacity = String(motion ? clip((entry - 1.41) * 40) * clip((1.78 - entry) * 13) : 0);
+  const spread = motion ? clip((h - get('.people').getBoundingClientRect().top) / (0.46 * h)) : 1;
+  players.forEach((el, i) => {
+    const d = mobile ? (i % 3) - 1 : i - 2.5;
+    const k = clip(spread * 1.28 - 0.05 * i);
+    el.style.transform = `translate(${-d * (1 - k) * 88}%,${d * d * k * 1.85 + (1 - k) * 18}%) rotate(${d * (mobile ? 5 : 4) * k}deg)`;
+  });
+  const lift = motion ? clip((y + h - get('.case').offsetTop) / (0.48 * h)) : 1;
+  get('.case').style.transform =
+    `perspective(1100px) rotateY(${(1 - lift) * -25}deg) rotateX(${(1 - lift) * 12}deg) translateY(${(1 - lift) * 32}px)`;
+  all('.catalog button').forEach((item) => {
+    const i = Number(item.style.getPropertyValue('--n'));
 
-  for (const tile of document.querySelectorAll<HTMLElement>('[data-tile]')) {
-    setState(tile, 'hold');
-    observer.observe(tile);
-    tile.addEventListener('focus', () => replay(tile));
-    if (canHover) tile.addEventListener('mouseenter', () => replay(tile));
+    const k = motion ? clip(lift * 1.45 - i * 0.12) : 1;
+    item.style.transform = `translate(${(1 - k) * (1.5 - i) * 65}%,${(1 - k) * 60}%) rotate(${(i - 2) * (1 - k) * 10}deg)`;
+  });
+  const guideEntry = h - get('#reading').getBoundingClientRect().top;
+  all('.feature').forEach((card, i) => {
+    const delay = mobile ? card.offsetTop : i * 38;
+    const k = motion ? clip((guideEntry - delay) / (h * 0.5)) : 1;
+    card.style.transform = `translate(${mobile ? 0 : (1 - i) * (1 - k) * 84}%,${(1 - k) * 45}%) rotate(${[-4, 2.5, -3][i] * k}deg)`;
+  });
+  const end = clip((h - get('#download').getBoundingClientRect().top) / h);
+  get('.evening').style.transform = motion ? `translateY(${(end - 1) * 14}%)` : 'none';
+}
+function queue() {
+  if (!requested) {
+    requested = true;
+    requestAnimationFrame(frame);
   }
 }
-
-enableTouchActiveStates();
-setupSafariTopStrip();
-setupFoldableBar(document.querySelector<HTMLElement>('[data-fold-bar]'));
-setupCompanions();
-setupFloatingNav();
-setupBento();
+addEventListener('scroll', queue, { passive: true });
+addEventListener('resize', queue);
+reduce.addEventListener('change', queue);
+const observer = new IntersectionObserver(
+  (entries) =>
+    entries.forEach((e) => {
+      if (e.isIntersecting) {
+        e.target.classList.add('show');
+        observer.unobserve(e.target);
+      }
+    }),
+  { threshold: 0.12 },
+);
+all('.final').forEach((el) => observer.observe(el));
+frame();

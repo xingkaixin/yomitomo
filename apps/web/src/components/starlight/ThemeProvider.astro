@@ -1,3 +1,7 @@
 <script is:inline>
   document.documentElement.dataset.theme = 'light';
+  try {
+    if (localStorage.getItem('yomitomo-theme') === 'dark')
+      document.documentElement.dataset.theme = 'dark';
+  } catch {}
 </script>
