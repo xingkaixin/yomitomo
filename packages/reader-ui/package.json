@@ -45,6 +45,7 @@
     "@base-ui/react": "catalog:",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
+    "@tanstack/react-hotkeys": "catalog:",
     "@yomitomo/core": "workspace:*",
     "@yomitomo/shared": "workspace:*",
     "react": "catalog:"
