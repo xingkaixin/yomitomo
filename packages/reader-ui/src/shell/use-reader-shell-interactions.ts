@@ -7,8 +7,8 @@ import type {
   ReaderChatActivationSource,
   SelectionAction,
 } from './reader-app-view-types';
-import { selectionActionShortcut } from '../reader-shortcuts';
-import { useEventListener } from '../hooks/use-event-listener';
+import { useHotkey, useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { selectionActionHotkeys } from '../reader-shortcuts';
 
 const activeAnnotationPreserveSelector = [
   'button',
@@ -98,49 +98,66 @@ export function useReaderShellInteractions({
     clearActiveAnnotation();
   }, [activeId, visibleAnnotationIds]);
 
-  useEventListener(onOpenSearch ? window : null, 'keydown', (event) => {
-    if (!readerSearchShortcut(event)) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    onOpenSearch?.();
-  });
-
-  useEventListener(selectionAction && !composer ? window : null, 'keydown', (event) => {
-    if (!selectionAction || event.defaultPrevented) return;
-    if (isEditableKeyboardTarget(event.target)) return;
-
-    const shortcut = selectionActionShortcut(event, selectionActionShortcuts);
-    if (!shortcut) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    if (shortcut === 'copy') {
-      void onCopySelection(selectionAction);
-      return;
-    }
-    if (shortcut === 'ask' && onAskSelection) {
-      onAskSelection(selectionAction, 'keyboard');
-      return;
-    }
-    onOpenComposer(selectionAction);
-  });
-
-  useEventListener(
-    onOpenReaderChat && onCloseReaderChat && !selectionAction && !composer ? window : null,
-    'keydown',
-    (event) => {
-      if (!readerChatShortcut(event)) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-      if (readerChatOpen) {
-        onCloseReaderChat?.('keyboard');
-        return;
-      }
-      onOpenReaderChat?.('keyboard');
+  useHotkey(
+    'Mod+F',
+    () => {
+      onOpenSearch?.();
+    },
+    {
+      enabled: Boolean(onOpenSearch),
+      ignoreDefaultPrevented: true,
     },
   );
+
+  const selectionHotkeys = selectionActionHotkeys(selectionActionShortcuts);
+  const singleKeyHotkeys: UseHotkeyDefinition[] =
+    selectionAction && !composer
+      ? [
+          {
+            hotkey: selectionHotkeys.copy,
+            callback: (event) => {
+              if (event.repeat) return;
+              void onCopySelection(selectionAction);
+            },
+          },
+          {
+            hotkey: selectionHotkeys.annotate,
+            callback: (event) => {
+              if (event.repeat) return;
+              onOpenComposer(selectionAction);
+            },
+          },
+          ...(onAskSelection
+            ? [
+                {
+                  hotkey: selectionHotkeys.ask,
+                  callback: (event: KeyboardEvent) => {
+                    if (event.repeat) return;
+                    onAskSelection(selectionAction, 'keyboard');
+                  },
+                },
+              ]
+            : []),
+        ]
+      : onOpenReaderChat && onCloseReaderChat && !selectionAction && !composer
+        ? [
+            {
+              hotkey: 'Q',
+              callback: (event) => {
+                if (event.repeat) return;
+                if (readerChatOpen) {
+                  onCloseReaderChat('keyboard');
+                  return;
+                }
+                onOpenReaderChat('keyboard');
+              },
+            },
+          ]
+        : [];
+
+  useHotkeys(singleKeyHotkeys, {
+    ignoreDefaultPrevented: true,
+  });
 
   const toggleSettings = React.useCallback(() => {
     onToggleSettings();
@@ -196,39 +213,4 @@ export function useReaderShellInteractions({
     handleReaderPointerDownCapture,
     toggleSettings,
   };
-}
-
-function readerSearchShortcut(event: KeyboardEvent) {
-  if (
-    event.defaultPrevented ||
-    event.isComposing ||
-    event.altKey ||
-    event.shiftKey ||
-    event.key.toUpperCase() !== 'F'
-  ) {
-    return false;
-  }
-  return (event.metaKey || event.ctrlKey) && !(event.metaKey && event.ctrlKey);
-}
-
-function readerChatShortcut(event: KeyboardEvent) {
-  if (
-    event.defaultPrevented ||
-    event.repeat ||
-    event.isComposing ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.key.toUpperCase() !== 'Q'
-  ) {
-    return false;
-  }
-  return !isEditableKeyboardTarget(event.target);
-}
-
-function isEditableKeyboardTarget(target: EventTarget | null) {
-  return (
-    target instanceof Element &&
-    Boolean(target.closest('input,textarea,select,[contenteditable="true"]'))
-  );
 }

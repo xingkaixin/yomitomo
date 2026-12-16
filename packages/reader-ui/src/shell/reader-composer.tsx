@@ -8,8 +8,8 @@ import {
 } from '../shared/reader-component-primitives';
 import { FloatingComposer } from '../shared/floating-composer';
 import type { PendingComposer } from '../reader-types';
+import { useHotkey } from '@tanstack/react-hotkeys';
 import { useCompositionSubmit } from '../use-composition-submit';
-import { useEventListener } from '../hooks/use-event-listener';
 import type { ReaderUiLabels } from './reader-app-view-types';
 import { defaultReaderUiLabels } from './reader-app-view-types';
 
@@ -132,12 +132,16 @@ export function Composer({
     [composer, phase],
   );
 
-  useEventListener(interactive ? window : null, 'keydown', (event) => {
-    if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing) return;
-    event.preventDefault();
-    event.stopPropagation();
-    onCancel();
-  });
+  useHotkey(
+    'Escape',
+    () => {
+      onCancel();
+    },
+    {
+      enabled: interactive,
+      ignoreDefaultPrevented: true,
+    },
+  );
 
   function save() {
     if (!interactive) return;
