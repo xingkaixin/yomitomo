@@ -1,20 +1,49 @@
-import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
+import { useHotkeys } from '@tanstack/react-hotkeys';
 
 export type ReaderPageTurnDirection = 'left' | 'right';
 
 export function useReaderPageTurnKeys({
+  allowFocusedButton = false,
   enabled = true,
   onTurnPage,
 }: {
+  allowFocusedButton?: boolean;
   enabled?: boolean;
   onTurnPage: (direction: ReaderPageTurnDirection) => void;
 }) {
-  useEventListener(enabled ? window : null, 'keydown', (event) => {
-    const direction = readerPageTurnDirectionFromKeyboardEvent(event);
-    if (!direction) return;
+  const handleTurnPage = (direction: ReaderPageTurnDirection, event: KeyboardEvent) => {
+    if (!allowFocusedButton && isButtonKeyboardEvent(event)) return;
     event.preventDefault();
     onTurnPage(direction);
-  });
+  };
+
+  useHotkeys(
+    [
+      { hotkey: 'ArrowLeft', callback: (event) => handleTurnPage('left', event) },
+      { hotkey: 'ArrowRight', callback: (event) => handleTurnPage('right', event) },
+    ],
+    {
+      enabled,
+      ignoreDefaultPrevented: true,
+      preventDefault: false,
+      stopPropagation: false,
+      target: typeof window === 'undefined' ? null : window,
+    },
+  );
+}
+
+function isButtonKeyboardEvent(event: KeyboardEvent) {
+  return (
+    matchesKeyboardTargetSelector(event.target, 'button') ||
+    (typeof document !== 'undefined' &&
+      matchesKeyboardTargetSelector(document.activeElement, 'button'))
+  );
+}
+
+function matchesKeyboardTargetSelector(target: EventTarget | null, selector: string) {
+  if (!target || !('closest' in target)) return false;
+  const closest = (target as { closest?: (selector: string) => Element | null }).closest;
+  return typeof closest === 'function' && Boolean(closest.call(target, selector));
 }
 
 export function readerPageTurnDirectionFromKey(key: string): ReaderPageTurnDirection | null {
@@ -35,13 +64,8 @@ export function readerPageTurnDirectionFromKeyboardEvent(
 }
 
 export function isEditableKeyboardTarget(target: EventTarget | null) {
-  if (!target || !('closest' in target)) return false;
-  const closest = (target as { closest?: (selector: string) => Element | null }).closest;
-  if (typeof closest !== 'function') return false;
-  return Boolean(
-    closest.call(
-      target,
-      'input, textarea, select, button, [contenteditable=""], [contenteditable="true"], [role="textbox"]',
-    ),
+  return matchesKeyboardTargetSelector(
+    target,
+    'input, textarea, select, button, [contenteditable=""], [contenteditable="true"], [role="textbox"]',
   );
 }

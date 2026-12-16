@@ -1,8 +1,8 @@
 import { lazy, Suspense, useReducer, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopStore } from '@yomitomo/shared';
+import { useHotkey } from '@tanstack/react-hotkeys';
 import { getShortcutModifier } from '@yomitomo/reader-ui/reader-shortcuts';
-import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
 import { rendererStoreForAppLockState } from '../../../app-store';
 import { desktopIpcErrorRetryAfterMs, isDesktopIpcErrorLike } from '../../../ipc-errors';
 import { playAppSoundEffect } from '../sound/app-sound-effects';
@@ -75,16 +75,16 @@ export function useAppLockController({
   );
   const shortcutLabel = `${getShortcutModifier()}+L`;
 
-  useEventListener(
-    enabled && !locked ? window : null,
-    'keydown',
+  useHotkey(
+    'Mod+L',
     (event) => {
-      if (!isAppLockShortcutEvent(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.repeat) return;
       void lockApp();
     },
-    { capture: true },
+    {
+      capture: true,
+      enabled: enabled && !locked,
+    },
   );
 
   async function lockApp() {
@@ -188,18 +188,6 @@ function appLockReducer(state: AppLockState, event: AppLockEvent): AppLockState 
     case 'unlocked':
       return { ...state, error: '', pin: '', step: 'slide', verifying: false };
   }
-}
-
-function isAppLockShortcutEvent(event: KeyboardEvent) {
-  const key = event.key.toLowerCase();
-  if (key !== 'l' || event.altKey || event.shiftKey || event.repeat) return false;
-  return desktopPlatform() === 'darwin'
-    ? event.metaKey && !event.ctrlKey
-    : event.ctrlKey && !event.metaKey;
-}
-
-function desktopPlatform() {
-  return getDesktopApi().platform;
 }
 
 function digitsOnly(value: string) {

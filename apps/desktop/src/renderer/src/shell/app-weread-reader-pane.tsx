@@ -2,9 +2,8 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowExpand01Icon, Cancel01Icon } from '@hugeicons/core-free-icons';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
 import { getDesktopApi } from './app-desktop-api';
-import { readerPageTurnDirectionFromKey } from './use-reader-page-turn-keys';
+import { useReaderPageTurnKeys } from './use-reader-page-turn-keys';
 import { readerTransitionIdle } from '../reading-library/reader-open-transition';
 
 export type WeReadReaderMode = 'full' | 'compact';
@@ -68,7 +67,14 @@ export function WeReadReaderCompact({
 }) {
   const { t } = useTranslation();
   const trackBounds = useReaderBounds(true, obscured);
-  useEventListener(obscured ? null : window, 'keydown', turnReaderPageFromKey);
+  useReaderPageTurnKeys({
+    // 划线行和章节都是按钮，点过之后焦点停在按钮上；按钮不用左右键，这里仍交给小窗翻页。
+    allowFocusedButton: true,
+    enabled: !obscured,
+    onTurnPage: (direction) => {
+      void getDesktopApi().weRead.turnReaderPage(direction);
+    },
+  });
   return (
     <div
       className="weread-reader-compact"
@@ -97,24 +103,6 @@ export function WeReadReaderCompact({
       <div className="weread-reader-compact-view" ref={trackBounds} />
     </div>
   );
-}
-
-// 划线行和章节都是按钮，点过之后焦点停在按钮上；按钮不用左右键，这里仍交给小窗翻页。
-function turnReaderPageFromKey(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-  const target = event.target;
-  if (
-    target instanceof Element &&
-    target.closest(
-      'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"]',
-    )
-  ) {
-    return;
-  }
-  const direction = readerPageTurnDirectionFromKey(event.key);
-  if (!direction) return;
-  event.preventDefault();
-  void getDesktopApi().weRead.turnReaderPage(direction);
 }
 
 const COMPACT_DRAG_MARGIN = 16;

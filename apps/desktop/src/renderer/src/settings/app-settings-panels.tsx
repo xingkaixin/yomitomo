@@ -17,8 +17,8 @@ import {
   Upload01Icon,
 } from '@hugeicons/core-free-icons';
 import React, { useReducer } from 'react';
+import { useHotkeyRecorder } from '@tanstack/react-hotkeys';
 import { useQuery } from '@tanstack/react-query';
-import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
 import type {
   AppSettingsPatch,
   ResolvedAppSettings,
@@ -264,22 +264,11 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
     [settingsDraft.selectionActionShortcuts],
   );
 
-  useEventListener(
-    recordingAction ? window : null,
-    'keydown',
-    (event) => {
+  const recorder = useHotkeyRecorder({
+    validate: (recorded) => Boolean(normalizeSelectionActionShortcutKey(recorded, '')),
+    onRecord: (recorded) => {
       if (!recordingAction) return;
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (event.key === 'Escape') {
-        finishRecording();
-        return;
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      const key = normalizeSelectionActionShortcutKey(event.key, '');
+      const key = normalizeSelectionActionShortcutKey(recorded, '');
       if (!key) return;
 
       const nextDraft = {
@@ -300,8 +289,14 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
       }
       finishRecording();
     },
-    { capture: true },
-  );
+    onCancel: finishRecording,
+    onClear: finishRecording,
+  });
+
+  function startRecording(action: SelectionShortcutAction) {
+    dispatch({ type: 'recordingStarted', action });
+    recorder.startRecording();
+  }
 
   function finishRecording() {
     dispatch({ type: 'recordingFinished' });
@@ -309,6 +304,10 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
   }
 
   function resetSelectionShortcut(action: SelectionShortcutAction) {
+    if (recordingAction) {
+      recorder.stopRecording();
+      finishRecording();
+    }
     const nextDraft = {
       ...settingsDraft,
       selectionActionShortcuts: {
@@ -435,7 +434,7 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
                 className={recording ? 'settings-key-button is-recording' : 'settings-key-button'}
                 type="button"
                 aria-label={t('settings.shortcuts.setShortcut', { label: rowLabel })}
-                onClick={() => dispatch({ type: 'recordingStarted', action: row.action })}
+                onClick={() => startRecording(row.action)}
               >
                 <Kbd className="settings-keycap">{recording ? '...' : key}</Kbd>
                 <span>
