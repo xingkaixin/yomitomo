@@ -233,8 +233,8 @@ export function useFoliateInputBridge({
             return;
           }
           if (event.defaultPrevented || isEditableKeyboardTarget(event.target)) return;
-          // Keys pressed inside the section iframe never reach the host window, where the reader's
-          // own shortcuts listen.
+          // Keys pressed inside the section iframe never reach the host document, where the
+          // reader's own shortcuts listen.
           const forwarded = new KeyboardEvent('keydown', {
             key: event.key,
             code: event.code,
@@ -243,9 +243,11 @@ export function useFoliateInputBridge({
             altKey: event.altKey,
             shiftKey: event.shiftKey,
             repeat: event.repeat,
+            isComposing: event.isComposing,
+            bubbles: true,
             cancelable: true,
           });
-          if (!window.dispatchEvent(forwarded)) event.preventDefault();
+          if (!document.dispatchEvent(forwarded)) event.preventDefault();
         };
 
         doc.addEventListener('mousedown', handleMouseDown, true);

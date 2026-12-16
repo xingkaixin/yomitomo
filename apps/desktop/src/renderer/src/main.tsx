@@ -9,7 +9,7 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AppSettingsPatch, DesktopStore } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
-import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
+import { HotkeysProvider, useHotkey } from '@tanstack/react-hotkeys';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 
 import {
@@ -75,7 +75,7 @@ import { AppUpdateCard } from './shell/app-update-card';
 import { useAppUpdateState } from './shell/use-app-update-state';
 import { ensureAppI18nLanguage, initializeAppI18n } from './i18n/app-i18n';
 import { readCachedUiLanguage } from './i18n/app-language-cache';
-import { getShortcutModifier } from '@yomitomo/reader-ui/reader-shortcuts';
+import { getShortcutModifier, resolveHotkeyPlatform } from '@yomitomo/reader-ui/reader-shortcuts';
 import { Kbd } from './components/ui/kbd';
 import { AppIslandHost } from './shell/app-island-host';
 import {
@@ -162,17 +162,16 @@ function ReadyApp({
   const sidebar = useAppSidebar();
 
   useMountEffect(() => recordStoreReadyForUi(true));
-  useEventListener(appLocked || session.showOnboarding ? null : window, 'keydown', (event) => {
-    if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey || event.isComposing)
-      return;
-    const shortcut =
-      desktopPlatform() === 'darwin'
-        ? event.metaKey && !event.ctrlKey
-        : event.ctrlKey && !event.metaKey;
-    if (!shortcut || event.defaultPrevented) return;
-    event.preventDefault();
-    session.actions.runMenuCommand('quick-search');
-  });
+  useHotkey(
+    'Mod+K',
+    () => {
+      session.actions.runMenuCommand('quick-search');
+    },
+    {
+      enabled: !appLocked && !session.showOnboarding,
+      ignoreDefaultPrevented: true,
+    },
+  );
 
   const articleActions = useAppArticleStoreActions({ articleStore });
   const {
@@ -550,20 +549,23 @@ function createMainWindow() {
     unbindMainWindowEvents();
     unbindDesktopStoreEvents();
   });
+  const hotkeyPlatform = resolveHotkeyPlatform(desktopPlatform());
   return (
-    <QueryClientProvider client={queryClient}>
-      <DesktopStoreProvider store={desktopStore}>
-        <AppSessionStoreProvider store={sessionStore}>
-          <ReaderThemeStoreProvider store={themeStore}>
-            <SettingsDraftStoreProvider store={settingsDraftStore}>
-              <ReaderTooltipProvider>
-                <App />
-              </ReaderTooltipProvider>
-            </SettingsDraftStoreProvider>
-          </ReaderThemeStoreProvider>
-        </AppSessionStoreProvider>
-      </DesktopStoreProvider>
-    </QueryClientProvider>
+    <HotkeysProvider defaultOptions={{ platform: hotkeyPlatform }}>
+      <QueryClientProvider client={queryClient}>
+        <DesktopStoreProvider store={desktopStore}>
+          <AppSessionStoreProvider store={sessionStore}>
+            <ReaderThemeStoreProvider store={themeStore}>
+              <SettingsDraftStoreProvider store={settingsDraftStore}>
+                <ReaderTooltipProvider>
+                  <App />
+                </ReaderTooltipProvider>
+              </SettingsDraftStoreProvider>
+            </ReaderThemeStoreProvider>
+          </AppSessionStoreProvider>
+        </DesktopStoreProvider>
+      </QueryClientProvider>
+    </HotkeysProvider>
   );
 }
 

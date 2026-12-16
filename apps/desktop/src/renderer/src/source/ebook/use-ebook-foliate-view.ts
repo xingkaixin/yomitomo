@@ -400,6 +400,8 @@ export function useEbookFoliateView({
           ebookFileRef.current = file;
           view = document.createElement('foliate-view') as FoliateViewElement;
           view.className = 'ebook-foliate-view';
+          // Foliate uses a closed shadow root; without tabindex, TanStack Hotkeys treats the focused custom element as a hidden text input and suppresses single-key shortcuts.
+          view.tabIndex = -1;
           view.addEventListener('relocate', handleRelocate);
           view.addEventListener('external-link', handleExternalLink);
           view.addEventListener('load', handleLoad);
