@@ -25,15 +25,15 @@ describe('landing page rendering', () => {
     async (lang) => {
       const page = await renderLandingPage(lang);
       const images = page.querySelectorAll<HTMLImageElement>('img[src^="/assets/"]');
-      const sources = page.querySelectorAll<HTMLSourceElement>('source[srcset]');
+      const srcsetElements = page.querySelectorAll<HTMLElement>('source[srcset], img[srcset]');
 
       expect(images.length).toBeGreaterThan(0);
       for (const image of images) {
         const path = image.getAttribute('src')!;
         expect(existsSync(new URL(`../../public${path}`, import.meta.url)), path).toBe(true);
       }
-      for (const source of sources) {
-        const entries = source
+      for (const element of srcsetElements) {
+        const entries = element
           .getAttribute('srcset')!
           .split(',')
           .map((item) => item.trim().split(/\s+/)[0] ?? '')
@@ -61,4 +61,24 @@ describe('landing page rendering', () => {
       expect(page.querySelectorAll('[data-locale-hint]').length).toBe(2);
     },
   );
+
+  it('features locale-relevant guides instead of WeRead on English and Japanese home pages', async () => {
+    const enPage = await renderLandingPage('en');
+    const jaPage = await renderLandingPage('ja');
+
+    const enGuides = [...enPage.querySelectorAll<HTMLAnchorElement>('.guides a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    const jaGuides = [...jaPage.querySelectorAll<HTMLAnchorElement>('.guides a')].map((a) =>
+      a.getAttribute('href'),
+    );
+
+    expect(enGuides).toContain('/en/blog/scenarios/readwise-reader-alternative/');
+    expect(enGuides).toContain('/en/blog/scenarios/zotero-academic-workflow/');
+    expect(enGuides.some((href) => href?.includes('weread'))).toBe(false);
+
+    expect(jaGuides).toContain('/ja/blog/scenarios/zotero-academic-workflow/');
+    expect(jaGuides).toContain('/ja/blog/scenarios/pdf-annotation/');
+    expect(jaGuides.some((href) => href?.includes('weread'))).toBe(false);
+  });
 });
