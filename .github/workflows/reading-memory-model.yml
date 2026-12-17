@@ -2,6 +2,11 @@ name: Reading Memory Model
 
 on:
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: Include macOS arm64 jobs
+        type: boolean
+        default: true
   pull_request:
     paths:
       - '.gitattributes'
@@ -59,26 +64,41 @@ defaults:
     shell: bash
 
 jobs:
+  configure:
+    name: Select target runners
+    runs-on: ubuntu-latest
+    outputs:
+      selected-model-matrix: ${{ steps.matrix.outputs.selected-model }}
+      formal-package-matrix: ${{ steps.matrix.outputs.formal-package }}
+      fixture-gui-matrix: ${{ steps.matrix.outputs.fixture-gui }}
+    steps:
+      # PR runs stay on Windows to avoid competing for macOS runners; manual dispatch can opt into macOS.
+      - name: Build runner matrices
+        id: matrix
+        env:
+          INCLUDE_MACOS: ${{ github.event_name == 'workflow_dispatch' && inputs.include_macos }}
+        run: |
+          if [ "$INCLUDE_MACOS" = "true" ]; then
+            selected_model='{"include":[{"name":"macOS arm64 smoke","os":"macos-15","expectedPlatform":"darwin-arm64","mode":"smoke","minimumCpuThreads":1,"minimumMemoryBytes":1},{"name":"Windows x64 benchmark","os":"windows-latest","expectedPlatform":"win32-x64","mode":"benchmark","minimumCpuThreads":4,"minimumMemoryBytes":16000000000}]}'
+            formal_package='{"include":[{"os":"macos-15","platform":"darwin-arm64","packageArguments":"--mac --arm64"},{"os":"windows-latest","platform":"win32-x64","packageArguments":"--win --x64"}]}'
+            fixture_gui='{"include":[{"os":"macos-15","platform":"darwin-arm64"},{"os":"windows-latest","platform":"win32-x64"}]}'
+          else
+            selected_model='{"include":[{"name":"Windows x64 benchmark","os":"windows-latest","expectedPlatform":"win32-x64","mode":"benchmark","minimumCpuThreads":4,"minimumMemoryBytes":16000000000}]}'
+            formal_package='{"include":[{"os":"windows-latest","platform":"win32-x64","packageArguments":"--win --x64"}]}'
+            fixture_gui='{"include":[{"os":"windows-latest","platform":"win32-x64"}]}'
+          fi
+          echo "selected-model=$selected_model" >>"$GITHUB_OUTPUT"
+          echo "formal-package=$formal_package" >>"$GITHUB_OUTPUT"
+          echo "fixture-gui=$fixture_gui" >>"$GITHUB_OUTPUT"
+
   selected-model:
     name: Selected model (${{ matrix.name }})
+    needs: configure
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: macOS arm64 smoke
-            os: macos-15
-            expectedPlatform: darwin-arm64
-            mode: smoke
-            minimumCpuThreads: 1
-            minimumMemoryBytes: 1
-          - name: Windows x64 benchmark
-            os: windows-latest
-            expectedPlatform: win32-x64
-            mode: benchmark
-            minimumCpuThreads: 4
-            minimumMemoryBytes: 16000000000
+      matrix: ${{ fromJSON(needs.configure.outputs.selected-model-matrix) }}
 
     env:
       CI: true
@@ -139,18 +159,12 @@ jobs:
 
   formal-package:
     name: Formal package (${{ matrix.platform }})
+    needs: configure
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            platform: darwin-arm64
-            packageArguments: --mac --arm64
-          - os: windows-latest
-            platform: win32-x64
-            packageArguments: --win --x64
+      matrix: ${{ fromJSON(needs.configure.outputs.formal-package-matrix) }}
 
     env:
       CI: true
@@ -198,16 +212,12 @@ jobs:
 
   fixture-gui:
     name: Fixture package GUI (${{ matrix.platform }})
+    needs: configure
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            platform: darwin-arm64
-          - os: windows-latest
-            platform: win32-x64
+      matrix: ${{ fromJSON(needs.configure.outputs.fixture-gui-matrix) }}
     env:
       CI: true
       TZ: Asia/Shanghai
