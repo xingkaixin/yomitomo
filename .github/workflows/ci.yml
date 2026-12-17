@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
@@ -38,10 +39,13 @@ jobs:
         id: changes
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
           DOCUMENTATION_PATHS: '^(docs/|(README|README_zh|CHANGELOG|CHANGELOG_zh|CONTEXT|AGENTS|CLAUDE)\.md$|\.github/pull_request_template\.md$|apps/desktop/AGENTS\.md$)'
-          SPARKLE_PATHS: '^(apps/desktop/native/sparkle\.mm$|apps/desktop/scripts/(prepare|smoke)-sparkle\.mjs$|apps/desktop/package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
-          WINDOW_CONTROLS_PATHS: '^(apps/desktop/native/window-controls/|apps/desktop/scripts/(prepare|smoke)-window-controls\.mjs$|apps/desktop/src/main/windows/(native-window-minimize|discussion-window-transition)\.ts$|apps/desktop/package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci\.yml$)'
+          SPARKLE_PATHS: '^(apps/desktop/native/sparkle\.mm$|apps/desktop/scripts/(prepare|smoke)-sparkle\.mjs$|\.github/workflows/ci\.yml$)'
+          WINDOW_CONTROLS_PATHS: '^(apps/desktop/native/window-controls/|apps/desktop/scripts/(prepare|smoke)-window-controls\.mjs$|apps/desktop/src/main/windows/(native-window-minimize|discussion-window-transition)\.ts$|\.github/workflows/ci\.yml$)'
         run: |
           code=true
           desktop_tests=true
@@ -55,6 +59,12 @@ jobs:
             grep -qvE "$NON_DESKTOP_TEST_PATHS" <<<"$files" || desktop_tests=false
             grep -qE "$SPARKLE_PATHS" <<<"$files" || sparkle=false
             grep -qE "$WINDOW_CONTROLS_PATHS" <<<"$files" || window_controls=false
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            if files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$PUSH_SHA" \
+              --jq 'if (.files | length) < 300 then (.files[] | .filename, .previous_filename // empty) else error("truncated") end' 2>/dev/null); then
+              grep -qE "$SPARKLE_PATHS" <<<"$files" || sparkle=false
+              grep -qE "$WINDOW_CONTROLS_PATHS" <<<"$files" || window_controls=false
+            fi
           fi
           echo "code=$code" >>"$GITHUB_OUTPUT"
           echo "desktop-tests=$desktop_tests" >>"$GITHUB_OUTPUT"
@@ -181,23 +191,43 @@ jobs:
       - name: Desktop e2e smoke
         run: xvfb-run -a pnpm test:app:e2e:from-dist
 
-  sparkle:
-    name: macOS Sparkle updates
+  macos-native:
+    name: macOS native checks
     needs: preflight
-    if: needs.preflight.outputs.sparkle == 'true'
+    if: needs.preflight.outputs.sparkle == 'true' || needs.preflight.outputs.window-controls == 'true'
     runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
+        if: needs.preflight.outputs.window-controls != 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
           package-manager-cache: false
 
-      # The smoke test only uses Electron, its headers and Sparkle, not the workspace.
-      - name: Install Electron and headers
+      - name: Setup workspace
+        if: needs.preflight.outputs.window-controls == 'true'
+        uses: ./.github/actions/setup-workspace
+        with:
+          install-args: --ignore-scripts
+
+      - name: Install Electron
+        if: needs.preflight.outputs.window-controls == 'true'
+        run: node apps/desktop/node_modules/electron/install.js
+
+      - name: Build native window controls
+        if: needs.preflight.outputs.window-controls == 'true'
+        run: node apps/desktop/scripts/prepare-window-controls.mjs
+
+      - name: Verify native minimize interception
+        if: needs.preflight.outputs.window-controls == 'true'
+        run: node apps/desktop/scripts/smoke-window-controls.mjs
+
+      # Sparkle-only runs skip workspace install and fetch Electron plus headers directly.
+      - name: Install Electron and headers for Sparkle
+        if: needs.preflight.outputs.sparkle == 'true' && needs.preflight.outputs.window-controls != 'true'
         run: |
           version=$(sed -nE "s/^  electron@([0-9][^:(]*):.*/\1/p" pnpm-lock.yaml | head -1)
           npm install --prefix "$RUNNER_TEMP/electron" "electron@$version"
@@ -208,20 +238,18 @@ jobs:
             tar -xz --strip-components=1 -C "$HOME/.electron-gyp/$version"
 
       - name: Build native Sparkle bridge
+        if: needs.preflight.outputs.sparkle == 'true'
         run: node apps/desktop/scripts/prepare-sparkle.mjs
 
       - name: Verify signed delta updates and full fallback
+        if: needs.preflight.outputs.sparkle == 'true'
         run: node apps/desktop/scripts/smoke-sparkle.mjs
 
   window-controls:
-    name: Native minimize (${{ matrix.os }})
+    name: Native minimize (windows-latest)
     needs: preflight
     if: needs.preflight.outputs.window-controls == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -242,7 +270,7 @@ jobs:
 
   ci-ok:
     name: CI OK
-    needs: [preflight, static, test-packages, test-desktop, build, sparkle, window-controls]
+    needs: [preflight, static, test-packages, test-desktop, build, macos-native, window-controls]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
