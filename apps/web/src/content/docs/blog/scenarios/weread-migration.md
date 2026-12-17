@@ -1,7 +1,7 @@
 ---
-title: 微信读书笔记怎么导出到本地与 Markdown：划线、想法同步与备份指南
-description: 用免费开源的 Yomitomo 通过官方微信读书 Skill API 将书籍、划线和想法同步到本地，支持按章节浏览、导出 Markdown（导入 Obsidian 或本地文档后再做 AI 讨论）、查看阅读时长与内置网页版回看原文。
-lastUpdated: 2026-11-27
+title: 微信读书笔记免费导出 Markdown：官方 API 同步划线与想法指南
+description: 不用付费会员或手动复制：用免费开源桌面应用 Yomitomo 通过微信读书官方 Skill API，一键把书架划线、想法同步到本地并导出 Markdown，支持离线检索与回看原文。
+lastUpdated: 2026-12-17
 ---
 
 Yomitomo 可以通过微信读书官方 Skill API，把账号内有笔记的书籍信息、划线和想法同步到本地电脑。你可以在一个阅读库里按章节回看笔记、用合集整理、导出 Markdown、查看微信读书阅读时长，并跳转到微信读书原文继续阅读。**同步笔记不等于下载受保护的电子书全文，也不是双向同步。**
