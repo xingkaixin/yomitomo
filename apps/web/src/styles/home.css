@@ -82,13 +82,25 @@
   color: #142643;
   background: #fffef8;
 }
-.cta:first-child,
-.cta.phone {
+.cta.mac,
+.cta.phone,
+[data-os='win'] .cta.win {
   background: #d83723;
   color: white;
   box-shadow:
     0 4px 0 #a92918,
     0 8px 24px #9b291424;
+}
+[data-os='win'] .cta.win {
+  order: -1;
+}
+[data-os='win'] .cta.mac,
+.cta.phone.phone-alt {
+  background: #fffef8;
+  color: #142643;
+  box-shadow:
+    0 4px 0 #20365322,
+    0 8px 22px #20466d12;
 }
 .cta.phone {
   display: none;
@@ -376,10 +388,13 @@
   .actions .phone {
     display: flex;
     min-height: 50px;
-    padding: 0 26px;
+    padding: 0 22px;
+    font-size: 16px;
   }
   .actions {
     margin-top: 22px;
+    flex-wrap: wrap;
+    gap: 12px;
   }
   .down {
     bottom: auto;

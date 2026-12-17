@@ -1,5 +1,6 @@
 ---
 import { releaseDownloads as downloads } from '../../downloads';
+import { githubUrl } from '../../site-links';
 import { siteUrl } from '../../structured-data';
 import { getHomeCopy, type Lang } from './home-copy';
 import Icon from './Icon.astro';
@@ -49,17 +50,35 @@ const tracking = {
       {t('下载桌面版', 'Get the desktop app', 'デスクトップ版を入手')}
     </a>
   ) : (
-    <button
-      class="phone cta"
-      id="copyLink"
-      data-url={siteUrl + prefix + '/#download'}
-      data-copied={hero.mobileCopied}
-      data-umami-event="mobile_copy_link"
-      data-umami-event-language={lang}
-      data-umami-event-placement={placement}
-      aria-live="polite"
-    >
-      {hero.mobileCopy}
-    </button>
+    <>
+      <button
+        class="phone cta"
+        id="copyLink"
+        data-url={siteUrl + prefix + '/#download'}
+        data-share-title="Yomitomo"
+        data-share-text={t(
+          '免费开源的本地 AI 伴读桌面应用（macOS / Windows）',
+          'Free, open-source local-first AI reader for macOS & Windows',
+          '無料のオープンソース AI 読書アプリ（macOS / Windows）',
+        )}
+        data-copied={hero.mobileCopied}
+        data-umami-event="mobile_copy_link"
+        data-umami-event-language={lang}
+        data-umami-event-placement={placement}
+        aria-live="polite"
+      >
+        {hero.mobileCopy}
+      </button>
+      <a
+        class="phone phone-alt cta"
+        href={githubUrl}
+        data-umami-event="github_click"
+        data-umami-event-language={lang}
+        data-umami-event-placement="download-section-mobile"
+      >
+        <Icon name="github" />
+        {hero.mobileGithub}
+      </a>
+    </>
   )}
 </div>

@@ -1,9 +1,27 @@
 const get = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const all = (selector: string) => document.querySelectorAll<HTMLElement>(selector);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+if (document.documentElement.dataset.os === 'win') {
+  const heroMac = document.querySelector<HTMLElement>('.intro .cta.mac');
+  const heroWin = document.querySelector<HTMLElement>('.intro .cta.win');
+  if (heroMac) heroMac.dataset.umamiEventPlacement = 'hero-alternative';
+  if (heroWin) heroWin.dataset.umamiEventPlacement = 'hero';
+}
 const copyLink = get('#copyLink');
 copyLink.addEventListener('click', async () => {
   const url = copyLink.dataset.url!;
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({
+        title: copyLink.dataset.shareTitle,
+        text: copyLink.dataset.shareText,
+        url,
+      });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  }
   try {
     await navigator.clipboard.writeText(url);
     copyLink.textContent = copyLink.dataset.copied!;
