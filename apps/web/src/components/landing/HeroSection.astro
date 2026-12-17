@@ -17,10 +17,21 @@ const greetings = [
     <img
       class="sunlit"
       fetchpriority="high"
+      decoding="async"
       src="/assets/backgrounds/day.webp"
+      srcset="/assets/backgrounds/day-960.webp 960w, /assets/backgrounds/day.webp 1672w"
+      sizes="100vw"
       alt={t('小兔在海边花丛里看书', 'A rabbit reading by the sea', '海辺の花畑で本を読むうさぎ')}
     />
-    <img class="moonlit" fetchpriority="low" src="/assets/backgrounds/night.webp" alt="" />
+    <img
+      class="moonlit"
+      fetchpriority="low"
+      decoding="async"
+      src="/assets/backgrounds/night.webp"
+      srcset="/assets/backgrounds/night-960.webp 960w, /assets/backgrounds/night.webp 1672w"
+      sizes="100vw"
+      alt=""
+    />
   </div>
   <div class="wind" aria-hidden="true">
     {Array.from({ length: 22 }, (_, i) => (

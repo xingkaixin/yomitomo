@@ -1,10 +1,13 @@
 ---
+import DocsDownloadBar from './DocsDownloadBar.astro';
 import { getHomeCopy } from '../landing/home-copy';
 import { siteLanguage, groupFor } from './docs-nav';
-const { lang, entry } = Astro.locals.starlightRoute;
-const { t, prefix } = getHomeCopy(siteLanguage(lang));
+const { lang: routeLang, entry } = Astro.locals.starlightRoute;
+const lang = siteLanguage(routeLang);
+const { t, prefix } = getHomeCopy(lang);
 const path = Astro.url.pathname.slice(prefix.length);
 const blog = path.startsWith('/blog/');
+const showTopPromo = path === '/docs/weread-api-key/' || path === '/blog/scenarios/weread-migration/';
 ---
 
 {path.startsWith('/changelogs/') ? (
@@ -17,6 +20,7 @@ const blog = path.startsWith('/blog/');
         : t('使用文档', 'Documentation', 'ドキュメント')}
     </a>
     <h1 id="_top">{entry.data.title}</h1>
+    {showTopPromo && <DocsDownloadBar lang={lang} pathname={Astro.url.pathname} placement="docs-top" />}
     {blog && (
       <img class="cover" alt="" src={`/assets/backgrounds/cover${groupFor(entry.id)}.webp`} />
     )}

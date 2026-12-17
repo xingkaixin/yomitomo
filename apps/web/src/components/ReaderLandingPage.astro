@@ -96,6 +96,16 @@ const jsonLd = buildLandingStructuredData({
     <PwaHead themeColor="#a5d4ff" />
 
     <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+    <script is:inline>
+      (() => {
+        const ua = navigator.userAgent || '';
+        const platform = navigator.userAgentData?.platform || navigator.platform || '';
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+        if (!isMobile && (/Win/i.test(platform) || /Windows/i.test(ua))) {
+          document.documentElement.dataset.os = 'win';
+        }
+      })();
+    </script>
     <ThemeProvider />
     <Analytics />
   </head>

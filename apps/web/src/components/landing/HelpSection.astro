@@ -5,23 +5,45 @@ import Icon from './Icon.astro';
 type Props = { lang: Lang; faqItems: FaqItem[] };
 const { lang, faqItems } = Astro.props;
 const { t, prefix } = getHomeCopy(lang);
-const guides = [
-  {
-    slug: 'academic-paper-reading',
-    cover: 0,
-    title: t('用 AI 伴读精读学术论文', 'Read research papers with AI', 'AI と論文を精読する'),
-  },
-  {
-    slug: 'local-ai-reading-with-ollama',
-    cover: 1,
-    title: t('用 Ollama 在本地读书', 'Read locally with Ollama', 'Ollama でローカル読書'),
-  },
-  {
-    slug: 'weread-migration',
-    cover: 3,
-    title: t('把微信读书笔记带回本地', 'Bring WeRead notes home', 'WeRead のメモを手元に残す'),
-  },
-];
+const guidesByLang: Record<Lang, { slug: string; cover: number; title: string }[]> = {
+  'zh-CN': [
+    { slug: 'academic-paper-reading', cover: 0, title: '用 AI 伴读精读学术论文' },
+    { slug: 'local-ai-reading-with-ollama', cover: 1, title: '用 Ollama 在本地读书' },
+    { slug: 'weread-migration', cover: 3, title: '把微信读书笔记带回本地' },
+  ],
+  en: [
+    { slug: 'local-ai-reading-with-ollama', cover: 1, title: 'Read locally with Ollama' },
+    { slug: 'readwise-reader-alternative', cover: 3, title: 'Compare Readwise Reader' },
+    { slug: 'zotero-academic-workflow', cover: 2, title: 'Zotero + AI paper workflow' },
+  ],
+  ja: [
+    { slug: 'zotero-academic-workflow', cover: 2, title: 'Zotero × AI で論文を精読する' },
+    { slug: 'local-ai-reading-with-ollama', cover: 1, title: 'Ollama でローカル読書' },
+    { slug: 'pdf-annotation', cover: 0, title: 'PDF の段落に注釈と対話を残す' },
+  ],
+};
+const linksByLang: Record<Lang, { path: string; label: string }[]> = {
+  'zh-CN': [
+    { path: '/docs/weread-api-key/', label: '获取微信读书 API Key' },
+    { path: '/blog/scenarios/readwise-reader-alternative/', label: '对比 Readwise Reader' },
+    { path: '/docs/settings/', label: '阅读记忆与问书库' },
+    { path: '/docs/stats-and-faq/', label: '阅读统计' },
+  ],
+  en: [
+    { path: '/blog/scenarios/pdf-annotation/', label: 'PDF annotation workflow' },
+    { path: '/blog/scenarios/local-first-privacy/', label: 'Local-first privacy boundary' },
+    { path: '/docs/settings/', label: 'Reading memory and library Q&A' },
+    { path: '/docs/stats-and-faq/', label: 'Reading statistics' },
+  ],
+  ja: [
+    { path: '/docs/ai-companions/', label: 'AI 読書パートナー（伴読）' },
+    { path: '/blog/scenarios/readwise-reader-alternative/', label: 'Readwise Reader と比較' },
+    { path: '/blog/scenarios/local-first-privacy/', label: 'ローカル保存とプライバシー' },
+    { path: '/docs/stats-and-faq/', label: '読書統計' },
+  ],
+};
+const guides = guidesByLang[lang];
+const links = linksByLang[lang];
 ---
 
 <section class="guides">
@@ -44,18 +66,9 @@ const guides = [
       ))}
     </div>
     <div class="guide-links">
-      <a href={prefix + '/docs/weread-api-key/'}>
-        {t('获取微信读书 API Key', 'Get a WeRead API key', 'WeRead API キーを取得')}
-      </a>
-      <a href={prefix + '/blog/scenarios/readwise-reader-alternative/'}>
-        {t('对比 Readwise Reader', 'Compare Readwise Reader', 'Readwise Reader と比較')}
-      </a>
-      <a href={prefix + '/docs/settings/'}>
-        {t('阅读记忆与问书库', 'Reading memory and library Q&A', '読書メモリとライブラリへの質問')}
-      </a>
-      <a href={prefix + '/docs/stats-and-faq/'}>
-        {t('阅读统计', 'Reading statistics', '読書統計')}
-      </a>
+      {links.map(({ path, label }) => (
+        <a href={prefix + path}>{label}</a>
+      ))}
     </div>
   </div>
 </section>

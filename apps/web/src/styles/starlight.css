@@ -417,6 +417,20 @@ aside input {
   border-block: 1px solid var(--line);
   padding: 24px 0;
 }
+.docs-promo--compact {
+  margin: 0 0 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.docs-promo--compact .docs-promo-info p {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.docs-promo--compact .docs-promo-actions {
+  margin-top: 12px;
+}
 .docs-promo-info img {
   border-radius: 10px;
 }

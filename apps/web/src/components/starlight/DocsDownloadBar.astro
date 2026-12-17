@@ -5,9 +5,11 @@ import type { Lang } from '../landing/home-copy';
 type Props = {
   lang: Lang;
   pathname: string;
+  placement?: 'docs-top' | 'docs-footer';
 };
 
-const { lang, pathname } = Astro.props;
+const { lang, pathname, placement = 'docs-footer' } = Astro.props;
+const compact = placement === 'docs-top';
 const prefix = lang === 'en' ? '/en' : lang === 'ja' ? '/ja' : '';
 const homeUrl = prefix ? `${prefix}/` : '/';
 const normalizedPath = pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
@@ -54,7 +56,7 @@ const copy =
         };
 ---
 
-<aside class="docs-promo" data-docs-promo aria-label="Yomitomo">
+<aside class:list={['docs-promo', compact && 'docs-promo--compact']} data-docs-promo aria-label="Yomitomo">
   <div class="docs-promo-info">
     <img
       src="/assets/yomitomo-logo-96.webp"
@@ -80,7 +82,7 @@ const copy =
       data-umami-event="download_click"
       data-umami-event-platform="macos-arm64"
       data-umami-event-language={lang}
-      data-umami-event-placement="docs-footer"
+      data-umami-event-placement={placement}
       data-umami-event-version={releaseDownloads.version}
     >
       {copy.ctaMac}
@@ -112,7 +114,8 @@ const copy =
       const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
       const isWin = !isMobile && (/Win/i.test(platform) || /Windows/i.test(ua));
       for (const el of document.querySelectorAll('[data-docs-dl]')) {
-        if (!(el instanceof HTMLAnchorElement)) continue;
+        if (!(el instanceof HTMLAnchorElement) || el.dataset.promoBound) continue;
+        el.dataset.promoBound = '1';
         if (isMobile) {
           el.href = el.dataset.hrefMobile || '/#download';
           el.textContent = el.dataset.labelMobile || el.textContent;

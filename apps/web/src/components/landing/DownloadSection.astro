@@ -10,7 +10,14 @@ const { t } = getHomeCopy(lang);
 
 <section id="download">
   <div class="evening">
-    <img src="/assets/backgrounds/night.webp" alt="" />
+    <img
+      loading="lazy"
+      decoding="async"
+      src="/assets/backgrounds/night.webp"
+      srcset="/assets/backgrounds/night-960.webp 960w, /assets/backgrounds/night.webp 1672w"
+      sizes="100vw"
+      alt=""
+    />
   </div>
   <div class="final">
     <h2>{t('今晚，读几页？', 'A few pages tonight?', '今夜、何ページ読む？')}</h2>

@@ -1,12 +1,12 @@
 ---
-title: 微信读书 API Key 获取教程（2026 官方网页与 App 入口）
-description: 2026 微信读书 API Key 最新获取方法：附微信读书 Skill 官方网页链接、手机 App 入口截图，以及找不到入口或授权失败的排查步骤，支持在 Yomitomo 中本地同步划线与想法。
-lastUpdated: 2026-11-27
+title: 微信读书 API Key 怎么获取？官方入口与免费导出笔记教程（2026）
+description: 2026 最新微信读书 Skill API Key 官方网页与手机 App 获取入口（附截图与报错排查）。拿到 Key 后可用免费开源的 Yomitomo 一键同步划线想法并导出 Markdown。
+lastUpdated: 2026-12-17
 ---
 
 微信读书 API Key 在官方「微信读书 Skill」页面创建。登录账号后，找到「获取 API Key」，创建并复制到 Yomitomo 的「设置 > 数据来源 > 微信读书」。它用于同步书籍信息、划线和想法，不是 AI 模型的 API Key。
 
-> 拿到 API Key 后，可以查看[微信读书笔记同步与导出 Markdown 指南](/blog/scenarios/weread-migration/)了解完整同步范围与备份方式，或直接<a href="/#download" data-umami-event="download_section_click" data-umami-event-language="zh-CN" data-umami-event-placement="guide-intro">下载 Yomitomo 桌面端</a>。
+> 拿到 API Key 后，可以查看[微信读书笔记同步与导出 Markdown 指南](/blog/scenarios/weread-migration/)了解完整同步范围与备份方式。
 
 本文由 Yomitomo 项目维护，根据 v0.18.2 的配置与官方入口整理。界面名称可能随微信读书版本调整。
 

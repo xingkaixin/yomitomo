@@ -6,8 +6,9 @@ const copy = {
     hero: {
       ctaMac: '下载 macOS 版',
       ctaWin: '下载 Windows 版',
-      mobileCopy: '复制链接，去电脑下载',
+      mobileCopy: '发送链接到电脑',
       mobileCopied: '已复制，去电脑打开',
+      mobileGithub: '在 GitHub 收藏',
     },
     companions: {
       'reading-partner': {
@@ -73,8 +74,9 @@ const copy = {
     hero: {
       ctaMac: 'Download for macOS',
       ctaWin: 'Download for Windows',
-      mobileCopy: 'Copy link for desktop',
+      mobileCopy: 'Send link to desktop',
       mobileCopied: 'Copied — open on desktop',
+      mobileGithub: 'Star on GitHub',
     },
     companions: {
       'reading-partner': {
@@ -143,8 +145,9 @@ const copy = {
     hero: {
       ctaMac: 'macOS版をダウンロード',
       ctaWin: 'Windows版をダウンロード',
-      mobileCopy: 'PCで開くリンクをコピー',
+      mobileCopy: 'PCへリンクを送る',
       mobileCopied: 'コピーしました（PCで開く）',
+      mobileGithub: 'GitHubでスター',
     },
     companions: {
       'reading-partner': {
