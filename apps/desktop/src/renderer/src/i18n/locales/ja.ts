@@ -1618,6 +1618,8 @@ export const jaResources = {
         distillations: '蒸留',
         thoughts: '感想',
         annotations: 'ハイライト',
+        aiComments: 'アシスタント',
+        todayDelta: '今日 +{{count}}',
       },
       summary: {
         period:

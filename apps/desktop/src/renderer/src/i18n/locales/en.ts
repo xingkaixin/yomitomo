@@ -1601,6 +1601,8 @@ export const enResources = {
         distillations: 'Distillations',
         thoughts: 'Thoughts',
         annotations: 'Highlights',
+        aiComments: 'Assistant',
+        todayDelta: '+{{count}} today',
       },
       summary: {
         period:

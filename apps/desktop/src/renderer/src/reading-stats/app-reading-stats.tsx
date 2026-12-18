@@ -22,8 +22,6 @@ import {
   activityStampLabel,
   activityStampTitle,
   getReadingStatsViewData,
-  nextGoalText,
-  periodSummary,
   preloadReadingStatsFirstPaintData,
   type ActivityStamp,
   type ReadingStatsViewData,
@@ -149,14 +147,38 @@ export function ReadingStatsPanel({
           ) : null
         }
       />
-      <SegmentedControl
-        aria-label={t('readingStats.viewTabs')}
-        className="stats-view-tabs"
-        role="tablist"
-        value={view}
-        options={viewOptions}
-        onValueChange={(nextView) => dispatch({ type: 'viewSelected', view: nextView })}
-      />
+      <div className="stats-top-nav">
+        <div aria-label={t('readingStats.viewTabs')} className="stats-view-tabs" role="tablist">
+          {viewOptions.map((option) => (
+            <button
+              key={option.value}
+              aria-selected={view === option.value}
+              className={
+                view === option.value ? 'stats-view-tab is-active' : 'stats-view-tab'
+              }
+              role="tab"
+              type="button"
+              onClick={() => dispatch({ type: 'viewSelected', view: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {view === 'reading' && source === 'local' ? (
+          <span className="stats-top-meta">
+            {t('readingStats.overview.recordedDays', { count: data.recordedDays })}
+            {' · '}
+            {data.peakDay
+              ? t('readingStats.overview.weekActiveWithPeak', {
+                  count: data.weekActiveDays,
+                  label: data.peakDay.label,
+                })
+              : t('readingStats.overview.weekActiveStartToday', {
+                  count: data.weekActiveDays,
+                })}
+          </span>
+        ) : null}
+      </div>
       {view === 'usage' ? <AiUsagePanel agents={agents} /> : null}
       {view === 'reading' ? (
         <>
@@ -200,35 +222,44 @@ export function ReadingStatsPanel({
 
 function StatsFirstPaintOverview({ data }: { data: ReadingStatsViewData }) {
   const { t } = useTranslation();
+  const items = [
+    {
+      key: 'annotations',
+      label: t('readingStats.metrics.annotations'),
+      total: data.stats.total.annotations,
+      today: data.stats.today.annotations,
+    },
+    {
+      key: 'thoughts',
+      label: t('readingStats.metrics.thoughts'),
+      total: data.stats.total.thoughts,
+      today: data.stats.today.thoughts,
+    },
+    {
+      key: 'distillations',
+      label: t('readingStats.metrics.distillations'),
+      total: data.stats.total.distillations,
+      today: data.stats.today.distillations,
+    },
+    {
+      key: 'aiComments',
+      label: t('readingStats.metrics.aiComments'),
+      total: data.stats.total.aiComments,
+      today: data.stats.today.aiComments,
+    },
+  ];
   return (
-    <>
-      <div className="stats-start-overview">
-        <section className="stats-status-card">
-          <span>{t('readingStats.overview.today')}</span>
-          <strong>{periodSummary(data.stats.today)}</strong>
+    <div className="stats-metric-strip">
+      {items.map((item) => (
+        <section className="stats-metric-cell" key={item.key}>
+          <span className="stats-metric-label">{item.label}</span>
+          <div className="stats-metric-value">
+            <strong>{item.total}</strong>
+            <small>{t('readingStats.metrics.todayDelta', { count: item.today })}</small>
+          </div>
         </section>
-        <section className="stats-status-card">
-          <span>{t('readingStats.overview.recordedDays', { count: data.recordedDays })}</span>
-          <strong>
-            {data.peakDay
-              ? t('readingStats.overview.weekActiveWithPeak', {
-                  count: data.weekActiveDays,
-                  label: data.peakDay.label,
-                })
-              : t('readingStats.overview.weekActiveStartToday', {
-                  count: data.weekActiveDays,
-                })}
-          </strong>
-        </section>
-        <section className="stats-status-card">
-          <span>{t('readingStats.overview.nextGoal')}</span>
-          <strong>{nextGoalText(data.litStampCount, data.sevenDayRemaining)}</strong>
-        </section>
-      </div>
-      <div className="stats-total-strip">
-        {t('readingStats.overview.total', { summary: periodSummary(data.stats.total) })}
-      </div>
-    </>
+      ))}
+    </div>
   );
 }
 

@@ -1535,6 +1535,8 @@ export const zhCNResources = {
         distillations: '沉淀',
         thoughts: '想法',
         annotations: '划线',
+        aiComments: '助手参与',
+        todayDelta: '+{{count}} 今日',
       },
       summary: {
         period:
