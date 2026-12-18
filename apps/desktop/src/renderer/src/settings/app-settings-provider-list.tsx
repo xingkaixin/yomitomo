@@ -3,8 +3,8 @@ import {
   Add01Icon,
   Copy01Icon,
   Delete02Icon,
+  MoreHorizontalIcon,
   PencilIcon,
-  Settings02Icon,
 } from '@hugeicons/core-free-icons';
 import { useReducer, type KeyboardEvent } from 'react';
 import { isChatGptOAuthProvider, type LlmProvider } from '@yomitomo/shared';
@@ -84,7 +84,6 @@ function CreateProviderCard({ onCreate }: { onCreate: () => void }) {
       </header>
       <footer className="provider-card-footer">
         <span className="provider-card-footnote">{t('settings.models.addProviderFootnote')}</span>
-        <span className="provider-create-action">{t('settings.models.add')}</span>
       </footer>
     </article>
   );
@@ -127,8 +126,23 @@ function ProviderCard({
     onDelete(provider.id);
   }
 
+  function editFromKeyboard(event: KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onEdit(provider);
+  }
+
   return (
-    <article className={menuOpen ? 'provider-card is-menu-open' : 'provider-card'}>
+    <article
+      className={
+        menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'
+      }
+      role="button"
+      tabIndex={0}
+      onClick={() => onEdit(provider)}
+      onKeyDown={editFromKeyboard}
+    >
       <header className="provider-card-header">
         <div className="provider-card-identity">
           <img className="provider-card-logo" src={logo} alt="" />
@@ -148,13 +162,13 @@ function ProviderCard({
           open={menuOpen}
           onOpenChange={(open) => dispatch({ type: 'menuOpenChanged', open })}
         >
-          <div className="provider-card-actions">
+          <div className="provider-card-actions" onClick={(event) => event.stopPropagation()}>
             <DropdownMenuTrigger asChild>
               <IconButton
                 className="provider-card-menu-button"
                 aria-label={t('settings.models.openProviderMenu', { name: displayName })}
               >
-                <HugeiconsIcon icon={Settings02Icon} size={16} />
+                <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="provider-card-menu">
@@ -185,19 +199,21 @@ function ProviderCard({
           </div>
         </DropdownMenu>
       </footer>
-      <SettingsConfirmDialog
-        cancelLabel={t('settings.confirm.cancel')}
-        confirmLabel={t('settings.models.deleteProviderConfirm')}
-        description={
-          isChatGptOAuthProvider(provider)
-            ? t('settings.models.deleteChatGptProviderConfirmDescription')
-            : t('settings.models.deleteProviderConfirmDescription')
-        }
-        open={confirmOpen}
-        title={t('settings.models.deleteProviderConfirmTitle', { name: displayName })}
-        onCancel={() => dispatch({ type: 'deleteDismissed' })}
-        onConfirm={confirmDelete}
-      />
+      <div onClick={(event) => event.stopPropagation()}>
+        <SettingsConfirmDialog
+          cancelLabel={t('settings.confirm.cancel')}
+          confirmLabel={t('settings.models.deleteProviderConfirm')}
+          description={
+            isChatGptOAuthProvider(provider)
+              ? t('settings.models.deleteChatGptProviderConfirmDescription')
+              : t('settings.models.deleteProviderConfirmDescription')
+          }
+          open={confirmOpen}
+          title={t('settings.models.deleteProviderConfirmTitle', { name: displayName })}
+          onCancel={() => dispatch({ type: 'deleteDismissed' })}
+          onConfirm={confirmDelete}
+        />
+      </div>
     </article>
   );
 }

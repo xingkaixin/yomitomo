@@ -217,44 +217,79 @@
 }
 
 .diagnostics-filter-panel {
-  border: 1px solid var(--app-edge);
-  border-radius: 12px;
-  background: var(--app-card-surface);
-  box-shadow: var(--app-card-shadow);
-  padding: 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 .diagnostics-toolbar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
 }
 
 .diagnostics-filter-field {
   display: grid;
-  min-width: 0;
-  gap: 6px;
+  min-width: 132px;
+  gap: 5px;
 }
 
 .diagnostics-filter-field > span {
   color: hsl(var(--muted-foreground));
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
 }
 
 .diagnostics-date-field {
-  grid-column: span 2;
+  min-width: 210px;
 }
 
 .diagnostics-select-trigger,
-.diagnostics-toolbar .diagnostics-date-trigger {
-  height: 38px;
+.diagnostics-toolbar .diagnostics-date-trigger,
+.diagnostics-more-filters-trigger {
+  height: 36px;
   border-color: var(--app-edge);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--app-field);
   box-shadow: var(--app-field-shadow);
+  font-size: 13px;
+}
+
+.diagnostics-more-filters-trigger {
+  gap: 6px;
+  padding: 0 12px;
+  color: hsl(var(--foreground));
+}
+
+.diagnostics-more-filters-trigger.is-active {
+  border-color: var(--app-interactive-selected-border);
+  background: var(--app-interactive-selected-bg);
+  color: var(--app-interactive-selected-fg);
+}
+
+.diagnostics-more-filters-badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--app-interactive-link);
+  color: var(--app-ink-fg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  padding: 0 5px;
+}
+
+.diagnostics-more-filters-popover {
+  display: grid;
+  width: 280px;
+  gap: 12px;
+  padding: 14px;
 }
 
 .diagnostics-toolbar .diagnostics-date-trigger {
@@ -349,9 +384,10 @@
 }
 
 .diagnostics-refresh {
-  height: 44px;
+  height: 36px;
+  margin-left: auto;
   border-radius: 8px;
-  box-shadow: 0 8px 18px hsl(var(--primary) / 0.14);
+  box-shadow: none;
 }
 
 .diagnostics-refresh.is-loading svg {
@@ -365,28 +401,32 @@
 .diagnostics-summary-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
+  gap: 14px 16px;
+  border-radius: 12px;
+  background: var(--app-interactive-hover-bg);
+  padding: 14px 16px;
 }
 
 .diagnostics-summary-card {
   display: grid;
   min-width: 0;
-  gap: 5px;
-  border: 1px solid hsl(var(--border) / 0.64);
-  border-radius: 8px;
-  background: hsl(var(--background) / 0.38);
-  padding: 12px;
+  align-content: start;
+  gap: 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .diagnostics-summary-card span {
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .diagnostics-summary-card strong {
   color: hsl(var(--foreground));
-  font-size: clamp(14px, 1.8cqi, 18px);
+  font-size: clamp(15px, 1.8cqi, 18px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -402,9 +442,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid hsl(var(--border) / 0.62);
-  border-radius: 8px;
-  background: hsl(var(--card) / 0.56);
+  border: 1px solid var(--app-edge-soft);
+  border-radius: 10px;
+  background: var(--app-card-surface);
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   line-height: 1.45;
@@ -412,21 +452,44 @@
 }
 
 .diagnostics-status.is-error {
-  border-color: hsl(var(--destructive) / 0.3);
-  background: hsl(var(--destructive) / 0.08);
+  border-color: var(--app-danger-line);
+  background: var(--app-danger-surface);
   color: hsl(var(--destructive));
 }
 
 .diagnostics-run-list {
   display: grid;
-  gap: 8px;
+  gap: 0;
+  border-top: 1px solid var(--app-edge-soft);
+}
+
+.diagnostics-run-table-head {
+  display: grid;
+  grid-template-columns:
+    12px minmax(136px, 1.35fr) minmax(88px, 0.85fr) minmax(96px, 0.85fr) minmax(136px, 1.25fr)
+    minmax(84px, 0.85fr) minmax(68px, 0.7fr) minmax(78px, 0.75fr) 20px;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--app-edge);
+  color: hsl(var(--muted-foreground));
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 8px 10px;
 }
 
 .diagnostics-run-card {
   overflow: hidden;
-  border: 1px solid hsl(var(--border) / 0.64);
-  border-radius: 8px;
-  background: hsl(var(--background) / 0.36);
+  border: 0;
+  border-bottom: 1px solid var(--app-edge-soft);
+  border-radius: 0;
+  background: transparent;
+}
+
+.diagnostics-run-card.is-expanded {
+  border-radius: 10px;
+  background: var(--app-interactive-hover-bg);
+  margin: 4px 0;
+  border-bottom-color: transparent;
 }
 
 .diagnostics-run-header {
@@ -441,8 +504,13 @@
   border: 0;
   background: transparent;
   color: hsl(var(--foreground));
-  padding: 12px;
+  padding: 11px 10px;
   text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.diagnostics-run-card:not(.is-expanded) .diagnostics-run-header:hover {
+  background: var(--app-interactive-hover-bg);
 }
 
 .diagnostics-run-header > span {
@@ -451,6 +519,22 @@
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.diagnostics-run-table-head .is-numeric,
+.diagnostics-run-header .is-numeric,
+.diagnostics-step-row .is-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.diagnostics-run-chevron {
+  color: hsl(var(--muted-foreground));
+  transition: transform 150ms ease;
+}
+
+.diagnostics-run-chevron.is-expanded {
+  transform: rotate(180deg);
 }
 
 .diagnostics-agent-identity {
@@ -508,24 +592,24 @@
 
 .diagnostics-run-details {
   display: grid;
-  gap: 12px;
-  border-top: 1px solid hsl(var(--border) / 0.56);
-  padding: 12px;
+  gap: 14px;
+  border-top: 1px solid var(--app-edge-soft);
+  padding: 14px 16px 16px;
 }
 
 .diagnostics-usage-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
 
 .diagnostics-usage-grid span {
   display: grid;
-  gap: 4px;
-  border: 1px solid hsl(var(--border) / 0.52);
-  border-radius: 8px;
-  background: hsl(var(--card) / 0.48);
-  padding: 9px;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .diagnostics-usage-grid em {
@@ -544,7 +628,8 @@
 
 .diagnostics-step-list {
   display: grid;
-  gap: 6px;
+  gap: 0;
+  border-top: 1px solid var(--app-edge-soft);
 }
 
 .diagnostics-step-row {
@@ -552,10 +637,16 @@
   grid-template-columns: 44px minmax(88px, 0.9fr) minmax(100px, 1fr) 72px 80px minmax(120px, 1.4fr);
   gap: 8px;
   align-items: center;
-  border: 1px solid hsl(var(--border) / 0.46);
-  border-radius: 8px;
-  background: hsl(var(--card) / 0.42);
-  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--app-edge-soft);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0;
+}
+
+.diagnostics-step-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .diagnostics-step-row span,
@@ -582,6 +673,10 @@
 @container diagnostics-panel (max-width: 920px) {
   .diagnostics-summary-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .diagnostics-run-table-head {
+    display: none;
   }
 
   .diagnostics-run-header {

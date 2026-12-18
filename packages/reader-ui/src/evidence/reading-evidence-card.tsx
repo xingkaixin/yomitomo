@@ -5,7 +5,7 @@ type ReadingEvidenceCardProps = {
   evidence: {
     content: string;
     excerpt?: string;
-    assetLabel: string;
+    assetLabel?: string;
     authorLabel?: string;
     sourceTitle: string;
     sourceDetail?: string;
@@ -35,13 +35,17 @@ export function ReadingEvidenceCard({
 }: ReadingEvidenceCardProps) {
   return (
     <article className={['reading-evidence-card', className].filter(Boolean).join(' ')}>
-      <header className="reading-evidence-card-meta">
-        <span className="reading-evidence-card-asset">{evidence.assetLabel}</span>
-        {evidence.authorLabel ? <span>{evidence.authorLabel}</span> : null}
-        {evidence.date ? (
-          <time dateTime={evidence.date.dateTime}>{evidence.date.label}</time>
-        ) : null}
-      </header>
+      {evidence.assetLabel || evidence.authorLabel || evidence.date ? (
+        <header className="reading-evidence-card-meta">
+          {evidence.assetLabel ? (
+            <span className="reading-evidence-card-asset">{evidence.assetLabel}</span>
+          ) : null}
+          {evidence.authorLabel ? <span>{evidence.authorLabel}</span> : null}
+          {evidence.date ? (
+            <time dateTime={evidence.date.dateTime}>{evidence.date.label}</time>
+          ) : null}
+        </header>
+      ) : null}
       <p className="reading-evidence-card-content">{evidence.content}</p>
       {evidence.excerpt ? (
         <blockquote className="reading-evidence-card-excerpt" aria-label={labels.excerpt}>

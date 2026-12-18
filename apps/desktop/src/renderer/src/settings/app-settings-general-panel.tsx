@@ -196,8 +196,20 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
         aside={
           <AutoSaveStatus
             error={saveError}
-            state={saveSection === 'language' ? saveState : 'idle'}
-            onRetry={() => retrySave('language')}
+            state={
+              saveSection === 'language' ||
+              saveSection === 'collection' ||
+              saveSection === 'telemetry'
+                ? saveState
+                : 'idle'
+            }
+            onRetry={() =>
+              retrySave(
+                saveSection === 'collection' || saveSection === 'telemetry'
+                  ? saveSection
+                  : 'language',
+              )
+            }
           />
         }
       >
@@ -215,6 +227,30 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
               { label: t('settings.general.languageJa'), value: 'ja' },
             ]}
             onChange={saveUiLanguage}
+          />
+        </SettingsRow>
+        <SettingsRow
+          leading={<HugeiconsIcon icon={Image01Icon} size={20} />}
+          title={t('settings.general.saveImagesTitle')}
+          description={t('settings.general.saveImagesDescription')}
+        >
+          <SettingsToggle
+            id="general-save-images"
+            checked={settingsDraft.saveArticleImages}
+            label={t('settings.general.saveImagesTitle')}
+            onChange={(checked) => saveCollectionSettings({ saveArticleImages: checked })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          leading={<HugeiconsIcon icon={InternetAntenna01Icon} size={20} />}
+          title={t('settings.general.telemetryTitle')}
+          description={t('settings.general.telemetryDescription')}
+        >
+          <SettingsToggle
+            id="general-telemetry-enabled"
+            checked={settingsDraft.telemetryEnabled ?? true}
+            label={t('settings.general.telemetryTitle')}
+            onChange={(checked) => saveTelemetrySettings({ telemetryEnabled: checked })}
           />
         </SettingsRow>
       </SettingsGroup>
@@ -293,7 +329,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
         <SettingsRow
           align="start"
           className="settings-translation-style-row"
-          leading={<HugeiconsIcon icon={LanguageCircleIcon} size={20} />}
           title={t('settings.general.translationStyleTitle')}
           description={t('settings.general.translationStyleDescription')}
         >
@@ -367,7 +402,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
           </>
         </SettingsRow>
         <SettingsRow
-          leading={<HugeiconsIcon icon={LanguageCircleIcon} size={20} />}
           title={t('settings.general.translationAiContextTitle')}
           description={t('settings.general.translationAiContextDescription')}
         >
@@ -405,7 +439,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
           />
         </SettingsRow>
         <SettingsRow
-          leading={<HugeiconsIcon icon={VolumeHighIcon} size={20} />}
           title={t('settings.general.soundVolumeTitle')}
           description={t('settings.general.soundVolumeDescription')}
         >
@@ -453,7 +486,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
           />
         </SettingsRow>
         <SettingsRow
-          leading={<HugeiconsIcon icon={LockKeyIcon} size={20} />}
           title={t('settings.general.appLockShortcutTitle')}
           description={t('settings.general.appLockShortcutDescription')}
         >
@@ -472,7 +504,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
           </span>
         </SettingsRow>
         <SettingsRow
-          leading={<HugeiconsIcon icon={LockKeyIcon} size={20} />}
           title={t('settings.general.appLockStartupTitle')}
           description={t('settings.general.appLockStartupDescription')}
         >
@@ -482,54 +513,6 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
             disabled={!settingsDraft.appLockEnabled || appLockWorkflow.saveState === 'saving'}
             label={t('settings.general.appLockStartupTitle')}
             onChange={toggleAppLockOnStartup}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-
-      <SettingsGroup
-        label={t('settings.general.collectionGroup')}
-        aside={
-          <AutoSaveStatus
-            error={saveError}
-            state={saveSection === 'collection' ? saveState : 'idle'}
-            onRetry={() => retrySave('collection')}
-          />
-        }
-      >
-        <SettingsRow
-          leading={<HugeiconsIcon icon={Image01Icon} size={20} />}
-          title={t('settings.general.saveImagesTitle')}
-          description={t('settings.general.saveImagesDescription')}
-        >
-          <SettingsToggle
-            id="general-save-images"
-            checked={settingsDraft.saveArticleImages}
-            label={t('settings.general.saveImagesTitle')}
-            onChange={(checked) => saveCollectionSettings({ saveArticleImages: checked })}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-
-      <SettingsGroup
-        label={t('settings.general.privacyGroup')}
-        aside={
-          <AutoSaveStatus
-            error={saveError}
-            state={saveSection === 'telemetry' ? saveState : 'idle'}
-            onRetry={() => retrySave('telemetry')}
-          />
-        }
-      >
-        <SettingsRow
-          leading={<HugeiconsIcon icon={InternetAntenna01Icon} size={20} />}
-          title={t('settings.general.telemetryTitle')}
-          description={t('settings.general.telemetryDescription')}
-        >
-          <SettingsToggle
-            id="general-telemetry-enabled"
-            checked={settingsDraft.telemetryEnabled ?? true}
-            label={t('settings.general.telemetryTitle')}
-            onChange={(checked) => saveTelemetrySettings({ telemetryEnabled: checked })}
           />
         </SettingsRow>
       </SettingsGroup>

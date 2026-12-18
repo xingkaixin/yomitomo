@@ -17,7 +17,7 @@
 
 .distillation-library-header {
   display: flex;
-  align-items: flex-end;
+  align-items: baseline;
   justify-content: space-between;
   gap: 16px;
 }
@@ -212,7 +212,7 @@
 
 :is(.distillation-library, .reading-library-question, .reading-review, .reading-relations-panel)
   .reading-evidence-card-meta {
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   font-size: 12px;
   line-height: 17px;

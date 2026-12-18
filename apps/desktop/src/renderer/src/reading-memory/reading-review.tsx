@@ -1,5 +1,8 @@
+import { HugeiconsIcon } from '@hugeicons/react';
+import { InformationCircleIcon } from '@hugeicons/core-free-icons';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import type { ReadingReviewDecision } from '@yomitomo/shared';
 import { readingReviewAnswerLimit, type ReadingReviewQueueItem } from '../../../ipc-contract';
 import { Button } from '../components/ui/button';
@@ -80,30 +83,50 @@ export function ReadingReview({
             {queue.status === 'ready' ? (
               <>
                 <div className="reading-review-queue-summary">
-                  <h2>{t('readingMemory.review.queueCount', { count: review.items.length })}</h2>
-                  <p>
-                    {t(
-                      queue.result.mode === 'semantic'
-                        ? 'readingMemory.review.semanticOrder'
-                        : 'readingMemory.review.timeOrder',
-                    )}
-                  </p>
-                  <p>
-                    {t('readingMemory.review.candidateCoverage', {
-                      eligible: queue.result.coverage.eligibleAssetCount,
-                      time: queue.result.coverage.timeCandidateCount,
-                      semantic: queue.result.coverage.semanticCandidateCount,
-                    })}
-                  </p>
-                  {queue.result.mode === 'semantic' ? (
-                    <p>
-                      {t('readingMemory.review.candidateWindow', {
-                        candidates: queue.result.semanticWindow.candidateLimit,
-                        evidence: queue.result.semanticWindow.evidenceLimit,
-                        days: queue.result.semanticWindow.lookbackDays,
-                      })}
-                    </p>
-                  ) : null}
+                  <div className="reading-review-queue-title">
+                    <h2>{t('readingMemory.review.queueCount', { count: review.items.length })}</h2>
+                    <ReaderTooltip
+                      content={
+                        <div className="reading-review-queue-tooltip">
+                          <span>
+                            {t(
+                              queue.result.mode === 'semantic'
+                                ? 'readingMemory.review.semanticOrder'
+                                : 'readingMemory.review.timeOrder',
+                            )}
+                          </span>
+                          <span>
+                            {t('readingMemory.review.candidateCoverage', {
+                              eligible: queue.result.coverage.eligibleAssetCount,
+                              time: queue.result.coverage.timeCandidateCount,
+                              semantic: queue.result.coverage.semanticCandidateCount,
+                            })}
+                          </span>
+                          {queue.result.mode === 'semantic' ? (
+                            <span>
+                              {t('readingMemory.review.candidateWindow', {
+                                candidates: queue.result.semanticWindow.candidateLimit,
+                                evidence: queue.result.semanticWindow.evidenceLimit,
+                                days: queue.result.semanticWindow.lookbackDays,
+                              })}
+                            </span>
+                          ) : null}
+                        </div>
+                      }
+                    >
+                      <button
+                        aria-label={t(
+                          queue.result.mode === 'semantic'
+                            ? 'readingMemory.review.semanticOrder'
+                            : 'readingMemory.review.timeOrder',
+                        )}
+                        className="reading-review-queue-info"
+                        type="button"
+                      >
+                        <HugeiconsIcon icon={InformationCircleIcon} size={14} />
+                      </button>
+                    </ReaderTooltip>
+                  </div>
                 </div>
                 {review.items.length === 0 ? (
                   <div className="reading-review-empty">
@@ -122,7 +145,11 @@ export function ReadingReview({
                         >
                           <ReviewSource item={item} />
                           <div className="reading-review-actions">
-                            <Button type="button" onClick={() => void review.start(item)}>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => void review.start(item)}
+                            >
                               {t('readingMemory.review.start')}
                             </Button>
                           </div>
@@ -242,20 +269,23 @@ export function ReadingReview({
                 <blockquote>{revealed.currentJudgment}</blockquote>
               </section>
             </div>
-            <p className="reading-review-note">{t('readingMemory.review.answerFrozen')}</p>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() =>
-                onOpenEvidenceSource({
-                  ...revealed.sourceTarget,
-                  view: 'source',
-                  readingMemoryJump: true,
-                })
-              }
-            >
-              {t('readingEvidence.openSource')}
-            </Button>
+            <div className="reading-review-frozen-bar">
+              <p className="reading-review-note">{t('readingMemory.review.answerFrozen')}</p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onOpenEvidenceSource({
+                    ...revealed.sourceTarget,
+                    view: 'source',
+                    readingMemoryJump: true,
+                  })
+                }
+              >
+                {t('readingEvidence.openSource')}
+              </Button>
+            </div>
             {state.phase === 'revealed' ? (
               <fieldset className="reading-review-decision">
                 <legend>{t('readingMemory.review.decisionPrompt')}</legend>
@@ -264,7 +294,7 @@ export function ReadingReview({
                     <Button
                       key={decision}
                       type="button"
-                      variant={decision === 'need_evidence' ? 'secondary' : 'default'}
+                      variant="outline"
                       disabled={decision !== 'need_evidence' && !revealed.answer.trim()}
                       onClick={() => void review.submit(decision)}
                     >

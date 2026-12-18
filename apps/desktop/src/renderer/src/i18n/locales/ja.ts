@@ -720,6 +720,15 @@ export const jaResources = {
       allModes: 'すべてのモード',
       chooseTimeRange: '時間範囲を選択してください',
       results: '{{count}} 件の結果',
+      moreFilters: '詳細フィルタ',
+      statusBreakdown: '成功 / フォールバック / エラー',
+      tokens: 'トークン',
+      usageInput: '入力',
+      usageOutput: '出力',
+      usageCached: 'キャッシュ',
+      usageCacheWrite: 'キャッシュ書込',
+      usageReasoning: '推論',
+      usageTotal: '合計',
     },
     quickSearch: {
       title: 'クイック検索',
@@ -1609,6 +1618,8 @@ export const jaResources = {
         distillations: '蒸留',
         thoughts: '感想',
         annotations: 'ハイライト',
+        aiComments: 'アシスタント',
+        todayDelta: '今日 +{{count}}',
       },
       summary: {
         period:

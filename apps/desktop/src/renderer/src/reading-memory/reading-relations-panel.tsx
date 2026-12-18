@@ -165,38 +165,43 @@ export function ReadingRelationsPanel({
                   <p>
                     {t(`readingMemory.mode.${result.mode}`)} · {t('readingMemory.scopeLibrary')}
                   </p>
-                  <p>
-                    {t('readingMemory.projectionCoverage', {
-                      count: result.projection.coverage.projectedAssetCount,
-                      total: result.projection.coverage.eligibleAssetCount,
-                    })}
-                    {' · '}
-                    {t(`settings.models.localMemory.projectionState.${result.projection.state}`)}
-                  </p>
-                  <p className="reading-relations-coverage-row">
-                    <span>
-                      {t('readingMemory.semanticCoverage', {
-                        count: result.semantic.coverage.indexedEntryCount,
-                        total: result.semantic.coverage.eligibleEntryCount,
+                  {result.projection.state !== 'available' ? (
+                    <p>
+                      {t('readingMemory.projectionCoverage', {
+                        count: result.projection.coverage.projectedAssetCount,
+                        total: result.projection.coverage.eligibleAssetCount,
                       })}
                       {' · '}
-                      {t(`settings.models.localMemory.semanticState.${result.semantic.state}`)}
-                    </span>
-                    {canNavigateSettings &&
-                    (liveStatus
-                      ? liveStatus.model.status === 'not-installed'
-                      : result.semantic.state === 'not_installed') ? (
-                      <Button
-                        className="reading-relations-inline-cta"
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={openLocalModelSettings}
-                      >
-                        {t('readingMemory.onboarding.downloadLocalModel')}
-                      </Button>
-                    ) : null}
-                  </p>
+                      {t(`settings.models.localMemory.projectionState.${result.projection.state}`)}
+                    </p>
+                  ) : null}
+                  {result.semantic.state !== 'available' ||
+                  liveStatus?.model.status === 'not-installed' ? (
+                    <p className="reading-relations-coverage-row">
+                      <span>
+                        {t('readingMemory.semanticCoverage', {
+                          count: result.semantic.coverage.indexedEntryCount,
+                          total: result.semantic.coverage.eligibleEntryCount,
+                        })}
+                        {' · '}
+                        {t(`settings.models.localMemory.semanticState.${result.semantic.state}`)}
+                      </span>
+                      {canNavigateSettings &&
+                      (liveStatus
+                        ? liveStatus.model.status === 'not-installed'
+                        : result.semantic.state === 'not_installed') ? (
+                        <Button
+                          className="reading-relations-inline-cta"
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={openLocalModelSettings}
+                        >
+                          {t('readingMemory.onboarding.downloadLocalModel')}
+                        </Button>
+                      ) : null}
+                    </p>
+                  ) : null}
                 </section>
               ) : null}
 

@@ -1,6 +1,9 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   CloudUploadIcon,
+  Copy01Icon,
+  Download01Icon,
+  MoreHorizontalIcon,
   RotateLeft01Icon,
   PencilEdit01Icon,
   SentIcon,
@@ -19,8 +22,18 @@ import {
   ReaderTooltip,
   SubmitShortcutTooltipContent,
 } from '@yomitomo/reader-ui/reader-component-primitives';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
 import { AppIsland } from '../shell/app-island';
-import { MarkdownExportMenu, markdownExportLabels } from '../shell/app-markdown-export';
+import {
+  copyMarkdownText,
+  markdownExportLabels,
+  saveMarkdownFile,
+} from '../shell/app-markdown-export';
 import { useSourceAwareWindowTransition } from '../shell/app-window-transition';
 import { openAssistantReferenceFromClick } from '../shell/app-assistant-references';
 import {
@@ -150,25 +163,6 @@ function SedimentationShell({
                 </span>
               </div>
               <div className="annotation-sedimentation-document-actions">
-                <MarkdownExportMenu
-                  buildMarkdown={() =>
-                    formatDistillationMarkdown({
-                      articleTitle: article.title,
-                      articleByline: article.byline,
-                      sourceUrl:
-                        article.sourceType === 'web'
-                          ? article.canonicalUrl || article.url
-                          : undefined,
-                      quote: annotation.anchor.exact,
-                      content: draft.value,
-                      labels: markdownExportLabels(),
-                    })
-                  }
-                  buttonClassName="is-secondary is-icon"
-                  disabled={!draft.value.trim()}
-                  fileName={`${article.title || t('discussion.untitledArticle')}-${t('markdownExport.distillation')}`}
-                  iconSize={15}
-                />
                 <ReaderTooltip
                   content={
                     draft.editing ? t('sedimentation.finishEditing') : t('sedimentation.editDraft')
@@ -188,26 +182,6 @@ function SedimentationShell({
                     <HugeiconsIcon icon={draft.editing ? Tick01Icon : PencilEdit01Icon} size={15} />
                   </button>
                 </ReaderTooltip>
-                {publication.isPublished ? (
-                  <ReaderTooltip
-                    content={
-                      <SedimentationActionTooltipContent
-                        label={t('sedimentation.unpublish')}
-                        description={t('sedimentation.unpublishTooltip')}
-                      />
-                    }
-                  >
-                    <button
-                      className="is-secondary"
-                      type="button"
-                      disabled={!publication.canUnpublish}
-                      onClick={() => void publication.unpublish()}
-                    >
-                      <HugeiconsIcon icon={RotateLeft01Icon} size={15} />
-                      <span>{t('sedimentation.unpublish')}</span>
-                    </button>
-                  </ReaderTooltip>
-                ) : null}
                 <ReaderTooltip
                   content={
                     <SedimentationActionTooltipContent
@@ -226,6 +200,81 @@ function SedimentationShell({
                     <span>{t('sedimentation.organizeDiscussion')}</span>
                   </button>
                 </ReaderTooltip>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      aria-label={t('markdownExport.menuAria')}
+                      className="is-secondary is-icon"
+                      disabled={!draft.value.trim() && !publication.isPublished}
+                      type="button"
+                    >
+                      <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="annotation-sedimentation-more-menu">
+                    <DropdownMenuItem asChild>
+                      <button
+                        disabled={!draft.value.trim()}
+                        type="button"
+                        onClick={() =>
+                          void copyMarkdownText(
+                            formatDistillationMarkdown({
+                              articleTitle: article.title,
+                              articleByline: article.byline,
+                              sourceUrl:
+                                article.sourceType === 'web'
+                                  ? article.canonicalUrl || article.url
+                                  : undefined,
+                              quote: annotation.anchor.exact,
+                              content: draft.value,
+                              labels: markdownExportLabels(),
+                            }),
+                          )
+                        }
+                      >
+                        <HugeiconsIcon icon={Copy01Icon} size={14} />
+                        <span>{t('markdownExport.copyAction')}</span>
+                      </button>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <button
+                        disabled={!draft.value.trim()}
+                        type="button"
+                        onClick={() =>
+                          void saveMarkdownFile(
+                            `${article.title || t('discussion.untitledArticle')}-${t('markdownExport.distillation')}`,
+                            formatDistillationMarkdown({
+                              articleTitle: article.title,
+                              articleByline: article.byline,
+                              sourceUrl:
+                                article.sourceType === 'web'
+                                  ? article.canonicalUrl || article.url
+                                  : undefined,
+                              quote: annotation.anchor.exact,
+                              content: draft.value,
+                              labels: markdownExportLabels(),
+                            }),
+                          )
+                        }
+                      >
+                        <HugeiconsIcon icon={Download01Icon} size={14} />
+                        <span>{t('markdownExport.saveAction')}</span>
+                      </button>
+                    </DropdownMenuItem>
+                    {publication.isPublished ? (
+                      <DropdownMenuItem asChild>
+                        <button
+                          disabled={!publication.canUnpublish}
+                          type="button"
+                          onClick={() => void publication.unpublish()}
+                        >
+                          <HugeiconsIcon icon={RotateLeft01Icon} size={14} />
+                          <span>{t('sedimentation.unpublish')}</span>
+                        </button>
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <ReaderTooltip
                   content={
                     <SubmitShortcutTooltipContent
@@ -236,6 +285,7 @@ function SedimentationShell({
                   }
                 >
                   <button
+                    className="is-primary"
                     type="button"
                     disabled={!publication.canPublish}
                     onClick={() => void publication.publish()}
@@ -309,7 +359,7 @@ function SedimentationShell({
             <header>
               <div>
                 <strong>{t('sedimentation.reviewTitle')}</strong>
-                <span>{review.notice || t('sedimentation.reviewHint')}</span>
+                {review.notice ? <span>{review.notice}</span> : null}
               </div>
             </header>
             <SedimentationReviewTimeline

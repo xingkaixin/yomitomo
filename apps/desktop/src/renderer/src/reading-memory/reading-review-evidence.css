@@ -8,9 +8,9 @@
 
 .reading-review-evidence {
   border-radius: 12px;
-  background: var(--app-well);
-  box-shadow: var(--app-well-shadow);
-  padding: 12px 14px;
+  background: var(--app-interactive-hover-bg);
+  box-shadow: none;
+  padding: 14px 16px;
 }
 
 .reading-review-evidence-heading {
@@ -51,7 +51,7 @@
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--app-edge);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--app-card-surface);
   box-shadow: var(--app-card-shadow);
   color: hsl(var(--foreground));

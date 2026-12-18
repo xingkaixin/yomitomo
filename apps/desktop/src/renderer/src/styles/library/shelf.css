@@ -47,7 +47,7 @@
   outline-offset: -2px;
 }
 
-.library-shelf-item > :not(.library-shelf-item-open, .library-item-actions) {
+.library-shelf-item > :not(.library-shelf-item-open, .library-item-actions, .library-item-pin) {
   position: relative;
   z-index: 2;
   pointer-events: none;
@@ -55,10 +55,18 @@
 
 .library-shelf-item-copy h3,
 .library-shelf-item-copy .library-card-author > span,
-.library-shelf-item-copy .library-card-pin-indicator,
 .library-shelf-item-copy .library-count-stats {
   pointer-events: auto;
   cursor: pointer;
+}
+
+.library-shelf-item .library-item-pin {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  z-index: 3;
+  display: inline-flex;
+  pointer-events: auto;
 }
 
 .library-shelf-item .library-item-actions {
@@ -208,16 +216,18 @@
 }
 
 .library-shelf-item .library-card-pin-indicator {
-  width: 18px;
-  height: 18px;
-  border-color: var(--app-interactive-selected-border);
-  background: var(--app-interactive-selected-bg);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border-color: var(--app-edge);
+  background: var(--app-raised);
+  box-shadow: var(--app-raised-shadow);
   color: var(--app-interactive-link);
 }
 
 .library-shelf-item .library-card-pin-indicator svg {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 /* 删除：书本回正上浮、文字退场；散页开始后原封面隐藏，由覆盖层里的碎片接替。

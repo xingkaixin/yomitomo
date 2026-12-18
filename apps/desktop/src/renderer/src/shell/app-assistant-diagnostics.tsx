@@ -3,6 +3,7 @@ import {
   Activity01Icon,
   ArrowDown01Icon,
   Calendar01Icon,
+  FilterIcon,
   Refresh01Icon,
   Route01Icon,
 } from '@hugeicons/core-free-icons';
@@ -170,44 +171,76 @@ export function AiTraceSettingsPanel({ agents, providers }: DiagnosticsProps) {
       {!error && !busy && runs.length === 0 ? (
         <DiagnosticsStatus message={t('diagnostics.noRuns')} />
       ) : null}
-      <div className="diagnostics-run-list" aria-label={t('diagnostics.runList')}>
-        {runs.map((run) => (
-          <section className="diagnostics-run-card" key={run.id}>
-            <button
-              className="diagnostics-run-header"
-              type="button"
-              onClick={() => dispatch({ type: 'runToggled', runId: run.id })}
-            >
-              <span className={`diagnostics-status-dot is-${run.status}`} aria-hidden="true" />
-              <AgentIdentity agent={agentById.get(run.agentId)} fallbackName={agentName(run)}>
-                <em>{formatDateTime(run.createdAt)}</em>
-              </AgentIdentity>
-              <span className="diagnostics-run-task">{run.taskType}</span>
-              <span className="diagnostics-run-mode">{run.effectiveMode}</span>
-              <MiddleEllipsisText
-                className="diagnostics-run-model"
-                mode="identifier"
-                value={`${run.providerName} / ${run.modelName}`}
-              />
-              <span>{statusLabel(run)}</span>
-              <span>{formatTokens(run.usage.totalTokens, i18n.language)}</span>
-              <span>
-                {formatCost(run.estimatedCostMicros, run.currency, t('diagnostics.missingCost'))}
-              </span>
-              <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
-            </button>
-            {expandedId === run.id ? (
-              <TraceRunDetails
-                busy={runDetail.isFetching}
-                detail={runDetail.data ?? undefined}
-                error={runDetailError}
-                run={run}
-                onRetry={() => void runDetail.refetch()}
-              />
-            ) : null}
-          </section>
-        ))}
-      </div>
+      {runs.length > 0 ? (
+        <div className="diagnostics-run-list" aria-label={t('diagnostics.runList')}>
+          <div className="diagnostics-run-table-head" aria-hidden="true">
+            <span />
+            <span>{t('diagnostics.assistant')}</span>
+            <span>{t('diagnostics.task')}</span>
+            <span>{t('diagnostics.effectiveMode')}</span>
+            <span>{t('diagnostics.model')}</span>
+            <span>{t('diagnostics.status')}</span>
+            <span className="is-numeric">{t('diagnostics.tokens')}</span>
+            <span className="is-numeric">{t('diagnostics.estimatedTotalCost')}</span>
+            <span />
+          </div>
+          {runs.map((run) => {
+            const expanded = expandedId === run.id;
+            return (
+              <section
+                className={expanded ? 'diagnostics-run-card is-expanded' : 'diagnostics-run-card'}
+                key={run.id}
+              >
+                <button
+                  aria-expanded={expanded}
+                  className="diagnostics-run-header"
+                  type="button"
+                  onClick={() => dispatch({ type: 'runToggled', runId: run.id })}
+                >
+                  <span className={`diagnostics-status-dot is-${run.status}`} aria-hidden="true" />
+                  <AgentIdentity agent={agentById.get(run.agentId)} fallbackName={agentName(run)}>
+                    <em>{formatDateTime(run.createdAt)}</em>
+                  </AgentIdentity>
+                  <span className="diagnostics-run-task">{run.taskType}</span>
+                  <span className="diagnostics-run-mode">{run.effectiveMode}</span>
+                  <MiddleEllipsisText
+                    className="diagnostics-run-model"
+                    mode="identifier"
+                    value={`${run.providerName} / ${run.modelName}`}
+                  />
+                  <span>{statusLabel(run)}</span>
+                  <span className="is-numeric">
+                    {formatTokens(run.usage.totalTokens, i18n.language)}
+                  </span>
+                  <span className="is-numeric">
+                    {formatCost(
+                      run.estimatedCostMicros,
+                      run.currency,
+                      t('diagnostics.missingCost'),
+                    )}
+                  </span>
+                  <HugeiconsIcon
+                    className={
+                      expanded ? 'diagnostics-run-chevron is-expanded' : 'diagnostics-run-chevron'
+                    }
+                    icon={ArrowDown01Icon}
+                    size={16}
+                  />
+                </button>
+                {expanded ? (
+                  <TraceRunDetails
+                    busy={runDetail.isFetching}
+                    detail={runDetail.data ?? undefined}
+                    error={runDetailError}
+                    run={run}
+                    onRetry={() => void runDetail.refetch()}
+                  />
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -286,21 +319,20 @@ export function AiUsagePanel({ agents }: { agents: Agent[] }) {
           />
         ) : (
           <div className="stats-ai-usage-list">
+            <div className="stats-ai-usage-head" aria-hidden="true">
+              <span>{t('diagnostics.assistant')}</span>
+              <span className="is-numeric">{t('diagnostics.call')}</span>
+              <span className="is-numeric">{t('diagnostics.estimatedCost')}</span>
+            </div>
             {byAgent.map((group) => (
               <div className="stats-ai-usage-row" key={group.key}>
                 <AgentIdentity agent={agentById.get(group.key)} fallbackName={group.label} />
-                <div className="stats-ai-usage-metrics">
-                  <span className="stats-ai-usage-metric">
-                    <em>{t('diagnostics.call')}</em>
-                    <strong>{formatNumber(group.runCount, i18n.language)}</strong>
-                  </span>
-                  <span className="stats-ai-usage-metric">
-                    <em>{t('diagnostics.estimatedCost')}</em>
-                    <strong>
-                      {formatCost(group.estimatedCostMicros, 'USD', t('diagnostics.missingCost'))}
-                    </strong>
-                  </span>
-                </div>
+                <strong className="stats-ai-usage-cell is-numeric">
+                  {formatNumber(group.runCount, i18n.language)}
+                </strong>
+                <strong className="stats-ai-usage-cell is-numeric">
+                  {formatCost(group.estimatedCostMicros, 'USD', t('diagnostics.missingCost'))}
+                </strong>
               </div>
             ))}
           </div>
@@ -328,6 +360,13 @@ function DiagnosticsToolbar({
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
+  const extraFilterCount = [
+    filters.providerModel !== allValue,
+    filters.taskType !== allValue,
+    showModeFilters && filters.requestedMode !== allValue,
+    showModeFilters && filters.effectiveMode !== allValue,
+  ].filter(Boolean).length;
+
   return (
     <div className="diagnostics-filter-panel">
       <div className="diagnostics-toolbar">
@@ -342,19 +381,6 @@ function DiagnosticsToolbar({
           onChange={(agentId) => onChange({ ...filters, agentId })}
         />
         <FilterSelect
-          label={t('diagnostics.model')}
-          value={filters.providerModel}
-          options={options.providerModels}
-          contentClassName="diagnostics-provider-select-content"
-          onChange={(providerModel) => onChange({ ...filters, providerModel })}
-        />
-        <FilterSelect
-          label={t('diagnostics.task')}
-          value={filters.taskType}
-          options={options.taskTypes}
-          onChange={(taskType) => onChange({ ...filters, taskType })}
-        />
-        <FilterSelect
           label={t('diagnostics.status')}
           value={filters.status}
           options={[
@@ -363,22 +389,56 @@ function DiagnosticsToolbar({
           ]}
           onChange={(status) => onChange({ ...filters, status })}
         />
-        {showModeFilters ? (
-          <>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              className={
+                extraFilterCount > 0
+                  ? 'diagnostics-more-filters-trigger is-active'
+                  : 'diagnostics-more-filters-trigger'
+              }
+              type="button"
+              variant="outline"
+            >
+              <HugeiconsIcon icon={FilterIcon} size={14} />
+              <span>{t('diagnostics.moreFilters')}</span>
+              {extraFilterCount > 0 ? (
+                <span className="diagnostics-more-filters-badge">{extraFilterCount}</span>
+              ) : null}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="diagnostics-more-filters-popover" align="start">
             <FilterSelect
-              label={t('diagnostics.requestedMode')}
-              value={filters.requestedMode}
-              options={options.modes}
-              onChange={(requestedMode) => onChange({ ...filters, requestedMode })}
+              label={t('diagnostics.model')}
+              value={filters.providerModel}
+              options={options.providerModels}
+              contentClassName="diagnostics-provider-select-content"
+              onChange={(providerModel) => onChange({ ...filters, providerModel })}
             />
             <FilterSelect
-              label={t('diagnostics.effectiveMode')}
-              value={filters.effectiveMode}
-              options={options.modes}
-              onChange={(effectiveMode) => onChange({ ...filters, effectiveMode })}
+              label={t('diagnostics.task')}
+              value={filters.taskType}
+              options={options.taskTypes}
+              onChange={(taskType) => onChange({ ...filters, taskType })}
             />
-          </>
-        ) : null}
+            {showModeFilters ? (
+              <>
+                <FilterSelect
+                  label={t('diagnostics.requestedMode')}
+                  value={filters.requestedMode}
+                  options={options.modes}
+                  onChange={(requestedMode) => onChange({ ...filters, requestedMode })}
+                />
+                <FilterSelect
+                  label={t('diagnostics.effectiveMode')}
+                  value={filters.effectiveMode}
+                  options={options.modes}
+                  onChange={(effectiveMode) => onChange({ ...filters, effectiveMode })}
+                />
+              </>
+            ) : null}
+          </PopoverContent>
+        </Popover>
         {extraControl}
         <Button
           className={busy ? 'diagnostics-refresh is-loading' : 'diagnostics-refresh'}
@@ -476,7 +536,7 @@ function DiagnosticsSummaryCards({
       <SummaryCard
         label={t('diagnostics.status')}
         value={`${totals.successCount} / ${totals.fallbackCount} / ${totals.errorCount}`}
-        hint="success / fallback / error"
+        hint={t('diagnostics.statusBreakdown')}
       />
       <SummaryCard
         label={t('diagnostics.totalTokens')}
@@ -526,12 +586,36 @@ function TraceRunDetails({
   return (
     <div className="diagnostics-run-details">
       <div className="diagnostics-usage-grid">
-        <UsageCell label="input" locale={i18n.language} value={run.usage.inputTokens} />
-        <UsageCell label="output" locale={i18n.language} value={run.usage.outputTokens} />
-        <UsageCell label="cached" locale={i18n.language} value={run.usage.cachedInputTokens} />
-        <UsageCell label="cache write" locale={i18n.language} value={run.usage.cacheWriteTokens} />
-        <UsageCell label="reasoning" locale={i18n.language} value={run.usage.reasoningTokens} />
-        <UsageCell label="total" locale={i18n.language} value={run.usage.totalTokens} />
+        <UsageCell
+          label={t('diagnostics.usageInput')}
+          locale={i18n.language}
+          value={run.usage.inputTokens}
+        />
+        <UsageCell
+          label={t('diagnostics.usageOutput')}
+          locale={i18n.language}
+          value={run.usage.outputTokens}
+        />
+        <UsageCell
+          label={t('diagnostics.usageCached')}
+          locale={i18n.language}
+          value={run.usage.cachedInputTokens}
+        />
+        <UsageCell
+          label={t('diagnostics.usageCacheWrite')}
+          locale={i18n.language}
+          value={run.usage.cacheWriteTokens}
+        />
+        <UsageCell
+          label={t('diagnostics.usageReasoning')}
+          locale={i18n.language}
+          value={run.usage.reasoningTokens}
+        />
+        <UsageCell
+          label={t('diagnostics.usageTotal')}
+          locale={i18n.language}
+          value={run.usage.totalTokens}
+        />
       </div>
       {busy && !detail ? (
         <DiagnosticsStatus message={t('diagnostics.loadingTraceDetail')} />
@@ -546,8 +630,10 @@ function TraceRunDetails({
               <ReaderTooltip align="start" content={step.toolName || ''} onlyWhenTruncated>
                 <span>{step.toolName || ''}</span>
               </ReaderTooltip>
-              <span>{formatDuration(step.latencyMs)}</span>
-              <span>{t('diagnostics.results', { count: step.resultCount })}</span>
+              <span className="is-numeric">{formatDuration(step.latencyMs)}</span>
+              <span className="is-numeric">
+                {t('diagnostics.results', { count: step.resultCount })}
+              </span>
               <ReaderTooltip align="start" content={step.failureReason || ''} onlyWhenTruncated>
                 <em>{step.failureReason || ''}</em>
               </ReaderTooltip>

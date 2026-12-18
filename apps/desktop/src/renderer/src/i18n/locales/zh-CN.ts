@@ -682,6 +682,15 @@ export const zhCNResources = {
       allModes: '全部模式',
       chooseTimeRange: '选择时间范围',
       results: '{{count}} 个结果',
+      moreFilters: '更多筛选',
+      statusBreakdown: '成功 / 回退 / 失败',
+      tokens: 'Token',
+      usageInput: '输入',
+      usageOutput: '输出',
+      usageCached: '缓存命中',
+      usageCacheWrite: '缓存写入',
+      usageReasoning: '思考过程',
+      usageTotal: '合计',
     },
     quickSearch: {
       title: '快速搜索',
@@ -1526,6 +1535,8 @@ export const zhCNResources = {
         distillations: '沉淀',
         thoughts: '想法',
         annotations: '划线',
+        aiComments: '助手参与',
+        todayDelta: '+{{count}} 今日',
       },
       summary: {
         period:

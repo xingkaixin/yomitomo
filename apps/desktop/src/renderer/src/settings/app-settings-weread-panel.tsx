@@ -30,6 +30,7 @@ import {
   SettingsRow,
   SettingsRowCopy,
   SettingsRowDescriptionTooltip,
+  SettingsSegmented,
 } from './app-settings-kit';
 import { SettingsConfirmDialog } from './app-settings-confirm-dialog';
 import { useSaveStatus } from './use-save-status';
@@ -467,16 +468,18 @@ export function WeReadSettingsPanel() {
             )}
             {testLabel}
           </Button>
-          <Button
-            className="action-button weread-remove-action"
-            disabled={!canRemove}
-            type="button"
-            variant="secondary"
-            onClick={() => dispatch({ type: 'removeConfirmOpened' })}
-          >
-            <HugeiconsIcon icon={Delete02Icon} size={15} />
-            {t('settings.weread.remove')}
-          </Button>
+          {settings.configured ? (
+            <Button
+              className="action-button weread-remove-action"
+              disabled={!canRemove}
+              type="button"
+              variant="ghost"
+              onClick={() => dispatch({ type: 'removeConfirmOpened' })}
+            >
+              <HugeiconsIcon icon={Delete02Icon} size={15} />
+              {t('settings.weread.remove')}
+            </Button>
+          ) : null}
           <button className="weread-help-link" type="button" onClick={openWeReadApiKeyHelp}>
             <HugeiconsIcon icon={InformationCircleIcon} size={15} />
             {t('settings.weread.help')}
@@ -585,33 +588,27 @@ export function WeReadSettingsPanel() {
             onRetry={() => void saveSyncMode(lastSyncMode)}
           />
         }
-        cardProps={{ role: 'radiogroup', 'aria-label': t('settings.weread.syncModeAria') }}
       >
-        {wereadSyncModes.map((option) => {
-          const active = (settings.syncMode ?? 'manual') === option.value;
-          const label = t(option.labelKey);
-          const description = t(option.descriptionKey);
-          return (
-            <SettingsRowDescriptionTooltip description={description} key={option.value}>
-              <button
-                aria-checked={active}
-                aria-label={`${label}. ${description}`}
-                className="settings-row settings-row-button"
-                type="button"
-                role="radio"
-                onClick={() => {
-                  if (active) return;
-                  void saveSyncMode(option.value);
-                }}
-              >
-                <span className="settings-row-leading">
-                  <SettingsRadioDot checked={active} />
-                </span>
-                <SettingsRowCopy title={label} description={description} infoMode="decorative" />
-              </button>
-            </SettingsRowDescriptionTooltip>
-          );
-        })}
+        <SettingsRow
+          title={t('settings.weread.syncModeGroup')}
+          description={t(
+            wereadSyncModes.find((option) => option.value === (settings.syncMode ?? 'manual'))
+              ?.descriptionKey || wereadSyncModes[0].descriptionKey,
+          )}
+        >
+          <SettingsSegmented
+            ariaLabel={t('settings.weread.syncModeAria')}
+            value={settings.syncMode ?? 'manual'}
+            options={wereadSyncModes.map((option) => ({
+              label: t(option.labelKey),
+              value: option.value,
+            }))}
+            onChange={(nextMode) => {
+              if (nextMode === (settings.syncMode ?? 'manual')) return;
+              void saveSyncMode(nextMode);
+            }}
+          />
+        </SettingsRow>
       </SettingsGroup>
     </SettingsPage>
   );

@@ -715,6 +715,15 @@ export const enResources = {
       allModes: 'All modes',
       chooseTimeRange: 'Choose time range',
       results: '{{count}} results',
+      moreFilters: 'More filters',
+      statusBreakdown: 'success / fallback / error',
+      tokens: 'Tokens',
+      usageInput: 'Input',
+      usageOutput: 'Output',
+      usageCached: 'Cached',
+      usageCacheWrite: 'Cache write',
+      usageReasoning: 'Reasoning',
+      usageTotal: 'Total',
     },
     quickSearch: {
       title: 'Quick search',
@@ -1592,6 +1601,8 @@ export const enResources = {
         distillations: 'Distillations',
         thoughts: 'Thoughts',
         annotations: 'Highlights',
+        aiComments: 'Assistant',
+        todayDelta: '+{{count}} today',
       },
       summary: {
         period:
