@@ -238,15 +238,16 @@ export function ReadingMemoryModelSettings() {
   const downloadPercent = Math.round(
     (Math.min(snapshot.model.downloadedBytes, downloadTotalBytes) / downloadTotalBytes) * 100,
   );
+  const projectionTotal = projection.coverage.eligibleAssetCount;
+  const projectionDone = Math.min(projection.coverage.projectedAssetCount, projectionTotal);
+  const projectionPercent =
+    projectionTotal > 0 ? Math.round((projectionDone / projectionTotal) * 100) : 0;
   const semanticTotal = semantic.coverage.eligibleEntryCount;
   const semanticIndexed = Math.min(semantic.coverage.indexedEntryCount, semanticTotal);
   const semanticPercent =
     semanticTotal > 0 ? Math.round((semanticIndexed / semanticTotal) * 100) : 0;
   const showPaused = semantic.indexingPaused && semantic.state !== 'failed';
-  const showSemanticProgress =
-    modelAvailable &&
-    semanticTotal > 0 &&
-    (semantic.state === 'building' || semantic.state === 'rebuilding' || semantic.indexingPaused);
+  const showSemanticProgress = modelAvailable && semanticTotal > 0;
   const showQueryVersion =
     semantic.queryModelVersion !== null && semantic.queryModelVersion !== semantic.modelVersion;
   const facts: Array<{ label: string; value: string; mono?: boolean }> = [
@@ -385,21 +386,35 @@ export function ReadingMemoryModelSettings() {
             </Select>
           </SettingsRow>
         )}
-        <SettingsRow
-          title={t('settings.models.localMemory.projection')}
-          description={
-            <span>
-              {t('settings.models.localMemory.projectionCoverage', {
-                count: projection.coverage.projectedAssetCount,
-                total: number(projection.coverage.eligibleAssetCount),
-              })}
-            </span>
-          }
-        >
-          <StatusLabel tone={projectionTone[projection.state]}>
-            {t(`settings.models.localMemory.projectionState.${projection.state}`)}
-          </StatusLabel>
-        </SettingsRow>
+        <div>
+          <SettingsRow
+            title={t('settings.models.localMemory.projection')}
+            description={
+              <span>
+                {t('settings.models.localMemory.projectionCoverage', {
+                  count: projection.coverage.projectedAssetCount,
+                  total: number(projection.coverage.eligibleAssetCount),
+                })}
+              </span>
+            }
+          >
+            <StatusLabel tone={projectionTone[projection.state]}>
+              {t(`settings.models.localMemory.projectionState.${projection.state}`)}
+            </StatusLabel>
+          </SettingsRow>
+          {projectionTotal > 0 ? (
+            <div className="reading-memory-progress">
+              <SpringProgressLine
+                ariaLabel={t('settings.models.localMemory.projectionCoverage', {
+                  count: projectionDone,
+                  total: number(projectionTotal),
+                })}
+                paused={projection.state !== 'building'}
+                percent={projectionPercent}
+              />
+            </div>
+          ) : null}
+        </div>
         {modelAvailable || semantic.state === 'failed' || semantic.indexingPaused ? (
           <div>
             <SettingsRow

@@ -45,7 +45,7 @@
 
 .agent-route-notice {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -72,7 +72,7 @@
 }
 
 .agent-route-notice > div {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
 }
 
@@ -92,9 +92,9 @@
 }
 
 .agent-route-configure {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
-  justify-self: start;
+  justify-self: end;
   white-space: nowrap;
 }
 
