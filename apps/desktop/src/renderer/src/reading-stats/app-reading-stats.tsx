@@ -153,9 +153,7 @@ export function ReadingStatsPanel({
             <button
               key={option.value}
               aria-selected={view === option.value}
-              className={
-                view === option.value ? 'stats-view-tab is-active' : 'stats-view-tab'
-              }
+              className={view === option.value ? 'stats-view-tab is-active' : 'stats-view-tab'}
               role="tab"
               type="button"
               onClick={() => dispatch({ type: 'viewSelected', view: option.value })}

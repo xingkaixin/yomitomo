@@ -213,7 +213,11 @@ export function AiTraceSettingsPanel({ agents, providers }: DiagnosticsProps) {
                     {formatTokens(run.usage.totalTokens, i18n.language)}
                   </span>
                   <span className="is-numeric">
-                    {formatCost(run.estimatedCostMicros, run.currency, t('diagnostics.missingCost'))}
+                    {formatCost(
+                      run.estimatedCostMicros,
+                      run.currency,
+                      t('diagnostics.missingCost'),
+                    )}
                   </span>
                   <HugeiconsIcon
                     className={

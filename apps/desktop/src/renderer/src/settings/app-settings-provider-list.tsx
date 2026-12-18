@@ -135,7 +135,9 @@ function ProviderCard({
 
   return (
     <article
-      className={menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'}
+      className={
+        menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'
+      }
       role="button"
       tabIndex={0}
       onClick={() => onEdit(provider)}
