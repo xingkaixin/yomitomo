@@ -290,8 +290,6 @@ export function DistillationLibrary({
                   evidence={{
                     content: item.content,
                     excerpt: item.anchorText,
-                    assetLabel: t('readingEvidence.assetTypes.distillation'),
-                    authorLabel: t('readingEvidence.authors.aiAssisted'),
                     sourceTitle: item.articleTitle,
                     sourceDetail: [t(`library.sources.${item.sourceType}Short`), item.articleByline]
                       .filter(Boolean)
@@ -335,7 +333,6 @@ export function DistillationLibrary({
                       buttonClassName="reading-evidence-card-export"
                       fileName={`${item.articleTitle || t('discussion.untitledArticle')}-${t('markdownExport.distillation')}`}
                       iconSize={14}
-                      triggerLabel={t('markdownExport.shortAction')}
                     />
                   }
                 />

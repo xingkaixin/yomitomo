@@ -353,6 +353,7 @@
   border-bottom: 1px solid var(--app-edge-soft);
   color: hsl(var(--muted-foreground));
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   padding: 8px 16px 8px 26px;
 }
 
@@ -815,12 +816,12 @@
     gap: 10px;
   }
 
-  .annotation-sedimentation-document > header button {
+  .annotation-sedimentation-document > header button.is-secondary:not(.is-icon) {
     width: 32px;
     padding: 0;
   }
 
-  .annotation-sedimentation-document > header button span {
+  .annotation-sedimentation-document > header button.is-secondary:not(.is-icon) span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -828,6 +829,39 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+.annotation-sedimentation-more-menu {
+  min-width: 176px;
+  padding: 4px;
+}
+
+.annotation-sedimentation-more-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-size: 13px;
+  padding: 0 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.annotation-sedimentation-more-menu button:hover:not(:disabled),
+.annotation-sedimentation-more-menu button[data-highlighted]:not(:disabled) {
+  background: var(--app-interactive-hover-bg);
+  outline: 0;
+}
+
+.annotation-sedimentation-more-menu button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .annotation-sedimentation-review-panel {
@@ -932,11 +966,11 @@
 .annotation-sedimentation-review-item {
   display: grid;
   min-width: 0;
-  gap: 7px;
+  gap: 6px;
   width: 100%;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--app-interactive-hover-bg);
-  padding: 9px 10px;
+  padding: 9px 11px;
 }
 
 .annotation-sedimentation-review-item > span,
@@ -990,19 +1024,20 @@
 
 .annotation-sedimentation-proposals {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   margin-top: 12px;
 }
 
 .annotation-sedimentation-proposal {
   display: grid;
   min-width: 0;
-  gap: 10px;
-  border: 1px solid var(--app-edge);
-  border-radius: 12px;
-  background: var(--app-card-surface);
-  box-shadow: var(--app-card-shadow);
-  padding: 12px 14px;
+  gap: 9px;
+  border: 0;
+  border-top: 1px solid var(--app-edge-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 12px 0 0;
   transition:
     opacity 0.16s ease,
     transform 0.16s ease;
