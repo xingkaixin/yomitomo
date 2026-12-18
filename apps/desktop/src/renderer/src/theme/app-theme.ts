@@ -499,7 +499,7 @@ export const darkTheme: AppTheme = {
   },
   surface: {
     edge: 'rgba(0, 0, 0, 0.55)',
-    edgeSoft: 'rgba(0, 0, 0, 0.4)',
+    edgeSoft: 'rgba(255, 250, 242, 0.09)',
     panel: {
       top: '#1e1d1b',
       bottom: '#191816',

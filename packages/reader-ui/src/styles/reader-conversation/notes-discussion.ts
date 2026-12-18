@@ -357,7 +357,7 @@ export const notesDiscussionStyles = `.reader-note {
   display:flex;
   min-width:0;
   min-height:20px;
-  align-items:center;
+  align-items:baseline;
   gap:8px;
   padding-right:28px;
   color:var(--reader-muted);
@@ -377,16 +377,12 @@ export const notesDiscussionStyles = `.reader-note {
 }
 .reader-note-distillation-tag {
   display:inline-flex;
-  height:20px;
-  align-items:center;
+  align-items:baseline;
   gap:4px;
-  border-radius:6px;
-  background:var(--app-interactive-link);
-  color:var(--app-ink-fg);
+  color:var(--app-interactive-link);
   font-size:11px;
-  font-weight:500;
+  font-weight:600;
   line-height:16px;
-  padding:0 7px;
   white-space:nowrap
 }
 .reader-note-text {

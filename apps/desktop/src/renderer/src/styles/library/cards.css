@@ -119,12 +119,12 @@
 
 .library-card-menu-popover .library-item-delete {
   width: 100%;
-  min-height: 40px;
+  min-height: 32px;
   justify-content: flex-start;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
   color: hsl(var(--destructive));
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .library-source-badge,
@@ -211,7 +211,7 @@
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 760;
+  font-weight: 500;
 }
 
 .library-collection-footer-label {

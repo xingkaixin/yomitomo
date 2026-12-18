@@ -91,7 +91,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   border: 1px solid var(--app-edge);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--app-field);
   box-shadow: var(--app-field-shadow);
   overflow: hidden;
@@ -127,16 +127,16 @@
 
 .library-type-filter-button {
   display: inline-flex;
-  min-width: 58px;
+  min-width: 56px;
   height: 30px;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
-  margin-left: 5px;
-  border: 1px solid var(--app-edge);
-  border-radius: 8px;
-  background: var(--app-raised);
-  box-shadow: var(--app-raised-shadow);
+  margin-left: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--app-interactive-hover-bg);
+  box-shadow: none;
   color: hsl(var(--foreground));
   font-size: 12px;
   font-weight: 500;
@@ -152,7 +152,7 @@
 .library-search-field {
   display: flex;
   min-width: 0;
-  height: 40px;
+  height: 38px;
   align-items: center;
   gap: 6px;
   padding-left: 10px;
@@ -166,7 +166,7 @@
   --library-search-icon-pad: 24px;
   position: relative;
   display: block;
-  height: 40px;
+  height: 38px;
   flex: 1 1 auto;
   min-width: 48px;
   overflow: hidden;
@@ -175,7 +175,7 @@
 .library-search-field input {
   position: relative;
   z-index: 1;
-  height: 40px;
+  height: 38px;
   width: 100%;
   min-width: 48px;
   border: 0;
@@ -298,7 +298,7 @@
 
 .library-search-clear-button {
   position: absolute;
-  top: 6px;
+  top: 5px;
   right: 5px;
   z-index: 4;
   display: grid;
@@ -363,7 +363,7 @@
   background: var(--app-interactive-badge-bg);
   color: var(--app-interactive-badge-fg);
   font-size: 11px;
-  font-weight: 760;
+  font-weight: 500;
   padding: 0 8px;
   white-space: nowrap;
   cursor: default;

@@ -238,6 +238,7 @@ function WeReadLibraryCard({
       }
       cover={<WeReadCover book={book} />}
       openLabel={t('library.actions.openWeRead', { title: book.title })}
+      pin={<PinnedIndicator pinned={pinned} />}
       progress={<LibraryCoverProgress progress={book.readingProgress / 100} />}
       onOpen={onOpen}
     >
@@ -257,7 +258,6 @@ function WeReadLibraryCard({
         <span className="library-item-date-source">
           <time dateTime={libraryDate}>{formatLibraryShortDate(libraryDate)}</time>
           <span className="library-source-badge">{t('library.sources.wereadShort')}</span>
-          <PinnedIndicator pinned={pinned} />
         </span>
         <LibraryCounts annotations={book.noteCount} />
       </div>
@@ -406,6 +406,7 @@ function LibraryCollectionCard({
       }
       label={title}
       openLabel={t('library.collection.open', { name: title })}
+      pin={<PinnedIndicator pinned={pinned} />}
       onOpen={onOpen}
     >
       <p className="library-shelf-item-kicker">{t('library.collection.coverKicker')}</p>
@@ -418,7 +419,6 @@ function LibraryCollectionCard({
             <HugeiconsIcon icon={CollectionIcon} size={13} />
             <span className="library-count-value">{memberCount}</span>
           </span>
-          <PinnedIndicator pinned={pinned} />
         </span>
       </div>
     </LibraryShelfItem>
@@ -465,7 +465,7 @@ function PinnedIndicator({ pinned }: { pinned: boolean }) {
   return (
     <ReaderTooltip content={t('library.actions.pinned')}>
       <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
-        <HugeiconsIcon icon={PinIcon} size={15} />
+        <HugeiconsIcon icon={PinIcon} size={13} />
       </span>
     </ReaderTooltip>
   );

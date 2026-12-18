@@ -187,6 +187,15 @@ export function ArticleLibraryCard({
       cover={<ArticleBook article={article} />}
       itemRef={itemRef}
       openLabel={openLabel}
+      pin={
+        pinned ? (
+          <ReaderTooltip content={t('library.actions.pinned')}>
+            <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
+              <HugeiconsIcon icon={PinIcon} size={13} />
+            </span>
+          </ReaderTooltip>
+        ) : undefined
+      }
       progress={
         <LibraryCoverProgress progress={initialPdfPage ? 0 : readingProgressRatio(progress)} />
       }
@@ -208,13 +217,6 @@ export function ArticleLibraryCard({
         <span className="library-item-date-source">
           <time dateTime={article.createdAt}>{formatLibraryShortDate(article.createdAt)}</time>
           <span className="library-source-badge">{sourceLabel}</span>
-          {pinned ? (
-            <ReaderTooltip content={t('library.actions.pinned')}>
-              <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
-                <HugeiconsIcon icon={PinIcon} size={15} />
-              </span>
-            </ReaderTooltip>
-          ) : null}
         </span>
         <LibraryCounts annotations={annotations} distillations={distillations} />
       </div>
@@ -265,6 +267,7 @@ export function LibraryShelfItem({
   label,
   onOpen,
   openLabel,
+  pin,
   progress,
 }: {
   actions: ReactNode;
@@ -274,6 +277,7 @@ export function LibraryShelfItem({
   label?: string;
   onOpen: () => void;
   openLabel: string;
+  pin?: ReactNode;
   progress?: ReactNode;
 }) {
   return (
@@ -284,6 +288,7 @@ export function LibraryShelfItem({
         aria-label={openLabel}
         onClick={onOpen}
       />
+      {pin ? <div className="library-item-pin">{pin}</div> : null}
       {actions}
       <div className="library-shelf-item-cover" aria-hidden="true">
         {cover}

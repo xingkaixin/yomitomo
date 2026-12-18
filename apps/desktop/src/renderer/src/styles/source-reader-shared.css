@@ -125,7 +125,7 @@
   .reader-floating-toolbar
   .reader-icon-button {
   border-color: transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   background: transparent;
   box-shadow: none;
   color: hsl(var(--muted-foreground));
@@ -258,8 +258,8 @@
 
 .source-reader-shell .reader-settings-panel,
 .source-ebook-reader-shell .reader-settings-panel {
-  border-color: hsl(var(--border) / 0.86);
-  border-radius: 0;
+  border-color: var(--app-edge);
+  border-radius: 10px;
   background: hsl(var(--card));
   box-shadow: var(--app-float-shadow);
   backdrop-filter: none;
@@ -267,7 +267,7 @@
 
 .source-reader-shell .reader-setting-row + .reader-setting-row,
 .source-ebook-reader-shell .reader-setting-row + .reader-setting-row {
-  border-top-color: hsl(var(--border) / 0.72);
+  border-top-color: var(--app-edge-soft);
 }
 
 .source-reader-shell .reader-setting-label,
@@ -277,8 +277,8 @@
 
 .source-reader-shell .reader-stepper,
 .source-ebook-reader-shell .reader-stepper {
-  border-color: hsl(var(--border) / 0.86);
-  border-radius: 0;
+  border-color: var(--app-edge);
+  border-radius: 8px;
   background: hsl(var(--card));
 }
 
@@ -292,8 +292,8 @@
 .source-reader-shell .reader-highlight-choice-menu,
 .source-ebook-reader-shell .reader-agent-menu,
 .source-ebook-reader-shell .reader-highlight-choice-menu {
-  border-color: hsl(var(--border) / 0.82);
-  border-radius: 0;
+  border-color: var(--app-edge);
+  border-radius: 10px;
   background: hsl(var(--card));
   box-shadow: var(--app-float-shadow);
 }
@@ -302,7 +302,7 @@
 .source-reader-shell .reader-highlight-choice-menu > button,
 .source-ebook-reader-shell .reader-agent-menu button,
 .source-ebook-reader-shell .reader-highlight-choice-menu > button {
-  border-radius: 0;
+  border-radius: 6px;
 }
 
 .source-reader-shell .reader-agent-menu button:hover,
@@ -380,10 +380,16 @@
 }
 
 .source-pdf-reader-shell .reader-agent-menu,
-.source-pdf-reader-shell .reader-highlight-choice-menu,
+.source-pdf-reader-shell .reader-highlight-choice-menu {
+  border-color: var(--app-edge);
+  border-radius: 10px;
+  background: hsl(var(--card));
+  box-shadow: var(--app-float-shadow);
+}
+
 .source-pdf-reader-shell .reader-note-owner,
 .source-pdf-reader-shell .reader-note-comments-panel {
-  border-color: hsl(var(--border) / 0.78);
+  border-color: var(--app-edge-soft);
   border-radius: 0;
   background: hsl(var(--card));
   box-shadow: none;
@@ -391,7 +397,7 @@
 
 .source-pdf-reader-shell .reader-agent-menu button,
 .source-pdf-reader-shell .reader-highlight-choice-menu > button {
-  border-radius: 0;
+  border-radius: 6px;
 }
 
 .source-pdf-reader-shell .reader-agent-menu button:hover,
@@ -472,13 +478,13 @@
   color: hsl(var(--foreground));
 }
 
-.source-reader-shell .reader-note-toolbar,
+.source-reader-shell .reader-note:not(.has-discussion) .reader-note-toolbar,
 .source-reader-shell .reader-note-comments-panel,
-.source-ebook-reader-shell .reader-note-toolbar,
+.source-ebook-reader-shell .reader-note:not(.has-discussion) .reader-note-toolbar,
 .source-ebook-reader-shell .reader-note-comments-panel,
-.source-pdf-reader-shell .reader-note-toolbar,
+.source-pdf-reader-shell .reader-note:not(.has-discussion) .reader-note-toolbar,
 .source-pdf-reader-shell .reader-note-comments-panel {
-  border-color: hsl(var(--border) / 0.72);
+  border-color: var(--app-edge-soft);
   background: var(--app-ink-a4);
 }
 

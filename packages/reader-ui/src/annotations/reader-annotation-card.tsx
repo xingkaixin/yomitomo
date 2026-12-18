@@ -514,10 +514,12 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
         <div className="reader-note-body">
           <header className="reader-note-meta">
             {ordinal === undefined ? null : <span className="reader-note-num">{ordinal}</span>}
-            <span className="reader-note-distillation-tag">
-              <HugeiconsIcon icon={Layers02Icon} size={11} strokeWidth={2} />
-              {labels.distillations}
-            </span>
+            <span className="reader-note-distillation-tag">{labels.distillations}</span>
+            {timestamp ? (
+              <span className="reader-note-meta-copy">
+                <ReaderRelativeTime fullTime={fullTime} value={timestamp} text={timeLabel} />
+              </span>
+            ) : null}
           </header>
           <p className="reader-note-text">{content}</p>
           <DeleteActionMenu
@@ -535,16 +537,6 @@ const AnnotationCardContent = React.memo(function AnnotationCardContent({
             onOpenDiscussion={openDiscussion}
           />
         </div>
-        {timestamp ? (
-          <footer className="reader-note-toolbar reader-note-distillation-footer">
-            <ReaderRelativeTime
-              className="reader-note-distillation-time"
-              fullTime={fullTime}
-              value={timestamp}
-              text={timeLabel}
-            />
-          </footer>
-        ) : null}
       </>
     );
   }

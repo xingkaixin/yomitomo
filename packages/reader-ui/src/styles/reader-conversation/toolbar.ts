@@ -126,11 +126,8 @@ export const toolbarStyles = `.reader-main {
   -webkit-app-region:no-drag
 }
 @media(max-width:860px) {
-  .reader-floating-toolbar-controls>*+* {
-    margin-left:9px
-  }
-  .reader-floating-toolbar-controls>*+*::before {
-    left:-5px
+  .reader-floating-toolbar-group,.reader-floating-toolbar-controls {
+    gap:2px
   }
 }
 .reader-floating-toolbar::-webkit-scrollbar {
@@ -151,20 +148,6 @@ export const toolbarStyles = `.reader-main {
   content:"";
   position:absolute;
   left:0;
-  top:6px;
-  bottom:6px;
-  width:1px;
-  background:var(--reader-ink-subtle)
-}
-/* Separated items are usually the buttons themselves; padding would push their icon off center. */
-.reader-floating-toolbar-controls>*+* {
-  position:relative;
-  margin-left:14px
-}
-.reader-floating-toolbar-controls>*+*::before {
-  content:"";
-  position:absolute;
-  left:-8px;
   top:6px;
   bottom:6px;
   width:1px;
