@@ -15,7 +15,8 @@ const homeUrl = prefix ? `${prefix}/` : '/';
 const normalizedPath = pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
 
 const isWeReadGuide =
-  normalizedPath === '/docs/weread-api-key/' || normalizedPath === '/blog/scenarios/weread-migration/';
+  normalizedPath === '/docs/weread-api-key/' ||
+  normalizedPath === '/blog/scenarios/weread-migration/';
 const isScenarioGuide = /^\/blog\/scenarios\/[^/]+\/$/.test(normalizedPath);
 
 const copy =
@@ -56,7 +57,11 @@ const copy =
         };
 ---
 
-<aside class:list={['docs-promo', compact && 'docs-promo--compact']} data-docs-promo aria-label="Yomitomo">
+<aside
+  class:list={['docs-promo', compact && 'docs-promo--compact']}
+  data-docs-promo
+  aria-label="Yomitomo"
+>
   <div class="docs-promo-info">
     <img
       src="/assets/yomitomo-logo-96.webp"
