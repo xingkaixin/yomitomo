@@ -1,4 +1,4 @@
-import type { AgentKind, AgentPersonality } from '../types';
+import type { AgentPersonality } from '../types';
 
 const card = (sections: string[]) => sections.join('\n\n');
 
@@ -389,7 +389,3 @@ export const agentPersonalities: AgentPersonality[] = [
   ...annotationAgentPersonalities,
   ...reviewAgentPersonalities,
 ];
-
-export function agentPersonalitiesForKind(kind: AgentKind) {
-  return agentPersonalities.filter((personality) => personality.kind === kind);
-}

@@ -34,10 +34,6 @@ export type ReadingActivityDay = ReadingStatsPeriod & {
 
 type ReadingStatsArticle = ArticleRecord | ArticleSummaryRecord | ArticleStatsRecord;
 
-export function sortArticles<T extends ReadingStatsArticle>(articles: T[]) {
-  return articles.toSorted((left, right) => timestamp(right.updatedAt) - timestamp(left.updatedAt));
-}
-
 export function sortAnnotations(annotations: Annotation[]) {
   return annotations.toSorted((left, right) => {
     const pageOrder =

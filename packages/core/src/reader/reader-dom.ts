@@ -1,4 +1,4 @@
-import { alphaColor, defaultUserAnnotationColor, uniqueStrings } from '@yomitomo/shared';
+import { defaultUserAnnotationColor, uniqueStrings } from '@yomitomo/shared';
 
 export type HighlightBox = {
   id: string;
@@ -421,26 +421,6 @@ function textNodeIgnored(
 
 function isTextNode(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE;
-}
-
-export function isPrimaryTocItem(item: TocItem) {
-  return item.depth <= 1;
-}
-
-export function highlightStyle(
-  box: HighlightBox,
-  active: boolean,
-  fallbackColor = defaultUserAnnotationColor,
-) {
-  const color = box.color || fallbackColor;
-  return {
-    top: box.top,
-    left: box.left,
-    width: box.width,
-    height: box.height,
-    backgroundColor: alphaColor(color, active ? 0.45 : 0.28),
-    boxShadow: `0 0 0 ${active ? 2 : 1}px ${alphaColor(color, active ? 0.72 : 0.36)}`,
-  };
 }
 
 export function buildHighlightSegments(boxes: HighlightBox[]): HighlightSegment[] {

@@ -6,7 +6,6 @@ export {
   annotationAuthorName,
   annotationPersona,
   annotationPrimaryComment,
-  annotationTypeLabel,
   appendAnnotationComment,
   commentPersona,
   createUserAnnotation,
@@ -18,7 +17,6 @@ export {
   isEditableUserComment,
   replaceMentionQuery,
   setAnnotationColor,
-  updateAnnotationComment,
 } from './reader/annotations';
 export type {
   AnnotationCommentThread,
@@ -88,7 +86,6 @@ export {
   computeReadingActivityDays,
   computeReadingStats,
   sortAnnotations,
-  sortArticles,
   timestamp,
 } from './reader/reading';
 export type { ReadingActivityDay, ReadingStats, ReadingStatsPeriod } from './reader/reading';
@@ -156,8 +153,6 @@ export {
   findTocTargets,
   getArticleSelection,
   highlightSegmentStyle,
-  highlightStyle,
-  isPrimaryTocItem,
   isRangeInsideArticle,
   offsetFromArticleStart,
   offsetFromArticleStartIgnoringSelector,

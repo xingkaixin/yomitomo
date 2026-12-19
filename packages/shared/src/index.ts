@@ -230,9 +230,6 @@ export {
 
 export {
   agentPersonalityName,
-  agentReadingIntentDisplayLabel,
-  agentReadingIntentIcon,
-  agentReadingIntentLabel,
   agentReadingIntentOptions,
   customPersonality,
   customPersonalityId,
@@ -244,9 +241,7 @@ export {
   normalizeAnnotationType,
   normalizeReviewOpinionLabel,
   reviewOpinionLabels,
-  reviewOpinionLabelTone,
 } from './agents/agents';
-export type { ReviewOpinionLabelTone } from './agents/agents';
 
 export { normalizeTraceItemType } from './trace';
 
@@ -292,13 +287,10 @@ export {
 
 export {
   agentPersonalities,
-  agentPersonalitiesForKind,
   annotationAgentPersonalities,
   reviewAgentPersonalities,
   readingPartnerSoul,
 } from './agents/agent-presets';
-
-export { readingPartnerSoul as defaultAgentSoul } from './agents/agent-presets';
 
 export {
   errorMessage,
