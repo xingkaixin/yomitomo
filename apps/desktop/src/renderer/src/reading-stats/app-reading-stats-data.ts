@@ -1,11 +1,12 @@
 import i18next from 'i18next';
-import type { ArticleRecord, ArticleSummaryRecord } from '@yomitomo/shared';
-import {
-  computeReadingActivityDays,
-  computeReadingStats,
-  type ReadingActivityDay,
-  type ReadingStatsPeriod,
-} from '@yomitomo/core';
+import type {
+  ArticleRecord,
+  ArticleSummaryRecord,
+  ReadingActivityDay,
+  ReadingStatsPeriod,
+  ReadingStatsSnapshot,
+} from '@yomitomo/shared';
+import { computeReadingActivityDays, computeReadingStats } from '@yomitomo/core';
 
 export type ActivityStamp = ReadingActivityDay & {
   special: boolean;
@@ -36,22 +37,44 @@ export type ReadingStatsViewData = {
   insights: ReadingInsight[];
 };
 
+type ReadingStatsArticle = ArticleRecord | ArticleSummaryRecord;
+export type ReadingStatsInput = ReadingStatsArticle[] | ReadingStatsSnapshot;
+
 const statsViewDataCache = new WeakMap<
-  ReadingStatsArticle[],
+  ReadingStatsInput,
   { language: string; data: ReadingStatsViewData }
 >();
 
-type ReadingStatsArticle = ArticleRecord | ArticleSummaryRecord;
-
-export function getReadingStatsViewData(articles: ReadingStatsArticle[]): ReadingStatsViewData {
+export function getReadingStatsViewData(input: ReadingStatsInput): ReadingStatsViewData {
   const language = i18next.language || 'zh-CN';
-  const cached = statsViewDataCache.get(articles);
+  const cached = statsViewDataCache.get(input);
   if (cached?.language === language) return cached.data;
 
+  const snapshot = Array.isArray(input) ? computeReadingStatsSnapshotFromArticles(input) : input;
+  const data = buildReadingStatsViewData(snapshot);
+
+  statsViewDataCache.set(input, { language, data });
+  return data;
+}
+
+export function preloadReadingStatsFirstPaintData(input: ReadingStatsInput) {
+  getReadingStatsViewData(input);
+}
+
+function computeReadingStatsSnapshotFromArticles(
+  articles: ReadingStatsArticle[],
+): ReadingStatsSnapshot {
   const stats = computeReadingStats(articles);
   const activityDays = computeReadingActivityDays(articles);
   const activityStartDate =
     firstActivityDate(articles) || activityDays.at(-1)?.date || localDateKey(new Date());
+  return { stats, activityDays, activityStartDate };
+}
+
+function buildReadingStatsViewData(snapshot: ReadingStatsSnapshot): ReadingStatsViewData {
+  const { stats, activityDays } = snapshot;
+  const activityStartDate =
+    snapshot.activityStartDate || activityDays.at(-1)?.date || localDateKey(new Date());
   const activityStamps = buildActivityStamps(activityDays, activityStartDate);
   const litStampCount = activityStamps.reduce(
     (count, day) => (day.status === 'lit' ? count + 1 : count),
@@ -63,7 +86,7 @@ export function getReadingStatsViewData(articles: ReadingStatsArticle[]): Readin
     0,
   );
   const sevenDayProgress = Math.min(7, currentStreak || Math.min(litStampCount, 7));
-  const data = {
+  return {
     stats,
     activityDays,
     activityStartDate,
@@ -78,13 +101,6 @@ export function getReadingStatsViewData(articles: ReadingStatsArticle[]): Readin
     sevenDayRemaining: Math.max(0, 7 - sevenDayProgress),
     insights: buildReadingInsights(activityDays, activityStartDate, stats.total),
   };
-
-  statsViewDataCache.set(articles, { language, data });
-  return data;
-}
-
-export function preloadReadingStatsFirstPaintData(articles: ReadingStatsArticle[]) {
-  getReadingStatsViewData(articles);
 }
 
 export function periodSummary(stats: ReadingStatsPeriod) {

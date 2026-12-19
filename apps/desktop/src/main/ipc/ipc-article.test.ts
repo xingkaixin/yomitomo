@@ -203,6 +203,7 @@ function articleIpcContext(
         listLibraryArticles: vi.fn(),
         readArticle: vi.fn(),
         readArticleCover: vi.fn(),
+        readArticleStatsSnapshot: vi.fn(),
         readArticleStatsSummaries: vi.fn(),
         readCurrentArticleTranslation: vi.fn(),
         recoverInterruptedArticleTranslation: vi.fn(),

@@ -221,7 +221,7 @@ export function readArticleActivityDates(
   return datesByArticle;
 }
 
-function aiDistillationReviewMessageDates(sessions: unknown): string[] {
+export function aiDistillationReviewMessageDates(sessions: unknown): string[] {
   if (!Array.isArray(sessions)) return [];
   return sessions.flatMap(aiDistillationReviewSessionMessageDates);
 }

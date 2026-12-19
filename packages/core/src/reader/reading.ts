@@ -5,32 +5,16 @@ import type {
   ArticleRecord,
   ArticleStatsRecord,
   ArticleSummaryRecord,
+  ReadingActivityDay,
+  ReadingStats,
+  ReadingStatsPeriod,
+  ReadingStatsSnapshot,
 } from '@yomitomo/shared';
 import { annotationThoughtComments, annotationThreadComments } from './annotations';
 import { annotationAiContributionDates, articleCounts } from './article-counts';
 import { annotationHasPublishedDistillation } from './reader-annotations';
 
-export type ReadingStats = {
-  today: ReadingStatsPeriod;
-  week: ReadingStatsPeriod;
-  total: ReadingStatsPeriod;
-};
-
-export type ReadingStatsPeriod = {
-  articles: number;
-  annotations: number;
-  thoughts: number;
-  comments: number;
-  aiComments: number;
-  distillations: number;
-};
-
-export type ReadingActivityDay = ReadingStatsPeriod & {
-  date: string;
-  label: string;
-  score: number;
-  level: number;
-};
+export type { ReadingActivityDay, ReadingStats, ReadingStatsPeriod, ReadingStatsSnapshot };
 
 type ReadingStatsArticle = ArticleRecord | ArticleSummaryRecord | ArticleStatsRecord;
 

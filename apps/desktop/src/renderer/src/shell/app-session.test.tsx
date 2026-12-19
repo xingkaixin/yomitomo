@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { ArticleSummaryRecord, DesktopStore, ResolvedAppSettings } from '@yomitomo/shared';
+import type { DesktopStore, ReadingStatsSnapshot, ResolvedAppSettings } from '@yomitomo/shared';
 import type { AppMenuCommand } from '../../../app-menu-types';
 import { emptyStore } from '../settings/app-settings';
 import { createReaderThemeStore } from '../theme/use-reader-theme-controller';
@@ -10,11 +10,42 @@ import { createDesktopStore } from './app-desktop-store';
 import { createAppQueryClient } from './app-query-client';
 import { createAppSessionStore, hasTopLevelModalOpen } from './app-session';
 
+const emptyStatsSnapshot: ReadingStatsSnapshot = {
+  stats: {
+    today: {
+      articles: 0,
+      annotations: 0,
+      thoughts: 0,
+      comments: 0,
+      aiComments: 0,
+      distillations: 0,
+    },
+    week: {
+      articles: 0,
+      annotations: 0,
+      thoughts: 0,
+      comments: 0,
+      aiComments: 0,
+      distillations: 0,
+    },
+    total: {
+      articles: 0,
+      annotations: 0,
+      thoughts: 0,
+      comments: 0,
+      aiComments: 0,
+      distillations: 0,
+    },
+  },
+  activityDays: [],
+  activityStartDate: '2026-06-06',
+};
+
 const desktopApi = vi.hoisted(() => ({
   backupDatabase: vi.fn(async () => undefined),
   checkUpdates: vi.fn(async () => undefined),
   menuCommandListeners: new Set<(command: AppMenuCommand) => void>(),
-  readStatsSummaries: vi.fn(async () => [] as ArticleSummaryRecord[]),
+  readStatsSnapshot: vi.fn(async (): Promise<ReadingStatsSnapshot> => emptyStatsSnapshot),
   restoreDatabase: vi.fn(async () => ({ canceled: true })),
   saveSettings: vi.fn(),
 }));
@@ -27,7 +58,7 @@ vi.mock('./app-desktop-api', () => ({
         return () => desktopApi.menuCommandListeners.delete(callback);
       },
     },
-    article: { readStatsSummaries: desktopApi.readStatsSummaries },
+    article: { readStatsSnapshot: desktopApi.readStatsSnapshot },
     data: {
       backupDatabase: desktopApi.backupDatabase,
       restoreDatabase: desktopApi.restoreDatabase,
@@ -77,7 +108,7 @@ describe('app session store', () => {
       navigation: { pendingOpenSource: null, readerOpen: false, surface: 'library' },
       pendingRevealPassage: null,
       profileDialogOpen: false,
-      statsArticles: null,
+      statsSnapshot: null,
       statsNavigationStartedAt: undefined,
     });
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
