@@ -1,21 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { z } from 'zod';
 import { logInfo } from './app/logger';
 import { validateDatabaseBackupFile } from './db/backup-validation';
-import { loadSQLiteDatabase } from './native/sqlite';
+import {
+  sanitizePortableDatabaseFile,
+  type FullBackupSanitizeWorkerInput,
+  type FullBackupSanitizeWorkerResult,
+} from './full-backup-sanitize-worker';
+import { loadSQLiteDatabase, resolveSQLitePackagePath } from './native/sqlite';
 import {
   backupDatabaseFile,
   getDataDirectoryPath,
@@ -26,7 +25,7 @@ import {
 const databaseName = 'yomitomo.sqlite';
 const assetDirectories = ['ebooks', 'pdf', 'assets/pdf-thumbs'] as const;
 const manifestName = 'manifest.json';
-const hashConcurrency = 4;
+const fileIoConcurrency = 4;
 const assetPathPattern =
   /^(?:ebooks\/[A-Za-z0-9_-]+\.(?:epub|mobi|azw3)|pdf\/[A-Za-z0-9_-]+\.pdf|assets\/pdf-thumbs\/[A-Za-z0-9_-]+\.jpg)$/;
 const manifestSchema = z.object({
@@ -41,6 +40,15 @@ const manifestSchema = z.object({
   ),
 });
 
+type BackupManifestFile = {
+  path: string;
+  sha256: string;
+};
+
+type PortableDatabaseSanitizer = (databasePath: string) => Promise<void>;
+
+let portableDatabaseSanitizerOverride: PortableDatabaseSanitizer | null = null;
+
 export async function createFullBackup(parentDirectory: string) {
   const parent = resolve(parentDirectory);
   const dataRoot = resolve(getDataDirectoryPath());
@@ -52,7 +60,7 @@ export async function createFullBackup(parentDirectory: string) {
     throw new Error('DATA_MANAGEMENT_BACKUP_INSIDE_DATA_DIRECTORY');
   }
   const target = join(parent, backupDirectoryName());
-  return withDatabaseMaintenance(() => writeFullBackup(target));
+  return writeFullBackup(target, withDatabaseMaintenance);
 }
 
 export async function restoreFullBackup(
@@ -67,7 +75,7 @@ export async function restoreFullBackup(
   const replacedDirectories: string[] = [];
   try {
     await stageVerifiedBackup(resolve(sourceDirectory), staged);
-    sanitizePortableDatabase(join(staged, databaseName));
+    await sanitizePortableDatabase(join(staged, databaseName));
     await beforeReplace?.();
     await replaceDatabaseFile(join(staged, databaseName), {
       install: async () => {
@@ -103,17 +111,26 @@ export async function restoreFullBackup(
   }
 }
 
-async function writeFullBackup(target: string) {
+async function writeFullBackup(
+  target: string,
+  withSnapshotLock: <T>(operation: () => Promise<T>) => Promise<T> = (operation) => operation(),
+) {
   const temporary = `${target}.incomplete-${randomUUID()}`;
-  await mkdir(temporary, { recursive: true });
   try {
-    await backupDatabaseFile(join(temporary, databaseName));
-    sanitizePortableDatabase(join(temporary, databaseName));
-    const paths = [databaseName];
-    for (const directory of assetDirectories) {
-      paths.push(...(await copyAssetDirectory(getDataDirectoryPath(), temporary, directory)));
-    }
-    const files = await hashFiles(temporary, paths);
+    const assetFiles = await withSnapshotLock(async () => {
+      await mkdir(temporary, { recursive: true });
+      await backupDatabaseFile(join(temporary, databaseName));
+      const copied: BackupManifestFile[] = [];
+      for (const directory of assetDirectories) {
+        copied.push(...(await copyAssetDirectory(getDataDirectoryPath(), temporary, directory)));
+      }
+      return copied;
+    });
+    await sanitizePortableDatabase(join(temporary, databaseName));
+    const files: BackupManifestFile[] = [
+      { path: databaseName, sha256: await hashFile(join(temporary, databaseName)) },
+      ...assetFiles,
+    ];
     await writeFile(
       join(temporary, manifestName),
       JSON.stringify(
@@ -152,18 +169,24 @@ async function stageVerifiedBackup(source: string, staged: string) {
   }
   await assertDirectory(join(source, 'assets'));
   for (const file of parsed.data.files) {
+    await assertRegularFile(join(source, file.path));
+  }
+  await runWithBoundedConcurrency(parsed.data.files, fileIoConcurrency, async (file) => {
     const from = join(source, file.path);
-    await assertRegularFile(from);
     const target = join(staged, file.path);
-    await copyFile(from, target);
-    if ((await hashFile(target)) !== file.sha256) {
+    const digest = await copyAndHashFile(from, target);
+    if (digest !== file.sha256) {
       throw new Error('DATA_MANAGEMENT_BACKUP_CHECKSUM_FAILED');
     }
-  }
+  });
   validateDatabaseBackupFile(join(staged, databaseName));
 }
 
-async function copyAssetDirectory(source: string, target: string, directory: string) {
+async function copyAssetDirectory(
+  source: string,
+  target: string,
+  directory: string,
+): Promise<BackupManifestFile[]> {
   const from = join(source, directory);
   const to = join(target, directory);
   await mkdir(to, { recursive: true });
@@ -174,41 +197,71 @@ async function copyAssetDirectory(source: string, target: string, directory: str
   if (!info) return [];
   if (!info.isDirectory()) throw new Error('DATA_MANAGEMENT_INVALID_FULL_BACKUP');
   if (directory.startsWith('assets/')) await assertDirectory(join(source, 'assets'));
-  const copied = [];
-  for (const entry of await readdir(from, { withFileTypes: true })) {
-    const path = `${directory}/${entry.name}`;
-    if (!assetPathPattern.test(path)) continue;
+  const entries = (await readdir(from, { withFileTypes: true }))
+    .filter((entry) => assetPathPattern.test(`${directory}/${entry.name}`))
+    .toSorted((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+  const filesToCopy: { path: string; from: string; to: string }[] = [];
+  for (const entry of entries) {
     if (!entry.isFile()) throw new Error('DATA_MANAGEMENT_INVALID_FULL_BACKUP');
-    await copyFile(join(from, entry.name), join(to, entry.name));
-    copied.push(path);
+    filesToCopy.push({
+      path: `${directory}/${entry.name}`,
+      from: join(from, entry.name),
+      to: join(to, entry.name),
+    });
   }
-  return copied;
+  return runWithBoundedConcurrency(filesToCopy, fileIoConcurrency, async (file) => ({
+    path: file.path,
+    sha256: await copyAndHashFile(file.from, file.to),
+  }));
 }
 
-function sanitizePortableDatabase(path: string) {
-  const SQLiteDatabase = loadSQLiteDatabase();
-  const database = new SQLiteDatabase(path, { fileMustExist: true });
-  try {
-    database.pragma('secure_delete = ON');
-    database.transaction(() => {
-      database.exec("UPDATE providers SET api_key = '', api_key_ref = NULL");
-      database.exec('UPDATE weread_accounts SET api_key_ref = NULL');
-      const hasChatGptTable = database
-        .prepare(
-          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chatgpt_oauth_accounts'",
-        )
-        .get();
-      if (hasChatGptTable) database.exec('DELETE FROM chatgpt_oauth_accounts');
-      database.exec('DELETE FROM secret_deletion_tasks');
-      database.exec(
-        'UPDATE app_settings SET app_lock_enabled = 0, app_lock_locked = 0, app_lock_lock_on_startup = 0',
-      );
-    })();
-    database.exec('VACUUM');
-    database.pragma('wal_checkpoint(TRUNCATE)');
-  } finally {
-    database.close();
+async function sanitizePortableDatabase(databasePath: string) {
+  if (portableDatabaseSanitizerOverride) {
+    await portableDatabaseSanitizerOverride(databasePath);
+    return;
   }
+  const workerUrl = fullBackupSanitizeWorkerUrl();
+  if (existsSync(fileURLToPath(workerUrl))) {
+    await runSanitizeWorker(workerUrl, databasePath, resolveSQLitePackagePath());
+    return;
+  }
+  sanitizePortableDatabaseFile(databasePath, loadSQLiteDatabase());
+}
+
+async function runSanitizeWorker(workerUrl: URL, databasePath: string, sqlitePackagePath: string) {
+  const worker = new Worker(workerUrl, {
+    workerData: { databasePath, sqlitePackagePath } satisfies FullBackupSanitizeWorkerInput,
+  });
+  try {
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      worker.once('message', (result: FullBackupSanitizeWorkerResult) => {
+        if (result.ok) {
+          resolvePromise();
+          return;
+        }
+        rejectPromise(new Error(result.message));
+      });
+      worker.once('error', rejectPromise);
+      worker.once('exit', (code) => {
+        rejectPromise(
+          new Error(`Full backup sanitize worker exited unexpectedly with code ${code}`),
+        );
+      });
+    });
+  } finally {
+    worker.removeAllListeners();
+    await worker.terminate();
+  }
+}
+
+function fullBackupSanitizeWorkerUrl() {
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  return new URL(
+    basename(currentDir) === 'chunks'
+      ? '../full-backup-sanitize-worker.js'
+      : './full-backup-sanitize-worker.js',
+    import.meta.url,
+  );
 }
 
 async function assertDirectory(path: string) {
@@ -219,19 +272,49 @@ async function assertRegularFile(path: string) {
   if (!(await lstat(path)).isFile()) throw new Error('DATA_MANAGEMENT_INVALID_FULL_BACKUP');
 }
 
-async function hashFiles(root: string, paths: string[]) {
-  const files: { path: string; sha256: string }[] = [];
+async function runWithBoundedConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = [];
   let nextIndex = 0;
-  async function hashNextFiles() {
-    while (nextIndex < paths.length) {
+  let failed = false;
+  let firstError: unknown;
+  const workerCount = Math.min(concurrency, items.length);
+
+  async function worker() {
+    while (!failed && nextIndex < items.length) {
       const index = nextIndex;
       nextIndex += 1;
-      const path = paths[index];
-      files[index] = { path, sha256: await hashFile(join(root, path)) };
+      try {
+        results[index] = await task(items[index], index);
+      } catch (error) {
+        if (!failed) {
+          failed = true;
+          firstError = error;
+        }
+        return;
+      }
     }
   }
-  await Promise.all(Array.from({ length: hashConcurrency }, hashNextFiles));
-  return files;
+
+  await Promise.allSettled(Array.from({ length: workerCount }, () => worker()));
+  if (failed) throw firstError;
+  return results;
+}
+
+async function copyAndHashFile(sourcePath: string, targetPath: string) {
+  const hash = createHash('sha256');
+  const hashTap = new Transform({
+    transform(chunk, _encoding, callback) {
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  await pipeline(createReadStream(sourcePath), hashTap, createWriteStream(targetPath));
+  return hash.digest('hex');
 }
 
 async function hashFile(path: string) {
@@ -243,3 +326,11 @@ async function hashFile(path: string) {
 function backupDirectoryName() {
   return `yomitomo-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
 }
+
+export const fullBackupTestApi = {
+  copyAndHashFile,
+  runSanitizeWorker,
+  setPortableDatabaseSanitizer(sanitizer: PortableDatabaseSanitizer | null) {
+    portableDatabaseSanitizerOverride = sanitizer;
+  },
+};
