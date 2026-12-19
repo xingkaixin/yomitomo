@@ -12,7 +12,6 @@ import {
   PackageIcon,
   PlayIcon,
   Refresh01Icon,
-  Search01Icon,
   Tag01Icon,
 } from '@hugeicons/core-free-icons';
 import React, { useMemo, useReducer } from 'react';
@@ -28,7 +27,7 @@ import {
   DialogTitle,
 } from '../components/ui/dialog';
 import { IconButton } from '../components/ui/icon-button';
-import { Input } from '../components/ui/input';
+import { SearchInput } from '../components/ui/search-input';
 import {
   SettingsGroup,
   SettingsPage,
@@ -382,14 +381,15 @@ function OpenSourceLicensesDialog({ onClose }: { onClose: () => void }) {
               </IconButton>
             </header>
 
-            <label className="license-search">
-              <HugeiconsIcon icon={Search01Icon} size={17} />
-              <Input
-                placeholder={t('about.licenses.searchPlaceholder')}
-                value={query}
-                onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
-              />
-            </label>
+            <SearchInput
+              containerClassName="license-search"
+              iconSize={17}
+              label={t('about.licenses.searchLabel')}
+              labelHidden
+              placeholder={t('about.licenses.searchPlaceholder')}
+              value={query}
+              onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
+            />
 
             <div className="license-list" role="list">
               <article className="license-package is-source" role="listitem">

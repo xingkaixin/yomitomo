@@ -6,7 +6,6 @@ import {
   FlashIcon,
   FloppyDiskIcon,
   LanguageCircleIcon,
-  Search01Icon,
   SecurityCheckIcon,
   Tick01Icon,
 } from '@hugeicons/core-free-icons';
@@ -30,6 +29,7 @@ import { AutoSaveStatus } from './app-settings-save-status';
 import { SettingsGroup, SettingsPage, SettingsRow } from './app-settings-kit';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
+import { SearchInput } from '../components/ui/search-input';
 import {
   Select,
   SelectContent,
@@ -421,15 +421,15 @@ function ProviderPresetPicker({
 
   return (
     <div className="provider-editor-pick-body">
-      <label className="provider-editor-search">
-        <HugeiconsIcon icon={Search01Icon} size={15} />
-        <input
-          type="text"
-          value={query}
-          placeholder={t('settings.models.searchProvider')}
-          onChange={(event) => changeQuery(event.target.value)}
-        />
-      </label>
+      <SearchInput
+        containerClassName="provider-editor-search"
+        iconSize={15}
+        label={t('settings.models.searchProvider')}
+        labelHidden
+        value={query}
+        placeholder={t('settings.models.searchProvider')}
+        onChange={(event) => changeQuery(event.target.value)}
+      />
       <div className="provider-editor-pick-grid">
         {presets.map((preset) => {
           const active = selectedPresetId === preset.id;
