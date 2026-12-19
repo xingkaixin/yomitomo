@@ -37,6 +37,7 @@ import {
   readMissingReadingMemoryVectors,
   writeReadingMemoryVectors,
 } from './reading-memory-vector-store';
+import { readReadingReviewProjectionFolds } from './reading-review-projection';
 import { createReadingReviewQueue } from './reading-review-queue';
 import { readReadingReviewAsset } from './reading-review-source';
 import { appendReadingReview } from './reading-review-store';
@@ -105,6 +106,101 @@ describe('reading review queue', () => {
     expect(time.items[0]?.asset.assetId).toBe('oldest');
     expect(time.mode).toBe('time');
     expect(time.coverage.semanticCandidateCount).toBe(0);
+  });
+
+  it('batches review queries and skips pending comments and unpublished annotations', async () => {
+    const fixture = createFixture();
+    const reviewedCount = 120;
+    const reviewedAnnotationIds: string[] = [];
+    const expectedOrder: Array<{ id: string; evidenceId: string; dueAt: number }> = [];
+
+    for (let index = 0; index < reviewedCount; index += 1) {
+      const id = `reviewed-${String(index).padStart(3, '0')}`;
+      const ref = fixture.add(id, 300 - index);
+      const saved = fixture.review(ref, 'still_agree', `Updated answer ${index}`);
+      reviewedAnnotationIds.push(ref.annotationId);
+      expectedOrder.push({
+        id,
+        evidenceId: `reading_evidence_comment:${id}`,
+        dueAt: Date.parse(saved.event.createdAt),
+      });
+    }
+
+    const publishedDistillation = fixture.addDistillation('distillation-published', {
+      status: 'published',
+      content: 'Published distillation judgment',
+      daysAgo: 400,
+    });
+    expectedOrder.push({
+      id: publishedDistillation.assetId,
+      evidenceId: `reading_evidence_distillation:${publishedDistillation.assetId}`,
+      dueAt: Date.parse(
+        readReadingReviewAsset(fixture.executor, publishedDistillation)!.base.formedAt,
+      ),
+    });
+
+    for (let index = 0; index < 80; index += 1) {
+      fixture.addPendingComment(`pending-${String(index).padStart(3, '0')}`);
+      fixture.addDistillation(`distillation-unpublished-${String(index).padStart(3, '0')}`, {
+        status: 'unpublished',
+        content: 'Unpublished draft',
+        daysAgo: 500,
+      });
+    }
+
+    expectedOrder.sort(
+      (left, right) =>
+        left.dueAt - right.dueAt ||
+        (left.evidenceId < right.evidenceId ? -1 : left.evidenceId > right.evidenceId ? 1 : 0),
+    );
+
+    const preparedSql: string[] = [];
+    const originalPrepare = fixture.executor.prepare.bind(fixture.executor);
+    vi.spyOn(fixture.executor, 'prepare').mockImplementation((sql: string) => {
+      preparedSql.push(sql);
+      return originalPrepare(sql);
+    });
+
+    const queue = await fixture.readQueue();
+    const queueReviewQueries = preparedSql.filter((sql) =>
+      sql.includes('reading_memory_reviews'),
+    ).length;
+
+    expect(queue.coverage.eligibleAssetCount).toBe(reviewedCount + 1);
+    expect(queue.coverage.timeCandidateCount).toBe(64);
+    expect(queue.items.map((item) => item.asset.assetId)).toEqual(
+      expectedOrder.slice(0, 64).map((entry) => entry.id),
+    );
+    // 121 eligible assets span 2 scan batches + 1 verification batch (<= 4 queries, not 120+).
+    expect(queueReviewQueries).toBeLessThanOrEqual(4);
+
+    preparedSql.length = 0;
+    const folds = readReadingReviewProjectionFolds(fixture.executor, reviewedAnnotationIds);
+    const foldReviewQueries = preparedSql.filter((sql) =>
+      sql.includes('reading_memory_reviews'),
+    ).length;
+
+    expect(folds.size).toBe(reviewedCount);
+    // 1 DISTINCT lookup + 2 batched review queries for 120 assets.
+    expect(foldReviewQueries).toBeLessThanOrEqual(4);
+    for (let index = 0; index < reviewedCount; index += 1) {
+      const id = `reviewed-${String(index).padStart(3, '0')}`;
+      const fold = folds.get(`annotation-${id}`)?.get(`reading_evidence_comment:${id}`);
+      expect(fold?.latestReview?.decision).toBe('still_agree');
+      expect(fold?.content).toBe(`UNREVEALED judgment ${id}`);
+    }
+  });
+
+  it('continues pagination when a full page of SQL rows yields no projectable assets', async () => {
+    const fixture = createFixture();
+    for (let index = 0; index < 65; index += 1) {
+      fixture.addNonParticipatingAiComment(`ai-${String(index).padStart(3, '0')}`);
+    }
+    fixture.add('user-after-ai', 20);
+
+    const queue = await fixture.readQueue();
+    expect(queue.coverage.eligibleAssetCount).toBe(1);
+    expect(queue.items.map((item) => item.asset.assetId)).toEqual(['user-after-ai']);
   });
 });
 
@@ -225,6 +321,141 @@ function createFixture() {
         })
         .run();
       return { articleId, annotationId, assetType: 'comment', assetId: id };
+    },
+    addPendingComment: (id: string, daysAgo = 10) => {
+      const createdAt = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+      const articleId = `article-${id}`;
+      const annotationId = `annotation-${id}`;
+      database
+        .insert(schema.articles)
+        .values({
+          id: articleId,
+          url: `https://example.test/${id}`,
+          canonicalUrl: `https://example.test/${id}`,
+          sourceType: 'web',
+          title: `Source ${id}`,
+          contentHash: id,
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      database
+        .insert(schema.annotations)
+        .values({
+          id: annotationId,
+          articleId,
+          author: 'user',
+          color: '#000000',
+          anchor: {
+            exact: `Pending context ${id}`,
+            prefix: '',
+            suffix: '',
+            start: 0,
+            end: 20,
+          },
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      database
+        .insert(schema.comments)
+        .values({
+          id,
+          annotationId,
+          author: 'user',
+          content: `Pending judgment ${id}`,
+          pending: true,
+          createdAt,
+        })
+        .run();
+    },
+    addNonParticipatingAiComment: (id: string, daysAgo = 10) => {
+      const createdAt = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+      const articleId = `article-${id}`;
+      const annotationId = `annotation-${id}`;
+      database
+        .insert(schema.articles)
+        .values({
+          id: articleId,
+          url: `https://example.test/${id}`,
+          canonicalUrl: `https://example.test/${id}`,
+          sourceType: 'web',
+          title: `Source ${id}`,
+          contentHash: id,
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      database
+        .insert(schema.annotations)
+        .values({
+          id: annotationId,
+          articleId,
+          author: 'ai',
+          color: '#000000',
+          anchor: {
+            exact: `AI context ${id}`,
+            prefix: '',
+            suffix: '',
+            start: 0,
+            end: 15,
+          },
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      database
+        .insert(schema.comments)
+        .values({
+          id,
+          annotationId,
+          author: 'ai',
+          content: `AI comment ${id}`,
+          createdAt,
+        })
+        .run();
+    },
+    addDistillation: (
+      id: string,
+      options: { status: 'published' | 'unpublished'; content: string; daysAgo?: number },
+    ): ReadingReviewAssetRef => {
+      const createdAt = new Date(Date.now() - (options.daysAgo ?? 10) * 86_400_000).toISOString();
+      const articleId = `article-${id}`;
+      database
+        .insert(schema.articles)
+        .values({
+          id: articleId,
+          url: `https://example.test/${id}`,
+          canonicalUrl: `https://example.test/${id}`,
+          sourceType: 'web',
+          title: `Source ${id}`,
+          contentHash: id,
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      database
+        .insert(schema.annotations)
+        .values({
+          id,
+          articleId,
+          author: 'user',
+          color: '#000000',
+          anchor: {
+            exact: `Distillation context ${id}`,
+            prefix: '',
+            suffix: '',
+            start: 0,
+            end: 25,
+          },
+          distillationStatus: options.status,
+          distillationContent: options.content,
+          distillationPublishedAt: options.status === 'published' ? createdAt : null,
+          createdAt,
+          updatedAt: createdAt,
+        })
+        .run();
+      return { articleId, annotationId: id, assetType: 'distillation', assetId: id };
     },
     project: () => {
       for (let attempt = 0; attempt < 10; attempt += 1) {

@@ -30,6 +30,7 @@ type QueueCandidate = ReadingReviewSignalCandidate & {
   assetVersion: string;
   judgmentDigest: string;
   headReviewId: string | null;
+  dueAtMs: number;
 };
 
 export function createReadingReviewQueue(options: {
@@ -138,18 +139,10 @@ async function readTimeCandidates(signal?: AbortSignal) {
         const page = readReadingReviewAssetPage(executor, cursor);
         for (const asset of page.assets) {
           const dueAt = asset.current.latestReview?.createdAt ?? asset.base.formedAt;
-          if (!Number.isFinite(Date.parse(dueAt))) continue;
+          const dueAtMs = Date.parse(dueAt);
+          if (!Number.isFinite(dueAtMs)) continue;
           eligibleAssetCount += 1;
-          retainTimeCandidate(candidates, {
-            id: evidenceId(asset),
-            targetId: asset.base.annotationId,
-            sourceCreatedAt: asset.base.formedAt,
-            ...(asset.current.latestReview ? { lastReviewedAt: dueAt } : {}),
-            item: readingReviewQueueItem(asset),
-            assetVersion: asset.base.assetVersion,
-            judgmentDigest: judgmentDigest(asset),
-            headReviewId: asset.current.latestReview?.id ?? null,
-          });
+          retainTimeCandidate(candidates, asset, dueAt, dueAtMs);
         }
         cursor = page.nextCursor ?? undefined;
         if (!page.nextCursor) return false;
@@ -162,20 +155,42 @@ async function readTimeCandidates(signal?: AbortSignal) {
   return { candidates, eligibleAssetCount, generation: expectedGeneration };
 }
 
-function retainTimeCandidate(candidates: QueueCandidate[], next: QueueCandidate) {
-  const dueAt = Date.parse(next.lastReviewedAt ?? next.sourceCreatedAt);
+function retainTimeCandidate(
+  candidates: QueueCandidate[],
+  asset: ReadingReviewAsset,
+  dueAt: string,
+  dueAtMs: number,
+) {
+  const id = evidenceId(asset);
+  const limit = readingReviewSignalLimits.candidateCount;
+  if (candidates.length >= limit) {
+    const last = candidates[limit - 1];
+    if (last.dueAtMs < dueAtMs || (last.dueAtMs === dueAtMs && last.id < id)) return;
+  }
   let low = 0;
   let high = candidates.length;
   while (low < high) {
     const middle = Math.floor((low + high) / 2);
     const current = candidates[middle];
-    const currentDue = Date.parse(current.lastReviewedAt ?? current.sourceCreatedAt);
-    if (currentDue < dueAt || (currentDue === dueAt && current.id < next.id)) low = middle + 1;
-    else high = middle;
+    if (current.dueAtMs < dueAtMs || (current.dueAtMs === dueAtMs && current.id < id)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
-  if (low >= readingReviewSignalLimits.candidateCount) return;
-  candidates.splice(low, 0, next);
-  if (candidates.length > readingReviewSignalLimits.candidateCount) candidates.pop();
+  if (low >= limit) return;
+  candidates.splice(low, 0, {
+    id,
+    targetId: asset.base.annotationId,
+    sourceCreatedAt: asset.base.formedAt,
+    ...(asset.current.latestReview ? { lastReviewedAt: dueAt } : {}),
+    item: readingReviewQueueItem(asset),
+    assetVersion: asset.base.assetVersion,
+    judgmentDigest: judgmentDigest(asset),
+    headReviewId: asset.current.latestReview?.id ?? null,
+    dueAtMs,
+  });
+  if (candidates.length > limit) candidates.pop();
 }
 
 function evidenceId(asset: ReadingReviewAsset) {
