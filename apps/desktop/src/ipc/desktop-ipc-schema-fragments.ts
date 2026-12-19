@@ -109,6 +109,7 @@ export const appLockIpcInvokeSchemas = {
   'appLock:setPin': z.tuple([
     z.object({
       confirmPin: appLockPinSchema,
+      currentPin: appLockPinSchema.optional(),
       pin: appLockPinSchema,
     }),
   ]),
