@@ -67,11 +67,15 @@ vi.mock('electron', () => ({
           },
         ),
       ),
+      on: vi.fn(),
       session: {
         clearCache: vi.fn().mockResolvedValue(undefined),
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         setPermissionCheckHandler: vi.fn(),
         setPermissionRequestHandler: vi.fn(),
+        webRequest: {
+          onBeforeRequest: vi.fn(),
+        },
       },
       setWindowOpenHandler: vi.fn(),
     };
@@ -121,11 +125,15 @@ const browserWindowMocks = vi.hoisted(() => ({
       };
     };
     webContents: {
+      on: ReturnType<typeof vi.fn>;
       session: {
         clearCache: ReturnType<typeof vi.fn>;
         clearStorageData: ReturnType<typeof vi.fn>;
         setPermissionCheckHandler: ReturnType<typeof vi.fn>;
         setPermissionRequestHandler: ReturnType<typeof vi.fn>;
+        webRequest: {
+          onBeforeRequest: ReturnType<typeof vi.fn>;
+        };
       };
       setWindowOpenHandler: ReturnType<typeof vi.fn>;
     };
@@ -309,6 +317,144 @@ describe('article import', () => {
     expect(checkPermission(webContents, 'geolocation', 'https://example.com', {})).toBe(false);
     const openWindow = webContents.setWindowOpenHandler.mock.calls[0][0];
     expect(openWindow({ url: 'https://example.com/popup' })).toEqual({ action: 'deny' });
+  });
+
+  it('blocks non-http(s) and loopback/private/link-local navigations, redirects, and requests', async () => {
+    workerMocks.MockWorker.nextMessage = { ok: true, article: articleRecord() };
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>cf-browser-verification</html>'),
+    );
+
+    await articleRecordFromUrl('https://example.com/post');
+
+    const { webContents } = browserWindowMocks.instances[0];
+    const willNavigate = webContents.on.mock.calls.find(
+      ([event]) => event === 'will-navigate',
+    )?.[1];
+    const willRedirect = webContents.on.mock.calls.find(
+      ([event]) => event === 'will-redirect',
+    )?.[1];
+    const onBeforeRequest = webContents.session.webRequest.onBeforeRequest.mock.calls[0]?.[0];
+
+    expect(willNavigate).toBeTypeOf('function');
+    expect(willRedirect).toBeTypeOf('function');
+    expect(onBeforeRequest).toBeTypeOf('function');
+
+    const blockedUrls = [
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'data:text/html,<h1>hi</h1>',
+      'ftp://example.com/file',
+      'yomitomo://open',
+      'http://127.0.0.1:8080/secret',
+      'http://[::1]:8080/secret',
+      'http://[::ffff:127.0.0.1]/secret',
+      'http://localhost:3000/admin',
+      'http://sub.localhost/admin',
+      'http://localhost./admin',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://0.0.0.0/',
+      'http://[::]/',
+      'http://[fc00::1]/',
+      'http://[fe80::1]/',
+      'http://10.0.0.1/internal',
+      'http://172.16.0.1/internal',
+      'http://192.168.1.1/internal',
+      'http://2130706433/secret',
+      'http://0x7f000001/secret',
+    ];
+
+    for (const targetUrl of blockedUrls) {
+      const navEvent = { preventDefault: vi.fn(), url: targetUrl };
+      willNavigate(navEvent, targetUrl);
+      expect(navEvent.preventDefault, `will-navigate should block ${targetUrl}`).toHaveBeenCalled();
+
+      const redirectEvent = { preventDefault: vi.fn(), url: targetUrl };
+      willRedirect(redirectEvent, targetUrl);
+      expect(
+        redirectEvent.preventDefault,
+        `will-redirect should block ${targetUrl}`,
+      ).toHaveBeenCalled();
+
+      const decision = await new Promise<{ cancel?: boolean }>((resolve) =>
+        onBeforeRequest({ url: targetUrl }, resolve),
+      );
+      expect(decision, `onBeforeRequest should cancel ${targetUrl}`).toEqual({ cancel: true });
+    }
+
+    const allowedUrls = [
+      'https://example.com/next',
+      'https://cdn.example.net/script.js',
+      'http://93.184.216.34/public',
+    ];
+
+    for (const targetUrl of allowedUrls) {
+      const navEvent = { preventDefault: vi.fn(), url: targetUrl };
+      willNavigate(navEvent, targetUrl);
+      expect(
+        navEvent.preventDefault,
+        `will-navigate should allow ${targetUrl}`,
+      ).not.toHaveBeenCalled();
+
+      const redirectEvent = { preventDefault: vi.fn(), url: targetUrl };
+      willRedirect(redirectEvent, targetUrl);
+      expect(
+        redirectEvent.preventDefault,
+        `will-redirect should allow ${targetUrl}`,
+      ).not.toHaveBeenCalled();
+
+      const decision = await new Promise<{ cancel?: boolean }>((resolve) =>
+        onBeforeRequest({ url: targetUrl }, resolve),
+      );
+      expect(decision, `onBeforeRequest should allow ${targetUrl}`).toEqual({ cancel: false });
+    }
+
+    const blankDecision = await new Promise<{ cancel?: boolean }>((resolve) =>
+      onBeforeRequest({ url: 'about:blank' }, resolve),
+    );
+    expect(blankDecision).toEqual({ cancel: false });
+
+    const dataImageDecision = await new Promise<{ cancel?: boolean }>((resolve) =>
+      onBeforeRequest({ resourceType: 'image', url: 'data:image/png;base64,AA==' }, resolve),
+    );
+    expect(dataImageDecision).toEqual({ cancel: false });
+
+    const dataFrameDecision = await new Promise<{ cancel?: boolean }>((resolve) =>
+      onBeforeRequest({ resourceType: 'mainFrame', url: 'data:text/html,<h1>hi</h1>' }, resolve),
+    );
+    expect(dataFrameDecision).toEqual({ cancel: true });
+
+    expect(webContents.session.webRequest.onBeforeRequest).toHaveBeenLastCalledWith(null);
+  });
+
+  it('rejects rendered import before opening a window when initial target is loopback or private', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 403 }));
+
+    await expect(articleRecordFromUrl('http://127.0.0.1:8080/private')).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_REQUEST_FAILED',
+    });
+    expect(browserWindowMocks.instances).toHaveLength(0);
+    expect(workerMocks.instances).toHaveLength(0);
+  });
+
+  it('rejects rendered import when the final rendered page URL is a disallowed target', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>cf-browser-verification</html>'),
+    );
+    browserWindowMocks.nextRenderedPage = {
+      html: '<html><body>INTERNAL_SECRET</body></html>',
+      htmlByteLength: 41,
+      text: 'INTERNAL_SECRET',
+      title: 'Internal',
+      url: 'http://127.0.0.1:9000/secret',
+    };
+
+    await expect(articleRecordFromUrl('https://example.com/post')).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_REQUEST_FAILED',
+    });
+    expect(workerMocks.instances).toHaveLength(0);
   });
 
   it('gives browser fallback its own timeout budget after a slow direct response', async () => {

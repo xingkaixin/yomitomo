@@ -21,6 +21,10 @@ import {
   isArticleImportRedirectStatus,
   readArticleImportResponseBytes,
 } from './article-import-response';
+import {
+  isAllowedRenderedImportSubresourceUrl,
+  isAllowedRenderedImportUrl,
+} from './article-import-url-guard';
 import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 
 const IMPORT_TIMEOUT_MS = 15_000;
@@ -299,6 +303,11 @@ async function loadRenderedArticleHtml(
   userAgent: string | undefined,
   signal: AbortSignal,
 ): Promise<ArticleHtml> {
+  throwIfArticleImportCanceled(signal);
+  if (!isAllowedRenderedImportUrl(url)) {
+    throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+  }
+
   const importId = createArticleImportId();
   const webPreferences = createArticleImportWebPreferences(importId);
   const browserWindow = new BrowserWindow({
@@ -328,6 +337,10 @@ async function loadRenderedArticleHtml(
     await browserWindow.loadURL(url, userAgent ? { userAgent } : undefined);
     const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
+    const finalUrl = typeof page.url === 'string' && page.url ? page.url : url;
+    if (!isAllowedRenderedImportUrl(finalUrl)) {
+      throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+    }
     if (typeof page.html !== 'string' || !page.html.trim()) {
       throw new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY');
     }
@@ -335,7 +348,7 @@ async function loadRenderedArticleHtml(
     return {
       html: page.html,
       rendered: true,
-      url: typeof page.url === 'string' && page.url ? page.url : url,
+      url: finalUrl,
     };
   } catch (error) {
     if (signal.aborted) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
@@ -345,10 +358,14 @@ async function loadRenderedArticleHtml(
       }
       throw new SourceImportError('ARTICLE_IMPORT_TIMEOUT', { cause: error });
     }
+    if (isBlockedNavigationError(error)) {
+      throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED', { cause: error });
+    }
     throw error;
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timeout);
+    importSession.webRequest.onBeforeRequest(null);
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
     await clearArticleImportSession(importSession, importId);
   }
@@ -375,6 +392,27 @@ function denyArticleImportPageCapabilities(webContents: WebContents) {
   );
   webContents.session.setPermissionCheckHandler(() => false);
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  webContents.on('will-navigate', (event, url) => {
+    if (isAllowedRenderedImportUrl(url || event.url)) return;
+    event.preventDefault();
+  });
+  webContents.on('will-redirect', (event, url) => {
+    if (isAllowedRenderedImportUrl(url || event.url)) return;
+    event.preventDefault();
+  });
+  webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    callback({
+      cancel: !isAllowedRenderedImportSubresourceUrl(details.url, details.resourceType),
+    });
+  });
+}
+
+function isBlockedNavigationError(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ERR_BLOCKED_BY_CLIENT' || error.code === 'ERR_ABORTED')
+  );
 }
 
 async function clearArticleImportSession(importSession: Session, importId: string) {
