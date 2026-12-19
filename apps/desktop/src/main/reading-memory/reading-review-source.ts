@@ -32,9 +32,24 @@ asset_type AS assetType, asset_id AS assetId, asset_version AS assetVersion,
 judgment_snapshot AS judgmentSnapshot, judgment_digest AS judgmentDigest,
 previous_review_id AS previousReviewId, decision, answer, created_at AS createdAt`;
 
+const reviewEventColumns = `
+review.id, review.article_id AS articleId, review.annotation_id AS annotationId,
+review.asset_type AS assetType, review.asset_id AS assetId, review.asset_version AS assetVersion,
+review.judgment_snapshot AS judgmentSnapshot, review.judgment_digest AS judgmentDigest,
+review.previous_review_id AS previousReviewId, review.decision, review.answer,
+review.created_at AS createdAt`;
+
 const sourceColumns = `
 annotation.id AS annotation_id, annotation.article_id, annotation.anchor,
 article.title, article.byline, article.source_type`;
+
+const commentSelectColumns = `${sourceColumns}, comment.id, comment.author, comment.content,
+comment.pending, comment.created_at, comment.user_id,
+comment.agent_id, comment.asset_revision`;
+
+const distillationSelectColumns = `${sourceColumns}, annotation.id, annotation.created_at,
+annotation.distillation_status, annotation.distillation_content,
+annotation.distillation_published_at, annotation.distillation_revision`;
 
 export function readReadingReviewAsset(
   executor: ReadingMemorySqliteExecutor,
@@ -59,87 +74,122 @@ export function readReadingReviewAssetPage(
   executor: ReadingMemorySqliteExecutor,
   cursor?: ReadingReviewAssetCursor,
 ): { assets: ReadingReviewAsset[]; nextCursor: ReadingReviewAssetCursor | null } {
-  const refs: ReadingReviewAssetRef[] = [];
+  const rows: { ref: ReadingReviewAssetRef; row: unknown }[] = [];
   if (cursor?.assetType !== 'distillation') {
-    refs.push(
-      ...(executor
-        .prepare(
-          `SELECT annotation.article_id AS articleId, annotation.id AS annotationId,
-  'comment' AS assetType, comment.id AS assetId
+    const commentRows = executor
+      .prepare(
+        `SELECT ${commentSelectColumns}
 FROM comments AS comment
 JOIN annotations AS annotation ON annotation.id = comment.annotation_id
 JOIN articles AS article ON article.id = annotation.article_id
-WHERE comment.id > ? ORDER BY comment.id LIMIT ?`,
-        )
-        .all(cursor?.assetId || '', sourceBatchSize) as ReadingReviewAssetRef[]),
-    );
+WHERE comment.id > ?
+  AND (comment.pending IS NULL OR comment.pending <> 1)
+  AND trim(comment.content) <> ''
+  AND comment.asset_revision <> ''
+ORDER BY comment.id LIMIT ?`,
+      )
+      .all(cursor?.assetId || '', sourceBatchSize);
+    for (const row of commentRows) {
+      rows.push({
+        ref: {
+          articleId: stringField(recordField(row, 'article_id')),
+          annotationId: stringField(recordField(row, 'annotation_id')),
+          assetType: 'comment',
+          assetId: stringField(recordField(row, 'id')),
+        },
+        row,
+      });
+    }
   }
-  if (refs.length < sourceBatchSize) {
-    refs.push(
-      ...(executor
-        .prepare(
-          `SELECT annotation.article_id AS articleId, annotation.id AS annotationId,
-  'distillation' AS assetType, annotation.id AS assetId
+  if (rows.length < sourceBatchSize) {
+    const distillationRows = executor
+      .prepare(
+        `SELECT ${distillationSelectColumns}
 FROM annotations AS annotation
 JOIN articles AS article ON article.id = annotation.article_id
-WHERE annotation.id > ? ORDER BY annotation.id LIMIT ?`,
-        )
-        .all(
-          cursor?.assetType === 'distillation' ? cursor.assetId : '',
-          sourceBatchSize - refs.length,
-        ) as ReadingReviewAssetRef[]),
-    );
+WHERE annotation.distillation_status = 'published'
+  AND annotation.distillation_content IS NOT NULL
+  AND trim(annotation.distillation_content) <> ''
+  AND annotation.distillation_revision IS NOT NULL
+  AND annotation.distillation_revision <> ''
+  AND annotation.id > ?
+ORDER BY annotation.id LIMIT ?`,
+      )
+      .all(
+        cursor?.assetType === 'distillation' ? cursor.assetId : '',
+        sourceBatchSize - rows.length,
+      );
+    for (const row of distillationRows) {
+      const annotationId = stringField(recordField(row, 'id'));
+      rows.push({
+        ref: {
+          articleId: stringField(recordField(row, 'article_id')),
+          annotationId,
+          assetType: 'distillation',
+          assetId: annotationId,
+        },
+        row,
+      });
+    }
   }
-  const last = refs[refs.length - 1];
+  const last = rows[rows.length - 1]?.ref;
   return {
-    assets: readReadingReviewAssets(executor, refs),
+    assets: hydrateAssetRows(executor, rows),
     nextCursor:
-      refs.length === sourceBatchSize && last
+      rows.length === sourceBatchSize && last
         ? { assetType: last.assetType, assetId: last.assetId }
         : null,
   };
 }
 
 function readAssetBatch(executor: ReadingMemorySqliteExecutor, refs: ReadingReviewAssetRef[]) {
-  const comments = refs.filter((ref) => ref.assetType === 'comment');
-  const distillations = refs.filter((ref) => ref.assetType === 'distillation');
+  const comments = new Map<string, ReadingReviewAssetRef>();
+  const distillations = new Map<string, ReadingReviewAssetRef>();
+  for (const ref of refs) {
+    if (ref.assetType === 'comment') {
+      if (!comments.has(ref.assetId)) comments.set(ref.assetId, ref);
+    } else if (!distillations.has(ref.assetId)) {
+      distillations.set(ref.assetId, ref);
+    }
+  }
   const rows: { ref: ReadingReviewAssetRef; row: unknown }[] = [];
-  if (comments.length > 0) {
+  if (comments.size > 0) {
     const sources = executor
       .prepare(
-        `SELECT ${sourceColumns}, comment.id, comment.author, comment.content,
-comment.pending, comment.created_at, comment.user_id,
-comment.agent_id, comment.asset_revision
+        `SELECT ${commentSelectColumns}
 FROM comments AS comment
 JOIN annotations AS annotation ON annotation.id = comment.annotation_id
 JOIN articles AS article ON article.id = annotation.article_id
 WHERE comment.id IN (SELECT value FROM json_each(?))`,
       )
-      .all(JSON.stringify(comments.map((ref) => ref.assetId)));
+      .all(JSON.stringify([...comments.keys()]));
     for (const row of sources) {
-      const ref = comments.find((item) => item.assetId === stringField(recordField(row, 'id')));
+      const ref = comments.get(stringField(recordField(row, 'id')));
       if (ref) rows.push({ ref, row });
     }
   }
-  if (distillations.length > 0) {
+  if (distillations.size > 0) {
     const sources = executor
       .prepare(
-        `SELECT ${sourceColumns}, annotation.id, annotation.created_at,
-annotation.distillation_status, annotation.distillation_content,
-annotation.distillation_published_at,
-annotation.distillation_revision
+        `SELECT ${distillationSelectColumns}
 FROM annotations AS annotation
 JOIN articles AS article ON article.id = annotation.article_id
 WHERE annotation.id IN (SELECT value FROM json_each(?))`,
       )
-      .all(JSON.stringify(distillations.map((ref) => ref.assetId)));
+      .all(JSON.stringify([...distillations.keys()]));
     for (const row of sources) {
-      const ref = distillations.find(
-        (item) => item.assetId === stringField(recordField(row, 'id')),
-      );
+      const ref = distillations.get(stringField(recordField(row, 'id')));
       if (ref) rows.push({ ref, row });
     }
   }
+  return hydrateAssetRows(executor, rows);
+}
+
+function hydrateAssetRows(
+  executor: ReadingMemorySqliteExecutor,
+  rows: readonly { ref: ReadingReviewAssetRef; row: unknown }[],
+): ReadingReviewAsset[] {
+  if (rows.length === 0) return [];
   const participatingThreads = readParticipatingThreads(
     executor,
     rows.flatMap(({ ref, row }) =>
@@ -153,47 +203,47 @@ WHERE annotation.id IN (SELECT value FROM json_each(?))`,
     const asset = materializeAsset(ref, row, participatingThreads);
     return asset ? [asset] : [];
   });
-  const reviewedAssets = readReviewedAssetKeys(
+  const reviewsByAsset = readReviewEventsByAsset(
     executor,
     assets.map((asset) => asset.base),
   );
   return assets.map((asset) => {
     const ref = asset.base;
-    let events: ReadingReviewEvent[] = [];
-    if (reviewedAssets.has(`${ref.assetType}:${ref.assetId}`)) {
-      events = executor
-        .prepare(
-          `SELECT ${readingReviewEventColumns} FROM reading_memory_reviews
-WHERE asset_type = ? AND asset_id = ? AND asset_version = ?
-ORDER BY created_at, id`,
-        )
-        .all(ref.assetType, ref.assetId, ref.assetVersion) as ReadingReviewEvent[];
-    }
+    const events = reviewsByAsset.get(reviewAssetKey(ref)) ?? [];
     return Object.assign(asset, { current: foldReadingReviews(ref, events, sha256) });
   });
 }
 
-function readReviewedAssetKeys(executor: ReadingMemorySqliteExecutor, bases: ReadingReviewBase[]) {
-  if (bases.length === 0) return new Set<string>();
+function readReviewEventsByAsset(
+  executor: ReadingMemorySqliteExecutor,
+  bases: readonly ReadingReviewBase[],
+) {
+  const byAsset = new Map<string, ReadingReviewEvent[]>();
+  if (bases.length === 0) return byAsset;
   const rows = executor
     .prepare(
-      `SELECT json_extract(requested.value, '$[0]') AS assetType,
-  json_extract(requested.value, '$[1]') AS assetId
+      `SELECT ${reviewEventColumns}
 FROM json_each(?) AS requested
-WHERE EXISTS (
-  SELECT 1 FROM reading_memory_reviews AS review
-  WHERE review.asset_type = json_extract(requested.value, '$[0]')
-    AND review.asset_id = json_extract(requested.value, '$[1]')
-    AND review.asset_version = json_extract(requested.value, '$[2]')
-)`,
+JOIN reading_memory_reviews AS review
+  ON review.asset_type = json_extract(requested.value, '$[0]')
+  AND review.asset_id = json_extract(requested.value, '$[1]')
+  AND review.asset_version = json_extract(requested.value, '$[2]')
+ORDER BY review.asset_type, review.asset_id, review.created_at, review.id`,
     )
-    .all(JSON.stringify(bases.map((base) => [base.assetType, base.assetId, base.assetVersion])));
-  return new Set(
-    rows.map(
-      (row) =>
-        `${stringField(recordField(row, 'assetType'))}:${stringField(recordField(row, 'assetId'))}`,
-    ),
-  );
+    .all(
+      JSON.stringify(bases.map((base) => [base.assetType, base.assetId, base.assetVersion])),
+    ) as ReadingReviewEvent[];
+  for (const row of rows) {
+    const key = reviewAssetKey(row);
+    const list = byAsset.get(key);
+    if (list) list.push(row);
+    else byAsset.set(key, [row]);
+  }
+  return byAsset;
+}
+
+function reviewAssetKey(asset: Pick<ReadingReviewBase, 'assetType' | 'assetId' | 'assetVersion'>) {
+  return `${asset.assetType}:${asset.assetId}:${asset.assetVersion}`;
 }
 
 function readParticipatingThreads(executor: ReadingMemorySqliteExecutor, annotationIds: string[]) {
