@@ -731,6 +731,8 @@ export function themeToCssVariables(theme: AppTheme): CssVariableMap {
     '--chart-2': theme.dataColor.chart2,
     '--chart-3': theme.dataColor.chart3,
     ...readerThemeToCssVariables(theme.reader),
+    '--focus-ring': 'var(--app-interactive-focus-ring)',
+    '--focus-ring-offset-bg': 'hsl(var(--background))',
   };
 }
 

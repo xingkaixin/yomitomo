@@ -107,7 +107,6 @@
 .reading-review-queue-info:focus-visible {
   background: var(--app-interactive-hover-bg);
   color: hsl(var(--foreground));
-  outline: 0;
 }
 
 .reading-review-queue-tooltip {

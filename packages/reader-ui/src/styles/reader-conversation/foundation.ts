@@ -8,6 +8,8 @@ export const foundationStyles = `.reader-app {
   --dropdown-ease-elastic:cubic-bezier(.2,1.45,.35,1);
   --dropdown-close-ease:ease-in;
   --reader-focus-ring:var(--app-reader-focus-ring);
+  --focus-ring:var(--app-reader-focus-ring);
+  --focus-ring-offset-bg:var(--app-reader-paper);
   --reader-code-bg:var(--app-reader-code-bg);
   --reader-code-fg:var(--app-reader-code-fg);
   --reader-search-highlight:var(--app-reader-primary-a20);

@@ -19,6 +19,8 @@ export const readerBaseStyles = `
   --reader-ink-hairline: var(--app-reader-ink-a8);
   --reader-paper-hover: var(--app-reader-paper-hover);
   --reader-focus-ring: var(--app-reader-focus-ring);
+  --focus-ring: var(--app-reader-focus-ring);
+  --focus-ring-offset-bg: var(--app-reader-paper);
   --reader-code-bg: var(--app-reader-code-bg);
   --reader-code-fg: var(--app-reader-code-fg);
   --reader-elevated-shadow: 0 18px 48px var(--app-reader-ink-a16);

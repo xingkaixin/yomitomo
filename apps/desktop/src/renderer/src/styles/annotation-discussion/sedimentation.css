@@ -289,7 +289,7 @@
   min-height: 0;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 12px;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .annotation-sedimentation-draft-editor {
@@ -306,8 +306,18 @@
 }
 
 .annotation-sedimentation-draft-editor:focus-within {
-  outline: 2px solid var(--app-interactive-focus-ring);
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
   outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px var(--focus-ring-offset-bg, hsl(var(--background))),
+    var(--app-field-shadow);
+}
+
+@media (forced-colors: active) {
+  .annotation-sedimentation-draft-editor:focus-within {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
 }
 
 .annotation-sedimentation-document textarea {
@@ -319,7 +329,6 @@
   margin: 0 auto;
   resize: none;
   border: 0;
-  outline: none;
   background: transparent;
   color: hsl(var(--foreground));
   font: inherit;
@@ -328,6 +337,12 @@
   font-weight: 400;
   line-height: 32px;
   padding: 22px 26px 36px;
+}
+
+.annotation-sedimentation-draft-editor textarea,
+.annotation-sedimentation-draft-editor textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .annotation-sedimentation-document textarea::placeholder {
