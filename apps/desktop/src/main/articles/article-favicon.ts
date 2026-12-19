@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { isArticleImportRedirectStatus } from './article-import-response';
+import { fetchValidatedOutboundUrl } from './outbound-url';
 
 const FAVICON_TIMEOUT_MS = 8_000;
 const MAX_FAVICON_BYTES = 512 * 1024;
@@ -30,13 +31,12 @@ export async function fetchFaviconDataUrl(initialUrl: string): Promise<string> {
   }
 }
 
-async function fetchFaviconResponse(initialUrl: string, signal: AbortSignal) {
+export async function fetchFaviconResponse(initialUrl: string, signal: AbortSignal) {
   let url = initialUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_FAVICON_REDIRECTS; redirectCount += 1) {
-    const response = await fetch(url, {
+    const response = await fetchValidatedOutboundUrl(url, {
       headers: { accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8' },
-      redirect: 'manual',
       signal,
     });
     if (!isArticleImportRedirectStatus(response.status)) return response;

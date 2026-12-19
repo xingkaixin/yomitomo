@@ -21,6 +21,11 @@ import {
   isArticleImportRedirectStatus,
   readArticleImportResponseBytes,
 } from './article-import-response';
+import {
+  fetchValidatedOutboundUrl,
+  validateOutboundUrl,
+  validateOutboundUrlSyntax,
+} from './outbound-url';
 import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 
 const IMPORT_TIMEOUT_MS = 15_000;
@@ -142,16 +147,7 @@ export function isArticleImportChallengeRecord(article: ArticleRecord) {
 function normalizeImportUrl(input: string) {
   const raw = input.trim();
   const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
-  let url: URL;
-  try {
-    url = new URL(candidate);
-  } catch {
-    throw new SourceImportError('ARTICLE_IMPORT_INVALID_URL');
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new SourceImportError('ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL');
-  }
-  return url.href;
+  return validateOutboundUrlSyntax(candidate).href;
 }
 
 function fetchArticleHtmlEffect(url: string, signal: AbortSignal) {
@@ -215,19 +211,22 @@ async function fetchArticleResponse(
   let url = initialUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_ARTICLE_IMPORT_REDIRECTS; redirectCount += 1) {
-    const response = await fetch(url, {
+    const response = await fetchValidatedOutboundUrl(url, {
       headers: importHeaders(importUserAgent(url)),
-      redirect: 'manual',
       signal,
     });
 
     if (!isArticleImportRedirect(response)) return { response, url };
     if (redirectCount === MAX_ARTICLE_IMPORT_REDIRECTS) {
+      await response.body?.cancel().catch(() => undefined);
       throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
     }
 
     const location = response.headers.get('location');
-    if (!location) throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+    if (!location) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+    }
     await response.body?.cancel().catch(() => undefined);
     try {
       url = new URL(location, url).href;
@@ -299,6 +298,9 @@ async function loadRenderedArticleHtml(
   userAgent: string | undefined,
   signal: AbortSignal,
 ): Promise<ArticleHtml> {
+  throwIfArticleImportCanceled(signal);
+  await validateOutboundUrl(url, signal);
+
   const importId = createArticleImportId();
   const webPreferences = createArticleImportWebPreferences(importId);
   const browserWindow = new BrowserWindow({
@@ -308,7 +310,11 @@ async function loadRenderedArticleHtml(
     webPreferences,
   });
   const importSession = browserWindow.webContents.session;
+  let blockedNavigationError: SourceImportError | null = null;
   denyArticleImportPageCapabilities(browserWindow.webContents);
+  attachArticleImportNavigationGuards(browserWindow.webContents, (error) => {
+    blockedNavigationError ??= error;
+  });
   logArticleImportSession(url, importId, webPreferences.partition);
 
   const deadline = Date.now() + RENDERED_IMPORT_TIMEOUT_MS;
@@ -326,19 +332,24 @@ async function loadRenderedArticleHtml(
   try {
     throwIfArticleImportCanceled(signal);
     await browserWindow.loadURL(url, userAgent ? { userAgent } : undefined);
+    if (blockedNavigationError) throw blockedNavigationError;
     const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
+    if (blockedNavigationError) throw blockedNavigationError;
     if (typeof page.html !== 'string' || !page.html.trim()) {
       throw new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY');
     }
     assertArticleImportHtmlByteLimit(page.html);
+    const resolvedUrl = typeof page.url === 'string' && page.url ? page.url : url;
+    await validateOutboundUrl(resolvedUrl, signal);
     return {
       html: page.html,
       rendered: true,
-      url: typeof page.url === 'string' && page.url ? page.url : url,
+      url: resolvedUrl,
     };
   } catch (error) {
     if (signal.aborted) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
+    if (blockedNavigationError) throw blockedNavigationError;
     if (timeoutController.signal.aborted) {
       if (isSourceImportError(error) && error.importCode !== ARTICLE_IMPORT_CANCELED_CODE) {
         throw error;
@@ -349,6 +360,7 @@ async function loadRenderedArticleHtml(
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timeout);
+    importSession.webRequest.onBeforeRequest(null);
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
     await clearArticleImportSession(importSession, importId);
   }
@@ -375,6 +387,40 @@ function denyArticleImportPageCapabilities(webContents: WebContents) {
   );
   webContents.session.setPermissionCheckHandler(() => false);
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+function attachArticleImportNavigationGuards(
+  webContents: WebContents,
+  onBlocked: (error: SourceImportError) => void,
+) {
+  const guardNavigation = (event: { preventDefault(): void }, targetUrl: string) => {
+    try {
+      validateOutboundUrlSyntax(targetUrl);
+    } catch (error) {
+      event.preventDefault();
+      onBlocked(
+        isSourceImportError(error) ? error : new SourceImportError('ARTICLE_IMPORT_BLOCKED_HOST'),
+      );
+    }
+  };
+
+  webContents.on('will-navigate', guardNavigation);
+  webContents.on('will-redirect', guardNavigation);
+  webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    void validateOutboundUrl(details.url).then(
+      () => callback({ cancel: false }),
+      (error) => {
+        if (details.resourceType === 'mainFrame') {
+          onBlocked(
+            isSourceImportError(error)
+              ? error
+              : new SourceImportError('ARTICLE_IMPORT_BLOCKED_HOST'),
+          );
+        }
+        callback({ cancel: true });
+      },
+    );
+  });
 }
 
 async function clearArticleImportSession(importSession: Session, importId: string) {

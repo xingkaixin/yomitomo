@@ -13,6 +13,7 @@ import {
   isArticleImportRedirectStatus,
   readArticleImportResponseBytes,
 } from './article-import-response';
+import { fetchValidatedOutboundUrl } from './outbound-url';
 
 const ARTICLE_IMAGE_TIMEOUT_MS = 10_000;
 const ARTICLE_FAVICON_TIMEOUT_MS = 3_000;
@@ -150,18 +151,22 @@ async function fetchArticleImageResponse(
   let url = initialUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_ARTICLE_IMAGE_REDIRECTS; redirectCount += 1) {
-    const response = await fetch(url, {
+    const response = await fetchValidatedOutboundUrl(url, {
       headers: imageHeaders(articleUrl, userAgent),
-      redirect: 'manual',
       signal,
     });
 
     if (!isArticleImportRedirectStatus(response.status)) return { response, url };
-    if (redirectCount === MAX_ARTICLE_IMAGE_REDIRECTS)
+    if (redirectCount === MAX_ARTICLE_IMAGE_REDIRECTS) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error('ARTICLE_IMAGE_TOO_MANY_REDIRECTS');
+    }
 
     const location = response.headers.get('location');
-    if (!location) throw new Error('ARTICLE_IMAGE_INVALID_REDIRECT');
+    if (!location) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error('ARTICLE_IMAGE_INVALID_REDIRECT');
+    }
     await response.body?.cancel().catch(() => undefined);
     url = new URL(location, url).href;
   }

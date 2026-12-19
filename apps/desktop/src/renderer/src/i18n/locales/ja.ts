@@ -1142,6 +1142,7 @@ export const jaResources = {
           duplicate: 'この記事はすでにライブラリにあります',
           imported: 'ライブラリに追加されました',
           errorTitle: '解析に失敗しました',
+          blockedHost: 'ローカルまたはプライベートネットワークのアドレスはインポートできません',
           unsupportedProtocol: 'http および https の Web リンクのみ対応しています',
           requestFailed: 'Web ページのリクエストが失敗しました',
           unsupportedContentType: '応答は HTML ではないため、インポートできません',

@@ -1133,6 +1133,7 @@ export const enResources = {
           duplicate: 'This article is already in the library',
           imported: 'Added to library',
           errorTitle: 'Parsing failed',
+          blockedHost: 'Local or private network addresses cannot be imported',
           unsupportedProtocol: 'Only http and https web links are supported',
           requestFailed: 'Web page request failed',
           unsupportedContentType: 'The response is not HTML and cannot be imported',

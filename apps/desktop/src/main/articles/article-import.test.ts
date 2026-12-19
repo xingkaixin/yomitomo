@@ -1,5 +1,25 @@
 import type { ArticleRecord } from '@yomitomo/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const dnsMocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+}));
+
+const undiciMocks = vi.hoisted(() => ({
+  fetch: vi.fn(),
+}));
+
+vi.mock('node:dns/promises', () => ({
+  lookup: dnsMocks.lookup,
+}));
+
+vi.mock('undici', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('undici')>();
+  return {
+    ...actual,
+    fetch: undiciMocks.fetch,
+  };
+});
 
 const workerMocks = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => void;
@@ -67,11 +87,15 @@ vi.mock('electron', () => ({
           },
         ),
       ),
+      on: vi.fn(),
       session: {
         clearCache: vi.fn().mockResolvedValue(undefined),
         clearStorageData: vi.fn().mockResolvedValue(undefined),
         setPermissionCheckHandler: vi.fn(),
         setPermissionRequestHandler: vi.fn(),
+        webRequest: {
+          onBeforeRequest: vi.fn(),
+        },
       },
       setWindowOpenHandler: vi.fn(),
     };
@@ -121,11 +145,15 @@ const browserWindowMocks = vi.hoisted(() => ({
       };
     };
     webContents: {
+      on: ReturnType<typeof vi.fn>;
       session: {
         clearCache: ReturnType<typeof vi.fn>;
         clearStorageData: ReturnType<typeof vi.fn>;
         setPermissionCheckHandler: ReturnType<typeof vi.fn>;
         setPermissionRequestHandler: ReturnType<typeof vi.fn>;
+        webRequest: {
+          onBeforeRequest: ReturnType<typeof vi.fn>;
+        };
       };
       setWindowOpenHandler: ReturnType<typeof vi.fn>;
     };
@@ -142,6 +170,7 @@ const browserWindowMocks = vi.hoisted(() => ({
     | undefined,
 }));
 
+import { Agent } from 'undici';
 import {
   articleRecordFromUrl,
   cancelArticleImport,
@@ -149,9 +178,15 @@ import {
 } from './article-import';
 
 describe('article import', () => {
+  beforeEach(() => {
+    dnsMocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    dnsMocks.lookup.mockReset();
+    undiciMocks.fetch.mockReset();
     workerMocks.instances.length = 0;
     browserWindowMocks.instances.length = 0;
     browserWindowMocks.loadUrlDelayMs = 0;
@@ -164,8 +199,7 @@ describe('article import', () => {
   it('follows redirects', async () => {
     const article = articleRecord();
     workerMocks.MockWorker.nextMessage = { ok: true, article };
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
+    const fetchMock = undiciMocks.fetch
       .mockResolvedValueOnce(
         new Response('', {
           headers: { location: '/final' },
@@ -179,12 +213,12 @@ describe('article import', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       'https://example.com/post',
-      expect.objectContaining({ redirect: 'manual' }),
+      expect.objectContaining({ dispatcher: expect.any(Agent), redirect: 'manual' }),
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       'https://example.com/final',
-      expect.objectContaining({ redirect: 'manual' }),
+      expect.objectContaining({ dispatcher: expect.any(Agent), redirect: 'manual' }),
     );
     expect(workerMocks.instances[0].workerData).toMatchObject({
       url: 'https://example.com/final',
@@ -194,7 +228,7 @@ describe('article import', () => {
   it('rejects non-html response content types before worker parsing', async () => {
     const article = articleRecord();
     workerMocks.MockWorker.nextMessage = { ok: true, article };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    undiciMocks.fetch.mockResolvedValue(
       new Response('%PDF-1.7 binary', {
         headers: { 'content-type': 'application/pdf' },
       }),
@@ -215,7 +249,7 @@ describe('article import', () => {
       },
       cancel,
     });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    undiciMocks.fetch.mockResolvedValue(
       new Response(stream, {
         headers: { 'content-type': 'text/html' },
       }),
@@ -232,7 +266,7 @@ describe('article import', () => {
   it('allows missing or inaccurate content types when the limited body is html', async () => {
     const article = articleRecord();
     workerMocks.MockWorker.nextMessage = { ok: true, article };
-    vi.spyOn(globalThis, 'fetch')
+    undiciMocks.fetch
       .mockResolvedValueOnce(new Response('<html><body>正文</body></html>'))
       .mockResolvedValueOnce(
         new Response('<!doctype html><html><body>正文</body></html>', {
@@ -250,7 +284,7 @@ describe('article import', () => {
 
   it('cancels an active worker import and cleans up the task', async () => {
     workerMocks.MockWorker.delayMessage = true;
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html><body>正文</body></html>'));
+    undiciMocks.fetch.mockResolvedValue(new Response('<html><body>正文</body></html>'));
 
     const pending = articleRecordFromUrl('https://example.com/post', {
       requestId: 'import-cancel',
@@ -267,9 +301,7 @@ describe('article import', () => {
     const article = articleRecord();
     workerMocks.MockWorker.nextMessage = { ok: true, article };
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('<html>cf-browser-verification</html>'),
-    );
+    undiciMocks.fetch.mockResolvedValue(new Response('<html>cf-browser-verification</html>'));
 
     await expect(articleRecordFromUrl('https://example.com/post')).resolves.toEqual(article);
 
@@ -294,9 +326,7 @@ describe('article import', () => {
   it('denies page permissions and new windows in the rendered import window', async () => {
     workerMocks.MockWorker.nextMessage = { ok: true, article: articleRecord() };
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('<html>cf-browser-verification</html>'),
-    );
+    undiciMocks.fetch.mockResolvedValue(new Response('<html>cf-browser-verification</html>'));
 
     await articleRecordFromUrl('https://example.com/post');
 
@@ -317,7 +347,7 @@ describe('article import', () => {
     workerMocks.MockWorker.nextMessage = { ok: true, article };
     browserWindowMocks.loadUrlDelayMs = 12_000;
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
+    undiciMocks.fetch.mockImplementation(
       (_input, init) =>
         new Promise<Response>((resolve, reject) => {
           const timer = setTimeout(
@@ -346,7 +376,7 @@ describe('article import', () => {
   it('terminates a stalled extraction worker after the worker timeout', async () => {
     vi.useFakeTimers();
     workerMocks.MockWorker.delayMessage = true;
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html><body>正文</body></html>'));
+    undiciMocks.fetch.mockResolvedValue(new Response('<html><body>正文</body></html>'));
 
     const pending = articleRecordFromUrl('https://example.com/stalled-worker');
     const assertion = expect(pending).rejects.toMatchObject({
@@ -378,7 +408,7 @@ describe('article import', () => {
       url: 'https://example.com/spa',
     };
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    undiciMocks.fetch.mockResolvedValue(
       new Response(
         '<!doctype html><html><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>',
         { headers: { 'content-type': 'text/html' } },
@@ -398,9 +428,7 @@ describe('article import', () => {
       ok: true,
       article: { ...articleRecord(), contentHtml: '<article></article>' },
     };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('<html>cf-browser-verification</html>'),
-    );
+    undiciMocks.fetch.mockResolvedValue(new Response('<html>cf-browser-verification</html>'));
     const assertion = expect(
       articleRecordFromUrl('https://example.com/empty'),
     ).rejects.toMatchObject({
@@ -413,7 +441,7 @@ describe('article import', () => {
   it('does not trigger rendered fallback for short static articles without a SPA shell', async () => {
     const shortArticle = { ...articleRecord(), contentHtml: '<p>简短静态文章。</p>' };
     workerMocks.MockWorker.nextMessage = { ok: true, article: shortArticle };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    undiciMocks.fetch.mockResolvedValue(
       new Response(
         '<html><body><p>简短静态文章。</p><script src="/analytics.js"></script></body></html>',
         {
@@ -425,6 +453,94 @@ describe('article import', () => {
     await expect(articleRecordFromUrl('https://example.com/short')).resolves.toEqual(shortArticle);
     expect(browserWindowMocks.instances).toHaveLength(0);
     expect(workerMocks.instances).toHaveLength(1);
+  });
+
+  it('rejects loopback, private IP, non-HTTP(S) redirect, and loopback DNS targets', async () => {
+    for (const url of [
+      'http://127.0.0.1:8080/internal',
+      'http://localhost/admin',
+      'http://[::1]/secret',
+      'http://169.254.169.254/latest/meta-data/',
+    ]) {
+      await expect(articleRecordFromUrl(url)).rejects.toMatchObject({
+        importCode: 'ARTICLE_IMPORT_BLOCKED_HOST',
+      });
+    }
+    expect(undiciMocks.fetch).not.toHaveBeenCalled();
+
+    undiciMocks.fetch.mockResolvedValueOnce(
+      new Response('', {
+        headers: { location: 'http://127.0.0.1/private' },
+        status: 302,
+      }),
+    );
+    await expect(
+      articleRecordFromUrl('https://example.com/redirect-private'),
+    ).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_BLOCKED_HOST',
+    });
+    expect(undiciMocks.fetch).toHaveBeenCalledTimes(1);
+
+    undiciMocks.fetch.mockResolvedValueOnce(
+      new Response('', {
+        headers: { location: 'file:///etc/passwd' },
+        status: 302,
+      }),
+    );
+    await expect(articleRecordFromUrl('https://example.com/redirect-file')).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL',
+    });
+    expect(undiciMocks.fetch).toHaveBeenCalledTimes(2);
+
+    dnsMocks.lookup.mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }]);
+    await expect(articleRecordFromUrl('https://rebind.example/post')).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_BLOCKED_HOST',
+    });
+    expect(undiciMocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks private and non-HTTP(S) subrequests and navigations in the rendered import session', async () => {
+    vi.useFakeTimers();
+    workerMocks.MockWorker.nextMessage = { ok: true, article: articleRecord() };
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    undiciMocks.fetch.mockResolvedValue(new Response('<html>cf-browser-verification</html>'));
+
+    const pending = articleRecordFromUrl('https://example.com/post');
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pending;
+
+    const { webContents } = browserWindowMocks.instances[0];
+    const onBeforeRequest = webContents.session.webRequest.onBeforeRequest.mock.calls[0][0];
+
+    const checkRequest = (url: string) =>
+      new Promise<{ cancel?: boolean }>((resolve) => {
+        onBeforeRequest({ resourceType: 'xhr', url }, resolve);
+      });
+
+    await expect(checkRequest('https://example.com/app.js')).resolves.toEqual({ cancel: false });
+    await expect(checkRequest('http://127.0.0.1/secret')).resolves.toEqual({ cancel: true });
+    await expect(checkRequest('file:///etc/passwd')).resolves.toEqual({ cancel: true });
+    dnsMocks.lookup.mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }]);
+    await expect(checkRequest('https://rebind.example/data')).resolves.toEqual({ cancel: true });
+
+    const willNavigate = webContents.on.mock.calls.find((call) => call[0] === 'will-navigate')?.[1];
+    const willRedirect = webContents.on.mock.calls.find((call) => call[0] === 'will-redirect')?.[1];
+    expect(willNavigate).toBeTypeOf('function');
+    expect(willRedirect).toBeTypeOf('function');
+
+    const navEvent = { preventDefault: vi.fn() };
+    willNavigate(navEvent, 'http://127.0.0.1/internal');
+    expect(navEvent.preventDefault).toHaveBeenCalledOnce();
+
+    const redirectEvent = { preventDefault: vi.fn() };
+    willRedirect(redirectEvent, 'file:///etc/passwd');
+    expect(redirectEvent.preventDefault).toHaveBeenCalledOnce();
+
+    const publicNavEvent = { preventDefault: vi.fn() };
+    willNavigate(publicNavEvent, 'https://example.com/next');
+    expect(publicNavEvent.preventDefault).not.toHaveBeenCalled();
+
+    expect(webContents.session.webRequest.onBeforeRequest).toHaveBeenLastCalledWith(null);
   });
 });
 

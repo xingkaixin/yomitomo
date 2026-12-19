@@ -362,6 +362,7 @@ export function articleImportErrorMessage(error: unknown, t: AppT) {
 }
 
 export function articleImportErrorKey(code: string) {
+  if (code === 'ARTICLE_IMPORT_BLOCKED_HOST') return 'library.import.article.blockedHost';
   if (code === 'ARTICLE_IMPORT_INVALID_URL') return 'library.import.article.invalidUrl';
   if (code === 'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL')
     return 'library.import.article.unsupportedProtocol';

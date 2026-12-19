@@ -18,6 +18,7 @@ describe('file import errors', () => {
 
   it('maps backend article and ebook import error codes to localized messages in all locales', () => {
     const articleCodes = [
+      'ARTICLE_IMPORT_BLOCKED_HOST',
       'ARTICLE_IMPORT_INVALID_URL',
       'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL',
       'ARTICLE_IMPORT_REQUEST_FAILED',

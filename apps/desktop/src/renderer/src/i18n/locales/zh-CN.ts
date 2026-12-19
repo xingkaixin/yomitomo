@@ -1092,6 +1092,7 @@ export const zhCNResources = {
           duplicate: '这篇文章已在阅读库',
           imported: '已添加到阅读库',
           errorTitle: '解析失败',
+          blockedHost: '不支持导入本地或内网地址',
           unsupportedProtocol: '仅支持 http 和 https 网页链接',
           requestFailed: '网页请求失败',
           unsupportedContentType: '网页响应不是 HTML，无法导入',

@@ -6,6 +6,7 @@ export type ArticleImportResult =
   | { status: 'imported'; article: ArticleRecord; patch: ArticleUpsertPatch };
 
 export const sourceImportErrorCodes = [
+  'ARTICLE_IMPORT_BLOCKED_HOST',
   'ARTICLE_IMPORT_CANCELED',
   'ARTICLE_IMPORT_CHALLENGE_BLOCKED',
   'ARTICLE_IMPORT_INVALID_TASK',
