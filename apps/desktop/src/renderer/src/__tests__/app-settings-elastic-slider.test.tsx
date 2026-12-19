@@ -76,8 +76,8 @@ describe('SettingsElasticSlider', () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenLastCalledWith(50);
 
-    fireEvent.pointerDown(slider, { button: 0, clientX: 336, pointerId: 2 });
-    fireEvent.pointerCancel(slider, { pointerId: 2 });
+    fireEvent.pointerDown(slider, { button: 0, clientX: 336, pointerId: 1 });
+    fireEvent.pointerCancel(slider, { pointerId: 1 });
     expect(onCommit).toHaveBeenCalledTimes(2);
     expect(onCommit).toHaveBeenLastCalledWith(100);
   });
@@ -105,13 +105,13 @@ describe('SettingsElasticSlider', () => {
     expect(slider.getAttribute('aria-valuenow')).toBe('100');
 
     // Grab the visible knob near its right edge (~69px, +10px off its ~59px center)
-    fireEvent.pointerDown(slider, { button: 0, clientX: 69, pointerId: 3 });
+    fireEvent.pointerDown(slider, { button: 0, clientX: 69, pointerId: 1 });
     expect(slider.getAttribute('aria-valuenow')).toBe('20');
 
     // Dragging all the way to the left bound still reaches 0%
-    fireEvent.pointerMove(slider, { clientX: 0, pointerId: 3 });
+    fireEvent.pointerMove(slider, { clientX: 0, pointerId: 1 });
     expect(slider.getAttribute('aria-valuenow')).toBe('0');
-    fireEvent.pointerUp(slider, { clientX: 0, pointerId: 3 });
+    fireEvent.pointerUp(slider, { clientX: 0, pointerId: 1 });
     expect(onCommit).toHaveBeenLastCalledWith(0);
   });
 

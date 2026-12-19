@@ -2,7 +2,7 @@
   "name": "yomitomo",
   "private": true,
   "license": "MIT",
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "turbo dev",
     "dev:app": "pnpm --filter @yomitomo/desktop dev",
@@ -38,10 +38,10 @@
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "jsdom": "catalog:",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
-    "tsrs": "7.1.0-rc.2",
-    "turbo": "^2.11.14",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "tsrs": "7.1.0",
+    "turbo": "^2.11.17",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

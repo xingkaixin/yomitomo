@@ -15,11 +15,7 @@ const localizedHref = (target: Lang) => {
 };
 
 const dismissLabel =
-  lang === 'en'
-    ? 'Dismiss language banner'
-    : lang === 'ja'
-      ? '言語案内を閉じる'
-      : '关闭语言提示';
+  lang === 'en' ? 'Dismiss language banner' : lang === 'ja' ? '言語案内を閉じる' : '关闭语言提示';
 
 const hintsByLang: Record<Lang, { target: Lang; label: string }[]> = {
   'zh-CN': [
@@ -41,7 +37,8 @@ const hints = hintsByLang[lang].map((hint) => ({
   label: hint.label,
   href: localizedHref(hint.target),
 }));
-const containerClass = variant === 'docs' ? 'lp-container locale-banner-in' : 'wrap locale-banner-in';
+const containerClass =
+  variant === 'docs' ? 'lp-container locale-banner-in' : 'wrap locale-banner-in';
 ---
 
 <div
@@ -51,28 +48,21 @@ const containerClass = variant === 'docs' ? 'lp-container locale-banner-in' : 'w
   hidden
 >
   <div class={containerClass}>
-    {
-      hints.map((hint) => (
-        <a
-          class="locale-banner-link"
-          href={hint.href}
-          data-locale-hint={hint.target}
-          data-umami-event="locale_banner_switch"
-          data-umami-event-from={lang}
-          data-umami-event-to={hint.target}
-          data-umami-event-placement={variant}
-          hidden
-        >
-          {hint.label}
-        </a>
-      ))
-    }
-    <button
-      class="locale-banner-close"
-      type="button"
-      aria-label={dismissLabel}
-      data-locale-dismiss
-    >
+    {hints.map((hint) => (
+      <a
+        class="locale-banner-link"
+        href={hint.href}
+        data-locale-hint={hint.target}
+        data-umami-event="locale_banner_switch"
+        data-umami-event-from={lang}
+        data-umami-event-to={hint.target}
+        data-umami-event-placement={variant}
+        hidden
+      >
+        {hint.label}
+      </a>
+    ))}
+    <button class="locale-banner-close" type="button" aria-label={dismissLabel} data-locale-dismiss>
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
         <path
           d="M3.5 3.5 10.5 10.5M10.5 3.5 3.5 10.5"
