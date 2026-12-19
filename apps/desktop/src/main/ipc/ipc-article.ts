@@ -26,6 +26,7 @@ type ArticlePersistence = Pick<
   | 'listLibraryArticles'
   | 'readArticle'
   | 'readArticleCover'
+  | 'readArticleStatsSnapshot'
   | 'readArticleStatsSummaries'
   | 'readCurrentArticleTranslation'
   | 'recoverInterruptedArticleTranslation'
@@ -97,6 +98,10 @@ export function registerArticleIpc(context: ArticleIpcContext) {
   handleDesktopIpc('article:stats-summaries', async () => {
     const { storeArticles: articlePersistence } = await context.getPersistenceModules();
     return articlePersistence.readArticleStatsSummaries();
+  });
+  handleDesktopIpc('article:stats-snapshot', async () => {
+    const { storeArticles: articlePersistence } = await context.getPersistenceModules();
+    return articlePersistence.readArticleStatsSnapshot();
   });
   handleDesktopIpc('article-translation:get-current', async (_event, input) => {
     const translationRuntime = await getTranslationRuntime();

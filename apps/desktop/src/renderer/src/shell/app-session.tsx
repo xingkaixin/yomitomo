@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import type { ArticleSummaryRecord, AssistantPassageRevealRequest } from '@yomitomo/shared';
+import type { AssistantPassageRevealRequest, ReadingStatsSnapshot } from '@yomitomo/shared';
 import type { AppMenuCommand } from '../../../app-menu-types';
 import type { AppUpdateState } from '../../../app-update-types';
 import type { QuickSearchResult, ReadingReviewQueueItem, WeReadState } from '../../../ipc-contract';
@@ -155,7 +155,7 @@ export type AppSessionActions = {
   openSettings: () => void;
   openSettingsSection: (section: SettingsSectionKey, anchor?: SettingsSectionAnchor) => void;
   openStats: () => Promise<void>;
-  refreshStatsArticles: () => void;
+  refreshStatsSnapshot: () => void;
   registerLibraryView: (view: LibraryView) => () => void;
   requestUpdateDialog: (updateState: AppUpdateState | null) => void;
   resetForLock: () => void;
@@ -176,7 +176,7 @@ export type AppSessionState = {
   requestedSettingsSection: SettingsSectionKey;
   onboardingForced: boolean;
   onboardingFlowKey: number;
-  statsArticles: ArticleSummaryRecord[] | null;
+  statsSnapshot: ReadingStatsSnapshot | null;
   statsNavigationStartedAt: number | undefined;
   modelSettingsDialogOpen: boolean;
   quickSearchOpen: boolean;
@@ -215,11 +215,11 @@ export function createAppSessionStore(
     const developerModeEnabled = () =>
       Boolean(desktopStore.getState().store?.settings.developerModeEnabled);
 
-    async function refreshStatsArticles() {
+    async function refreshStatsSnapshot() {
       try {
-        set({ statsArticles: await getDesktopApi().article.readStatsSummaries() });
+        set({ statsSnapshot: await getDesktopApi().article.readStatsSnapshot() });
       } catch {
-        set({ statsArticles: storeArticles() });
+        set({ statsSnapshot: null });
       }
     }
 
@@ -262,12 +262,12 @@ export function createAppSessionStore(
     async function openStats() {
       set({ statsNavigationStartedAt: performance.now() });
       recordStatsTiming('navigation_click', {
-        articleCount: get().statsArticles?.length ?? storeArticles().length,
+        articleCount: get().statsSnapshot?.stats.total.articles ?? storeArticles().length,
         rendererElapsedMs: rendererPerformanceElapsedMs(0),
         preloadStatus: preloadEntries.stats.status,
       });
       navigate({ type: 'open-surface', surface: 'stats' });
-      await refreshStatsArticles();
+      await refreshStatsSnapshot();
     }
 
     function openLibraryImport(kind: LibraryImportDialogKind) {
@@ -384,7 +384,7 @@ export function createAppSessionStore(
       requestedSettingsSection: 'collection',
       onboardingForced: false,
       onboardingFlowKey: 0,
-      statsArticles: null,
+      statsSnapshot: null,
       statsNavigationStartedAt: undefined,
       modelSettingsDialogOpen: false,
       quickSearchOpen: false,
@@ -445,7 +445,7 @@ export function createAppSessionStore(
         openSettings,
         openSettingsSection,
         openStats,
-        refreshStatsArticles: () => void refreshStatsArticles(),
+        refreshStatsSnapshot: () => void refreshStatsSnapshot(),
         registerLibraryView: (view) => {
           libraryView = view;
           const { navigation } = get();
@@ -470,7 +470,7 @@ export function createAppSessionStore(
             quickSearchOpen: false,
             profileDialogOpen: false,
             profileDialogSourceRect: undefined,
-            statsArticles: null,
+            statsSnapshot: null,
             statsNavigationStartedAt: undefined,
           });
           dispatchUpdateDialog({ type: 'closed' });
@@ -569,7 +569,7 @@ export function useAppSession(input: {
       input.developerModeEnabled,
     ),
     showOnboarding: !input.appLocked && (state.onboardingForced || !input.onboardingCompletedAt),
-    statsArticles: state.statsArticles,
+    statsSnapshot: state.statsSnapshot,
     statsNavigationStartedAt: state.statsNavigationStartedAt,
     surface: navigation.surface,
     topLevelModalOpen: input.appLocked || state.topLevelModalOpen,

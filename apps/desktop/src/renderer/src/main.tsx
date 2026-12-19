@@ -348,9 +348,10 @@ function ReadyApp({
               {session.surface === 'stats' ? (
                 <surfaces.ReadingStatsPanel
                   agents={store.agents}
-                  articles={session.statsArticles || store.articles}
+                  articles={store.articles}
                   navigationStartedAt={session.statsNavigationStartedAt}
-                  onRefresh={session.actions.refreshStatsArticles}
+                  onRefresh={session.actions.refreshStatsSnapshot}
+                  snapshot={session.statsSnapshot}
                 />
               ) : null}
               {session.surface === 'settings' ? (

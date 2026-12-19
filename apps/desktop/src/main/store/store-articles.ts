@@ -6,6 +6,7 @@ import type {
   ArticleStatsRecord,
   ArticleUpsertPatch,
   Comment,
+  ReadingStatsSnapshot,
 } from '@yomitomo/shared';
 import type {
   ArticleMetadataUpdateInput,
@@ -35,7 +36,7 @@ import {
   upsertCommentRows,
 } from '../articles/article-annotation-upsert';
 import { readArticleLibraryListRows } from '../articles/article-library-queries';
-import { readArticleStatsSummaryRows } from '../articles/article-stats';
+import { readArticleStatsSummaryRows, readReadingStatsSnapshot } from '../articles/article-stats';
 import {
   saveArticleReaderChatStateRows,
   saveArticleReadingProgressRows,
@@ -100,6 +101,12 @@ export async function readArticleStatsSummaries(): Promise<ArticleStatsRecord[]>
   const database = getDatabase();
   await migrateProviderApiKeys(database);
   return readArticleStatsSummaryRows(database);
+}
+
+export async function readArticleStatsSnapshot(): Promise<ReadingStatsSnapshot> {
+  const database = getDatabase();
+  await migrateProviderApiKeys(database);
+  return readReadingStatsSnapshot(database);
 }
 
 export async function readCurrentArticleTranslation(input: ArticleTranslationIdentity) {

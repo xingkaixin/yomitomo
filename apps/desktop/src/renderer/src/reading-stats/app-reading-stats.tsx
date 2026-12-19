@@ -10,7 +10,12 @@ import React, {
   useRef,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, ArticleRecord, ArticleSummaryRecord } from '@yomitomo/shared';
+import type {
+  Agent,
+  ArticleRecord,
+  ArticleSummaryRecord,
+  ReadingStatsSnapshot,
+} from '@yomitomo/shared';
 import { Button } from '../components/ui/button';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { PanelHeader } from '../shell/app-ui';
@@ -44,14 +49,16 @@ export { preloadReadingStatsFirstPaintData };
 
 export function ReadingStatsPanel({
   agents = [],
-  articles,
+  articles = [],
   navigationStartedAt,
   onRefresh,
+  snapshot = null,
 }: {
   agents?: Agent[];
-  articles: Array<ArticleRecord | ArticleSummaryRecord>;
+  articles?: Array<ArticleRecord | ArticleSummaryRecord>;
   navigationStartedAt?: number;
   onRefresh: () => void;
+  snapshot?: ReadingStatsSnapshot | null;
 }) {
   const { t } = useTranslation();
   const [{ source, view }, dispatch] = useReducer(readingStatsTabsReducer, {
@@ -59,9 +66,10 @@ export function ReadingStatsPanel({
     view: 'reading',
   });
   const recordedPhases = useRef(new Map<StatsLoadPhase, number | undefined>());
-  const data = useMemo(() => getReadingStatsViewData(articles), [articles]);
+  const statsInput = snapshot ?? articles;
+  const data = useMemo(() => getReadingStatsViewData(statsInput), [statsInput]);
   // Paints the overview first and renders charts and insights in a later pass.
-  const showDeferredContent = useDeferredValue(articles, null) === articles;
+  const showDeferredContent = useDeferredValue(statsInput, null) === statsInput;
   const sourceOptions = [
     { value: 'local' as const, label: t('readingStats.sources.local') },
     { value: 'weread' as const, label: t('readingStats.sources.weread') },
@@ -70,7 +78,7 @@ export function ReadingStatsPanel({
     { value: 'reading' as const, label: t('readingStats.views.reading') },
     { value: 'usage' as const, label: t('readingStats.views.usage') },
   ];
-  const articleCount = articles.length;
+  const articleCount = data.stats.total.articles;
   const recordedDays = data.recordedDays;
 
   const recordFirstPaint = useCallback(

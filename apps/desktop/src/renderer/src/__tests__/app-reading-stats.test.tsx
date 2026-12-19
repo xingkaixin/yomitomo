@@ -3,7 +3,8 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArticleRecord } from '@yomitomo/shared';
+import type { ArticleRecord, ReadingStatsSnapshot } from '@yomitomo/shared';
+import { computeReadingActivityDays, computeReadingStats } from '@yomitomo/core';
 import { initializeAppI18n } from '../i18n/app-i18n';
 
 function MockResponsiveContainer({ children }: { children?: React.ReactNode }) {
@@ -124,5 +125,31 @@ describe('ReadingStatsPanel', () => {
     const sevenDayFilter = screen.getByRole('button', { name: '七日章' });
     fireEvent.click(sevenDayFilter);
     expect(sevenDayFilter.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('renders pre-aggregated ReadingStatsSnapshot directly without full article records', async () => {
+    const articles = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date();
+      date.setHours(12, 0, 0, 0);
+      date.setDate(date.getDate() - 6 + index);
+      const createdAt = date.toISOString();
+      return article({
+        annotations: [],
+        createdAt,
+        id: `article_${index}`,
+        updatedAt: createdAt,
+      });
+    });
+    const activityDays = computeReadingActivityDays(articles);
+    const snapshot: ReadingStatsSnapshot = {
+      stats: computeReadingStats(articles),
+      activityDays,
+      activityStartDate: activityDays[activityDays.length - 7].date,
+    };
+
+    render(<ReadingStatsPanel articles={[]} snapshot={snapshot} onRefresh={vi.fn()} />);
+
+    const specialCell = await screen.findByLabelText(/连续 7 天特殊印章/);
+    expect(specialCell).toBeTruthy();
   });
 });

@@ -91,7 +91,12 @@ export {
   sortArticles,
   timestamp,
 } from './reader/reading';
-export type { ReadingActivityDay, ReadingStats, ReadingStatsPeriod } from './reader/reading';
+export type {
+  ReadingActivityDay,
+  ReadingStats,
+  ReadingStatsPeriod,
+  ReadingStatsSnapshot,
+} from './reader/reading';
 
 export { epubReadableTextRanges, selectionThreadSpoilerPolicy } from './reader/reading-context';
 export type { ReadingContextTextRange } from './reader/reading-context';

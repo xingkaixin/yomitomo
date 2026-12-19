@@ -236,6 +236,34 @@ export type ArticleActivityDates = {
 
 export type ArticleStatsRecord = ArticleSummaryRecord & { activityDates: ArticleActivityDates };
 
+export type ReadingStatsPeriod = {
+  articles: number;
+  annotations: number;
+  thoughts: number;
+  comments: number;
+  aiComments: number;
+  distillations: number;
+};
+
+export type ReadingStats = {
+  today: ReadingStatsPeriod;
+  week: ReadingStatsPeriod;
+  total: ReadingStatsPeriod;
+};
+
+export type ReadingActivityDay = ReadingStatsPeriod & {
+  date: string;
+  label: string;
+  score: number;
+  level: number;
+};
+
+export type ReadingStatsSnapshot = {
+  stats: ReadingStats;
+  activityDays: ReadingActivityDay[];
+  activityStartDate: string;
+};
+
 export type FocusCoReadingMessage = {
   id: string;
   content: string;

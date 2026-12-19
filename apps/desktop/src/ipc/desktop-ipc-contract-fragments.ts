@@ -16,6 +16,7 @@ import type {
   LibraryPinPatch,
   ProviderModel,
   ProviderThinkingCapabilities,
+  ReadingStatsSnapshot,
   UserFacingReleaseNote,
   WeReadBookDetail,
   WeReadReadingStatsState,
@@ -367,6 +368,11 @@ export const articleIpcInvokeDescriptors = {
   }),
   'article:stats-summaries': desktopIpcInvoke<[], ArticleStatsRecord[]>()({
     route: ['article', 'readStatsSummaries'],
+    roles: mainOnly,
+    validation: { exempt: 'no-args' },
+  }),
+  'article:stats-snapshot': desktopIpcInvoke<[], ReadingStatsSnapshot>()({
+    route: ['article', 'readStatsSnapshot'],
     roles: mainOnly,
     validation: { exempt: 'no-args' },
   }),
