@@ -21,6 +21,7 @@ import {
   type ReadingReviewSubmitInput,
 } from '../../../ipc-contract';
 import { getDesktopApi } from '../shell/app-desktop-api';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import { recordReadingMemoryJudgment, recordReadingMemoryQuery } from './reading-memory-usage';
 
 export type ReadingReviewComparisonState =
@@ -285,6 +286,7 @@ export function useReadingReview(catalogRevision: unknown, initialItem?: Reading
       });
       if (isCurrentComparison(request, search)) {
         recordReadingMemoryJudgment(compared.judgment);
+        playAppSoundEffect('assistant.reply_ready');
         dispatch({ type: 'comparisonReceived', result: compared });
       }
     } catch {

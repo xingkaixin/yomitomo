@@ -1,6 +1,7 @@
 import { useCallback, useReducer, type RefObject, type SetStateAction } from 'react';
 import type { HighlightBox } from '@yomitomo/core';
 import type { HighlightChoice, SelectionAction } from '@yomitomo/reader-ui/reader-app-view';
+import { playAppSoundEffect } from '../../sound/app-sound-effects';
 
 type UseSourceSelectionComposerInput = {
   canvasRef: RefObject<HTMLElement | null>;
@@ -147,6 +148,7 @@ export function useSourceSelectionComposer({
 
   const copySelection = useCallback(async (action: SelectionAction) => {
     await navigator.clipboard.writeText(action.anchor.exact);
+    playAppSoundEffect('action.copy_success');
   }, []);
 
   const openComposer = useCallback(

@@ -1,3 +1,5 @@
+import { playLandingSound } from './landing-sound';
+
 const get = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const all = (selector: string) => document.querySelectorAll<HTMLElement>(selector);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -24,6 +26,7 @@ copyLink.addEventListener('click', async () => {
   }
   try {
     await navigator.clipboard.writeText(url);
+    playLandingSound('action.copy_success');
     copyLink.textContent = copyLink.dataset.copied!;
   } catch {
     const link = document.createElement('a');
@@ -38,8 +41,10 @@ const greetings = JSON.parse(bunny.dataset.greetings!) as string[];
 let hello = 0;
 let timer: number;
 bunny.addEventListener('click', () => {
-  get('#bunny span').textContent = greetings[hello++ % greetings.length];
+  const step = hello++ % greetings.length;
+  get('#bunny span').textContent = greetings[step];
   bunny.classList.add('talk');
+  playLandingSound('web.bunny_hello', { step });
   clearTimeout(timer);
   timer = window.setTimeout(() => bunny.classList.remove('talk'), 2600);
 });
@@ -52,6 +57,7 @@ players.forEach((player, i) =>
     const quote = document.createElement('q');
     quote.textContent = player.dataset.answer!;
     answer.replaceChildren(quote);
+    playLandingSound('web.companion_pick', { index: i });
   }),
 );
 
@@ -75,16 +81,56 @@ function goStep(i: number) {
     behavior: 'smooth',
   });
 }
-blocks.forEach((b, i) => b.addEventListener('click', () => goStep(i)));
+const chapterStepSounds = [
+  'ui.segment_switch',
+  'action.send_message',
+  'action.send_message',
+  'web.seal_stamp',
+] as const;
+
+blocks.forEach((b, i) =>
+  b.addEventListener('click', () => {
+    playLandingSound(chapterStepSounds[i] ?? 'ui.segment_switch');
+    goStep(i);
+  }),
+);
 get('.down').addEventListener('click', (e) => {
   e.preventDefault();
+  playLandingSound('web.book_open');
   goStep(0);
 });
-get('.binding').addEventListener('click', () => goStep(0));
-get('#takeNote').addEventListener('click', () => goStep(1));
-get('#ask').addEventListener('click', () => goStep(2));
-get('#invite').addEventListener('click', () => goStep(2));
-get('#backline').addEventListener('click', () => goStep(0));
+get('.binding').addEventListener('click', () => {
+  playLandingSound('web.book_open');
+  goStep(0);
+});
+get('#takeNote').addEventListener('click', () => {
+  playLandingSound('action.send_message');
+  goStep(1);
+});
+get('#ask').addEventListener('click', () => {
+  playLandingSound('action.send_message');
+  goStep(2);
+});
+get('#invite').addEventListener('click', () => {
+  playLandingSound('action.send_message');
+  goStep(2);
+});
+get('#backline').addEventListener('click', () => {
+  playLandingSound('ui.segment_switch');
+  goStep(0);
+});
+all('a.cta, .navdl').forEach((link) =>
+  link.addEventListener('click', () => {
+    playLandingSound('web.download_click');
+  }),
+);
+all('#faq details summary').forEach((summary) =>
+  summary.addEventListener('click', () => {
+    const details = summary.parentElement as HTMLDetailsElement | null;
+    if (!details) return;
+    playLandingSound(details.open ? 'ui.panel_close' : 'ui.panel_open');
+  }),
+);
 
 const clip = (x: number) => Math.min(1, Math.max(0, x));
 let last = -1,

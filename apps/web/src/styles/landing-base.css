@@ -541,10 +541,13 @@ html {
   padding-top: env(safe-area-inset-top);
 }
 #theme svg + svg,
-[data-theme='dark'] #theme svg:first-child {
+[data-theme='dark'] #theme svg:first-child,
+#sound svg + svg,
+[data-sound='off'] #sound svg:first-child {
   display: none;
 }
-[data-theme='dark'] #theme svg + svg {
+[data-theme='dark'] #theme svg + svg,
+[data-sound='off'] #sound svg + svg {
   display: block;
 }
 #progress {

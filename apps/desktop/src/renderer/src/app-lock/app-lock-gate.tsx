@@ -117,6 +117,7 @@ export function useAppLockController({
       playAppSoundEffect('app_lock.unlocked', nextStore.settings);
       dispatch({ type: 'unlocked' });
     } catch (unlockError) {
+      playAppSoundEffect('island.error');
       const retryAfterMs = desktopIpcErrorRetryAfterMs(unlockError);
       dispatch({
         type: 'unlockRejected',

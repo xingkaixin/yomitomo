@@ -28,7 +28,7 @@ import {
   SettingsSegmented,
   SettingsToggle,
 } from './app-settings-kit';
-import { playAppSoundEffect } from '../sound/app-sound-effects';
+import { playAppSoundEffect, syncAppSoundEffectSettings } from '../sound/app-sound-effects';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { Kbd } from '../components/ui/kbd';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '../components/ui/input-otp';
@@ -132,6 +132,7 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
       ...settingsDraft,
       ...patch,
     };
+    syncAppSoundEffectSettings(nextDraft);
     onSettingsChange(nextDraft);
     dispatch({ type: 'saveStarted', section: 'sound' });
     onSave(nextDraft);
@@ -435,6 +436,7 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
             id="general-sound-effects"
             checked={settingsDraft.soundEffectsEnabled ?? true}
             label={t('settings.general.soundEffectsTitle')}
+            silentSound
             onChange={toggleSoundEffects}
           />
         </SettingsRow>
@@ -449,6 +451,7 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
             max={100}
             min={0}
             step={5}
+            tickVolume={(percent) => percent / 100}
             value={soundVolumePercent}
             onCommit={commitSoundVolume}
             onValueChange={(percent) => dispatch({ type: 'soundVolumeDragged', percent })}

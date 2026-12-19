@@ -3,6 +3,8 @@ type Props = {
   name:
     | 'moon'
     | 'sun'
+    | 'volume'
+    | 'volume-off'
     | 'globe'
     | 'menu'
     | 'down'
@@ -40,6 +42,18 @@ const { name } = Astro.props;
     <>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+    </>
+  )}
+  {name === 'volume' && (
+    <>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </>
+  )}
+  {name === 'volume-off' && (
+    <>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="m16 9 6 6m0-6-6 6" />
     </>
   )}
   {name === 'globe' && (

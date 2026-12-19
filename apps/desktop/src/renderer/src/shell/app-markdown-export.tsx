@@ -12,6 +12,7 @@ import {
 } from '../components/ui/dropdown-menu';
 import { getOptionalDesktopApi } from './app-desktop-api';
 import { appToast } from './app-toast';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 export function markdownExportLabels(): MarkdownExportLabels {
   return {
@@ -28,6 +29,7 @@ export function markdownExportLabels(): MarkdownExportLabels {
 export async function copyMarkdownText(markdown: string) {
   try {
     await navigator.clipboard.writeText(markdown);
+    playAppSoundEffect('action.copy_success');
     appToast.success(i18next.t('markdownExport.copied'));
   } catch (error) {
     console.warn('[markdown-export] copy failed', { error });
@@ -47,6 +49,7 @@ export async function saveMarkdownFile(defaultTitle: string, markdown: string) {
       content: markdown,
     });
     if (!result.canceled) {
+      playAppSoundEffect('sync.complete');
       appToast.success(i18next.t('markdownExport.saved'));
     }
   } catch (error) {

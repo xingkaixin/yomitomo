@@ -6,6 +6,7 @@ import { ARTICLE_SOURCE_TYPES, errorMessageOrFallback } from '@yomitomo/shared';
 import type { LibraryCatalogItemType, WeReadState } from '../../../ipc-contract';
 import { getDesktopApi, getOptionalDesktopApi } from '../shell/app-desktop-api';
 import { appToast } from '../shell/app-toast';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import { libraryCatalogQueryKey } from './use-library-catalog';
 
 type UseWeReadLibrarySessionInput = {
@@ -156,6 +157,7 @@ export function useWeReadLibrarySession({ onOpenBook }: UseWeReadLibrarySessionI
 export async function syncWeReadLibraryState(): Promise<WeReadState | null> {
   try {
     const result = await getDesktopApi().weRead.sync();
+    playAppSoundEffect('sync.complete');
     appToast.success(i18next.t('library.weReadSyncSuccess'), {
       description: i18next.t(
         'library.weReadSyncSuccessDescription',

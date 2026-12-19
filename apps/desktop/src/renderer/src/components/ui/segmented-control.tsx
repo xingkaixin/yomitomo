@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
+import { playAppSoundEffect } from '../../sound/app-sound-effects';
 
 export type SegmentedControlOption<T extends string> = {
   value: T;
@@ -16,6 +17,7 @@ export type SegmentedControlProps<T extends string> = {
   role?: 'radiogroup' | 'tablist';
   className?: string;
   optionClassName?: string;
+  silentSound?: boolean;
 };
 
 export function SegmentedControl<T extends string>({
@@ -26,6 +28,7 @@ export function SegmentedControl<T extends string>({
   role = 'radiogroup',
   className,
   optionClassName,
+  silentSound = false,
 }: SegmentedControlProps<T>) {
   const selectedIndex = Math.max(
     options.findIndex((option) => option.value === value),
@@ -37,11 +40,18 @@ export function SegmentedControl<T extends string>({
     0,
   );
 
+  function selectValue(nextValue: T) {
+    if (!silentSound && nextValue !== value) {
+      playAppSoundEffect('ui.segment_switch');
+    }
+    onValueChange(nextValue);
+  }
+
   function moveSelection(direction: -1 | 1, group: HTMLDivElement) {
     if (enabledOptions.length === 0) return;
     const nextIndex =
       (currentEnabledIndex + direction + enabledOptions.length) % enabledOptions.length;
-    onValueChange(enabledOptions[nextIndex].value);
+    selectValue(enabledOptions[nextIndex].value);
     group.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)')[nextIndex]?.focus();
   }
 
@@ -79,7 +89,7 @@ export function SegmentedControl<T extends string>({
           role={role === 'tablist' ? 'tab' : 'radio'}
           tabIndex={option.value === enabledOptions[currentEnabledIndex]?.value ? 0 : -1}
           type="button"
-          onClick={() => onValueChange(option.value)}
+          onClick={() => selectValue(option.value)}
         >
           {option.label}
         </button>

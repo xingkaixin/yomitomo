@@ -1,3 +1,5 @@
+import { playAppSoundEffect } from '../sound/app-sound-effects';
+
 export type DiscussionDockCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 type Point = { x: number; y: number };
@@ -169,6 +171,7 @@ export function bindDiscussionCapsuleDock(
     if (current.dragging && current.detached && !cancelled) {
       corner = candidate;
       options.onDock(corner);
+      playAppSoundEffect('discussion.capsule_dock');
     }
     suppressClick = current.dragging;
     base = destination(corner);
@@ -335,6 +338,7 @@ export function bindDiscussionCapsuleDock(
     candidate = target;
     base = destination(target);
     options.onDock(target);
+    playAppSoundEffect('discussion.capsule_dock');
     showLanding();
     schedule();
   }

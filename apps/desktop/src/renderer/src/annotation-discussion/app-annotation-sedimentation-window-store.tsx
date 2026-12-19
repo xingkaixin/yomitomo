@@ -4,6 +4,7 @@ import i18next from 'i18next';
 import type { Annotation, ArticleRecord, UserProfile } from '@yomitomo/shared';
 import { normalizeUiLanguage } from '@yomitomo/shared';
 import type { SedimentationReadyStatus } from './use-annotation-sedimentation-controller';
+import { syncAppSoundEffectSettings } from '../sound/app-sound-effects';
 import {
   bindAnnotationWindowArticle,
   bindAnnotationWindowTheme,
@@ -68,7 +69,8 @@ export function bindSedimentationWindow(
       actions.loadFailed(
         error instanceof Error ? error.message : i18next.t('sedimentation.loadFailed'),
       ),
-    loaded: ({ annotation, article, store: desktopStore }) =>
+    loaded: ({ annotation, article, store: desktopStore }) => {
+      syncAppSoundEffectSettings(desktopStore.settings);
       actions.loaded(
         {
           type: 'ready',
@@ -78,7 +80,8 @@ export function bindSedimentationWindow(
           uiLanguage: normalizeUiLanguage(desktopStore.settings?.uiLanguage),
         },
         desktopStore.user,
-      ),
+      );
+    },
     missing: actions.articleMissing,
     patched: actions.articlePatched,
   });

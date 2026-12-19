@@ -39,6 +39,7 @@ import { messageSendShortcutOptions } from './app-settings';
 import type { DataManagementPathKind } from '../../../preload';
 import { CopyIconButton } from '../shell/app-ui';
 import { appToast } from '../shell/app-toast';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import { AutoSaveStatus } from './app-settings-save-status';
 import { SettingsConfirmDialog } from './app-settings-confirm-dialog';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
@@ -620,6 +621,7 @@ export function DataManagementSettings({
           filePath: result.filePath,
         });
       }
+      playAppSoundEffect('sync.complete');
       appToast.success(
         t(complete ? 'settings.data.fullBackupDone' : 'settings.data.toast.backupDoneTitle'),
         {
@@ -644,6 +646,7 @@ export function DataManagementSettings({
       }
 
       onStoreUpdated(result.store);
+      playAppSoundEffect('sync.complete');
       appToast.success(
         t(complete ? 'settings.data.fullRestoreDone' : 'settings.data.toast.restoreDoneTitle'),
         {

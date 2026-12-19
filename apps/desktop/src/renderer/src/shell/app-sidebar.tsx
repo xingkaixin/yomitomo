@@ -2,6 +2,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { SidebarLeftIcon } from '@hugeicons/core-free-icons';
 import { useReducer, type TransitionEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 type SidebarState = { collapsed: boolean; sliding: boolean };
 type SidebarEvent = { type: 'toggled' } | { type: 'slideEnded' };
@@ -24,7 +25,10 @@ export function useAppSidebar() {
       state.sliding ? 'is-sidebar-sliding' : '',
     ],
     collapsed: state.collapsed,
-    toggle: () => dispatch({ type: 'toggled' }),
+    toggle: () => {
+      playAppSoundEffect(state.collapsed ? 'ui.panel_open' : 'ui.panel_close');
+      dispatch({ type: 'toggled' });
+    },
     onContentTransitionEnd: (event: TransitionEvent<HTMLElement>) => {
       if (event.target === event.currentTarget && event.propertyName === 'margin-left') {
         dispatch({ type: 'slideEnded' });

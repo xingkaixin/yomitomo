@@ -5,6 +5,7 @@ import {
   useSearchClearDissolveCore,
   type SearchClearGlowBuilderParams,
 } from '@yomitomo/reader-ui/reader-search-clear-dissolve-core';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 export function textForLibrarySearchMirror(value: string) {
   return textForSearchClearMirror(value);
@@ -43,6 +44,7 @@ function buildLibrarySearchClearGlow({ canvas, input, text, wrap }: SearchClearG
 
 function markLibraryClearTone(wrap: HTMLDivElement) {
   wrap.dataset.clearTone = isDarkClearSurface(wrap) ? 'dark' : 'light';
+  playAppSoundEffect('search.clear_dissolve');
 }
 
 function clearLibraryClearTone(wrap: HTMLDivElement | null) {

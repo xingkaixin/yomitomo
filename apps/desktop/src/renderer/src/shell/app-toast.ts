@@ -1,4 +1,5 @@
 import { createStore, useStore } from 'zustand';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 export type IslandTone = 'success' | 'warning' | 'error' | 'info';
 export type IslandShape = 'expanded' | 'compact';
@@ -98,6 +99,9 @@ function expandedHold(notice: IslandNotice) {
 function showResult(notice: IslandNotice) {
   islandStore.setState({ result: notice, shape: 'expanded' });
   scheduleStep(expandedHold(notice), collapse);
+  if (notice.tone === 'success') playAppSoundEffect('island.success');
+  else if (notice.tone === 'warning') playAppSoundEffect('island.warning');
+  else if (notice.tone === 'error') playAppSoundEffect('island.error');
 }
 
 function collapse() {

@@ -7,6 +7,7 @@ import type {
   ReadingLibrarySession,
 } from '../../../ipc-contract';
 import { getDesktopApi } from '../shell/app-desktop-api';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import { recordReadingMemoryJudgment, recordReadingMemoryQuery } from './reading-memory-usage';
 
 export type ReadingLibraryContextState =
@@ -170,6 +171,7 @@ function createReadingLibraryQuestionController(scope: ReadingEvidenceScope | nu
       });
       if (isCurrent(request)) {
         recordReadingMemoryJudgment(answered.judgment);
+        playAppSoundEffect('assistant.reply_ready');
         updateState(
           { phase: 'ready', request, result: answered, remote: 'idle' },
           recordHistory(request, answered),

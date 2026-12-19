@@ -318,3 +318,12 @@ export {
   type ReadingMemoryUsageKey,
   type ReadingMemoryUsagePayload,
 } from './telemetry/reading-memory-usage';
+
+export {
+  createInteractionSoundSynth,
+  INTERACTION_SOUND_IDS,
+  playInteractionSound,
+  type InteractionSoundId,
+  type InteractionSoundOptions,
+  type InteractionSoundSynth,
+} from './sound-synth';
