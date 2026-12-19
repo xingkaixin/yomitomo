@@ -1,15 +1,11 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Add01Icon, Cancel01Icon } from '@hugeicons/core-free-icons';
-import { useCallback, useReducer, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type { MessageSendShortcut, PublicAgent } from '@yomitomo/shared';
 import { normalizeMessageSendShortcut } from '@yomitomo/shared';
-import { findMentionedAgents, getMentionQuery } from '@yomitomo/core';
+import { findMentionedAgents } from '@yomitomo/core';
 import { useTranslation } from 'react-i18next';
 import { FloatingComposer } from '@yomitomo/reader-ui/floating-composer';
-import {
-  matchesAgentMentionQuery,
-  mentionDraftWithAgent,
-} from '@yomitomo/reader-ui/reader-mention-utils';
 import {
   AgentAvatarStack,
   AvatarBadge,
@@ -24,7 +20,7 @@ import {
   AddThoughtAssistantRunPanel,
   type AddThoughtAgentRun,
 } from './app-annotation-discussion-add-run';
-import { insertMentionAtCaret } from './app-annotation-discussion-utils';
+import { useMentionAutocomplete } from './app-annotation-discussion-hooks';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
 
 export function AddThoughtDialog({
@@ -62,22 +58,8 @@ export function AddThoughtDialog({
 }) {
   const { t } = useTranslation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [mentionHighlight, dispatchMentionHighlight] = useReducer(mentionHighlightReducer, {
-    index: 0,
-    query: null,
-  });
   const shortcutModifier = getShortcutModifier();
   const sendShortcut = normalizeMessageSendShortcut(messageSendShortcut);
-  const mentionQuery = getMentionQuery(draft, caretIndex);
-  const matchedAgents =
-    mentionQuery === null
-      ? []
-      : agents.filter((agent) => matchesAgentMentionQuery(agent, mentionQuery.query));
-  const selectedMentionIndex =
-    mentionHighlight.query === (mentionQuery?.query ?? null) &&
-    mentionHighlight.index < matchedAgents.length
-      ? mentionHighlight.index
-      : 0;
   const mentionedAgents = findMentionedAgents(draft, agents);
   const canSubmit =
     Boolean(draft.trim()) && !submitting && (mode === 'self' || mentionedAgents.length > 0);
@@ -90,46 +72,32 @@ export function AddThoughtDialog({
     onCancel,
     onSubmit,
   });
+  const {
+    matchedAgents,
+    selectedMentionIndex,
+    updateCaret,
+    selectMentionAgent,
+    insertAgentMention,
+    scrollMentionCandidateIntoView,
+    handleMentionKeyDown,
+    handleMentionKeyUp,
+    handleMentionCaretSync,
+  } = useMentionAutocomplete({
+    agents,
+    caretIndex,
+    draft,
+    insertionMode: 'caret',
+    onCaretChange,
+    onDraftChange,
+    onUnhandledKeyDown: handleSubmitKeyDown,
+    textareaRef,
+  });
 
   // The marker renders after the composer and its key changes with the draft and mode, so this
   // runs after each change with the textarea ref already set.
   const draftMarkerRef = useCallback((element: HTMLSpanElement | null) => {
     if (element) resizeAddThoughtTextarea(textareaRef.current);
   }, []);
-
-  function updateCaret(element: HTMLTextAreaElement) {
-    onCaretChange(element.selectionStart);
-    const query = getMentionQuery(element.value, element.selectionStart)?.query ?? null;
-    dispatchMentionHighlight({ type: 'caretMoved', query });
-  }
-
-  function highlightMention(index: number) {
-    dispatchMentionHighlight({
-      type: 'mentionHighlighted',
-      index,
-      query: mentionQuery?.query ?? null,
-    });
-  }
-
-  function selectMentionAgent(agent: PublicAgent) {
-    const next = mentionDraftWithAgent(draft, agent.username, mentionQuery);
-    onDraftChange(next.content);
-    onCaretChange(next.caretIndex);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(next.caretIndex, next.caretIndex);
-    });
-  }
-
-  function insertAgentMention(agent: PublicAgent) {
-    const next = insertMentionAtCaret(draft, agent.username, caretIndex, mentionQuery);
-    onDraftChange(next.content);
-    onCaretChange(next.caretIndex);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(next.caretIndex, next.caretIndex);
-    });
-  }
 
   return (
     <ReaderTooltipProvider>
@@ -272,47 +240,10 @@ export function AddThoughtDialog({
                       updateCaret(event.currentTarget);
                       requestAnimationFrame(() => resizeAddThoughtTextarea(textareaRef.current));
                     },
-                    onClick: (event) => updateCaret(event.currentTarget),
-                    onKeyDown: (event) => {
-                      if (matchedAgents.length > 0 && event.key === 'ArrowDown') {
-                        event.preventDefault();
-                        highlightMention((selectedMentionIndex + 1) % matchedAgents.length);
-                        return;
-                      }
-                      if (matchedAgents.length > 0 && event.key === 'ArrowUp') {
-                        event.preventDefault();
-                        highlightMention(
-                          (selectedMentionIndex - 1 + matchedAgents.length) % matchedAgents.length,
-                        );
-                        return;
-                      }
-                      if (
-                        matchedAgents.length > 0 &&
-                        (event.key === 'Tab' ||
-                          (event.key === 'Enter' &&
-                            !event.metaKey &&
-                            !event.ctrlKey &&
-                            !event.altKey &&
-                            !event.shiftKey &&
-                            !event.nativeEvent.isComposing))
-                      ) {
-                        event.preventDefault();
-                        const agent = matchedAgents[selectedMentionIndex] || matchedAgents[0];
-                        if (agent) selectMentionAgent(agent);
-                        return;
-                      }
-                      handleSubmitKeyDown(event);
-                    },
-                    onKeyUp: (event) => {
-                      if (
-                        event.key === 'Tab' ||
-                        event.key === 'ArrowDown' ||
-                        event.key === 'ArrowUp'
-                      )
-                        return;
-                      updateCaret(event.currentTarget);
-                    },
-                    onSelect: (event) => updateCaret(event.currentTarget),
+                    onClick: handleMentionCaretSync,
+                    onKeyDown: handleMentionKeyDown,
+                    onKeyUp: handleMentionKeyUp,
+                    onSelect: handleMentionCaretSync,
                   }}
                   onSubmit={onSubmit}
                 />
@@ -324,28 +255,6 @@ export function AddThoughtDialog({
       </Dialog>
     </ReaderTooltipProvider>
   );
-}
-
-type MentionHighlight = { index: number; query: string | null };
-
-type MentionHighlightEvent =
-  | { type: 'caretMoved'; query: string | null }
-  | { type: 'mentionHighlighted'; index: number; query: string | null };
-
-function mentionHighlightReducer(
-  state: MentionHighlight,
-  event: MentionHighlightEvent,
-): MentionHighlight {
-  switch (event.type) {
-    case 'caretMoved':
-      return state.query === event.query ? state : { index: 0, query: event.query };
-    case 'mentionHighlighted':
-      return { index: event.index, query: event.query };
-  }
-}
-
-function scrollMentionCandidateIntoView(element: HTMLButtonElement | null) {
-  element?.scrollIntoView?.({ block: 'nearest' });
 }
 
 function resizeAddThoughtTextarea(element: HTMLTextAreaElement | null) {
