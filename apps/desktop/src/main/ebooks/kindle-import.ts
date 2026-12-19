@@ -1,29 +1,26 @@
 import { Buffer } from 'node:buffer';
-import { basename } from 'node:path/posix';
 import { JSDOM } from 'jsdom';
-import {
-  buildEpubBookIndex,
-  epubIndexText,
-  performanceElapsedMs,
-  performanceStart,
-  type EpubBookIndexChapterInput,
-} from '@yomitomo/core';
+import { performanceElapsedMs, performanceStart } from '@yomitomo/core';
 import { sanitizeArticleContent } from '@yomitomo/core/article-content-html';
-import {
-  cleanEpubDisplayTitle,
-  EPUB_TITLE_CLEANUP_VERSION,
-  hashText,
-  type EbookChapterRecord,
-  type EbookFormat,
-} from '@yomitomo/shared';
+import { cleanEpubDisplayTitle, type EbookFormat } from '@yomitomo/shared';
 import { MAX_EBOOK_IMPORT_BYTES } from '../../ipc-contract';
 import { SourceImportError } from '../../ipc/article-import-boundary';
+import {
+  assembleImportedEbookArticle,
+  chapterParagraphs,
+  cleanString,
+  fileTitle,
+  leafTextBlocks,
+  MAX_EBOOK_CHAPTER_TEXT_CHARS,
+  MAX_EBOOK_COVER_BYTES,
+  MAX_EBOOK_TOTAL_TEXT_CHARS,
+  type ImportedEbookChapter,
+} from './ebook-import-shared';
 import type {
   EbookImportFileInput,
   EbookImportOptions,
   ImportedEbookArticle,
 } from './ebook-import-types';
-import { ebookSourceIdentity } from './ebook-source-identity';
 
 const BOOKMOBI_MAGIC_OFFSET = 60;
 const PDB_RECORD_COUNT_OFFSET = 76;
@@ -31,7 +28,7 @@ const PDB_RECORD_LIST_OFFSET = 78;
 const MOBI_HEADER_OFFSET = 16;
 const PALMDOC_COMPRESSION_PALMDOC = 2;
 const PALMDOC_COMPRESSION_HUFF_CDIC = 17480;
-const KINDLE_HTML_BLOCK_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,figcaption,td,th';
+const KINDLE_FILE_EXTENSION = /\.(?:azw3|mobi)$/i;
 const KINDLE_IMAGE_REFERENCE_ATTRIBUTES = [
   'src',
   'srcset',
@@ -45,10 +42,7 @@ const KINDLE_MIME_TYPES = new Set([
   'application/vnd.amazon.ebook',
   'application/octet-stream',
 ]);
-const MAX_KINDLE_CHAPTER_TEXT_CHARS = 1_500_000;
-const MAX_KINDLE_TOTAL_TEXT_CHARS = 6_000_000;
 const MAX_KINDLE_TOTAL_TEXT_BYTES = 18_000_000;
-const MAX_KINDLE_COVER_BYTES = 2_000_000;
 // A HUFF/CDIC entry expands into more codes, so a corrupt dictionary can loop, nest
 // without end, or emit zero-length entries forever. Each budget below bounds one of
 // those, derived from the product limits above rather than from the file's own claims.
@@ -119,10 +113,6 @@ type ParsedKindleBook = {
   recordCount: number;
 };
 
-type ImportedKindleChapter = EbookChapterRecord & {
-  paragraphs: string[];
-};
-
 export function isKindleFile(fileName: string, mimeType: string | undefined, data?: ArrayBuffer) {
   const lowerName = fileName.toLowerCase();
   if (lowerName.endsWith('.azw3') || lowerName.endsWith('.mobi')) return true;
@@ -169,11 +159,9 @@ export async function articleRecordFromKindleFile(
     displayTitleChars: displayTitle.length,
   });
 
+  const title = parsed.metadata.title || fileTitle(fileName, KINDLE_FILE_EXTENSION);
   const chaptersStartedAt = performanceStart();
-  const importedChapters = readKindleChapters(
-    parsed.html,
-    parsed.metadata.title || fileTitle(fileName),
-  );
+  const importedChapters = readKindleChapters(parsed.html, title);
   logKindleImportTiming(options.performanceLogger, 'chapters', chaptersStartedAt, {
     fileName,
     fileSize,
@@ -188,73 +176,29 @@ export async function articleRecordFromKindleFile(
     throw new SourceImportError('EBOOK_IMPORT_NO_READABLE_CHAPTERS');
   }
 
-  const indexStartedAt = performanceStart();
-  const chapters = importedChapters.map(ebookChapterRecord);
-  const indexChapters = importedChapters.map<EpubBookIndexChapterInput>((chapter) => ({
-    id: chapter.id,
-    title: chapter.title,
-    href: chapter.href,
-    paragraphs: chapter.paragraphs,
-  }));
-  const fullText = epubIndexText(indexChapters);
-  const { id, contentHash } = ebookSourceIdentity(input.data);
-  const title = parsed.metadata.title || fileTitle(fileName);
-  const legacyId = hashText(
-    `ebook:${parsed.format}:${title}:${parsed.metadata.creator || ''}:${hashText(fullText.slice(0, 12000))}`,
-  );
-  const index = buildEpubBookIndex({ articleId: id, chapters: indexChapters });
-  logKindleImportTiming(options.performanceLogger, 'index', indexStartedAt, {
-    fileName,
-    fileSize,
-    chapterCount: chapters.length,
-    paragraphCount: index.paragraphs.length,
-    segmentCount: index.segments.length,
-    textChars: fullText.length,
-    chapterHtmlChars: chapters.reduce((total, chapter) => total + chapter.html.length, 0),
-  });
-
-  const now = new Date().toISOString();
-  logKindleImportTiming(options.performanceLogger, 'total', importStartedAt, {
+  return assembleImportedEbookArticle({
+    data: input.data,
     fileName,
     fileSize,
     format: parsed.format,
-    chapterCount: chapters.length,
-    paragraphCount: index.paragraphs.length,
-    segmentCount: index.segments.length,
-    textChars: fullText.length,
-  });
-
-  return {
-    id,
-    legacyId,
-    url: `ebook:${id}`,
-    canonicalUrl: `ebook:${id}`,
-    sourceType: 'ebook',
-    title,
-    byline: parsed.metadata.creator,
-    excerpt: parsed.metadata.description,
     siteName: parsed.format.toUpperCase(),
+    title,
+    originalTitle: parsed.metadata.title || undefined,
+    displayTitle,
+    byline: parsed.metadata.creator,
+    language: parsed.metadata.language,
+    publisher: parsed.metadata.publisher,
+    description: parsed.metadata.description,
     leadImageUrl: parsed.cover,
-    contentHash,
-    ebook: {
-      metadata: {
-        format: parsed.format,
-        fileName,
-        fileSize,
-        originalTitle: parsed.metadata.title || undefined,
-        displayTitle,
-        titleCleanupVersion: EPUB_TITLE_CLEANUP_VERSION,
-        language: parsed.metadata.language,
-        publisher: parsed.metadata.publisher,
-        description: parsed.metadata.description,
-      },
-      chapters,
-      index,
+    legacyIdPrefix: `ebook:${parsed.format}:${title}:${parsed.metadata.creator || ''}`,
+    importedChapters,
+    importStartedAt,
+    logTiming: (phase, startedAt, data) =>
+      logKindleImportTiming(options.performanceLogger, phase, startedAt, data),
+    totalTimingData: {
+      format: parsed.format,
     },
-    annotations: [],
-    createdAt: now,
-    updatedAt: now,
-  };
+  });
 }
 
 function parseKindleBook(buffer: Buffer, fallbackFormat: EbookFormat): ParsedKindleBook {
@@ -386,7 +330,7 @@ function readKindleHtml(records: PdbRecord[], palmDoc: PalmDocHeader, mobi: Mobi
   const html = decodeBytes(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))), mobi.encoding)
     .replaceAll('\u0000', '')
     .trim();
-  if (html.length > MAX_KINDLE_TOTAL_TEXT_CHARS) {
+  if (html.length > MAX_EBOOK_TOTAL_TEXT_CHARS) {
     throw new SourceImportError('EBOOK_IMPORT_ENTRY_TOO_LARGE');
   }
   return html;
@@ -427,14 +371,14 @@ function readKindleCover(
 ) {
   if (coverRecordOffset === undefined) return undefined;
   const record = records[resourceStart + coverRecordOffset]?.data;
-  if (!record || record.byteLength > MAX_KINDLE_COVER_BYTES) return undefined;
+  if (!record || record.byteLength > MAX_EBOOK_COVER_BYTES) return undefined;
   const mimeType = imageMimeType(record);
   return mimeType ? `data:${mimeType};base64,${record.toString('base64')}` : undefined;
 }
 
-function readKindleChapters(html: string, bookTitle: string): ImportedKindleChapter[] {
+function readKindleChapters(html: string, bookTitle: string): ImportedEbookChapter[] {
   const dom = new JSDOM(html);
-  let headingChapters: ImportedKindleChapter[];
+  let headingChapters: ImportedEbookChapter[];
   try {
     headingChapters = chaptersFromDocument(dom.window.document, bookTitle);
   } finally {
@@ -458,13 +402,13 @@ function readKindleChapters(html: string, bookTitle: string): ImportedKindleChap
   );
 }
 
-function chaptersFromDocument(document: Document, bookTitle: string): ImportedKindleChapter[] {
+function chaptersFromDocument(document: Document, bookTitle: string): ImportedEbookChapter[] {
   const body = document.body || document.documentElement;
   if (!body) return [];
   const blocks = leafTextBlocks(body);
   if (blocks.length === 0) return [];
 
-  const chapters: ImportedKindleChapter[] = [];
+  const chapters: ImportedEbookChapter[] = [];
   let currentTitle = bookTitle || 'Untitled';
   let currentBlocks: Element[] = [];
 
@@ -489,7 +433,7 @@ function chapterFromHtmlSection(
   id: string,
   href: string,
   fallbackTitle: string,
-): ImportedKindleChapter[] {
+): ImportedEbookChapter[] {
   const dom = new JSDOM(html);
   try {
     const document = dom.window.document;
@@ -507,7 +451,7 @@ function chapterFromHtmlSection(
   }
 }
 
-function pushChapter(chapters: ImportedKindleChapter[], title: string, blocks: Element[]) {
+function pushChapter(chapters: ImportedEbookChapter[], title: string, blocks: Element[]) {
   const chapter = importedChapter(
     `chapter-${chapters.length + 1}`,
     title || `Chapter ${chapters.length + 1}`,
@@ -522,12 +466,12 @@ function importedChapter(
   title: string,
   href: string,
   blocks: Element[],
-): ImportedKindleChapter | null {
+): ImportedEbookChapter | null {
   const html = sanitizeKindleHtml(blocks.map((block) => block.outerHTML).join('\n'));
-  const paragraphs = chapterParagraphs(html);
+  const paragraphs = kindleChapterParagraphs(html);
   const textLength = paragraphs.join('\n\n').length;
   if (paragraphs.length === 0 || textLength === 0) return null;
-  if (textLength > MAX_KINDLE_CHAPTER_TEXT_CHARS) {
+  if (textLength > MAX_EBOOK_CHAPTER_TEXT_CHARS) {
     throw new SourceImportError('EBOOK_IMPORT_ENTRY_TOO_LARGE');
   }
   return {
@@ -560,41 +504,17 @@ function stripChapterImageReferences(document: Document) {
   }
 }
 
-function chapterParagraphs(html: string) {
+function kindleChapterParagraphs(html: string) {
   const dom = new JSDOM(`<body>${html}</body>`);
   try {
-    const blocks = leafTextBlocks(dom.window.document.body);
-    const paragraphs = blocks.flatMap((element) => {
-      const text = cleanString(element.textContent);
-      return text ? [text] : [];
-    });
-    if (paragraphs.length > 0) return paragraphs;
-    const text = cleanString(dom.window.document.body.textContent);
-    return text ? [text] : [];
+    return chapterParagraphs(dom.window.document.body);
   } finally {
     dom.window.close();
   }
 }
 
-function leafTextBlocks(root: Element) {
-  return Array.from(root.querySelectorAll(KINDLE_HTML_BLOCK_SELECTOR)).filter(
-    (element) =>
-      !Array.from(element.children).some((child) => child.matches(KINDLE_HTML_BLOCK_SELECTOR)),
-  );
-}
-
 function isHeadingElement(element: Element) {
   return /^H[1-6]$/i.test(element.tagName);
-}
-
-function ebookChapterRecord(chapter: ImportedKindleChapter): EbookChapterRecord {
-  return {
-    id: chapter.id,
-    title: chapter.title,
-    href: chapter.href,
-    html: chapter.html,
-    textLength: chapter.textLength,
-  };
 }
 
 function detectKindleFormat(fileName: string): EbookFormat {
@@ -819,12 +739,4 @@ function ascii(buffer: Uint8Array, start: number, end: number) {
   return Buffer.from(buffer.buffer, buffer.byteOffset + start, Math.max(0, end - start)).toString(
     'ascii',
   );
-}
-
-function fileTitle(fileName: string) {
-  return basename(fileName).replace(/\.(?:azw3|mobi)$/i, '') || 'Untitled';
-}
-
-function cleanString(value: unknown) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() || undefined : undefined;
 }

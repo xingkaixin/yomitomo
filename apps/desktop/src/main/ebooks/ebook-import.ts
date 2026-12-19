@@ -1,40 +1,38 @@
 import { Buffer } from 'node:buffer';
-import { basename, dirname } from 'node:path/posix';
+import { dirname } from 'node:path/posix';
 import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
-import {
-  buildEpubBookIndex,
-  epubIndexText,
-  performanceElapsedMs,
-  performanceStart,
-  type EpubBookIndexChapterInput,
-} from '@yomitomo/core';
+import { performanceElapsedMs, performanceStart } from '@yomitomo/core';
 import { sanitizeArticleContent } from '@yomitomo/core/article-content-html';
-import {
-  cleanEpubDisplayTitle,
-  EPUB_TITLE_CLEANUP_VERSION,
-  hashText,
-  type EbookChapterRecord,
-} from '@yomitomo/shared';
+import { cleanEpubDisplayTitle } from '@yomitomo/shared';
 import { MAX_EBOOK_IMPORT_BYTES } from '../../ipc-contract';
 import { isSourceImportError, SourceImportError } from '../../ipc/article-import-boundary';
+import {
+  assembleImportedEbookArticle,
+  chapterParagraphs,
+  cleanString,
+  fileTitle,
+  MAX_EBOOK_CHAPTER_TEXT_CHARS,
+  MAX_EBOOK_COVER_BYTES,
+  MAX_EBOOK_TOTAL_TEXT_CHARS,
+  type ImportedEbookChapter,
+} from './ebook-import-shared';
 import { articleRecordFromKindleFile, isKindleFile } from './kindle-import';
 import type {
   EbookImportFileInput,
   EbookImportOptions,
   ImportedEbookArticle,
 } from './ebook-import-types';
-import { ebookSourceIdentity } from './ebook-source-identity';
 
 const EPUB_MIME = 'application/epub+zip';
+const EPUB_FILE_EXTENSION = /\.epub$/i;
 const EBOOK_IMPORT_ENTRY_TOO_LARGE = 'EBOOK_IMPORT_ENTRY_TOO_LARGE';
 const XHTML_TYPES = new Set(['application/xhtml+xml', 'text/html', 'application/xml', 'text/xml']);
-const CHAPTER_PARAGRAPH_SELECTOR = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,figcaption,td,th';
 export const MAX_EPUB_METADATA_ENTRY_BYTES = 1_000_000;
 export const MAX_EPUB_CHAPTER_ENTRY_BYTES = 2_000_000;
-export const MAX_EPUB_CHAPTER_TEXT_CHARS = 1_500_000;
-export const MAX_EPUB_TOTAL_TEXT_CHARS = 6_000_000;
-export const MAX_EPUB_COVER_BYTES = 2_000_000;
+export const MAX_EPUB_CHAPTER_TEXT_CHARS = MAX_EBOOK_CHAPTER_TEXT_CHARS;
+export const MAX_EPUB_TOTAL_TEXT_CHARS = MAX_EBOOK_TOTAL_TEXT_CHARS;
+export const MAX_EPUB_COVER_BYTES = MAX_EBOOK_COVER_BYTES;
 const HTML_IMAGE_REFERENCE_ATTRIBUTES = [
   'src',
   'srcset',
@@ -74,10 +72,6 @@ type EpubPackage = {
   spineIds: string[];
   guideReferences: GuideReference[];
   coverId?: string;
-};
-
-type ImportedEbookChapter = EbookChapterRecord & {
-  paragraphs: string[];
 };
 
 type ChapterImageMetrics = {
@@ -186,74 +180,31 @@ export async function articleRecordFromEpubFile(
     coverDataChars: cover?.length || 0,
   });
 
-  const indexStartedAt = performanceStart();
-  const chapters = importedChapters.map(ebookChapterRecord);
-  const indexChapters = importedChapters.map<EpubBookIndexChapterInput>((chapter) => ({
-    id: chapter.id,
-    title: chapter.title,
-    href: chapter.href,
-    paragraphs: chapter.paragraphs,
-  }));
-  const fullText = epubIndexText(indexChapters);
-  const { id, contentHash } = ebookSourceIdentity(input.data);
-  const legacyId = hashText(
-    `ebook:${epub.title}:${epub.creator || ''}:${hashText(fullText.slice(0, 12000))}`,
-  );
-  const index = buildEpubBookIndex({ articleId: id, chapters: indexChapters });
-  logEpubImportTiming(options.performanceLogger, 'index', indexStartedAt, {
+  return assembleImportedEbookArticle({
+    data: input.data,
     fileName,
     fileSize,
-    chapterCount: chapters.length,
-    paragraphCount: index.paragraphs.length,
-    segmentCount: index.segments.length,
-    textChars: fullText.length,
-    chapterHtmlChars: chapters.reduce((total, chapter) => total + chapter.html.length, 0),
-  });
-
-  const now = new Date().toISOString();
-  logEpubImportTiming(options.performanceLogger, 'total', importStartedAt, {
-    fileName,
-    fileSize,
-    chapterCount: chapters.length,
-    paragraphCount: index.paragraphs.length,
-    segmentCount: index.segments.length,
-    textChars: fullText.length,
-    zipEntryCount: Object.keys(zip.files).length,
-    manifestItemCount: epub.manifest.length,
-    spineItemCount: epub.spineIds.length,
-  });
-
-  return {
-    id,
-    legacyId,
-    url: `ebook:${id}`,
-    canonicalUrl: `ebook:${id}`,
-    sourceType: 'ebook',
-    title: epub.title || fileTitle(fileName),
-    byline: epub.creator,
-    excerpt: epub.description,
+    format: 'epub',
     siteName: 'EPUB',
+    title: epub.title || fileTitle(fileName, EPUB_FILE_EXTENSION),
+    originalTitle: epub.metadataTitle,
+    displayTitle,
+    byline: epub.creator,
+    language: epub.language,
+    publisher: epub.publisher,
+    description: epub.description,
     leadImageUrl: cover,
-    contentHash,
-    ebook: {
-      metadata: {
-        format: 'epub',
-        fileName,
-        fileSize,
-        originalTitle: epub.metadataTitle,
-        displayTitle,
-        titleCleanupVersion: EPUB_TITLE_CLEANUP_VERSION,
-        language: epub.language,
-        publisher: epub.publisher,
-        description: epub.description,
-      },
-      chapters,
-      index,
+    legacyIdPrefix: `ebook:${epub.title}:${epub.creator || ''}`,
+    importedChapters,
+    importStartedAt,
+    logTiming: (phase, startedAt, data) =>
+      logEpubImportTiming(options.performanceLogger, phase, startedAt, data),
+    totalTimingData: {
+      zipEntryCount: Object.keys(zip.files).length,
+      manifestItemCount: epub.manifest.length,
+      spineItemCount: epub.spineIds.length,
     },
-    annotations: [],
-    createdAt: now,
-    updatedAt: now,
-  };
+  });
 }
 
 function isEpubFile(fileName: string, mimeType: string | undefined) {
@@ -311,7 +262,7 @@ async function readEpubPackage(zip: JSZip): Promise<EpubPackage> {
     return {
       opfPath: rootfilePath,
       opfDir,
-      title: metadataTitle || fileTitle(rootfilePath),
+      title: metadataTitle || fileTitle(rootfilePath, EPUB_FILE_EXTENSION),
       metadataTitle,
       creator: textsByLocalName(document, 'creator').join(' & ') || undefined,
       language: textByLocalName(document, 'language'),
@@ -607,30 +558,6 @@ function imageMimeType(mediaType: string | undefined, path: string) {
   return '';
 }
 
-function ebookChapterRecord(chapter: ImportedEbookChapter): EbookChapterRecord {
-  return {
-    id: chapter.id,
-    title: chapter.title,
-    href: chapter.href,
-    html: chapter.html,
-    textLength: chapter.textLength,
-  };
-}
-
-function chapterParagraphs(root: Element) {
-  const blockElements = Array.from(root.querySelectorAll(CHAPTER_PARAGRAPH_SELECTOR)).filter(
-    (element) =>
-      !Array.from(element.children).some((child) => child.matches(CHAPTER_PARAGRAPH_SELECTOR)),
-  );
-  const paragraphs = blockElements.flatMap((element) => {
-    const text = cleanString(element.textContent);
-    return text ? [text] : [];
-  });
-  if (paragraphs.length > 0) return paragraphs;
-  const text = cleanString(root.textContent);
-  return text ? [text] : [];
-}
-
 function readXml<T>(xml: string, reader: (document: Document) => T): T {
   const dom = new JSDOM(xml, { contentType: 'text/xml' });
   try {
@@ -755,12 +682,4 @@ function normalizeZipPath(path: string) {
     else parts.push(part);
   }
   return parts.join('/');
-}
-
-function fileTitle(fileName: string) {
-  return basename(fileName).replace(/\.epub$/i, '') || 'Untitled';
-}
-
-function cleanString(value: unknown) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() || undefined : undefined;
 }
