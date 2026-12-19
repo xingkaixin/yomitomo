@@ -10,6 +10,7 @@ import { normalizeAppSettings } from '../../settings/app-settings-normalization'
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   hasAppLockPin: vi.fn(),
+  saveAppLockPin: vi.fn(),
   verifyAppLockPin: vi.fn(),
 }));
 
@@ -24,7 +25,7 @@ vi.mock('electron', () => ({
 vi.mock('../app-lock/app-lock-secrets', () => ({
   deleteAppLockPin: vi.fn(),
   hasAppLockPin: ipcState.hasAppLockPin,
-  saveAppLockPin: vi.fn(),
+  saveAppLockPin: ipcState.saveAppLockPin,
   verifyAppLockPin: ipcState.verifyAppLockPin,
 }));
 
@@ -155,6 +156,132 @@ describe('app lock IPC guard', () => {
         settings: { appLockEnabled: true, appLockLocked: true },
       },
     });
+  });
+
+  it('allows first-time setPin without currentPin when no PIN is configured', async () => {
+    let storedPin: string | null = null;
+    ipcState.hasAppLockPin.mockImplementation(async () => storedPin !== null);
+    ipcState.saveAppLockPin.mockImplementation(async (pin: string) => {
+      storedPin = pin;
+    });
+    const storeModule = createStoreModule(unlockedStoreWithArticle());
+    const ipcContext = context(storeModule);
+    configureDesktopIpcAppLockGuardContext(ipcContext);
+    registerAppLockIpc(ipcContext);
+
+    const envelope = await invokeRegisteredHandler('appLock:setPin', {
+      pin: '1234',
+      confirmPin: '1234',
+    });
+
+    expect(envelope).toMatchObject({
+      ok: true,
+      value: { configured: true },
+    });
+    expect(storedPin).toBe('1234');
+  });
+
+  it('rejects setPin without currentPin when a PIN exists and prevents disabling app lock', async () => {
+    let storedPin = '1234';
+    ipcState.hasAppLockPin.mockImplementation(async () => Boolean(storedPin));
+    ipcState.saveAppLockPin.mockImplementation(async (pin: string) => {
+      storedPin = pin;
+    });
+    ipcState.verifyAppLockPin.mockImplementation(async (pin: string) => pin === storedPin);
+    const storeModule = createStoreModule(unlockedStoreWithArticle());
+    const ipcContext = context(storeModule);
+    configureDesktopIpcAppLockGuardContext(ipcContext);
+    registerAppLockIpc(ipcContext);
+
+    const setPinResult = await invokeRegisteredHandler('appLock:setPin', {
+      pin: '0000',
+      confirmPin: '0000',
+    });
+    const disableResult = await invokeRegisteredHandler('appLock:setEnabled', {
+      enabled: false,
+      pin: '0000',
+    });
+
+    expect(setPinResult).toMatchObject({
+      ok: false,
+      error: { code: desktopIpcErrorCodes.appLockPinInvalid },
+    });
+    expect(disableResult).toMatchObject({
+      ok: false,
+      error: { code: desktopIpcErrorCodes.appLockPinInvalid },
+    });
+    expect(storedPin).toBe('1234');
+    expect(storeModule.readAppLockSettings().appLockEnabled).toBe(true);
+  });
+
+  it('rejects setPin with wrong currentPin and preserves active cooldown', async () => {
+    let storedPin = '1234';
+    ipcState.hasAppLockPin.mockImplementation(async () => Boolean(storedPin));
+    ipcState.saveAppLockPin.mockImplementation(async (pin: string) => {
+      storedPin = pin;
+    });
+    ipcState.verifyAppLockPin.mockImplementation(async (pin: string) => pin === storedPin);
+    const storeModule = createStoreModule(unlockedStoreWithArticle());
+    const ipcContext = context(storeModule);
+    configureDesktopIpcAppLockGuardContext(ipcContext);
+    registerAppLockIpc(ipcContext);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const failed = await invokeRegisteredHandler('appLock:setPin', {
+        currentPin: '9999',
+        pin: '0000',
+        confirmPin: '0000',
+      });
+      expect(failed).toMatchObject({
+        ok: false,
+        error: { code: desktopIpcErrorCodes.appLockPinInvalid },
+      });
+    }
+
+    const rateLimitedSetPin = await invokeRegisteredHandler('appLock:setPin', {
+      currentPin: '1234',
+      pin: '0000',
+      confirmPin: '0000',
+    });
+    const rateLimitedVerify = await invokeRegisteredHandler('appLock:verifyPin', { pin: '1234' });
+
+    expect(rateLimitedSetPin).toMatchObject({
+      ok: false,
+      error: {
+        code: desktopIpcErrorCodes.appLockRateLimited,
+        detail: { retryAfterMs: expect.any(Number) },
+      },
+    });
+    expect(rateLimitedVerify).toMatchObject({
+      ok: true,
+      value: { ok: false, status: 'blocked', retryAfterMs: expect.any(Number) },
+    });
+    expect(storedPin).toBe('1234');
+  });
+
+  it('rotates the stored PIN when currentPin is valid', async () => {
+    let storedPin = '1234';
+    ipcState.hasAppLockPin.mockImplementation(async () => Boolean(storedPin));
+    ipcState.saveAppLockPin.mockImplementation(async (pin: string) => {
+      storedPin = pin;
+    });
+    ipcState.verifyAppLockPin.mockImplementation(async (pin: string) => pin === storedPin);
+    const storeModule = createStoreModule(unlockedStoreWithArticle());
+    const ipcContext = context(storeModule);
+    configureDesktopIpcAppLockGuardContext(ipcContext);
+    registerAppLockIpc(ipcContext);
+
+    const envelope = await invokeRegisteredHandler('appLock:setPin', {
+      currentPin: '1234',
+      pin: '5678',
+      confirmPin: '5678',
+    });
+
+    expect(envelope).toMatchObject({
+      ok: true,
+      value: { configured: true },
+    });
+    expect(storedPin).toBe('5678');
   });
 });
 

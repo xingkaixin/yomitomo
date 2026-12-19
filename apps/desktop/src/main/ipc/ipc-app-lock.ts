@@ -31,6 +31,11 @@ export function registerAppLockIpc(context: AppLockIpcContext) {
     if (input.pin !== input.confirmPin) {
       throw new DesktopIpcError(desktopIpcErrorCodes.appLockPinMismatch);
     }
+    if (await hasAppLockPin()) {
+      if (!input.currentPin) throw new DesktopIpcError(desktopIpcErrorCodes.appLockPinInvalid);
+      const verification = await verifyAppLockPinAttempt(input.currentPin);
+      if (verification.status !== 'verified') throw appLockPinAttemptError(verification);
+    }
     await saveAppLockPin(input.pin);
     resetAppLockPinAttempts();
     return readAppLockStatus(context);
