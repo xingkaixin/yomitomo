@@ -327,6 +327,8 @@ const books: [string, string, number, string, string][][] = [
   </div>
 </section>
 <script>
+  import { playLandingSound } from '../../scripts/landing-sound';
+
   const sources = document.querySelectorAll<HTMLButtonElement>('#sources button');
   const catalog = document.querySelector<HTMLElement>('.catalog')!;
   const shelves = document.getElementById('shelves')!;
@@ -337,15 +339,16 @@ const books: [string, string, number, string, string][][] = [
   const back = document.getElementById('closebook')!;
   let category = 0;
   let selected: HTMLButtonElement | undefined;
-  function closeBook() {
+  function closeBook(playSound = false) {
+    if (playSound && !peek.hidden) playLandingSound('web.book_close');
     peek.hidden = true;
     shelves.inert = false;
     selected?.focus({ preventScroll: true });
     selected = undefined;
   }
-  back.addEventListener('click', closeBook);
+  back.addEventListener('click', () => closeBook(true));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && selected) closeBook();
+    if (e.key === 'Escape' && selected) closeBook(true);
   });
   books.forEach((book) =>
     book.addEventListener('click', () => {
@@ -359,6 +362,7 @@ const books: [string, string, number, string, string][][] = [
       peek.querySelector('p:last-child')!.textContent = book.dataset.note!;
       shelves.inert = true;
       peek.hidden = false;
+      playLandingSound('web.book_peek');
       back.focus({ preventScroll: true });
       const bounds = peek.getBoundingClientRect();
       if (bounds.top < 76 || bounds.bottom > innerHeight) peek.scrollIntoView({ block: 'center' });
@@ -377,12 +381,14 @@ const books: [string, string, number, string, string][][] = [
     document.getElementById('amount')!.textContent =
       sources[category].textContent + '　·　' + count;
   }
-  view.addEventListener('click', () =>
-    view.setAttribute('aria-pressed', String(catalog.classList.toggle('list'))),
-  );
+  view.addEventListener('click', () => {
+    view.setAttribute('aria-pressed', String(catalog.classList.toggle('list')));
+    playLandingSound('ui.segment_switch');
+  });
   search.addEventListener('input', filter);
   sources.forEach((source, index) =>
     source.addEventListener('click', () => {
+      if (category !== index) playLandingSound('ui.segment_switch');
       category = index;
       document.querySelector<HTMLElement>('.mock')!.dataset.kind = ['epub', 'pdf', 'web', 'sync'][
         index

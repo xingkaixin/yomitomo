@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",
+    "@yomitomo/shared": "workspace:*",
     "astro": "^7.5.2"
   },
   "devDependencies": {

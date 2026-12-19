@@ -35,7 +35,16 @@ const menu = [
       ))}
     </nav>
     <div class="tools">
-      <button id="theme" aria-label={t('夜读模式', 'Night mode', '夜間モード')}>
+      <button
+        id="sound"
+        type="button"
+        aria-label={t('交互音效', 'Interaction sounds', '効果音')}
+        aria-pressed="true"
+      >
+        <Icon name="volume" />
+        <Icon name="volume-off" />
+      </button>
+      <button id="theme" type="button" aria-label={t('夜读模式', 'Night mode', '夜間モード')}>
         <Icon name="moon" />
         <Icon name="sun" />
       </button>
@@ -84,19 +93,38 @@ const menu = [
 </header>
 <LocaleBanner pathname={path} lang={lang} variant={home ? 'hero' : 'docs'} />
 <script>
+  import {
+    isLandingSoundEnabled,
+    playLandingSound,
+    setLandingSoundEnabled,
+  } from '../../scripts/landing-sound';
+
   const header = document.querySelector<HTMLElement>('.site-header')!;
   const progress = document.querySelector<HTMLElement>('#progress')!;
-  const theme = document.querySelector('button#theme')!;
+  const theme = document.querySelector<HTMLButtonElement>('button#theme')!;
+  const sound = document.querySelector<HTMLButtonElement>('button#sound');
   const root = document.documentElement;
   theme.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
   theme.addEventListener('click', () => {
     const night = root.dataset.theme !== 'dark';
     root.dataset.theme = night ? 'dark' : 'light';
     theme.setAttribute('aria-pressed', String(night));
+    playLandingSound(night ? 'ui.theme_to_dark' : 'ui.theme_to_light');
     try {
       localStorage.setItem('yomitomo-theme', root.dataset.theme);
     } catch {}
   });
+  if (sound) {
+    const enabled = isLandingSoundEnabled();
+    root.dataset.sound = enabled ? 'on' : 'off';
+    sound.setAttribute('aria-pressed', String(enabled));
+    sound.addEventListener('click', () => {
+      const next = !isLandingSoundEnabled();
+      setLandingSoundEnabled(next);
+      sound.setAttribute('aria-pressed', String(next));
+      if (next) playLandingSound('ui.toggle_on');
+    });
+  }
   const menus = header.querySelectorAll('details');
   document.addEventListener('click', ({ target }) => {
     if (target instanceof Element)

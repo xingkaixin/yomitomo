@@ -15,6 +15,7 @@ shared ← core ← ai
             reader-ui
 desktop → shared, core, ai, reader-ui
 telemetry → shared
+web → shared
 ```
 
 - 依赖严格单向：`shared` 不依赖 workspace 包；`core`、`reader-ui` 不依赖 `ai`。
