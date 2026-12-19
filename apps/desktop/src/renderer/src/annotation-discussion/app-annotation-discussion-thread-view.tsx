@@ -11,12 +11,8 @@ import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import { useTranslation } from 'react-i18next';
 import type { Comment, MessageSendShortcut, PublicAgent, UserProfile } from '@yomitomo/shared';
 import { normalizeMessageSendShortcut } from '@yomitomo/shared';
-import { getMentionQuery, isEditableUserComment } from '@yomitomo/core';
+import { isEditableUserComment } from '@yomitomo/core';
 import { FloatingComposer } from '@yomitomo/reader-ui/floating-composer';
-import {
-  matchesAgentMentionQuery,
-  mentionDraftWithAgent,
-} from '@yomitomo/reader-ui/reader-mention-utils';
 import {
   AgentAvatarStack,
   AvatarBadge,
@@ -28,9 +24,9 @@ import { useCompositionSubmit } from '@yomitomo/reader-ui/use-composition-submit
 import type { AnnotationMessageLayoutMode } from './app-annotation-layout-control';
 import { openAssistantReferenceFromClick } from '../shell/app-assistant-references';
 import type { AssistantFailureInfo } from '../shell/assistant-error-classification';
+import { useMentionAutocomplete } from './app-annotation-discussion-hooks';
 import {
   discussionReplyPlaceholder,
-  insertMentionAtSelection,
   type DiscussionThread,
 } from './app-annotation-discussion-utils';
 import {
@@ -86,26 +82,14 @@ export function DiscussionThreadView({
   const shouldStickToBottomRef = useRef(true);
   const scrollFrameRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [{ mentionIndex, mentionQuery: highlightedMentionQuery, showScrollBottom }, dispatch] =
-    useReducer(threadViewReducer, {
-      mentionIndex: 0,
-      mentionQuery: null,
-      showScrollBottom: false,
-    });
+  const [{ showScrollBottom }, dispatch] = useReducer(threadViewReducer, {
+    showScrollBottom: false,
+  });
   const threadMessages = useMemo(() => [thread.root, ...messages], [messages, thread.root]);
   const rootVersion = `${thread.root.content}:${thread.root.pending ? 'pending' : 'ready'}`;
   const messagesVersion = messages
     .map((message) => `${message.id}:${message.content}:${message.pending ? 'pending' : 'ready'}`)
     .join('|');
-  const mentionQuery = getMentionQuery(replyDraft, replyCaretIndex);
-  const matchedAgents =
-    mentionQuery === null
-      ? []
-      : annotationAgents.filter((agent) => matchesAgentMentionQuery(agent, mentionQuery.query));
-  const selectedMentionIndex =
-    highlightedMentionQuery === (mentionQuery?.query ?? null) && mentionIndex < matchedAgents.length
-      ? mentionIndex
-      : 0;
   const shortcutModifier = getShortcutModifier();
   const sendShortcut = normalizeMessageSendShortcut(messageSendShortcut);
   const composerStatus = sendFailures.length
@@ -175,47 +159,6 @@ export function DiscussionThreadView({
     if (element) textareaRef.current?.focus();
   }, []);
 
-  function updateCaret(element: HTMLTextAreaElement) {
-    onReplyCaretChange(element.selectionStart);
-    dispatch({
-      type: 'caretMoved',
-      mentionQuery: getMentionQuery(element.value, element.selectionStart)?.query ?? null,
-    });
-  }
-
-  function highlightMention(index: number) {
-    dispatch({ type: 'mentionHighlighted', index, mentionQuery: mentionQuery?.query ?? null });
-  }
-
-  function selectMentionAgent(agent: PublicAgent) {
-    const next = mentionDraftWithAgent(replyDraft, agent.username, mentionQuery);
-    onReplyDraftChange(next.content);
-    onReplyCaretChange(next.caretIndex);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(next.caretIndex, next.caretIndex);
-    });
-  }
-
-  function insertAgentMention(agent: PublicAgent) {
-    const element = textareaRef.current;
-    const selectionStart = element?.selectionStart ?? replyCaretIndex;
-    const selectionEnd = element?.selectionEnd ?? selectionStart;
-    const next = insertMentionAtSelection(
-      replyDraft,
-      agent.username,
-      selectionStart,
-      selectionEnd,
-      mentionQuery,
-    );
-    onReplyDraftChange(next.content);
-    onReplyCaretChange(next.caretIndex);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(next.caretIndex, next.caretIndex);
-    });
-  }
-
   function updateScrollBottomVisibility() {
     if (!hasReplies) {
       cancelAnimationFrameRef(scrollFrameRef);
@@ -277,6 +220,26 @@ export function DiscussionThreadView({
   const handleSubmitKeyDown = useCompositionSubmit({
     messageSendShortcut: sendShortcut,
     onSubmit: handleSubmitReply,
+  });
+  const {
+    matchedAgents,
+    selectedMentionIndex,
+    updateCaret,
+    selectMentionAgent,
+    insertAgentMention,
+    scrollMentionCandidateIntoView,
+    handleMentionKeyDown,
+    handleMentionKeyUp,
+    handleMentionCaretSync,
+  } = useMentionAutocomplete({
+    agents: annotationAgents,
+    caretIndex: replyCaretIndex,
+    draft: replyDraft,
+    insertionMode: 'selection',
+    onCaretChange: onReplyCaretChange,
+    onDraftChange: onReplyDraftChange,
+    onUnhandledKeyDown: handleSubmitKeyDown,
+    textareaRef,
   });
 
   return (
@@ -394,43 +357,10 @@ export function DiscussionThreadView({
                 updateCaret(event.currentTarget);
                 requestAnimationFrame(() => resizeReplyTextarea(textareaRef.current));
               },
-              onClick: (event) => updateCaret(event.currentTarget),
-              onKeyDown: (event) => {
-                if (matchedAgents.length > 0 && event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  highlightMention((selectedMentionIndex + 1) % matchedAgents.length);
-                  return;
-                }
-                if (matchedAgents.length > 0 && event.key === 'ArrowUp') {
-                  event.preventDefault();
-                  highlightMention(
-                    (selectedMentionIndex - 1 + matchedAgents.length) % matchedAgents.length,
-                  );
-                  return;
-                }
-                if (
-                  matchedAgents.length > 0 &&
-                  (event.key === 'Tab' ||
-                    (event.key === 'Enter' &&
-                      !event.metaKey &&
-                      !event.ctrlKey &&
-                      !event.altKey &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing))
-                ) {
-                  event.preventDefault();
-                  const agent = matchedAgents[selectedMentionIndex] || matchedAgents[0];
-                  if (agent) selectMentionAgent(agent);
-                  return;
-                }
-                handleSubmitKeyDown(event);
-              },
-              onKeyUp: (event) => {
-                if (event.key === 'Tab' || event.key === 'ArrowDown' || event.key === 'ArrowUp')
-                  return;
-                updateCaret(event.currentTarget);
-              },
-              onSelect: (event) => updateCaret(event.currentTarget),
+              onClick: handleMentionCaretSync,
+              onKeyDown: handleMentionKeyDown,
+              onKeyUp: handleMentionKeyUp,
+              onSelect: handleMentionCaretSync,
             }}
             onSubmit={handleSubmitReply}
           />
@@ -447,33 +377,18 @@ export function DiscussionThreadView({
 }
 
 type ThreadViewState = {
-  mentionIndex: number;
-  mentionQuery: string | null;
   showScrollBottom: boolean;
 };
 
-type ThreadViewEvent =
-  | { type: 'caretMoved'; mentionQuery: string | null }
-  | { type: 'mentionHighlighted'; index: number; mentionQuery: string | null }
-  | { type: 'scrollPositionMeasured'; atBottom: boolean };
+type ThreadViewEvent = { type: 'scrollPositionMeasured'; atBottom: boolean };
 
 function threadViewReducer(state: ThreadViewState, event: ThreadViewEvent): ThreadViewState {
   switch (event.type) {
-    case 'caretMoved':
-      return state.mentionQuery === event.mentionQuery
-        ? state
-        : { ...state, mentionIndex: 0, mentionQuery: event.mentionQuery };
-    case 'mentionHighlighted':
-      return { ...state, mentionIndex: event.index, mentionQuery: event.mentionQuery };
     case 'scrollPositionMeasured':
       return state.showScrollBottom === !event.atBottom
         ? state
-        : { ...state, showScrollBottom: !event.atBottom };
+        : { showScrollBottom: !event.atBottom };
   }
-}
-
-function scrollMentionCandidateIntoView(element: HTMLButtonElement | null) {
-  element?.scrollIntoView?.({ block: 'nearest' });
 }
 
 function resizeReplyTextarea(element: HTMLTextAreaElement | null) {
