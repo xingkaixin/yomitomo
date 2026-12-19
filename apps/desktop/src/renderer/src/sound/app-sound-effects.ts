@@ -10,30 +10,22 @@ import highlightOnPaperSoundUrl3 from '../assets/audio/highlight-on-paper-03.mp3
 import brandPronunciationUrl from '../assets/audio/yomitomo.m4a';
 import distillationCardFlipUrl from '../assets/audio/distillation-card-flip.mp3';
 import distillationCommitStampUrl from '../assets/audio/distillation-commit-stamp.mp3';
-import importSuccessMultipleSoundUrl from '../assets/audio/import-success-multiple.mp3';
-import importSuccessSingleSoundUrl from '../assets/audio/import-success-single.mp3';
 import appLockLockedSoundUrl from '../assets/audio/app-lock-locked.mp3';
 import appLockUnlockedSoundUrl from '../assets/audio/app-lock-unlocked.mp3';
 import pagesScatterSoundUrl from '../assets/audio/pages-scatter.mp3';
 import pencilWritingLoopSoundUrl from '../assets/audio/pencil-writing-loop.mp3';
-import soundPreviewUrl from '../assets/audio/sound-preview.mp3';
-import thoughtDoneSoundUrl from '../assets/audio/thought-done.mp3';
 
 export type DesktopSynthesizedSoundEffectId = Exclude<InteractionSoundId, `web.${string}`>;
 
 export type RecordedAppSoundEffectId =
   | 'brand.pronunciation'
-  | 'discussion.assistant_thought_done'
   | 'discussion.assistant_thought_writing'
-  | 'library.import_success_multiple'
-  | 'library.import_success_single'
   | 'library.delete_item'
   | 'app_lock.locked'
   | 'app_lock.unlocked'
   | 'reader.annotation_created'
   | 'reader.distillation_committed'
-  | 'reader.distillation_flipped'
-  | 'settings.sound_preview';
+  | 'reader.distillation_flipped';
 
 export type AppSoundEffectId = RecordedAppSoundEffectId | DesktopSynthesizedSoundEffectId;
 
@@ -54,24 +46,11 @@ const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefiniti
     replayBehavior: 'skip_while_playing',
     urls: [brandPronunciationUrl],
   },
-  'discussion.assistant_thought_done': {
-    baseVolume: 0.6,
-    replayBehavior: 'restart',
-    urls: [thoughtDoneSoundUrl],
-  },
   'discussion.assistant_thought_writing': {
     baseVolume: 0.9,
     loop: true,
     replayBehavior: 'skip_while_playing',
     urls: [pencilWritingLoopSoundUrl],
-  },
-  'library.import_success_multiple': {
-    baseVolume: 0.75,
-    urls: [importSuccessMultipleSoundUrl],
-  },
-  'library.import_success_single': {
-    baseVolume: 0.75,
-    urls: [importSuccessSingleSoundUrl],
   },
   'library.delete_item': {
     baseVolume: 0.74,
@@ -98,10 +77,6 @@ const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefiniti
   'reader.distillation_flipped': {
     baseVolume: 0.65,
     urls: [distillationCardFlipUrl],
-  },
-  'settings.sound_preview': {
-    baseVolume: 0.6,
-    urls: [soundPreviewUrl],
   },
 };
 
