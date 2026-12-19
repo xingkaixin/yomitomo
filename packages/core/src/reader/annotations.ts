@@ -45,18 +45,6 @@ type AnnotationUserIdentity = Pick<
   'id' | 'username' | 'nickname' | 'avatar' | 'annotationColor'
 >;
 
-const annotationTypeLabels: Record<AnnotationType, string> = {
-  key_point: '关键判断',
-  assumption: '前提漏洞',
-  concept: '概念解释',
-  question: '延伸问题',
-  quote: '金句',
-};
-
-export function annotationTypeLabel(type: AnnotationType) {
-  return annotationTypeLabels[type];
-}
-
 export function createUserComment(
   user: UserProfile,
   content: string,
@@ -240,29 +228,6 @@ export function appendAnnotationComment(
     return {
       ...annotation,
       comments: [...annotation.comments, comment],
-      updatedAt: now,
-    };
-  });
-
-  return found ? nextAnnotations : null;
-}
-
-export function updateAnnotationComment(
-  annotations: Annotation[],
-  annotationId: string,
-  commentId: string,
-  update: (comment: Comment) => Comment,
-  now = new Date().toISOString(),
-) {
-  let found = false;
-  const nextAnnotations = annotations.map((annotation) => {
-    if (annotation.id !== annotationId) return annotation;
-    found = true;
-    return {
-      ...annotation,
-      comments: annotation.comments.map((comment) =>
-        comment.id === commentId ? update(comment) : comment,
-      ),
       updatedAt: now,
     };
   });

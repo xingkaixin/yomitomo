@@ -110,20 +110,6 @@ export function normalizeAnnotationConfidence(value: unknown): AnnotationConfide
   return value === 'low' || value === 'medium' || value === 'high' ? value : null;
 }
 
-export function agentReadingIntentLabel(intent: AgentReadingIntent) {
-  return agentReadingIntentOptions.find((option) => option.value === intent)?.label || intent;
-}
-
-export function agentReadingIntentIcon(intent: AgentReadingIntent) {
-  return agentReadingIntentOptions.find((option) => option.value === intent)?.icon || '';
-}
-
-export function agentReadingIntentDisplayLabel(intent: AgentReadingIntent) {
-  const icon = agentReadingIntentIcon(intent);
-  const label = agentReadingIntentLabel(intent);
-  return icon ? `${icon} ${label}` : label;
-}
-
 export const reviewOpinionLabels: ReviewOpinionLabel[] = [
   '站得住',
   '有洞察',
@@ -133,17 +119,9 @@ export const reviewOpinionLabels: ReviewOpinionLabel[] = [
   '有遗漏',
 ];
 
-export type ReviewOpinionLabelTone = 'support' | 'challenge' | 'supplement';
-
 export function normalizeReviewOpinionLabel(value: unknown): ReviewOpinionLabel | null {
   if (typeof value !== 'string') return null;
   return reviewOpinionLabels.find((label) => label === value) || null;
-}
-
-export function reviewOpinionLabelTone(label: ReviewOpinionLabel): ReviewOpinionLabelTone {
-  if (label === '站得住' || label === '有洞察') return 'support';
-  if (label === '有异议' || label === '待验证') return 'challenge';
-  return 'supplement';
 }
 
 export const customPersonalityId = 'custom';
