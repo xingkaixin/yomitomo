@@ -67,9 +67,11 @@ export function initializeAppI18n(language: unknown) {
       if (latestRequestedLanguage !== loaded) return;
       void i18next.changeLanguage(loaded);
       syncAppDocumentTitle();
+      syncAppDocumentLanguage();
     });
   }
   syncAppDocumentTitle();
+  syncAppDocumentLanguage();
   return i18next;
 }
 
@@ -83,12 +85,14 @@ export function changeAppI18nLanguage(language: unknown) {
   if (loadedLanguages.has(normalized)) {
     if (i18next.language !== normalized) void i18next.changeLanguage(normalized);
     syncAppDocumentTitle();
+    syncAppDocumentLanguage();
     return normalized;
   }
   void ensureAppI18nLanguage(normalized).then((loaded) => {
     if (latestRequestedLanguage !== loaded) return;
     if (i18next.language !== loaded) void i18next.changeLanguage(loaded);
     syncAppDocumentTitle();
+    syncAppDocumentLanguage();
   });
   return normalized;
 }
@@ -100,4 +104,10 @@ export function currentAppI18nLanguage(): UiLanguage {
 export function syncAppDocumentTitle() {
   if (typeof document === 'undefined' || !i18next.isInitialized) return;
   document.title = i18next.t('appTitle');
+}
+
+export function syncAppDocumentLanguage() {
+  if (typeof document === 'undefined' || !document.documentElement || !i18next.isInitialized)
+    return;
+  document.documentElement.lang = currentAppI18nLanguage();
 }
