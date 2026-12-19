@@ -21,6 +21,10 @@ import {
   isArticleImportRedirectStatus,
   readArticleImportResponseBytes,
 } from './article-import-response';
+import {
+  isAllowedRenderedImportUrl,
+  isAllowedRenderedImportUrlSync,
+} from './article-import-url-guard';
 import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 
 const IMPORT_TIMEOUT_MS = 15_000;
@@ -299,6 +303,12 @@ async function loadRenderedArticleHtml(
   userAgent: string | undefined,
   signal: AbortSignal,
 ): Promise<ArticleHtml> {
+  throwIfArticleImportCanceled(signal);
+  if (!(await isAllowedRenderedImportUrl(url))) {
+    throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+  }
+  throwIfArticleImportCanceled(signal);
+
   const importId = createArticleImportId();
   const webPreferences = createArticleImportWebPreferences(importId);
   const browserWindow = new BrowserWindow({
@@ -328,6 +338,11 @@ async function loadRenderedArticleHtml(
     await browserWindow.loadURL(url, userAgent ? { userAgent } : undefined);
     const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
+    const finalUrl = typeof page.url === 'string' && page.url ? page.url : url;
+    if (!(await isAllowedRenderedImportUrl(finalUrl))) {
+      throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+    }
+    throwIfArticleImportCanceled(signal);
     if (typeof page.html !== 'string' || !page.html.trim()) {
       throw new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY');
     }
@@ -335,7 +350,7 @@ async function loadRenderedArticleHtml(
     return {
       html: page.html,
       rendered: true,
-      url: typeof page.url === 'string' && page.url ? page.url : url,
+      url: finalUrl,
     };
   } catch (error) {
     if (signal.aborted) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
@@ -344,6 +359,9 @@ async function loadRenderedArticleHtml(
         throw error;
       }
       throw new SourceImportError('ARTICLE_IMPORT_TIMEOUT', { cause: error });
+    }
+    if (isBlockedNavigationError(error)) {
+      throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED', { cause: error });
     }
     throw error;
   } finally {
@@ -375,6 +393,36 @@ function denyArticleImportPageCapabilities(webContents: WebContents) {
   );
   webContents.session.setPermissionCheckHandler(() => false);
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  webContents.on('will-navigate', (event, url) => {
+    if (isAllowedRenderedImportUrlSync(url || event.url)) return;
+    event.preventDefault();
+  });
+  webContents.on('will-redirect', (event, url) => {
+    if (isAllowedRenderedImportUrlSync(url || event.url)) return;
+    event.preventDefault();
+  });
+  webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    if (details.url === 'about:blank') {
+      callback({ cancel: false });
+      return;
+    }
+    if (!isAllowedRenderedImportUrlSync(details.url)) {
+      callback({ cancel: true });
+      return;
+    }
+    void isAllowedRenderedImportUrl(details.url).then(
+      (allowed) => callback({ cancel: !allowed }),
+      () => callback({ cancel: true }),
+    );
+  });
+}
+
+function isBlockedNavigationError(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ERR_BLOCKED_BY_CLIENT' || error.code === 'ERR_ABORTED')
+  );
 }
 
 async function clearArticleImportSession(importSession: Session, importId: string) {
