@@ -15,6 +15,7 @@ import {
 } from '../reader-settings';
 import type { ReaderSettings } from '../reader-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { Radio, RadioGroup } from '../components/ui/radio-group';
 import { ReaderTooltip } from '../shared/reader-component-primitives';
 
 export type ReaderAnnotationLineControl = {
@@ -127,24 +128,30 @@ export function ReaderToolbarAppearancePopover({
         {showPaper ? (
           <div className="reader-appearance-section">
             <span className="reader-appearance-label">{labels.paper}</span>
-            <div className="reader-appearance-swatches" role="radiogroup" aria-label={labels.paper}>
+            <RadioGroup
+              aria-label={labels.paper}
+              className="reader-appearance-swatches"
+              value={settings.backgroundColor}
+              onValueChange={(backgroundColor) => {
+                if (typeof backgroundColor === 'string') {
+                  onChange({ ...settings, backgroundColor });
+                }
+              }}
+            >
               {readerBackgroundOptions
                 .filter((paper) => paper.tone === tone)
                 .map((paper) => (
-                  <button
-                    aria-checked={settings.backgroundColor === paper.value}
+                  <Radio
                     aria-label={paperName(paper.label)}
                     className="reader-appearance-paper"
                     key={paper.value}
-                    role="radio"
                     style={{ background: paper.value, color: paper.ink }}
-                    type="button"
-                    onClick={() => onChange({ ...settings, backgroundColor: paper.value })}
+                    value={paper.value}
                   >
                     文
-                  </button>
+                  </Radio>
                 ))}
-            </div>
+            </RadioGroup>
           </div>
         ) : null}
         {annotationLine ? (
@@ -181,20 +188,26 @@ function ReaderLineColorSection({
   return (
     <div className="reader-appearance-section">
       <span className="reader-appearance-label">{label}</span>
-      <div className="reader-appearance-swatches" role="radiogroup" aria-label={label}>
+      <RadioGroup
+        aria-label={label}
+        className="reader-appearance-swatches"
+        value={value}
+        onValueChange={(color) => {
+          if (typeof color === 'string') {
+            onChange(color);
+          }
+        }}
+      >
         {colors.map((color, index) => (
-          <button
-            aria-checked={value === color}
+          <Radio
             aria-label={`${label} ${index + 1}`}
             className="reader-appearance-line"
             key={color}
-            role="radio"
             style={{ '--reader-swatch': color } as React.CSSProperties}
-            type="button"
-            onClick={() => onChange(color)}
+            value={color}
           />
         ))}
-      </div>
+      </RadioGroup>
     </div>
   );
 }

@@ -58,7 +58,18 @@
   cursor: pointer;
 }
 
-.provider-card.is-interactive:focus-visible {
+.provider-card-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.provider-card-trigger:focus-visible {
   outline: 2px solid var(--app-interactive-focus-ring);
   outline-offset: 2px;
 }
@@ -98,7 +109,8 @@
   min-width: 0;
 }
 
-.provider-card-identity h4 {
+.provider-card-identity h4,
+.provider-create-title {
   margin: 0;
   overflow: hidden;
   color: hsl(var(--foreground));
@@ -111,6 +123,7 @@
 
 .provider-card-actions {
   position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -243,12 +256,15 @@
 }
 
 .provider-create-card {
+  width: 100%;
   border-style: dashed;
   border-color: var(--app-edge-soft);
   background: transparent;
   box-shadow: none;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
+  font: inherit;
+  text-align: left;
 }
 
 .provider-create-card:hover,
@@ -256,7 +272,11 @@
   border-color: var(--app-edge);
   background: var(--app-card-surface);
   box-shadow: var(--app-card-shadow);
-  outline: none;
+}
+
+.provider-create-card:focus-visible {
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
 }
 
 .provider-create-logo {

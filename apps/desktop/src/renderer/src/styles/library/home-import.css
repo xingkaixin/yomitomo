@@ -1267,14 +1267,20 @@ button.library-import-shelf-slot.is-book:hover {
   cursor: pointer;
 }
 
-.library-text-import-modes button.is-active {
+.library-text-import-modes button:focus-visible {
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
+}
+
+.library-text-import-modes button[aria-selected='true'] {
   border-color: var(--app-edge);
   background: var(--app-raised);
   box-shadow: var(--app-raised-shadow);
   color: hsl(var(--foreground));
 }
 
-.library-text-import-input {
+.library-text-import-input,
+.library-text-import-panel {
   display: grid;
   gap: 12px;
 }
