@@ -116,6 +116,19 @@
   padding: 5px 8px;
 }
 
+.provider-model-search:focus-within {
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-offset-bg, hsl(var(--background)));
+}
+
+@media (forced-colors: active) {
+  .provider-model-search:focus-within {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
+}
+
 .provider-model-search input {
   min-width: 0;
   flex: 1;
@@ -131,6 +144,7 @@
 }
 
 .provider-model-search input:focus-visible {
+  outline: none;
   box-shadow: none;
 }
 

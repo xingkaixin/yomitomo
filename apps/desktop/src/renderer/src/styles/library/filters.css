@@ -318,7 +318,6 @@
 .library-search-clear-button:hover,
 .library-search-clear-button:focus-visible {
   color: var(--app-interactive-link);
-  outline: 0;
 }
 
 .library-search-clear-button:active {

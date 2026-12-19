@@ -38,6 +38,20 @@
     font: inherit;
   }
 
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--focus-ring-offset-bg, hsl(var(--background)));
+  }
+
+  @media (forced-colors: active) {
+    :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+  }
+
   h1,
   h2,
   h3,

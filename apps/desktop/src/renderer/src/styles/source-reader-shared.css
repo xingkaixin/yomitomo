@@ -94,7 +94,6 @@
   border-color: transparent;
   background: hsl(var(--foreground) / 0.08);
   color: hsl(var(--foreground));
-  outline: 0;
 }
 
 .source-reader-shell .reader-annotation-nav .reader-icon-button:hover:not(:disabled),

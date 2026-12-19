@@ -90,6 +90,8 @@ export function readerThemeToCssVariables(theme: ReaderTheme): CssVariableMap {
     '--app-reader-code-bg': theme.codeBackground,
     '--app-reader-code-fg': theme.codeForeground,
     '--app-reader-focus-ring': theme.focusRing,
+    '--focus-ring': 'var(--app-reader-focus-ring)',
+    '--focus-ring-offset-bg': 'var(--app-reader-paper)',
     '--app-reader-selection': theme.selection,
     '--app-reader-ribbon': theme.ribbon,
     '--app-reader-toolbar-bg': theme.toolbar.background,

@@ -248,9 +248,17 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
     box-shadow:0 0 0 5px transparent
   }
 }
-.reader-app :where(button,textarea,input,[tabindex]):focus-visible {
-  outline:2px solid var(--reader-focus-ring);
-  outline-offset:3px
+.reader-app :where(button,a,textarea,input,select,[tabindex]):focus-visible {
+  outline:2px solid var(--focus-ring,var(--reader-focus-ring));
+  outline-offset:2px;
+  box-shadow:0 0 0 2px var(--focus-ring-offset-bg,var(--reader-paper))
+}
+@media (forced-colors:active) {
+  .reader-app :where(button,a,textarea,input,select,[tabindex]):focus-visible {
+    outline:2px solid Highlight;
+    outline-offset:2px;
+    box-shadow:none
+  }
 }
 .reader-app :where(.reader-composer textarea,.reader-note-comments-panel .reader-comment-box textarea):focus-visible {
   outline:0;

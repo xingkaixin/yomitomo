@@ -39,8 +39,7 @@ export const toolbarStyles = `.reader-main {
 }
 .reader-back:hover,.reader-back:focus-visible {
   background:var(--app-reader-toolbar-control-hover-bg);
-  color:var(--reader-ink);
-  outline:0
+  color:var(--reader-ink)
 }
 .reader-back:active {
   transform:scale(.96)
