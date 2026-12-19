@@ -775,6 +775,7 @@ function AnnotationDiscussionShell({
       const userComment = createUserComment(userProfile, trimmed, { replyTo: selectedRoot.id });
       await saveComment(annotation.id, userComment, userComment.createdAt);
       userCommentSaved = true;
+      playAppSoundEffect('action.send_message', settings);
       const mentionedAgents = findMentionedAgents(trimmed, annotationAgents);
       const targetAgents =
         mentionedAgents.length > 0
@@ -861,6 +862,7 @@ function AnnotationDiscussionShell({
       if (newThoughtMode === 'self') {
         const userComment = createUserComment(userProfile, trimmed);
         await saveComment(annotation.id, userComment, userComment.createdAt);
+        playAppSoundEffect('action.send_message', settings);
         dispatch({ type: 'selfThoughtSaved', commentId: userComment.id });
 
         const channel: AssistantChannel = {

@@ -5,6 +5,7 @@ import {
   ReaderTooltip,
   ReaderTooltipProvider,
 } from '@yomitomo/reader-ui/reader-component-primitives';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import './app-settings-kit.css';
 
 /**
@@ -132,7 +133,10 @@ export function SettingsSegmented<T extends string | number>({
             disabled={option.disabled}
             key={option.key ?? String(option.value)}
             type="button"
-            onClick={() => onChange(option.value)}
+            onClick={() => {
+              if (option.value !== value) playAppSoundEffect('ui.segment_switch');
+              onChange(option.value);
+            }}
           >
             {option.label}
           </button>
@@ -260,12 +264,14 @@ export function SettingsToggle({
   id,
   label,
   disabled = false,
+  silentSound = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   id?: string;
   label: string;
   disabled?: boolean;
+  silentSound?: boolean;
 }) {
   return (
     <label className="settings-switch" htmlFor={id}>
@@ -275,7 +281,13 @@ export function SettingsToggle({
         checked={checked}
         disabled={disabled}
         aria-label={label}
-        onChange={(event) => onChange(event.target.checked)}
+        onChange={(event) => {
+          const nextChecked = event.target.checked;
+          if (!silentSound) {
+            playAppSoundEffect(nextChecked ? 'ui.toggle_on' : 'ui.toggle_off');
+          }
+          onChange(nextChecked);
+        }}
       />
       <span className="settings-switch-track" aria-hidden="true" />
     </label>

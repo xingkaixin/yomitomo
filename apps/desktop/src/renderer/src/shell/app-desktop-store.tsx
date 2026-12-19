@@ -29,6 +29,7 @@ import {
   applyLibraryPinPatch,
 } from './app-library-collection-store-actions';
 import { getDesktopApi } from './app-desktop-api';
+import { syncAppSoundEffectSettings } from '../sound/app-sound-effects';
 
 export type SettingsSyncSnapshot = Pick<DesktopStore, 'user' | 'settings'>;
 
@@ -56,6 +57,7 @@ export function createDesktopStore(): DesktopStoreApi {
 
     function applyStore(nextStore: DesktopStore) {
       const rendererStore = rendererStoreForAppLockState(nextStore);
+      syncAppSoundEffectSettings(rendererStore.settings);
       set((state) => ({
         store: rendererStore,
         libraryCatalogRevision: libraryCatalogFactsChanged(state.store, rendererStore)

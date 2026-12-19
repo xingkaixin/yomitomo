@@ -3,6 +3,7 @@ import { ComputerIcon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next';
 import type { ThemePreference } from '@yomitomo/shared';
 import { SegmentedControl } from '../components/ui/segmented-control';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 const themeIcons = {
   system: ComputerIcon,
@@ -27,9 +28,16 @@ export function ThemeSelector({
         ariaLabel: t(`theme.${preference}`),
         label: <HugeiconsIcon icon={themeIcons[preference]} aria-hidden="true" size={15} />,
       }))}
+      silentSound
       value={themePreference}
       onValueChange={(preference) => {
         if (preference === themePreference) return;
+        const resolvesDark =
+          preference === 'dark' ||
+          (preference === 'system' &&
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+        playAppSoundEffect(resolvesDark ? 'ui.theme_to_dark' : 'ui.theme_to_light');
         onSelectThemePreference(preference);
       }}
     />

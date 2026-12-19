@@ -24,6 +24,7 @@ import {
   deliverAssistantMessage,
   useAssistantRuns,
 } from '../../shell/app-assistant-runs';
+import { playAppSoundEffect } from '../../sound/app-sound-effects';
 
 const SESSION_TITLE_MAX_CHARS = 48;
 
@@ -389,7 +390,9 @@ export function useReaderChatSession({
         triggerId,
       });
       const settled = await delivery?.settled;
-      if (settled?.status !== 'done' || !settled.commentId) {
+      if (settled?.status === 'done' && settled.commentId) {
+        playAppSoundEffect('assistant.reply_ready');
+      } else {
         console.warn('[reader-chat] assistant run failed', settled?.error ?? 'not_started');
         showFailure(classifyAssistantRunFailure(settled, 'source.readerChatFailed'));
       }
@@ -420,6 +423,7 @@ export function useReaderChatSession({
       messages: [...item.messages, userMessage],
       updatedAt: now,
     }));
+    playAppSoundEffect('action.send_message');
 
     submittingRef.current = chat.articleId;
     dispatch({ type: 'questionSubmitted', articleId: chat.articleId });

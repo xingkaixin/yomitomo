@@ -12,6 +12,7 @@ import type {
 import { normalizeUiLanguage } from '@yomitomo/shared';
 import { assistantRunScope, type AssistantRunView } from '../shell/app-assistant-runs';
 import { getOptionalDesktopApi } from '../shell/app-desktop-api';
+import { syncAppSoundEffectSettings } from '../sound/app-sound-effects';
 import { discussionWindowTitle } from './app-annotation-discussion-utils';
 import {
   bindAnnotationWindowArticle,
@@ -106,7 +107,10 @@ export function createDiscussionWindowStore({
               state.status,
             ),
           })),
-        loaded: (status) => showStatus({ type: 'ready', ...status }),
+        loaded: (status) => {
+          syncAppSoundEffectSettings(status.settings);
+          showStatus({ type: 'ready', ...status });
+        },
         loadFailed: (message) => showStatus({ type: 'error', message }),
       },
     };

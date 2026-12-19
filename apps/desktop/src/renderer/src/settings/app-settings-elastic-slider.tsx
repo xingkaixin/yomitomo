@@ -1,5 +1,6 @@
 import React from 'react';
 import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 type SettingsElasticSliderProps = {
   ariaLabel: string;
@@ -8,6 +9,7 @@ type SettingsElasticSliderProps = {
   max: number;
   min: number;
   step: number;
+  tickVolume?: (value: number) => number;
   value: number;
   onCommit: (value: number) => void;
   onValueChange: (value: number) => void;
@@ -116,6 +118,7 @@ export function SettingsElasticSlider({
   max,
   min,
   step,
+  tickVolume,
   value,
   onCommit,
   onValueChange,
@@ -418,6 +421,14 @@ export function SettingsElasticSlider({
     return roundToStep(rawValue, min, max, dragStep);
   }
 
+  function emitTick(nextValue: number) {
+    playAppSoundEffect(
+      'ui.slider_tick',
+      tickVolume ? { soundEffectsVolume: tickVolume(nextValue) } : undefined,
+      { ratio: valueToRatio(nextValue, min, max) },
+    );
+  }
+
   function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (disabled || event.button !== 0) return;
     const track = trackRef.current;
@@ -445,6 +456,7 @@ export function SettingsElasticSlider({
 
     const nextValue = valueFromClientX(event.clientX, motion.grabOffset);
     motion.pendingCommitValue = nextValue;
+    if (nextValue !== value) emitTick(nextValue);
     onValueChange(nextValue);
     wakeLoop();
   }
@@ -456,6 +468,7 @@ export function SettingsElasticSlider({
     const nextValue = valueFromClientX(event.clientX, motion.grabOffset);
     motion.pendingCommitValue = nextValue;
     if (nextValue !== value) {
+      emitTick(nextValue);
       onValueChange(nextValue);
     }
     wakeLoop();
@@ -518,6 +531,7 @@ export function SettingsElasticSlider({
       dispatch({ type: 'keyboardSettled' });
     }, KEY_BUBBLE_HIDE_MS);
 
+    if (clamped !== value) emitTick(clamped);
     onValueChange(clamped);
     wakeLoop();
   }

@@ -9,6 +9,7 @@ import type {
 import type { SetLibraryPinInput } from '../../../ipc-contract';
 import { appToast } from './app-toast';
 import { getDesktopApi } from './app-desktop-api';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 
 type UseAppCollectionStoreActionsInput = {
   getStore: () => DesktopStore | null;
@@ -71,6 +72,7 @@ export function useAppCollectionStoreActions({
       applyCollectionPatch(
         await getDesktopApi().library.collections.addMembers({ collectionId, members }),
       );
+      playAppSoundEffect('library.collection_drop');
       appToast.success(
         i18next.t('library.collection.membersAddedToast', { count: members.length }),
       );

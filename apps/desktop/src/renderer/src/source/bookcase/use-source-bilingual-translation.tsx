@@ -10,6 +10,7 @@ import { normalizeArticleTranslationTargetLanguage } from '@yomitomo/shared';
 import { assistantRuntimeErrorMessage } from '../../shell/app-assistant-runtime-progress';
 import { getDesktopApi, getOptionalDesktopApi } from '../../shell/app-desktop-api';
 import { appToast } from '../../shell/app-toast';
+import { playAppSoundEffect } from '../../sound/app-sound-effects';
 import { useDesktopEvent } from '../../shell/use-desktop-event';
 import {
   ReaderTranslationConfirmDialog,
@@ -200,6 +201,7 @@ export function useSourceBilingualTranslation<ApplyResult>({
     }
 
     const requestedSourceId = activeSurface.sourceId;
+    if (!current.visible) playAppSoundEffect('reader.translation_on');
     session.update({ busy: true, visible: true });
     progressToast.start();
     let stopWatchingStart: (() => void) | undefined;
@@ -258,6 +260,7 @@ export function useSourceBilingualTranslation<ApplyResult>({
         ...(deletedSourceId ? { sourceId: deletedSourceId } : {}),
         targetLanguage: scope.targetLanguage,
       });
+      playAppSoundEffect('reader.translation_off');
       if (!isCurrentSession(session)) return;
       progressToast.dismiss();
       session.update({ menuOpen: false, translation: null, visible: false });
@@ -299,7 +302,12 @@ export function useSourceBilingualTranslation<ApplyResult>({
       visible={visible}
       onConfirm={(action) => translationSession.update({ confirmAction: action })}
       onMenuOpenChange={(open) => translationSession.update({ menuOpen: open })}
-      onSetVisible={(nextVisible) => translationSession.update({ visible: nextVisible })}
+      onSetVisible={(nextVisible) => {
+        if (nextVisible !== visible) {
+          playAppSoundEffect(nextVisible ? 'reader.translation_on' : 'reader.translation_off');
+        }
+        translationSession.update({ visible: nextVisible });
+      }}
     />
   ) : null;
 

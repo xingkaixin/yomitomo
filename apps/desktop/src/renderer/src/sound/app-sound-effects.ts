@@ -1,5 +1,9 @@
-import type { ResolvedAppSettings } from '@yomitomo/shared';
-import { normalizeSoundEffectsVolume } from '@yomitomo/shared';
+import type {
+  InteractionSoundId,
+  InteractionSoundOptions,
+  ResolvedAppSettings,
+} from '@yomitomo/shared';
+import { normalizeSoundEffectsVolume, playInteractionSound } from '@yomitomo/shared';
 import highlightOnPaperSoundUrl1 from '../assets/audio/highlight-on-paper-01.mp3';
 import highlightOnPaperSoundUrl2 from '../assets/audio/highlight-on-paper-02.mp3';
 import highlightOnPaperSoundUrl3 from '../assets/audio/highlight-on-paper-03.mp3';
@@ -15,7 +19,9 @@ import pencilWritingLoopSoundUrl from '../assets/audio/pencil-writing-loop.mp3';
 import soundPreviewUrl from '../assets/audio/sound-preview.mp3';
 import thoughtDoneSoundUrl from '../assets/audio/thought-done.mp3';
 
-export type AppSoundEffectId =
+export type DesktopSynthesizedSoundEffectId = Exclude<InteractionSoundId, `web.${string}`>;
+
+export type RecordedAppSoundEffectId =
   | 'brand.pronunciation'
   | 'discussion.assistant_thought_done'
   | 'discussion.assistant_thought_writing'
@@ -29,6 +35,12 @@ export type AppSoundEffectId =
   | 'reader.distillation_flipped'
   | 'settings.sound_preview';
 
+export type AppSoundEffectId = RecordedAppSoundEffectId | DesktopSynthesizedSoundEffectId;
+
+export type AppSoundEffectSettings = Partial<
+  Pick<ResolvedAppSettings, 'soundEffectsEnabled' | 'soundEffectsVolume'>
+>;
+
 type SoundEffectDefinition = {
   baseVolume: number;
   loop?: boolean;
@@ -36,7 +48,7 @@ type SoundEffectDefinition = {
   urls: string[];
 };
 
-const soundEffects: Record<AppSoundEffectId, SoundEffectDefinition> = {
+const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefinition> = {
   'brand.pronunciation': {
     baseVolume: 1,
     replayBehavior: 'skip_while_playing',
@@ -93,16 +105,74 @@ const soundEffects: Record<AppSoundEffectId, SoundEffectDefinition> = {
   },
 };
 
+const ISLAND_SUCCESS_SUPPRESS_MS = 350;
+
+const islandSuccessSuppressors = new Set<AppSoundEffectId>([
+  'action.copy_success',
+  'library.collection_drop',
+  'library.delete_item',
+  'library.import_success_multiple',
+  'library.import_success_single',
+  'reader.distillation_committed',
+  'sync.complete',
+]);
+
 const audioByUrl = new Map<string, HTMLAudioElement>();
 const playingUrls = new Set<string>();
 
+let syncedSoundSettings: Pick<ResolvedAppSettings, 'soundEffectsEnabled' | 'soundEffectsVolume'> = {
+  soundEffectsEnabled: true,
+  soundEffectsVolume: 0.7,
+};
+let lastSuppressorPlayedAt = -Infinity;
+
+export function syncAppSoundEffectSettings(settings?: AppSoundEffectSettings | null) {
+  if (!settings) return;
+  syncedSoundSettings = {
+    soundEffectsEnabled:
+      settings.soundEffectsEnabled !== undefined
+        ? settings.soundEffectsEnabled
+        : syncedSoundSettings.soundEffectsEnabled,
+    soundEffectsVolume:
+      settings.soundEffectsVolume !== undefined
+        ? normalizeSoundEffectsVolume(settings.soundEffectsVolume)
+        : syncedSoundSettings.soundEffectsVolume,
+  };
+}
+
 export function playAppSoundEffect(
   effectId: AppSoundEffectId,
-  settings: Partial<Pick<ResolvedAppSettings, 'soundEffectsEnabled' | 'soundEffectsVolume'>> = {},
+  settings?: AppSoundEffectSettings,
+  options?: Omit<InteractionSoundOptions, 'volume'>,
 ) {
-  if (settings.soundEffectsEnabled === false) return;
-  const definition = soundEffects[effectId];
-  const volume = normalizeSoundEffectsVolume(settings.soundEffectsVolume) * definition.baseVolume;
+  const enabled = settings?.soundEffectsEnabled ?? syncedSoundSettings.soundEffectsEnabled;
+  if (!enabled) return;
+
+  const baseSettingVolume =
+    settings?.soundEffectsVolume !== undefined
+      ? normalizeSoundEffectsVolume(settings.soundEffectsVolume)
+      : syncedSoundSettings.soundEffectsVolume;
+
+  const now = performance.now();
+  if (effectId === 'island.success' && now - lastSuppressorPlayedAt < ISLAND_SUCCESS_SUPPRESS_MS) {
+    return;
+  }
+
+  if (islandSuccessSuppressors.has(effectId)) {
+    lastSuppressorPlayedAt = now;
+  }
+
+  if (!isRecordedSoundEffect(effectId)) {
+    if (baseSettingVolume <= 0) return;
+    playInteractionSound(effectId, {
+      ...options,
+      volume: baseSettingVolume,
+    });
+    return;
+  }
+
+  const definition = recordedSoundEffects[effectId];
+  const volume = baseSettingVolume * definition.baseVolume;
   if (volume <= 0) return;
 
   const url = chooseSoundUrl(definition.urls);
@@ -126,13 +196,17 @@ export function playAppSoundEffect(
   }
 }
 
-export function stopAppSoundEffect(effectId: AppSoundEffectId) {
-  for (const url of soundEffects[effectId].urls) {
+export function stopAppSoundEffect(effectId: RecordedAppSoundEffectId) {
+  for (const url of recordedSoundEffects[effectId].urls) {
     const audio = audioByUrl.get(url);
     if (!audio || audio.paused) continue;
     audio.pause();
     audio.currentTime = 0;
   }
+}
+
+function isRecordedSoundEffect(effectId: AppSoundEffectId): effectId is RecordedAppSoundEffectId {
+  return Object.prototype.hasOwnProperty.call(recordedSoundEffects, effectId);
 }
 
 function chooseSoundUrl(urls: string[]) {

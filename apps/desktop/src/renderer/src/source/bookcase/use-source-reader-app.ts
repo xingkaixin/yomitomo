@@ -22,6 +22,7 @@ import { ReadingRelationsPanel } from '../../reading-memory/reading-relations-pa
 import { useReadingRelations } from '../../reading-memory/use-reading-relations';
 import { useOptionalAppSessionStoreApi } from '../../shell/app-session';
 import { appToast } from '../../shell/app-toast';
+import { playAppSoundEffect } from '../../sound/app-sound-effects';
 import { MarkdownExportMenu, markdownExportLabels } from '../../shell/app-markdown-export';
 import {
   useSourceReaderSession,
@@ -296,18 +297,22 @@ export function useSourceReaderApp({
   }
 
   function closeSettings() {
+    if (settingsOpen) playAppSoundEffect('ui.panel_close', settings);
     dispatchPanels({ type: 'settingsClosed' });
   }
 
   function closeToc() {
+    if (tocOpen) playAppSoundEffect('ui.panel_close', settings);
     dispatchPanels({ type: 'tocClosed' });
   }
 
   function toggleSettings() {
+    playAppSoundEffect(settingsOpen ? 'ui.panel_close' : 'ui.panel_open', settings);
     dispatchPanels({ type: 'settingsToggled' });
   }
 
   function toggleToc() {
+    playAppSoundEffect(tocOpen ? 'ui.panel_close' : 'ui.panel_open', settings);
     dispatchPanels({ type: 'tocToggled' });
   }
 
@@ -337,9 +342,10 @@ export function useSourceReaderApp({
           });
         },
         onDeleteAnnotation: (annotationId) =>
-          runReaderPersistenceAction('delete-annotation', () =>
-            session.deleteAnnotation(annotationId),
-          ),
+          runReaderPersistenceAction('delete-annotation', async () => {
+            await session.deleteAnnotation(annotationId);
+            playAppSoundEffect('search.clear_dissolve', settings);
+          }),
         onEditComment: (annotationId, commentId, content) =>
           runReaderPersistenceAction('edit-comment', () =>
             session.editComment(annotationId, commentId, content),

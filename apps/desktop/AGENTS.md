@@ -24,4 +24,4 @@
 - 图标优先按需导入 `@hugeicons/react` 与 `@hugeicons/core-free-icons`，不用 wildcard import；品牌和自定义 SVG 保持独立。
 - 新增 UI 必须复用 `AppTheme` 语义 CSS 变量，不在组件或 CSS 中写死核心色；确需新增语义时同步扩展亮/暗两套主题。
 - renderer 图片按最大显示尺寸 2× 存 WebP，不放原图。
-- 应用内反馈音效统一经 `src/renderer/src/sound/app-sound-effects.ts` 注册播放，仅在动作成功后触发，取消/失败不播；唯一例外是 `onboarding-music.ts` 的开场循环 BGM（仍遵循音效开关与音量）。
+- 应用内反馈音效统一经 `src/renderer/src/sound/app-sound-effects.ts` 注册播放（结合 MP3 拟音与 `@yomitomo/shared` Web Audio 实时合成），遵循统一音效开关与音量；除灵动岛提醒/错误提示外，其余动作音效仅在成功后触发，取消/失败不播；唯一例外是 `onboarding-music.ts` 的开场循环 BGM（仍遵循音效开关与音量）。
