@@ -58,9 +58,42 @@
   cursor: pointer;
 }
 
-.provider-card.is-interactive:focus-visible {
-  outline: 2px solid var(--app-interactive-focus-ring);
+.provider-card:has(.provider-card-trigger:focus-visible) {
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
   outline-offset: 2px;
+}
+
+.provider-card-trigger {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.provider-card-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.provider-card-trigger:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.provider-card-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .provider-card:hover {
@@ -73,7 +106,6 @@
 }
 
 .provider-card-header {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -98,19 +130,25 @@
   min-width: 0;
 }
 
-.provider-card-identity h4 {
+.provider-card-identity h4,
+.provider-create-title {
   margin: 0;
-  overflow: hidden;
+  min-width: 0;
   color: hsl(var(--foreground));
   font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
+}
+
+.provider-create-title {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .provider-card-actions {
   position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -243,12 +281,15 @@
 }
 
 .provider-create-card {
+  width: 100%;
   border-style: dashed;
   border-color: var(--app-edge-soft);
   background: transparent;
   box-shadow: none;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
+  font: inherit;
+  text-align: left;
 }
 
 .provider-create-card:hover,
@@ -256,7 +297,11 @@
   border-color: var(--app-edge);
   background: var(--app-card-surface);
   box-shadow: var(--app-card-shadow);
-  outline: none;
+}
+
+.provider-create-card:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
+  outline-offset: 2px;
 }
 
 .provider-create-logo {

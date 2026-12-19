@@ -6,7 +6,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
 } from '@hugeicons/core-free-icons';
-import { useReducer, type KeyboardEvent } from 'react';
+import { useReducer } from 'react';
 import { isChatGptOAuthProvider, type LlmProvider } from '@yomitomo/shared';
 import { providerLogoMap } from './app-settings-provider-assets';
 import { useTranslation } from 'react-i18next';
@@ -59,33 +59,26 @@ export function ProviderList({
 
 function CreateProviderCard({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
-  function createFromKeyboard(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    onCreate();
-  }
 
   return (
-    <article
+    <button
       className="provider-card provider-create-card"
-      role="button"
-      tabIndex={0}
+      type="button"
       aria-label={t('settings.models.addProviderAria')}
       onClick={onCreate}
-      onKeyDown={createFromKeyboard}
     >
-      <header className="provider-card-header">
-        <div className="provider-card-identity">
+      <span className="provider-card-header">
+        <span className="provider-card-identity">
           <span className="provider-create-logo">
             <HugeiconsIcon icon={Add01Icon} size={18} />
           </span>
-          <h4>{t('settings.models.addProvider')}</h4>
-        </div>
-      </header>
-      <footer className="provider-card-footer">
+          <span className="provider-create-title">{t('settings.models.addProvider')}</span>
+        </span>
+      </span>
+      <span className="provider-card-footer">
         <span className="provider-card-footnote">{t('settings.models.addProviderFootnote')}</span>
-      </footer>
-    </article>
+      </span>
+    </button>
   );
 }
 
@@ -126,95 +119,97 @@ function ProviderCard({
     onDelete(provider.id);
   }
 
-  function editFromKeyboard(event: KeyboardEvent<HTMLElement>) {
-    if (event.target !== event.currentTarget) return;
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    onEdit(provider);
-  }
-
   return (
-    <article
-      className={
-        menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'
-      }
-      role="button"
-      tabIndex={0}
-      onClick={() => onEdit(provider)}
-      onKeyDown={editFromKeyboard}
-    >
-      <header className="provider-card-header">
-        <div className="provider-card-identity">
-          <img className="provider-card-logo" src={logo} alt="" />
-          <ReaderTooltip align="start" content={displayName} onlyWhenTruncated>
-            <h4>{displayName}</h4>
-          </ReaderTooltip>
-        </div>
-        {used ? <span className="provider-used-label">{t('settings.models.used')}</span> : null}
-      </header>
-      <footer className="provider-card-footer">
-        <MiddleEllipsisText
-          className="provider-card-model"
-          mode="identifier"
-          value={provider.modelName}
-        />
-        <DropdownMenu
-          open={menuOpen}
-          onOpenChange={(open) => dispatch({ type: 'menuOpenChanged', open })}
-        >
-          <div className="provider-card-actions" onClick={(event) => event.stopPropagation()}>
-            <DropdownMenuTrigger asChild>
-              <IconButton
-                className="provider-card-menu-button"
-                aria-label={t('settings.models.openProviderMenu', { name: displayName })}
+    <>
+      <article
+        className={
+          menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'
+        }
+      >
+        <header className="provider-card-header">
+          <div className="provider-card-identity">
+            <img className="provider-card-logo" src={logo} alt="" />
+            <h4>
+              <ReaderTooltip
+                align="start"
+                content={displayName}
+                onlyWhenTruncated
+                truncateSelector=".provider-card-title"
               >
-                <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="provider-card-menu">
-              <DropdownMenuItem asChild>
-                <button type="button" onClick={editProvider}>
-                  <HugeiconsIcon icon={PencilIcon} size={14} />
-                  {t('settings.models.edit')}
-                </button>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <button type="button" onClick={cloneProvider}>
-                  <HugeiconsIcon icon={Copy01Icon} size={14} />
-                  {t('settings.models.cloneProvider')}
-                </button>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
                 <button
-                  className="provider-delete-menu-item"
+                  className="provider-card-trigger"
                   type="button"
-                  aria-label={t('settings.models.deleteProviderAria', { name: displayName })}
-                  onClick={() => dispatch({ type: 'deleteRequested' })}
+                  onClick={() => onEdit(provider)}
                 >
-                  <HugeiconsIcon icon={Delete02Icon} size={14} />
-                  {t('settings.models.deleteProvider')}
+                  <span className="provider-card-title">{displayName}</span>
                 </button>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
+              </ReaderTooltip>
+            </h4>
           </div>
-        </DropdownMenu>
-      </footer>
-      <div onClick={(event) => event.stopPropagation()}>
-        <SettingsConfirmDialog
-          cancelLabel={t('settings.confirm.cancel')}
-          confirmLabel={t('settings.models.deleteProviderConfirm')}
-          description={
-            isChatGptOAuthProvider(provider)
-              ? t('settings.models.deleteChatGptProviderConfirmDescription')
-              : t('settings.models.deleteProviderConfirmDescription')
-          }
-          open={confirmOpen}
-          title={t('settings.models.deleteProviderConfirmTitle', { name: displayName })}
-          onCancel={() => dispatch({ type: 'deleteDismissed' })}
-          onConfirm={confirmDelete}
-        />
-      </div>
-    </article>
+          {used ? <span className="provider-used-label">{t('settings.models.used')}</span> : null}
+        </header>
+        <footer className="provider-card-footer">
+          <MiddleEllipsisText
+            className="provider-card-model"
+            mode="identifier"
+            value={provider.modelName}
+          />
+          <DropdownMenu
+            open={menuOpen}
+            onOpenChange={(open) => dispatch({ type: 'menuOpenChanged', open })}
+          >
+            <div className="provider-card-actions">
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  className="provider-card-menu-button"
+                  aria-label={t('settings.models.openProviderMenu', { name: displayName })}
+                >
+                  <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="provider-card-menu">
+                <DropdownMenuItem asChild>
+                  <button type="button" onClick={editProvider}>
+                    <HugeiconsIcon icon={PencilIcon} size={14} />
+                    {t('settings.models.edit')}
+                  </button>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <button type="button" onClick={cloneProvider}>
+                    <HugeiconsIcon icon={Copy01Icon} size={14} />
+                    {t('settings.models.cloneProvider')}
+                  </button>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <button
+                    className="provider-delete-menu-item"
+                    type="button"
+                    aria-label={t('settings.models.deleteProviderAria', { name: displayName })}
+                    onClick={() => dispatch({ type: 'deleteRequested' })}
+                  >
+                    <HugeiconsIcon icon={Delete02Icon} size={14} />
+                    {t('settings.models.deleteProvider')}
+                  </button>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </div>
+          </DropdownMenu>
+        </footer>
+      </article>
+      <SettingsConfirmDialog
+        cancelLabel={t('settings.confirm.cancel')}
+        confirmLabel={t('settings.models.deleteProviderConfirm')}
+        description={
+          isChatGptOAuthProvider(provider)
+            ? t('settings.models.deleteChatGptProviderConfirmDescription')
+            : t('settings.models.deleteProviderConfirmDescription')
+        }
+        open={confirmOpen}
+        title={t('settings.models.deleteProviderConfirmTitle', { name: displayName })}
+        onCancel={() => dispatch({ type: 'deleteDismissed' })}
+        onConfirm={confirmDelete}
+      />
+    </>
   );
 }
 

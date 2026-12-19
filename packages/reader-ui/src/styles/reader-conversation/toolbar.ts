@@ -567,6 +567,7 @@ export const toolbarStyles = `.reader-main {
   border:1px solid transparent;
   border-radius:6px;
   background:transparent;
+  cursor:pointer;
   padding:0
 }
 .reader-appearance-line::after {
@@ -598,6 +599,7 @@ export const toolbarStyles = `.reader-main {
   place-items:center;
   border:1px solid var(--app-reader-toolbar-border);
   border-radius:8px;
+  cursor:pointer;
   font-family:var(--font-reader-serif,serif);
   font-size:14px;
   padding:0;

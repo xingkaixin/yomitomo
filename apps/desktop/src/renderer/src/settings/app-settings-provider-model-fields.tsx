@@ -11,12 +11,12 @@ import {
   ViewIcon,
   ViewOffIcon,
 } from '@hugeicons/core-free-icons';
-import { useCallback, useMemo, useReducer, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo, useReducer, useRef } from 'react';
 import type { ProviderDraft } from './app-settings';
 import { Button } from '../components/ui/button';
 import { Field } from '../components/ui/field';
 import { Input } from '../components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
 import { useTranslation } from 'react-i18next';
 
 export function ProviderModelFields({
@@ -155,11 +155,10 @@ function ProviderModelPicker({
   onUpdateCustomModel: (modelName: string, nextModelName: string) => void;
 }) {
   const { t } = useTranslation();
-  const [{ customModel, editingModel, menuPlacement, open, query }, dispatch] = useReducer(
+  const [{ customModel, editingModel, open, query }, dispatch] = useReducer(
     providerModelPickerReducer,
     initialProviderModelPickerState,
   );
-  const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const normalizedModels = useMemo(() => mergeModelNames(models), [models]);
   const normalizedQuery = query.trim().toLowerCase();
@@ -176,39 +175,6 @@ function ProviderModelPicker({
     [normalizedModels, normalizedQuery, presetModels],
   );
 
-  const attachMenu = useCallback((menu: HTMLDivElement) => {
-    function updateMenuPlacement() {
-      if (!rootRef.current) return;
-      dispatch({
-        type: 'placementMeasured',
-        placement: getProviderModelMenuPlacement(rootRef.current),
-      });
-    }
-    function closeOnOutsidePointer(event: MouseEvent) {
-      const target = event.target as Node;
-      if (rootRef.current?.contains(target) || menu.contains(target)) return;
-      dispatch({ type: 'closed' });
-    }
-    const frame = window.requestAnimationFrame(() => searchRef.current?.focus());
-    document.addEventListener('mousedown', closeOnOutsidePointer);
-    window.addEventListener('resize', updateMenuPlacement);
-    window.addEventListener('scroll', updateMenuPlacement, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('mousedown', closeOnOutsidePointer);
-      window.removeEventListener('resize', updateMenuPlacement);
-      window.removeEventListener('scroll', updateMenuPlacement, true);
-    };
-  }, []);
-
-  function toggleMenu() {
-    if (open || !rootRef.current) {
-      dispatch({ type: 'closed' });
-      return;
-    }
-    dispatch({ type: 'opened', placement: getProviderModelMenuPlacement(rootRef.current) });
-  }
-
   function submitCustomModel() {
     const nextModel = customModel.trim();
     if (!nextModel) return;
@@ -217,56 +183,69 @@ function ProviderModelPicker({
     dispatch({ type: 'customModelSubmitted' });
   }
 
-  const menuStyle = menuPlacement
-    ? menuPlacement.side === 'top'
-      ? {
-          bottom: menuPlacement.offset,
-          left: menuPlacement.left,
-          width: menuPlacement.width,
-          maxHeight: menuPlacement.maxHeight,
-        }
-      : {
-          top: menuPlacement.offset,
-          left: menuPlacement.left,
-          width: menuPlacement.width,
-          maxHeight: menuPlacement.maxHeight,
-        }
-    : undefined;
-  const menu =
-    open && menuPlacement && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            className="provider-model-menu theme-select-content"
-            data-side={menuPlacement.side}
-            ref={attachMenu}
-            style={menuStyle}
+  return (
+    <div className="provider-model-picker">
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => dispatch({ type: nextOpen ? 'opened' : 'closed' })}
+      >
+        <PopoverTrigger asChild>
+          <button
+            id={id}
+            aria-labelledby={labelledBy}
+            className={
+              open ? 'provider-model-select-trigger is-open' : 'provider-model-select-trigger'
+            }
+            type="button"
           >
-            <label className="provider-model-search">
-              <HugeiconsIcon icon={Search01Icon} size={14} />
-              <input
-                ref={searchRef}
-                type="text"
-                value={query}
-                placeholder={t('settings.models.searchModel')}
-                onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
-              />
-            </label>
-            <div className="provider-model-scroll">
-              <div className="provider-model-options" role="listbox" aria-labelledby={labelledBy}>
+            {modelName ? (
+              <span className="provider-model-value">{modelName}</span>
+            ) : (
+              <span className="provider-model-placeholder">{t('settings.models.chooseModel')}</span>
+            )}
+            <HugeiconsIcon
+              icon={ArrowDown01Icon}
+              className="provider-model-trigger-icon"
+              size={16}
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          aria-labelledby={labelledBy}
+          className="provider-model-menu theme-select-content"
+          collisionPadding={16}
+          initialFocus={searchRef}
+          positionerStyle={{ zIndex: 'var(--app-z-tooltip)' }}
+          side="bottom"
+          sideOffset={8}
+        >
+          <label className="provider-model-search">
+            <HugeiconsIcon icon={Search01Icon} size={14} />
+            <input
+              ref={searchRef}
+              type="text"
+              value={query}
+              placeholder={t('settings.models.searchModel')}
+              onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
+            />
+          </label>
+          <div className="provider-model-scroll">
+            {filteredModels.length > 0 ? (
+              <ul className="provider-model-options" aria-labelledby={labelledBy}>
                 {filteredModels.map((model) => {
                   const isPreset = presetModels.includes(model);
                   const selected = modelName === model;
                   const canRemove = normalizedModels.length > 1;
                   return (
-                    <div
+                    <li
                       className={
                         selected ? 'provider-model-option is-selected' : 'provider-model-option'
                       }
                       key={model}
-                      role="option"
-                      aria-selected={selected}
                     >
                       <button
+                        aria-pressed={selected}
                         className="provider-model-option-main"
                         type="button"
                         onClick={() => {
@@ -315,136 +294,100 @@ function ProviderModelPicker({
                           </button>
                         </>
                       )}
-                    </div>
+                    </li>
                   );
                 })}
-                {filteredModels.length === 0 ? (
-                  <span className="provider-model-empty">
-                    {query.trim()
-                      ? t('settings.models.noMatchedModelWithQuery', { query: query.trim() })
-                      : t('settings.models.noModelsYet')}
-                  </span>
-                ) : null}
-              </div>
-              {hiddenPresetModels.length > 0 ? (
-                <div className="provider-model-hidden-presets">
-                  <span>{t('settings.models.hiddenPresetModels')}</span>
-                  <div>
-                    {hiddenPresetModels.map((model) => (
-                      <button key={model} type="button" onClick={() => onShowPresetModel(model)}>
-                        <HugeiconsIcon icon={ViewIcon} size={13} />
-                        {model}
-                      </button>
-                    ))}
-                  </div>
+              </ul>
+            ) : (
+              <span className="provider-model-empty">
+                {query.trim()
+                  ? t('settings.models.noMatchedModelWithQuery', { query: query.trim() })
+                  : t('settings.models.noModelsYet')}
+              </span>
+            )}
+            {hiddenPresetModels.length > 0 ? (
+              <div className="provider-model-hidden-presets">
+                <span>{t('settings.models.hiddenPresetModels')}</span>
+                <div>
+                  {hiddenPresetModels.map((model) => (
+                    <button key={model} type="button" onClick={() => onShowPresetModel(model)}>
+                      <HugeiconsIcon icon={ViewIcon} size={13} />
+                      {model}
+                    </button>
+                  ))}
                 </div>
-              ) : null}
-            </div>
-            <div className="provider-model-menu-footer">
-              <label className="provider-model-custom-input">
-                <HugeiconsIcon icon={KeyboardIcon} size={15} />
-                <Input
-                  aria-label={t('settings.models.customModelName')}
-                  autoComplete="off"
-                  placeholder={t('settings.models.customModelName')}
-                  value={customModel}
-                  onChange={(event) =>
-                    dispatch({ type: 'customModelChanged', customModel: event.target.value })
+              </div>
+            ) : null}
+          </div>
+          <div className="provider-model-menu-footer">
+            <label className="provider-model-custom-input">
+              <HugeiconsIcon icon={KeyboardIcon} size={15} />
+              <Input
+                aria-label={t('settings.models.customModelName')}
+                autoComplete="off"
+                placeholder={t('settings.models.customModelName')}
+                value={customModel}
+                onChange={(event) =>
+                  dispatch({ type: 'customModelChanged', customModel: event.target.value })
+                }
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') submitCustomModel();
+                  if (event.key === 'Escape' && editingModel) {
+                    event.stopPropagation();
+                    dispatch({ type: 'customModelEditCancelled' });
                   }
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') submitCustomModel();
-                    if (event.key === 'Escape') dispatch({ type: 'customModelEditCancelled' });
-                  }}
-                />
-              </label>
-              <Button
-                className="action-button provider-model-footer-button"
-                disabled={!customModel.trim()}
-                size="sm"
-                type="button"
-                variant="secondary"
-                onClick={submitCustomModel}
-              >
-                {editingModel ? (
-                  <HugeiconsIcon icon={PencilIcon} size={14} />
-                ) : (
-                  <HugeiconsIcon icon={Add01Icon} size={14} />
-                )}
-                {editingModel
-                  ? t('settings.models.updateCustomModel')
-                  : t('settings.models.useCustomModel')}
-              </Button>
+                }}
+              />
+            </label>
+            <Button
+              className="action-button provider-model-footer-button"
+              disabled={!customModel.trim()}
+              size="sm"
+              type="button"
+              variant="secondary"
+              onClick={submitCustomModel}
+            >
               {editingModel ? (
-                <Button
-                  className="action-button provider-model-footer-button"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  onClick={() => dispatch({ type: 'customModelEditCancelled' })}
-                >
-                  {t('settings.models.cancelCustomModelEdit')}
-                </Button>
-              ) : null}
+                <HugeiconsIcon icon={PencilIcon} size={14} />
+              ) : (
+                <HugeiconsIcon icon={Add01Icon} size={14} />
+              )}
+              {editingModel
+                ? t('settings.models.updateCustomModel')
+                : t('settings.models.useCustomModel')}
+            </Button>
+            {editingModel ? (
               <Button
                 className="action-button provider-model-footer-button"
-                disabled={modelLoading}
                 size="sm"
                 type="button"
                 variant="secondary"
-                onClick={onFetchModels}
+                onClick={() => dispatch({ type: 'customModelEditCancelled' })}
               >
-                <HugeiconsIcon icon={Refresh01Icon} size={14} />
-                {modelLoading
-                  ? t('settings.models.fetchingModel')
-                  : t('settings.models.fetchModel')}
+                {t('settings.models.cancelCustomModelEdit')}
               </Button>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
-
-  return (
-    <div className="provider-model-picker" ref={rootRef}>
-      <button
-        id={id}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-labelledby={labelledBy}
-        className={open ? 'provider-model-select-trigger is-open' : 'provider-model-select-trigger'}
-        role="combobox"
-        type="button"
-        onClick={toggleMenu}
-      >
-        {modelName ? (
-          <span className="provider-model-value">{modelName}</span>
-        ) : (
-          <span className="provider-model-placeholder">{t('settings.models.chooseModel')}</span>
-        )}
-        <HugeiconsIcon icon={ArrowDown01Icon} className="provider-model-trigger-icon" size={16} />
-      </button>
-      {menu}
+            ) : null}
+            <Button
+              className="action-button provider-model-footer-button"
+              disabled={modelLoading}
+              size="sm"
+              type="button"
+              variant="secondary"
+              onClick={onFetchModels}
+            >
+              <HugeiconsIcon icon={Refresh01Icon} size={14} />
+              {modelLoading ? t('settings.models.fetchingModel') : t('settings.models.fetchModel')}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
 
-type ProviderModelMenuPlacement = {
-  left: number;
-  width: number;
-  maxHeight: number;
-  offset: number;
-  side: 'top' | 'bottom';
-};
-
-const modelMenuGap = 8;
-const modelMenuViewportPadding = 16;
-const modelMenuMaxHeight = 430;
-const modelMenuMinHeight = 220;
-
 type ProviderModelPickerState = {
   customModel: string;
   editingModel: string;
-  menuPlacement: ProviderModelMenuPlacement | null;
   open: boolean;
   query: string;
 };
@@ -455,14 +398,12 @@ type ProviderModelPickerEvent =
   | { type: 'customModelEditCancelled' }
   | { type: 'customModelEditStarted'; model: string }
   | { type: 'customModelSubmitted' }
-  | { type: 'opened'; placement: ProviderModelMenuPlacement }
-  | { type: 'placementMeasured'; placement: ProviderModelMenuPlacement }
+  | { type: 'opened' }
   | { type: 'queryChanged'; query: string };
 
 const initialProviderModelPickerState: ProviderModelPickerState = {
   customModel: '',
   editingModel: '',
-  menuPlacement: null,
   open: false,
   query: '',
 };
@@ -473,7 +414,7 @@ function providerModelPickerReducer(
 ): ProviderModelPickerState {
   switch (event.type) {
     case 'closed':
-      return { ...state, menuPlacement: null, open: false };
+      return { ...state, open: false };
     case 'customModelChanged':
       return { ...state, customModel: event.customModel };
     case 'customModelEditCancelled':
@@ -481,49 +422,12 @@ function providerModelPickerReducer(
     case 'customModelEditStarted':
       return { ...state, customModel: event.model, editingModel: event.model };
     case 'customModelSubmitted':
-      return { ...state, customModel: '', editingModel: '', menuPlacement: null, open: false };
+      return { ...state, customModel: '', editingModel: '', open: false };
     case 'opened':
-      return { ...state, menuPlacement: event.placement, open: true, query: '' };
-    case 'placementMeasured':
-      return { ...state, menuPlacement: event.placement };
+      return { ...state, open: true, query: '' };
     case 'queryChanged':
       return { ...state, query: event.query };
   }
-}
-
-function getProviderModelMenuPlacement(anchor: HTMLElement): ProviderModelMenuPlacement {
-  const rect = anchor.getBoundingClientRect();
-  const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-  const viewportHeightLimit = Math.max(120, viewportHeight - modelMenuViewportPadding * 2);
-  const availableBelow = viewportHeight - rect.bottom - modelMenuViewportPadding - modelMenuGap;
-  const availableAbove = rect.top - modelMenuViewportPadding - modelMenuGap;
-  const side =
-    availableBelow < modelMenuMinHeight && availableAbove > availableBelow ? 'top' : 'bottom';
-  const availableHeight = side === 'top' ? availableAbove : availableBelow;
-  const minHeight = Math.min(modelMenuMinHeight, viewportHeightLimit);
-  const maxHeight = Math.min(
-    modelMenuMaxHeight,
-    viewportHeightLimit,
-    Math.max(minHeight, availableHeight),
-  );
-  const width = Math.min(rect.width, Math.max(0, viewportWidth - modelMenuViewportPadding * 2));
-  const maxLeft = Math.max(
-    modelMenuViewportPadding,
-    viewportWidth - modelMenuViewportPadding - width,
-  );
-  const left = Math.min(Math.max(modelMenuViewportPadding, rect.left), maxLeft);
-  const preferredTop = rect.bottom + modelMenuGap;
-  const maxTop = Math.max(
-    modelMenuViewportPadding,
-    viewportHeight - modelMenuViewportPadding - maxHeight,
-  );
-  const offset =
-    side === 'top'
-      ? Math.max(modelMenuViewportPadding, viewportHeight - rect.top + modelMenuGap)
-      : Math.min(Math.max(modelMenuViewportPadding, preferredTop), maxTop);
-
-  return { left, width, maxHeight, offset, side };
 }
 
 function mergeModelNames(...groups: Array<readonly string[]>) {

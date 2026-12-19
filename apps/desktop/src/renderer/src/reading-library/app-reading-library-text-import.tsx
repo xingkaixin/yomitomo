@@ -18,6 +18,7 @@ import {
 import { acceptTextImportFiles, readTextImportFiles } from './text-import-batch';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
+import { Tabs } from '@base-ui/react/tabs';
 import { getDesktopApi } from '../shell/app-desktop-api';
 
 type TextImportMode = 'paste' | 'upload';
@@ -307,52 +308,48 @@ export function TextImportDialog({
                 ))}
               </div>
             ) : (
-              <div className="library-text-import-input">
-                <div className="library-text-import-modes" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'paste'}
-                    className={mode === 'paste' ? 'is-active' : ''}
-                    onClick={() => dispatch({ type: 'modeSelected', mode: 'paste' })}
-                  >
+              <Tabs.Root
+                className="library-text-import-input"
+                value={mode}
+                onValueChange={(nextMode) => {
+                  if (nextMode === 'paste' || nextMode === 'upload') {
+                    dispatch({ type: 'modeSelected', mode: nextMode });
+                  }
+                }}
+              >
+                <Tabs.List activateOnFocus className="library-text-import-modes">
+                  <Tabs.Tab value="paste">
                     <HugeiconsIcon icon={ClipboardTypeIcon} size={15} />
                     {t('library.import.text.modePaste')}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'upload'}
-                    className={mode === 'upload' ? 'is-active' : ''}
-                    onClick={() => dispatch({ type: 'modeSelected', mode: 'upload' })}
-                  >
+                  </Tabs.Tab>
+                  <Tabs.Tab value="upload">
                     <HugeiconsIcon icon={Upload01Icon} size={15} />
                     {t('library.import.text.modeUpload')}
-                  </button>
-                </div>
+                  </Tabs.Tab>
+                </Tabs.List>
 
-                {mode === 'paste' ? (
-                  <>
-                    <textarea
-                      className="library-text-import-textarea"
-                      value={pasteContent}
-                      placeholder={t('library.import.text.pastePlaceholder')}
+                <Tabs.Panel className="library-text-import-panel" value="paste">
+                  <textarea
+                    className="library-text-import-textarea"
+                    value={pasteContent}
+                    placeholder={t('library.import.text.pastePlaceholder')}
+                    onChange={(event) =>
+                      dispatch({ type: 'pasteEdited', content: event.target.value })
+                    }
+                  />
+                  <label className="library-text-import-toggle">
+                    <input
+                      type="checkbox"
+                      checked={pasteAsMarkdown}
                       onChange={(event) =>
-                        dispatch({ type: 'pasteEdited', content: event.target.value })
+                        dispatch({ type: 'markdownToggled', checked: event.target.checked })
                       }
                     />
-                    <label className="library-text-import-toggle">
-                      <input
-                        type="checkbox"
-                        checked={pasteAsMarkdown}
-                        onChange={(event) =>
-                          dispatch({ type: 'markdownToggled', checked: event.target.checked })
-                        }
-                      />
-                      {t('library.import.text.asMarkdown')}
-                    </label>
-                  </>
-                ) : (
+                    {t('library.import.text.asMarkdown')}
+                  </label>
+                </Tabs.Panel>
+
+                <Tabs.Panel className="library-text-import-panel" value="upload">
                   <label
                     className={['library-ebook-dropzone', dragging ? 'is-dragging' : '']
                       .filter(Boolean)
@@ -395,8 +392,8 @@ export function TextImportDialog({
                       <em>{t('library.import.text.dropHint')}</em>
                     </span>
                   </label>
-                )}
-              </div>
+                </Tabs.Panel>
+              </Tabs.Root>
             )}
 
             {errors.length > 0 ? (

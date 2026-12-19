@@ -93,10 +93,10 @@
 }
 
 .provider-model-menu {
-  position: fixed;
-  z-index: var(--app-z-tooltip);
   display: flex;
   flex-direction: column;
+  width: min(var(--anchor-width), calc(100vw - 32px));
+  max-height: min(430px, var(--available-height, 430px));
   overflow: hidden;
   box-sizing: border-box;
   border-radius: 12px;
@@ -158,6 +158,9 @@
 
 .provider-model-options {
   display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .ui-select-scroll-area,
@@ -249,6 +252,12 @@
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
+}
+
+.provider-model-option-main:focus-visible,
+.provider-model-row-action:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
+  outline-offset: -2px;
 }
 
 .provider-model-row-action:hover {
