@@ -1,10 +1,10 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
+export type InputProps = React.ComponentProps<'input'>;
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, ...props }, ref) => (
+export function Input({ className, ref, ...props }: InputProps) {
+  return (
     <input
       data-slot="input"
       className={cn(
@@ -14,6 +14,5 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       ref={ref}
       {...props}
     />
-  ),
-);
-Input.displayName = 'Input';
+  );
+}

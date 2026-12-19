@@ -6,12 +6,12 @@ export const DialogPortal = DialogPrimitive.Portal;
 export const DialogTitle = DialogPrimitive.Title;
 export const DialogDescription = DialogPrimitive.Description;
 
-type DialogTriggerProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Trigger> & {
+type DialogTriggerProps = React.ComponentProps<typeof DialogPrimitive.Trigger> & {
   asChild?: boolean;
 };
 
-export const DialogTrigger = React.forwardRef<HTMLButtonElement, DialogTriggerProps>(
-  ({ asChild, children, ...props }, ref) => (
+export function DialogTrigger({ asChild, children, ref, ...props }: DialogTriggerProps) {
+  return (
     <DialogPrimitive.Trigger
       ref={ref}
       render={asChild && React.isValidElement(children) ? children : undefined}
@@ -19,32 +19,40 @@ export const DialogTrigger = React.forwardRef<HTMLButtonElement, DialogTriggerPr
     >
       {asChild ? undefined : children}
     </DialogPrimitive.Trigger>
-  ),
-);
-DialogTrigger.displayName = 'DialogTrigger';
+  );
+}
 
-export const DialogOverlay = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Backdrop>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Backdrop>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Backdrop data-ui-dialog-overlay="" className={className} ref={ref} {...props} />
-));
-DialogOverlay.displayName = 'DialogOverlay';
+export function DialogOverlay({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Backdrop>) {
+  return (
+    <DialogPrimitive.Backdrop
+      data-ui-dialog-overlay=""
+      className={className}
+      ref={ref}
+      {...props}
+    />
+  );
+}
 
-export const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Popup>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Popup>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Popup data-ui-dialog-content="" className={className} ref={ref} {...props} />
-));
-DialogContent.displayName = 'DialogContent';
+export function DialogContent({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Popup>) {
+  return (
+    <DialogPrimitive.Popup data-ui-dialog-content="" className={className} ref={ref} {...props} />
+  );
+}
 
-type DialogCloseProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Close> & {
+type DialogCloseProps = React.ComponentProps<typeof DialogPrimitive.Close> & {
   asChild?: boolean;
 };
 
-export const DialogClose = React.forwardRef<HTMLButtonElement, DialogCloseProps>(
-  ({ asChild, children, ...props }, ref) => (
+export function DialogClose({ asChild, children, ref, ...props }: DialogCloseProps) {
+  return (
     <DialogPrimitive.Close
       ref={ref}
       render={asChild && React.isValidElement(children) ? children : undefined}
@@ -52,6 +60,5 @@ export const DialogClose = React.forwardRef<HTMLButtonElement, DialogCloseProps>
     >
       {asChild ? undefined : children}
     </DialogPrimitive.Close>
-  ),
-);
-DialogClose.displayName = 'DialogClose';
+  );
+}

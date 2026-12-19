@@ -1,15 +1,14 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-export type LabelProps = React.LabelHTMLAttributes<HTMLLabelElement>;
+export type LabelProps = React.ComponentProps<'label'>;
 
-export const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
-  ({ className, ...props }, ref) => (
+export function Label({ className, ref, ...props }: LabelProps) {
+  return (
     <label
       className={cn('text-xs font-bold uppercase tracking-normal text-muted-foreground', className)}
       ref={ref}
       {...props}
     />
-  ),
-);
-Label.displayName = 'Label';
+  );
+}

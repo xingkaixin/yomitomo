@@ -1,10 +1,10 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
+export type TextareaProps = React.ComponentProps<'textarea'>;
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, ...props }, ref) => (
+export function Textarea({ className, ref, ...props }: TextareaProps) {
+  return (
     <textarea
       data-slot="textarea"
       className={cn(
@@ -14,6 +14,5 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       ref={ref}
       {...props}
     />
-  ),
-);
-Textarea.displayName = 'Textarea';
+  );
+}

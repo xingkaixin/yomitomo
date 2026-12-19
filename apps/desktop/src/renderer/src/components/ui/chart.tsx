@@ -10,36 +10,40 @@ export type ChartConfig = Record<
   }
 >;
 
-type ChartContainerProps = React.HTMLAttributes<HTMLDivElement> & {
+type ChartContainerProps = React.ComponentProps<'div'> & {
   config: ChartConfig;
   children: React.ComponentProps<typeof ResponsiveContainer>['children'];
 };
 
-export const ChartContainer = React.forwardRef<HTMLDivElement, ChartContainerProps>(
-  ({ className, children, config, style, ...props }, ref) => {
-    const colorVars = Object.entries(config).reduce(
-      (vars, [key, value]) => {
-        if (value.color) vars[`--color-${key}`] = value.color;
-        return vars;
-      },
-      {} as Record<string, string>,
-    );
+export function ChartContainer({
+  className,
+  children,
+  config,
+  ref,
+  style,
+  ...props
+}: ChartContainerProps) {
+  const colorVars = Object.entries(config).reduce(
+    (vars, [key, value]) => {
+      if (value.color) vars[`--color-${key}`] = value.color;
+      return vars;
+    },
+    {} as Record<string, string>,
+  );
 
-    return (
-      <div
-        className={cn(
-          'flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line]:stroke-border [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke="#fff"]]:stroke-transparent [&_.recharts-layer]:outline-none [&_.recharts-sector]:outline-none [&_.recharts-surface]:outline-none',
-          className,
-        )}
-        ref={ref}
-        style={{ ...colorVars, ...style }}
-        {...props}
-      >
-        <ResponsiveContainer>{children}</ResponsiveContainer>
-      </div>
-    );
-  },
-);
-ChartContainer.displayName = 'ChartContainer';
+  return (
+    <div
+      className={cn(
+        'flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line]:stroke-border [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke="#fff"]]:stroke-transparent [&_.recharts-layer]:outline-none [&_.recharts-sector]:outline-none [&_.recharts-surface]:outline-none',
+        className,
+      )}
+      ref={ref}
+      style={{ ...colorVars, ...style }}
+      {...props}
+    >
+      <ResponsiveContainer>{children}</ResponsiveContainer>
+    </div>
+  );
+}
 
 export const ChartTooltip = Tooltip;

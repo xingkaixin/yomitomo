@@ -28,43 +28,46 @@ function Select({ onValueChange, ...props }: SelectProps) {
 const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
-const SelectTrigger = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    data-slot="select-trigger"
-    className={cn(
-      'flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm border-[color:var(--app-edge)] bg-[image:var(--app-field)] text-[hsl(var(--foreground))] shadow-[var(--app-field-shadow)] placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--app-interactive-focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 [&>span]:min-w-0 [&>span]:line-clamp-1',
-      className,
-    )}
-    ref={ref}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon>
-      <HugeiconsIcon icon={ArrowDown01Icon} className="size-4 opacity-60" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-));
-SelectTrigger.displayName = 'SelectTrigger';
+function SelectTrigger({
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
+  return (
+    <SelectPrimitive.Trigger
+      data-slot="select-trigger"
+      className={cn(
+        'flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm border-[color:var(--app-edge)] bg-[image:var(--app-field)] text-[hsl(var(--foreground))] shadow-[var(--app-field-shadow)] placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--app-interactive-focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 [&>span]:min-w-0 [&>span]:line-clamp-1',
+        className,
+      )}
+      ref={ref}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon>
+        <HugeiconsIcon icon={ArrowDown01Icon} className="size-4 opacity-60" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  );
+}
 
-type SelectContentProps = React.ComponentPropsWithoutRef<typeof SelectPrimitive.Popup> &
-  Pick<
-    React.ComponentPropsWithoutRef<typeof SelectPrimitive.Positioner>,
-    'align' | 'side' | 'sideOffset'
-  > & {
+type SelectContentProps = React.ComponentProps<typeof SelectPrimitive.Popup> &
+  Pick<React.ComponentProps<typeof SelectPrimitive.Positioner>, 'align' | 'side' | 'sideOffset'> & {
     position?: 'popper' | 'item-aligned';
   };
 
-const SelectContent = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Popup>,
-  SelectContentProps
->(
-  (
-    { className, children, position = 'popper', align = 'start', sideOffset = 4, side, ...props },
-    ref,
-  ) => (
+function SelectContent({
+  className,
+  children,
+  position = 'popper',
+  align = 'start',
+  ref,
+  sideOffset = 4,
+  side,
+  ...props
+}: SelectContentProps) {
+  return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
         align={align}
@@ -92,30 +95,32 @@ const SelectContent = React.forwardRef<
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
-  ),
-);
-SelectContent.displayName = 'SelectContent';
+  );
+}
 
-const SelectItem = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
->(({ className, children, ...props }, ref) => (
-  <SelectPrimitive.Item
-    className={cn(
-      'relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-2 pr-8 pl-3 text-sm outline-none transition-colors data-[highlighted]:bg-[var(--app-interactive-hover-bg)] data-[disabled]:pointer-events-none data-[disabled]:opacity-55',
-      className,
-    )}
-    ref={ref}
-    {...props}
-  >
-    <span className="absolute right-2 flex size-4 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <HugeiconsIcon icon={Tick01Icon} className="size-4" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
-    <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
-  </SelectPrimitive.Item>
-));
-SelectItem.displayName = 'SelectItem';
+function SelectItem({
+  className,
+  children,
+  ref,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+  return (
+    <SelectPrimitive.Item
+      className={cn(
+        'relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-2 pr-8 pl-3 text-sm outline-none transition-colors data-[highlighted]:bg-[var(--app-interactive-hover-bg)] data-[disabled]:pointer-events-none data-[disabled]:opacity-55',
+        className,
+      )}
+      ref={ref}
+      {...props}
+    >
+      <span className="absolute right-2 flex size-4 items-center justify-center">
+        <SelectPrimitive.ItemIndicator>
+          <HugeiconsIcon icon={Tick01Icon} className="size-4" />
+        </SelectPrimitive.ItemIndicator>
+      </span>
+      <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
+    </SelectPrimitive.Item>
+  );
+}
 
 export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };
