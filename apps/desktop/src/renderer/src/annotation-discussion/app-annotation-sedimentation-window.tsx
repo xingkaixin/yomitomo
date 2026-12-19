@@ -10,7 +10,7 @@ import {
   SparklesIcon,
   Tick01Icon,
 } from '@hugeicons/core-free-icons';
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import type { Annotation, ArticleRecord, UserProfile } from '@yomitomo/shared';
 import { annotationAuthorName, formatDistillationMarkdown } from '@yomitomo/core';
 import i18next from 'i18next';
@@ -28,6 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
+import { Label } from '../components/ui/label';
 import { AppIsland } from '../shell/app-island';
 import {
   copyMarkdownText,
@@ -103,7 +104,7 @@ function AnnotationSedimentationWindowApp({ route }: { route: AnnotationWindowRo
   );
 }
 
-function SedimentationShell({
+export function SedimentationShell({
   className,
   status,
   style,
@@ -117,6 +118,7 @@ function SedimentationShell({
   onStatusChange: (status: SedimentationReadyStatus) => void;
 }) {
   const { t } = useTranslation();
+  const draftTextareaId = useId();
   const { article, annotation } = status;
   const { draft, organize, publication, review, shortcut } = useAnnotationSedimentationController({
     status,
@@ -320,7 +322,11 @@ function SedimentationShell({
                         scrollTop={draft.scroll.top}
                       />
                     ) : null}
+                    <Label className="sr-only" htmlFor={draftTextareaId}>
+                      {t('sedimentation.draftLabel')}
+                    </Label>
                     <textarea
+                      id={draftTextareaId}
                       ref={draft.textareaRef}
                       value={draft.value}
                       placeholder={t('sedimentation.draftPlaceholder')}

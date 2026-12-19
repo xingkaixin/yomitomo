@@ -6,7 +6,6 @@ import {
   KeyboardIcon,
   PencilIcon,
   Refresh01Icon,
-  Search01Icon,
   Tick01Icon,
   ViewIcon,
   ViewOffIcon,
@@ -17,6 +16,7 @@ import { Button } from '../components/ui/button';
 import { Field } from '../components/ui/field';
 import { Input } from '../components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { SearchInput } from '../components/ui/search-input';
 import { useTranslation } from 'react-i18next';
 
 export function ProviderModelFields({
@@ -220,16 +220,16 @@ function ProviderModelPicker({
           side="bottom"
           sideOffset={8}
         >
-          <label className="provider-model-search">
-            <HugeiconsIcon icon={Search01Icon} size={14} />
-            <input
-              ref={searchRef}
-              type="text"
-              value={query}
-              placeholder={t('settings.models.searchModel')}
-              onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
-            />
-          </label>
+          <SearchInput
+            ref={searchRef}
+            containerClassName="provider-model-search"
+            iconSize={14}
+            label={t('settings.models.searchModel')}
+            labelHidden
+            value={query}
+            placeholder={t('settings.models.searchModel')}
+            onChange={(event) => dispatch({ type: 'queryChanged', query: event.target.value })}
+          />
           <div className="provider-model-scroll">
             {filteredModels.length > 0 ? (
               <ul className="provider-model-options" aria-labelledby={labelledBy}>

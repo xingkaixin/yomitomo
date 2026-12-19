@@ -19,6 +19,7 @@ import { acceptTextImportFiles, readTextImportFiles } from './text-import-batch'
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
 import { Tabs } from '@base-ui/react/tabs';
+import { Field } from '../components/ui/field';
 import { getDesktopApi } from '../shell/app-desktop-api';
 
 type TextImportMode = 'paste' | 'upload';
@@ -329,14 +330,16 @@ export function TextImportDialog({
                 </Tabs.List>
 
                 <Tabs.Panel className="library-text-import-panel" value="paste">
-                  <textarea
-                    className="library-text-import-textarea"
-                    value={pasteContent}
-                    placeholder={t('library.import.text.pastePlaceholder')}
-                    onChange={(event) =>
-                      dispatch({ type: 'pasteEdited', content: event.target.value })
-                    }
-                  />
+                  <Field label={t('library.import.text.pasteLabel')} labelHidden>
+                    <textarea
+                      className="library-text-import-textarea"
+                      value={pasteContent}
+                      placeholder={t('library.import.text.pastePlaceholder')}
+                      onChange={(event) =>
+                        dispatch({ type: 'pasteEdited', content: event.target.value })
+                      }
+                    />
+                  </Field>
                   <label className="library-text-import-toggle">
                     <input
                       type="checkbox"

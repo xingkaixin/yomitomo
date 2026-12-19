@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Add01Icon, Tick01Icon } from '@hugeicons/core-free-icons';
-import React, { useMemo, useReducer } from 'react';
+import React, { useId, useMemo, useReducer } from 'react';
 import type {
   ArticleSummaryRecord,
   Collection,
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
 import { articleDisplayTitle } from './app-reading-library-utils';
 import { CollectionIcon } from './collection-icon';
 
@@ -217,6 +218,7 @@ export function ItemCollectionsDialog({
   onRemoveMember: (collectionId: string, member: ContentRef) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const quickCreateInputId = useId();
   const [{ pendingIds, newCollectionName, creating, error }, dispatch] = useReducer(
     itemCollectionsReducer,
     {
@@ -320,7 +322,11 @@ export function ItemCollectionsDialog({
               )}
             </div>
             <form className="library-item-collection-create" onSubmit={createAndAdd}>
+              <Label className="sr-only" htmlFor={quickCreateInputId}>
+                {t('library.collection.quickCreateLabel')}
+              </Label>
               <Input
+                id={quickCreateInputId}
                 value={newCollectionName}
                 placeholder={t('library.collection.quickCreatePlaceholder')}
                 onChange={(event) => dispatch({ type: 'newNameEdited', name: event.target.value })}
