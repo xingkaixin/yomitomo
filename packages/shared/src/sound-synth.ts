@@ -10,11 +10,15 @@ export type InteractionSoundId =
   | 'action.send_message'
   | 'action.copy_success'
   | 'library.collection_drop'
+  | 'library.import_success_single'
+  | 'library.import_success_multiple'
   | 'discussion.capsule_dock'
+  | 'discussion.assistant_thought_done'
   | 'search.clear_dissolve'
   | 'reader.translation_on'
   | 'reader.translation_off'
   | 'assistant.reply_ready'
+  | 'settings.sound_preview'
   | 'sync.complete'
   | 'island.success'
   | 'island.warning'
@@ -136,11 +140,15 @@ export const INTERACTION_SOUND_IDS: readonly InteractionSoundId[] = [
   'action.send_message',
   'action.copy_success',
   'library.collection_drop',
+  'library.import_success_single',
+  'library.import_success_multiple',
   'discussion.capsule_dock',
+  'discussion.assistant_thought_done',
   'search.clear_dissolve',
   'reader.translation_on',
   'reader.translation_off',
   'assistant.reply_ready',
+  'settings.sound_preview',
   'sync.complete',
   'island.success',
   'island.warning',
@@ -725,6 +733,163 @@ export function createInteractionSoundSynth(
             harmonicRatio: 2,
             lowpass: 3000,
             attack: 0.007,
+          });
+          return true;
+
+        case 'library.import_success_single':
+          noise(activeCtx, {
+            start: 0,
+            duration: 0.03,
+            gain: 0.16,
+            freq: 920,
+            endFreq: 480,
+            q: 1.5,
+            attack: 0.003,
+            hp: 150,
+          });
+          tone(activeCtx, {
+            start: 0.01,
+            freq: 587.33 * j,
+            duration: 0.15,
+            gain: 0.2,
+            harmonic: 0.16,
+            harmonicRatio: 2,
+            lowpass: 3100,
+            attack: 0.004,
+          });
+          tone(activeCtx, {
+            start: 0.068,
+            freq: 739.99 * j,
+            duration: 0.24,
+            gain: 0.22,
+            harmonic: 0.18,
+            harmonicRatio: 2,
+            lowpass: 3400,
+            attack: 0.004,
+          });
+          return true;
+
+        case 'library.import_success_multiple':
+          noise(activeCtx, {
+            start: 0,
+            duration: 0.042,
+            gain: 0.16,
+            freq: 1050,
+            endFreq: 520,
+            q: 1.4,
+            attack: 0.004,
+            hp: 160,
+          });
+          tone(activeCtx, {
+            start: 0.008,
+            freq: 587.33 * j,
+            duration: 0.15,
+            gain: 0.17,
+            harmonic: 0.14,
+            harmonicRatio: 2,
+            lowpass: 3000,
+            attack: 0.004,
+          });
+          tone(activeCtx, {
+            start: 0.064,
+            freq: 739.99 * j,
+            duration: 0.17,
+            gain: 0.19,
+            harmonic: 0.16,
+            harmonicRatio: 2,
+            lowpass: 3200,
+            attack: 0.004,
+          });
+          tone(activeCtx, {
+            start: 0.122,
+            freq: 880 * j,
+            duration: 0.21,
+            gain: 0.2,
+            harmonic: 0.18,
+            harmonicRatio: 2,
+            lowpass: 3400,
+            attack: 0.004,
+          });
+          tone(activeCtx, {
+            start: 0.184,
+            freq: 1174.66 * j,
+            duration: 0.3,
+            gain: 0.21,
+            harmonic: 0.14,
+            harmonicRatio: 2,
+            lowpass: 3800,
+            attack: 0.005,
+          });
+          return true;
+
+        case 'discussion.assistant_thought_done':
+          noise(activeCtx, {
+            start: 0,
+            duration: 0.032,
+            gain: 0.11,
+            freq: 1400,
+            endFreq: 900,
+            q: 1.6,
+            attack: 0.005,
+          });
+          tone(activeCtx, {
+            start: 0.008,
+            freq: 739.99 * j,
+            duration: 0.2,
+            gain: 0.17,
+            harmonic: 0.14,
+            harmonicRatio: 2,
+            lowpass: 2700,
+            attack: 0.005,
+          });
+          tone(activeCtx, {
+            start: 0.068,
+            freq: 880 * j,
+            duration: 0.29,
+            gain: 0.2,
+            harmonic: 0.16,
+            harmonicRatio: 2,
+            lowpass: 2900,
+            attack: 0.006,
+          });
+          tone(activeCtx, {
+            start: 0.068,
+            freq: 587.33 * j,
+            duration: 0.26,
+            gain: 0.09,
+            lowpass: 1800,
+            attack: 0.008,
+          });
+          return true;
+
+        case 'settings.sound_preview':
+          noise(activeCtx, {
+            start: 0,
+            duration: 0.018,
+            gain: 0.14,
+            freq: 2200,
+            q: 2,
+            attack: 0.002,
+          });
+          tone(activeCtx, {
+            start: 0,
+            freq: 587.33 * j,
+            duration: 0.16,
+            gain: 0.2,
+            harmonic: 0.18,
+            harmonicRatio: 2,
+            lowpass: 3200,
+            attack: 0.004,
+          });
+          tone(activeCtx, {
+            start: 0.072,
+            freq: 880 * j,
+            duration: 0.26,
+            gain: 0.22,
+            harmonic: 0.2,
+            harmonicRatio: 2,
+            lowpass: 3600,
+            attack: 0.005,
           });
           return true;
 
