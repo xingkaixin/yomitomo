@@ -1,4 +1,15 @@
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import SQLiteDatabase from 'better-sqlite3';
@@ -12,7 +23,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return { ...actual, rename: vi.fn(actual.rename) };
 });
-import { createFullBackup, restoreFullBackup } from './full-backup';
+import { createFullBackup, fullBackupTestApi, restoreFullBackup } from './full-backup';
 import {
   closeDatabase,
   getSqliteExecutor,
@@ -20,9 +31,12 @@ import {
   withDatabaseLease,
 } from './store/store-db';
 const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+const sqlitePackagePath = createRequire(import.meta.url).resolve('better-sqlite3/package.json');
+const sanitizeWorkerUrl = new URL('./full-backup-sanitize-worker.ts', import.meta.url);
 
 beforeEach(async () => {
   closeDatabase();
+  fullBackupTestApi.setPortableDatabaseSanitizer(null);
   vi.mocked(rename).mockImplementation(actualFs.rename);
   paths.root = await mkdtemp(join(tmpdir(), 'yomitomo-full-backup-'));
   paths.userData = join(paths.root, 'device-one');
@@ -30,6 +44,7 @@ beforeEach(async () => {
   await seedLibrary('original');
 });
 afterEach(async () => {
+  fullBackupTestApi.setPortableDatabaseSanitizer(null);
   closeDatabase();
   await rm(paths.root, { recursive: true, force: true });
 });
@@ -159,6 +174,132 @@ describe('complete backup and migration', () => {
     await expect(createFullBackup(paths.userData)).rejects.toThrow(
       'DATA_MANAGEMENT_BACKUP_INSIDE_DATA_DIRECTORY',
     );
+  });
+
+  it('releases the database maintenance lock before worker sanitization runs', async () => {
+    let leaseSucceededDuringSanitize = false;
+    fullBackupTestApi.setPortableDatabaseSanitizer(async (databasePath) => {
+      leaseSucceededDuringSanitize = await withDatabaseLease(async () => true);
+      await fullBackupTestApi.runSanitizeWorker(sanitizeWorkerUrl, databasePath, sqlitePackagePath);
+    });
+
+    const backup = await createFullBackup(paths.root);
+    expect(leaseSucceededDuringSanitize).toBe(true);
+    expect(readDatabaseLifecycle().state).toBe('open');
+    const manifest = JSON.parse(await readFile(join(backup, 'manifest.json'), 'utf8')) as {
+      format: string;
+      version: number;
+      createdAt: string;
+      files: { path: string; sha256: string }[];
+    };
+    expect(manifest.files[0]?.path).toBe('yomitomo.sqlite');
+  });
+
+  it('sanitizes secrets and app lock state inside the worker thread', async () => {
+    const current = getSqliteExecutor();
+    current.exec(
+      `UPDATE app_settings SET app_lock_enabled = 1, app_lock_locked = 1, app_lock_lock_on_startup = 1`,
+    );
+    current.exec(
+      `INSERT INTO providers (id, name, type, base_url, api_key, api_key_ref, model_name, created_at, updated_at) VALUES ('p1', 'Provider', 'openai', 'https://example.invalid', 'worker-secret-token', 'keyring-ref', 'model', 'now', 'now')`,
+    );
+    current.exec(`INSERT INTO secret_deletion_tasks VALUES ('pending-key', 'now')`);
+
+    fullBackupTestApi.setPortableDatabaseSanitizer((databasePath) =>
+      fullBackupTestApi.runSanitizeWorker(sanitizeWorkerUrl, databasePath, sqlitePackagePath),
+    );
+
+    const backup = await createFullBackup(paths.root);
+
+    const sanitizedBytes = await readFile(join(backup, 'yomitomo.sqlite'));
+    expect(sanitizedBytes.includes(Buffer.from('worker-secret-token'))).toBe(false);
+
+    const db = new SQLiteDatabase(join(backup, 'yomitomo.sqlite'), { readonly: true });
+    try {
+      expect(db.prepare('SELECT api_key, api_key_ref FROM providers').get()).toEqual({
+        api_key: '',
+        api_key_ref: null,
+      });
+      expect(
+        db
+          .prepare(
+            'SELECT app_lock_enabled, app_lock_locked, app_lock_lock_on_startup FROM app_settings',
+          )
+          .get(),
+      ).toEqual({ app_lock_enabled: 0, app_lock_locked: 0, app_lock_lock_on_startup: 0 });
+      expect(db.prepare('SELECT * FROM secret_deletion_tasks').all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('preserves manifest structure with deterministic file ordering and matching digests', async () => {
+    await writeFile(join(paths.userData, 'ebooks/zeta.epub'), 'zeta-epub');
+    await writeFile(join(paths.userData, 'ebooks/alpha.epub'), 'alpha-epub');
+    await writeFile(join(paths.userData, 'pdf/doc-b.pdf'), 'doc-b-pdf');
+    await writeFile(join(paths.userData, 'pdf/doc-a.pdf'), 'doc-a-pdf');
+    await writeFile(join(paths.userData, 'assets/pdf-thumbs/thumb-2.jpg'), 'thumb-2');
+    await writeFile(join(paths.userData, 'assets/pdf-thumbs/thumb-1.jpg'), 'thumb-1');
+
+    const backup = await createFullBackup(paths.root);
+    const manifest = JSON.parse(await readFile(join(backup, 'manifest.json'), 'utf8')) as {
+      format: string;
+      version: number;
+      createdAt: string;
+      files: { path: string; sha256: string }[];
+    };
+
+    expect(manifest.format).toBe('yomitomo-backup');
+    expect(manifest.version).toBe(1);
+    expect(Number.isNaN(Date.parse(manifest.createdAt))).toBe(false);
+    expect(manifest.files.map((file) => file.path)).toEqual([
+      'yomitomo.sqlite',
+      'ebooks/alpha.epub',
+      'ebooks/book.epub',
+      'ebooks/zeta.epub',
+      'pdf/doc-a.pdf',
+      'pdf/doc-b.pdf',
+      'pdf/paper.pdf',
+      'assets/pdf-thumbs/paper.jpg',
+      'assets/pdf-thumbs/thumb-1.jpg',
+      'assets/pdf-thumbs/thumb-2.jpg',
+    ]);
+
+    for (const entry of manifest.files) {
+      const actualHash = createHash('sha256')
+        .update(await readFile(join(backup, entry.path)))
+        .digest('hex');
+      expect(entry.sha256).toBe(actualHash);
+    }
+  });
+
+  it('cleans up temporary and staged directories when bounded-concurrency transfer fails', async () => {
+    for (let index = 0; index < 10; index += 1) {
+      await writeFile(
+        join(paths.userData, `ebooks/book_${index}.epub`),
+        Buffer.alloc(64 * 1024, index + 1),
+      );
+    }
+    const backup = await createFullBackup(paths.root);
+
+    // Corrupt one asset out of >4 concurrent files and verify restore cleans up `.restore-*`.
+    await writeFile(join(backup, 'ebooks/book_7.epub'), 'corrupted-payload');
+    await expect(restoreFullBackup(backup)).rejects.toThrow(
+      'DATA_MANAGEMENT_BACKUP_CHECKSUM_FAILED',
+    );
+    const backupEntries = await readdir(join(paths.userData, 'backups'));
+    expect(backupEntries.filter((name) => name.startsWith('.restore-'))).toEqual([]);
+
+    // Symlink in source assets rejects backup creation and leaves no `.incomplete-*` folder.
+    await symlink(
+      join(paths.userData, 'ebooks/book_0.epub'),
+      join(paths.userData, 'ebooks/symlink_book.epub'),
+    );
+    await expect(createFullBackup(paths.root)).rejects.toThrow(
+      'DATA_MANAGEMENT_INVALID_FULL_BACKUP',
+    );
+    const rootEntries = await readdir(paths.root);
+    expect(rootEntries.filter((name) => name.includes('.incomplete-'))).toEqual([]);
   });
 });
 

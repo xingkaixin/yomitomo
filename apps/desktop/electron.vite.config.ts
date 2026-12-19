@@ -79,6 +79,7 @@ export default defineConfig({
           'ebook-import-worker': resolve(root, 'src/main/ebooks/ebook-import-worker.ts'),
           'pdf-import-worker': resolve(root, 'src/main/pdf/pdf-import-worker.ts'),
           'article-import-worker': resolve(root, 'src/main/articles/article-import-worker.ts'),
+          'full-backup-sanitize-worker': resolve(root, 'src/main/full-backup-sanitize-worker.ts'),
           'reading-memory-embedding-worker': resolve(
             root,
             'src/main/reading-memory/reading-memory-embedding-worker.ts',
