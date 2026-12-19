@@ -468,6 +468,7 @@ export type ReaderAppViewProps = {
   labels?: ReaderUiLabels;
   options?: ReaderShellOptions;
   overlays?: React.ReactNode;
+  ref?: React.Ref<ReaderSurfaceHandle>;
   viewportOverlay?: React.ReactNode;
   selection: ReaderSelectionModel;
   settings: ReaderSettingsModel;

@@ -6,12 +6,17 @@ export function DropdownMenu(props: React.ComponentPropsWithoutRef<typeof MenuPr
   return <MenuPrimitive.Root modal={false} {...props} />;
 }
 
-type DropdownMenuTriggerProps = React.ComponentPropsWithoutRef<typeof MenuPrimitive.Trigger> & {
+type DropdownMenuTriggerProps = React.ComponentProps<typeof MenuPrimitive.Trigger> & {
   asChild?: boolean;
 };
 
-export const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, DropdownMenuTriggerProps>(
-  ({ asChild, children, ...props }, ref) => (
+export function DropdownMenuTrigger({
+  asChild,
+  children,
+  ref,
+  ...props
+}: DropdownMenuTriggerProps) {
+  return (
     <MenuPrimitive.Trigger
       ref={ref}
       render={asChild && React.isValidElement(children) ? children : undefined}
@@ -19,30 +24,30 @@ export const DropdownMenuTrigger = React.forwardRef<HTMLButtonElement, DropdownM
     >
       {asChild ? undefined : children}
     </MenuPrimitive.Trigger>
-  ),
-);
-DropdownMenuTrigger.displayName = 'DropdownMenuTrigger';
+  );
+}
 
 export type DropdownMenuSurfaceProps = Omit<
-  React.ComponentPropsWithoutRef<typeof MenuPrimitive.Popup>,
+  React.ComponentProps<typeof MenuPrimitive.Popup>,
   'style'
 > & {
   baseClassName: string;
   positionerStyle?: React.CSSProperties;
   style?: React.CSSProperties;
-} & Pick<
-    React.ComponentPropsWithoutRef<typeof MenuPrimitive.Positioner>,
-    'align' | 'side' | 'sideOffset'
-  >;
+} & Pick<React.ComponentProps<typeof MenuPrimitive.Positioner>, 'align' | 'side' | 'sideOffset'>;
 
-export const DropdownMenuSurface = React.forwardRef<
-  React.ElementRef<typeof MenuPrimitive.Popup>,
-  DropdownMenuSurfaceProps
->(
-  (
-    { align, baseClassName, className, positionerStyle, side, sideOffset, style, ...props },
-    ref,
-  ) => (
+export function DropdownMenuSurface({
+  align,
+  baseClassName,
+  className,
+  positionerStyle,
+  ref,
+  side,
+  sideOffset,
+  style,
+  ...props
+}: DropdownMenuSurfaceProps) {
+  return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
         align={align}
@@ -58,34 +63,37 @@ export const DropdownMenuSurface = React.forwardRef<
         />
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
-  ),
-);
-DropdownMenuSurface.displayName = 'DropdownMenuSurface';
+  );
+}
 
 type DropdownMenuContentProps = Omit<DropdownMenuSurfaceProps, 'baseClassName' | 'positionerStyle'>;
 
-export const DropdownMenuContent = React.forwardRef<
-  React.ElementRef<typeof DropdownMenuSurface>,
-  DropdownMenuContentProps
->((props, ref) => (
-  <DropdownMenuSurface
-    align="end"
-    baseClassName="reader-popup-content reader-dropdown-content t-dropdown"
-    positionerStyle={{ zIndex: 'var(--reader-z-popover, var(--app-z-popover, 160))' }}
-    ref={ref}
-    side="bottom"
-    sideOffset={6}
-    {...props}
-  />
-));
-DropdownMenuContent.displayName = 'DropdownMenuContent';
+export function DropdownMenuContent({ ref, ...props }: DropdownMenuContentProps) {
+  return (
+    <DropdownMenuSurface
+      align="end"
+      baseClassName="reader-popup-content reader-dropdown-content t-dropdown"
+      positionerStyle={{ zIndex: 'var(--reader-z-popover, var(--app-z-popover, 160))' }}
+      ref={ref}
+      side="bottom"
+      sideOffset={6}
+      {...props}
+    />
+  );
+}
 
-type DropdownMenuItemProps = React.ComponentPropsWithoutRef<typeof MenuPrimitive.Item> & {
+type DropdownMenuItemProps = React.ComponentProps<typeof MenuPrimitive.Item> & {
   asChild?: boolean;
 };
 
-export const DropdownMenuItem = React.forwardRef<HTMLElement, DropdownMenuItemProps>(
-  ({ asChild, children, nativeButton, ...props }, ref) => (
+export function DropdownMenuItem({
+  asChild,
+  children,
+  nativeButton,
+  ref,
+  ...props
+}: DropdownMenuItemProps) {
+  return (
     <MenuPrimitive.Item
       nativeButton={asChild ? true : nativeButton}
       ref={ref}
@@ -94,6 +102,5 @@ export const DropdownMenuItem = React.forwardRef<HTMLElement, DropdownMenuItemPr
     >
       {asChild ? undefined : children}
     </MenuPrimitive.Item>
-  ),
-);
-DropdownMenuItem.displayName = 'DropdownMenuItem';
+  );
+}

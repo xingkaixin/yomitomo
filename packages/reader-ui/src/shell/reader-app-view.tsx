@@ -7,7 +7,6 @@ import { ReaderFloatingToolbar, ReaderToolbar } from './reader-toolbar';
 import type {
   ReaderAppViewProps,
   ReaderChatActivationSource,
-  ReaderSurfaceHandle,
   ReaderUiLabels,
   SelectionAction,
 } from './reader-app-view-types';
@@ -48,25 +47,23 @@ export type {
   SelectionAction,
 } from './reader-app-view-types';
 
-function ReaderAppViewComponent(
-  {
-    actions,
-    agents: agentModel,
-    annotations: annotationModel,
-    article,
-    chat,
-    labels = defaultReaderUiLabels,
-    options,
-    overlays,
-    selection,
-    settings,
-    toc,
-    toolbar,
-    userProfile,
-    viewportOverlay,
-  }: ReaderAppViewProps,
-  surfaceHandleRef: React.ForwardedRef<ReaderSurfaceHandle>,
-) {
+export function ReaderAppView({
+  actions,
+  agents: agentModel,
+  annotations: annotationModel,
+  article,
+  chat,
+  labels = defaultReaderUiLabels,
+  options,
+  overlays,
+  ref: surfaceHandleRef,
+  selection,
+  settings,
+  toc,
+  toolbar,
+  userProfile,
+  viewportOverlay,
+}: ReaderAppViewProps) {
   const {
     annotation: annotationActions,
     chat: chatActions,
@@ -349,9 +346,6 @@ function ReaderAppViewComponent(
     </ReaderTooltipProvider>
   );
 }
-
-export const ReaderAppView = React.forwardRef(ReaderAppViewComponent);
-ReaderAppView.displayName = 'ReaderAppView';
 
 function readerSettingsLabels(labels: ReaderUiLabels) {
   return {

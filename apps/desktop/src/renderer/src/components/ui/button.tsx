@@ -33,51 +33,55 @@ export const buttonVariants = cva(
   },
 );
 
-export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
+export type ButtonProps = React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     busy?: boolean;
     busyLabel?: string;
     smoothWidth?: boolean;
   };
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    { busy = false, busyLabel, children, className, smoothWidth = false, variant, size, ...props },
-    ref,
-  ) => {
-    const labelTrackRef = useSmoothWidthRef(smoothWidth);
-    const useStableFrame = busy || smoothWidth;
-    const ariaLabel = busy && busyLabel ? busyLabel : props['aria-label'];
+export function Button({
+  busy = false,
+  busyLabel,
+  children,
+  className,
+  ref,
+  smoothWidth = false,
+  variant,
+  size,
+  ...props
+}: ButtonProps) {
+  const labelTrackRef = useSmoothWidthRef(smoothWidth);
+  const useStableFrame = busy || smoothWidth;
+  const ariaLabel = busy && busyLabel ? busyLabel : props['aria-label'];
 
-    return (
-      <button
-        className={cn(
-          buttonVariants({ variant, size, className }),
-          useStableFrame && 'ui-btn-stable',
-          busy && 'is-busy',
-        )}
-        data-variant={variant ?? 'default'}
-        ref={ref}
-        {...props}
-        aria-busy={busy || props['aria-busy']}
-        aria-label={ariaLabel}
-      >
-        {useStableFrame ? (
-          <>
-            <span
-              ref={labelTrackRef}
-              className="ui-btn-label-track"
-              aria-hidden={busy && busyLabel ? true : undefined}
-            >
-              {children}
-            </span>
-            {busy ? <span className="ui-btn-busy-spinner" aria-hidden="true" /> : null}
-          </>
-        ) : (
-          children
-        )}
-      </button>
-    );
-  },
-);
-Button.displayName = 'Button';
+  return (
+    <button
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        useStableFrame && 'ui-btn-stable',
+        busy && 'is-busy',
+      )}
+      data-variant={variant ?? 'default'}
+      ref={ref}
+      {...props}
+      aria-busy={busy || props['aria-busy']}
+      aria-label={ariaLabel}
+    >
+      {useStableFrame ? (
+        <>
+          <span
+            ref={labelTrackRef}
+            className="ui-btn-label-track"
+            aria-hidden={busy && busyLabel ? true : undefined}
+          >
+            {children}
+          </span>
+          {busy ? <span className="ui-btn-busy-spinner" aria-hidden="true" /> : null}
+        </>
+      ) : (
+        children
+      )}
+    </button>
+  );
+}

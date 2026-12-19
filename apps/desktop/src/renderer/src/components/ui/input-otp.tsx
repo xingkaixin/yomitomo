@@ -2,19 +2,22 @@ import React from 'react';
 import { OTPInput, OTPInputContext, REGEXP_ONLY_DIGITS } from 'input-otp';
 import { cn } from '../../lib/utils';
 
-export const InputOTP = React.forwardRef<
-  React.ElementRef<typeof OTPInput>,
-  React.ComponentPropsWithoutRef<typeof OTPInput>
->(({ className, containerClassName, ...props }, ref) => (
-  <OTPInput
-    ref={ref}
-    containerClassName={cn('input-otp', containerClassName)}
-    className={cn('input-otp-native', className)}
-    pattern={REGEXP_ONLY_DIGITS}
-    {...props}
-  />
-));
-InputOTP.displayName = 'InputOTP';
+export function InputOTP({
+  className,
+  containerClassName,
+  ref,
+  ...props
+}: React.ComponentProps<typeof OTPInput>) {
+  return (
+    <OTPInput
+      ref={ref}
+      containerClassName={cn('input-otp', containerClassName)}
+      className={cn('input-otp-native', className)}
+      pattern={REGEXP_ONLY_DIGITS}
+      {...props}
+    />
+  );
+}
 
 export function InputOTPGroup({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('input-otp-group', className)} {...props} />;

@@ -20,10 +20,11 @@ export const Tooltip = TooltipPrimitive.Root;
 
 type TooltipTriggerProps = React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger> & {
   asChild?: boolean;
+  ref?: React.Ref<HTMLElement>;
 };
 
-export const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
-  ({ asChild, children, ...props }, ref) => (
+export function TooltipTrigger({ asChild, children, ref, ...props }: TooltipTriggerProps) {
+  return (
     <TooltipPrimitive.Trigger
       ref={ref as React.Ref<HTMLButtonElement>}
       render={asChild && React.isValidElement(children) ? children : undefined}
@@ -31,40 +32,45 @@ export const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>
     >
       {asChild ? undefined : children}
     </TooltipPrimitive.Trigger>
-  ),
-);
-TooltipTrigger.displayName = 'TooltipTrigger';
+  );
+}
 
-export type TooltipContentProps = React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Popup> &
+export type TooltipContentProps = React.ComponentProps<typeof TooltipPrimitive.Popup> &
   Pick<
-    React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Positioner>,
+    React.ComponentProps<typeof TooltipPrimitive.Positioner>,
     'align' | 'collisionPadding' | 'side' | 'sideOffset'
   >;
 
-export const TooltipContent = React.forwardRef<
-  React.ElementRef<typeof TooltipPrimitive.Popup>,
-  TooltipContentProps
->(({ align, className, side, sideOffset = 7, collisionPadding = 10, ...props }, ref) => (
-  <TooltipPrimitive.Portal>
-    <TooltipPrimitive.Positioner
-      align={align}
-      collisionPadding={collisionPadding}
-      side={side}
-      sideOffset={sideOffset}
-      style={{ zIndex: 'var(--reader-z-tooltip, var(--app-z-tooltip, 340))' }}
-    >
-      <TooltipPrimitive.Popup
-        className={['reader-tooltip-content', className].filter(Boolean).join(' ')}
-        ref={ref}
-        render={(popupProps, state) => (
-          <div
-            {...popupProps}
-            data-state={state.open ? (state.instant ? 'instant-open' : 'delayed-open') : 'closed'}
-          />
-        )}
-        {...props}
-      />
-    </TooltipPrimitive.Positioner>
-  </TooltipPrimitive.Portal>
-));
-TooltipContent.displayName = 'TooltipContent';
+export function TooltipContent({
+  align,
+  className,
+  ref,
+  side,
+  sideOffset = 7,
+  collisionPadding = 10,
+  ...props
+}: TooltipContentProps) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Positioner
+        align={align}
+        collisionPadding={collisionPadding}
+        side={side}
+        sideOffset={sideOffset}
+        style={{ zIndex: 'var(--reader-z-tooltip, var(--app-z-tooltip, 340))' }}
+      >
+        <TooltipPrimitive.Popup
+          className={['reader-tooltip-content', className].filter(Boolean).join(' ')}
+          ref={ref}
+          render={(popupProps, state) => (
+            <div
+              {...popupProps}
+              data-state={state.open ? (state.instant ? 'instant-open' : 'delayed-open') : 'closed'}
+            />
+          )}
+          {...props}
+        />
+      </TooltipPrimitive.Positioner>
+    </TooltipPrimitive.Portal>
+  );
+}

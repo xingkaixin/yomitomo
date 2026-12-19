@@ -6,12 +6,12 @@ export function Popover(props: React.ComponentPropsWithoutRef<typeof PopoverPrim
   return <PopoverPrimitive.Root modal={false} {...props} />;
 }
 
-type PopoverTriggerProps = React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Trigger> & {
+type PopoverTriggerProps = React.ComponentProps<typeof PopoverPrimitive.Trigger> & {
   asChild?: boolean;
 };
 
-export const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTriggerProps>(
-  ({ asChild, children, ...props }, ref) => (
+export function PopoverTrigger({ asChild, children, ref, ...props }: PopoverTriggerProps) {
+  return (
     <PopoverPrimitive.Trigger
       ref={ref}
       render={asChild && React.isValidElement(children) ? children : undefined}
@@ -19,12 +19,11 @@ export const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTrigger
     >
       {asChild ? undefined : children}
     </PopoverPrimitive.Trigger>
-  ),
-);
-PopoverTrigger.displayName = 'PopoverTrigger';
+  );
+}
 
 export type PopoverSurfaceProps = Omit<
-  React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Popup>,
+  React.ComponentProps<typeof PopoverPrimitive.Popup>,
   'style'
 > & {
   baseClassName: string;
@@ -32,29 +31,24 @@ export type PopoverSurfaceProps = Omit<
   positionerStyle?: React.CSSProperties;
   style?: React.CSSProperties;
 } & Pick<
-    React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Positioner>,
+    React.ComponentProps<typeof PopoverPrimitive.Positioner>,
     'align' | 'collisionPadding' | 'side' | 'sideOffset'
   >;
 
-export const PopoverSurface = React.forwardRef<
-  React.ElementRef<typeof PopoverPrimitive.Popup>,
-  PopoverSurfaceProps
->(
-  (
-    {
-      align,
-      baseClassName,
-      baseStyle,
-      className,
-      collisionPadding,
-      positionerStyle,
-      side,
-      sideOffset,
-      style,
-      ...props
-    },
-    ref,
-  ) => (
+export function PopoverSurface({
+  align,
+  baseClassName,
+  baseStyle,
+  className,
+  collisionPadding,
+  positionerStyle,
+  ref,
+  side,
+  sideOffset,
+  style,
+  ...props
+}: PopoverSurfaceProps) {
+  return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         align={align}
@@ -71,29 +65,26 @@ export const PopoverSurface = React.forwardRef<
         />
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
-  ),
-);
-PopoverSurface.displayName = 'PopoverSurface';
+  );
+}
 
 type PopoverContentProps = Omit<
   PopoverSurfaceProps,
   'baseClassName' | 'baseStyle' | 'positionerStyle'
 >;
 
-export const PopoverContent = React.forwardRef<
-  React.ElementRef<typeof PopoverSurface>,
-  PopoverContentProps
->((props, ref) => (
-  <PopoverSurface
-    align="center"
-    baseClassName="reader-popup-content reader-popover-content t-dropdown"
-    baseStyle={{ position: 'static' }}
-    collisionPadding={10}
-    positionerStyle={{ zIndex: 'var(--reader-z-popover, var(--app-z-popover, 160))' }}
-    ref={ref}
-    side="bottom"
-    sideOffset={8}
-    {...props}
-  />
-));
-PopoverContent.displayName = 'PopoverContent';
+export function PopoverContent({ ref, ...props }: PopoverContentProps) {
+  return (
+    <PopoverSurface
+      align="center"
+      baseClassName="reader-popup-content reader-popover-content t-dropdown"
+      baseStyle={{ position: 'static' }}
+      collisionPadding={10}
+      positionerStyle={{ zIndex: 'var(--reader-z-popover, var(--app-z-popover, 160))' }}
+      ref={ref}
+      side="bottom"
+      sideOffset={8}
+      {...props}
+    />
+  );
+}
