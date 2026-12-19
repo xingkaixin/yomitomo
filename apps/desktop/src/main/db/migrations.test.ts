@@ -397,6 +397,98 @@ ALTER TABLE app_settings ADD COLUMN bilingual_translation_target_language TEXT;
     );
     expect(ensureAdditiveSchemaColumns(database)).toEqual([]);
   });
+
+  it('backfills and keeps quick_search_fts in sync across all eight buckets', () => {
+    const database = new DatabaseSync(':memory:');
+    database.exec('PRAGMA foreign_keys = ON');
+    for (const migration of migrations) {
+      if (migration.id === '0079_quick_search_fts') break;
+      database.exec(migration.sql);
+      migration.apply?.(database);
+    }
+
+    database.exec(`
+      INSERT INTO articles (
+        id, url, canonical_url, source_type, title, byline, ebook_metadata,
+        content_hash, created_at, updated_at
+      ) VALUES (
+        'art-1', 'ebook:1', 'ebook:1', 'ebook', 'Raw Ebook Title', 'Ada Lovelace',
+        '{"displayTitle":"Display Ebook Needle"}', 'hash-1',
+        '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+      );
+      INSERT INTO collections (id, name, created_at, updated_at)
+        VALUES ('col-1', 'Collection Needle', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+      INSERT INTO weread_books (book_id, title, author, updated_at)
+        VALUES ('wb-1', 'WeRead Book Needle', 'Author Name', '2026-01-01T00:00:00.000Z');
+      INSERT INTO annotations (
+        id, article_id, anchor, author, color,
+        distillation_status, distillation_content, distillation_published_at,
+        created_at, updated_at
+      ) VALUES
+        (
+          'ann-dual', 'art-1', '{"exact":"Highlight Needle"}', 'user', 'yellow',
+          'published', 'Distillation Needle', '2026-01-02T00:00:00.000Z',
+          '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'
+        ),
+        (
+          'ann-excluded', 'art-1', '{"exact":"AI Highlight Needle"}', 'ai', 'blue',
+          'draft', 'Draft Distillation Needle', NULL,
+          '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+        );
+      INSERT INTO comments (id, annotation_id, author, content, reply_to, pending, created_at) VALUES
+        ('c-ok', 'ann-dual', 'user', 'Thought Needle', NULL, 0, '2026-01-01T00:00:00.000Z'),
+        ('c-reply', 'ann-dual', 'user', 'Reply Needle', 'c-ok', 0, '2026-01-01T00:00:00.000Z'),
+        ('c-pending', 'ann-dual', 'user', 'Pending Needle', NULL, 1, '2026-01-01T00:00:00.000Z'),
+        ('c-ai', 'ann-dual', 'ai', 'AI Thought Needle', NULL, 0, '2026-01-01T00:00:00.000Z');
+      INSERT INTO weread_highlights (bookmark_id, book_id, chapter_uid, mark_text, create_time)
+        VALUES ('wh-1', 'wb-1', 1, 'WeRead Highlight Needle', 1767225600);
+      INSERT INTO weread_thoughts (review_id, book_id, content, create_time)
+        VALUES ('wt-1', 'wb-1', 'WeRead Thought Needle', 1767225600);
+    `);
+
+    const migration = migrations.find((item) => item.id === '0079_quick_search_fts');
+    if (!migration) throw new Error('missing migration 0079_quick_search_fts');
+    expect(migration.minReaderLevel).toBeUndefined();
+    database.exec(migration.sql);
+
+    const matched = (phrase: string) =>
+      database
+        .prepare(
+          `SELECT bucket, item_id FROM quick_search_fts WHERE quick_search_fts MATCH ? ORDER BY bucket, item_id`,
+        )
+        .all(`"${phrase}"`);
+
+    expect(matched('Needle')).toEqual([
+      { bucket: 'article', item_id: 'art-1' },
+      { bucket: 'collection', item_id: 'col-1' },
+      { bucket: 'distillation', item_id: 'ann-dual' },
+      { bucket: 'highlight', item_id: 'ann-dual' },
+      { bucket: 'thought', item_id: 'c-ok' },
+      { bucket: 'weread_book', item_id: 'wb-1' },
+      { bucket: 'weread_highlight', item_id: 'wh-1' },
+      { bucket: 'weread_thought', item_id: 'wt-1' },
+    ]);
+
+    // Updating a pending comment to settled indexes it; unpublishing a distillation removes only distillation.
+    database.exec(`
+      UPDATE comments SET pending = 0 WHERE id = 'c-pending';
+      UPDATE annotations SET distillation_status = 'draft' WHERE id = 'ann-dual';
+      UPDATE articles SET ebook_metadata = '{"displayTitle":"Renamed Ebook Quartz"}' WHERE id = 'art-1';
+    `);
+    expect(matched('Pending')).toEqual([{ bucket: 'thought', item_id: 'c-pending' }]);
+    expect(matched('Distillation')).toEqual([]);
+    expect(matched('Highlight')).toEqual([
+      { bucket: 'highlight', item_id: 'ann-dual' },
+      { bucket: 'weread_highlight', item_id: 'wh-1' },
+    ]);
+    expect(matched('Quartz')).toEqual([{ bucket: 'article', item_id: 'art-1' }]);
+
+    // Deleting the article cascades to annotations and comments and clears their FTS rows.
+    database.exec("DELETE FROM articles WHERE id = 'art-1'");
+    expect(matched('Quartz')).toEqual([]);
+    expect(matched('Highlight')).toEqual([{ bucket: 'weread_highlight', item_id: 'wh-1' }]);
+    expect(matched('Thought')).toEqual([{ bucket: 'weread_thought', item_id: 'wt-1' }]);
+  });
 });
 
 function columnNames(database: DatabaseSync, table: string) {

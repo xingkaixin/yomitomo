@@ -29,7 +29,8 @@ export default function QuickSearch({
   const { data, isError, isPending } = useQuery({
     queryKey: ['library', 'quick-search', query],
     enabled: Boolean(query),
-    gcTime: 0,
+    staleTime: 10_000,
+    gcTime: 30_000,
     queryFn: async ({ signal }) => {
       await waitForSearchInput(signal);
       return getDesktopApi().library.quickSearch(query);

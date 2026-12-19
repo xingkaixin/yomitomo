@@ -1433,6 +1433,230 @@ CREATE TABLE IF NOT EXISTS chatgpt_oauth_accounts (
 ALTER TABLE chatgpt_oauth_accounts ADD COLUMN model_capabilities_json TEXT;
 `,
   },
+  {
+    id: '0079_quick_search_fts',
+    sql: `
+CREATE VIRTUAL TABLE IF NOT EXISTS quick_search_fts USING fts5(
+  bucket UNINDEXED,
+  item_id UNINDEXED,
+  search_text,
+  tokenize='trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS quick_search_articles_insert
+AFTER INSERT ON articles BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES (
+    'article',
+    new.id,
+    (case when new.source_type = 'ebook'
+      then coalesce(nullif(json_extract(new.ebook_metadata, '$.displayTitle'), ''), new.title)
+      else new.title end) || coalesce(' · ' || new.byline, '')
+  );
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_articles_update
+AFTER UPDATE OF source_type, title, byline, ebook_metadata ON articles BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'article' AND item_id = old.id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES (
+    'article',
+    new.id,
+    (case when new.source_type = 'ebook'
+      then coalesce(nullif(json_extract(new.ebook_metadata, '$.displayTitle'), ''), new.title)
+      else new.title end) || coalesce(' · ' || new.byline, '')
+  );
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_articles_delete
+AFTER DELETE ON articles BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'article' AND item_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_collections_insert
+AFTER INSERT ON collections BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('collection', new.id, new.name);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_collections_update
+AFTER UPDATE OF name ON collections BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'collection' AND item_id = old.id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('collection', new.id, new.name);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_collections_delete
+AFTER DELETE ON collections BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'collection' AND item_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_books_insert
+AFTER INSERT ON weread_books BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_book', new.book_id, new.title || coalesce(' · ' || new.author, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_books_update
+AFTER UPDATE OF title, author ON weread_books BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_book' AND item_id = old.book_id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_book', new.book_id, new.title || coalesce(' · ' || new.author, ''));
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_books_delete
+AFTER DELETE ON weread_books BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_book' AND item_id = old.book_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_highlights_insert
+AFTER INSERT ON annotations
+WHEN new.author = 'user'
+  AND coalesce(json_extract(new.anchor, '$.exact'), '') <> ''
+BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('highlight', new.id, json_extract(new.anchor, '$.exact'));
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_highlights_update
+AFTER UPDATE OF author, anchor ON annotations BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'highlight' AND item_id = old.id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  SELECT 'highlight', new.id, json_extract(new.anchor, '$.exact')
+  WHERE new.author = 'user'
+    AND coalesce(json_extract(new.anchor, '$.exact'), '') <> '';
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_distillations_insert
+AFTER INSERT ON annotations
+WHEN new.distillation_status = 'published'
+  AND coalesce(new.distillation_content, '') <> ''
+BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('distillation', new.id, new.distillation_content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_distillations_update
+AFTER UPDATE OF distillation_status, distillation_content ON annotations BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'distillation' AND item_id = old.id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  SELECT 'distillation', new.id, new.distillation_content
+  WHERE new.distillation_status = 'published'
+    AND coalesce(new.distillation_content, '') <> '';
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_annotations_delete
+AFTER DELETE ON annotations BEGIN
+  DELETE FROM quick_search_fts
+  WHERE bucket IN ('highlight', 'distillation') AND item_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_thoughts_insert
+AFTER INSERT ON comments
+WHEN new.author = 'user'
+  AND new.reply_to IS NULL
+  AND coalesce(new.pending, 0) = 0
+BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('thought', new.id, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_thoughts_update
+AFTER UPDATE OF author, reply_to, pending, content ON comments BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'thought' AND item_id = old.id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  SELECT 'thought', new.id, new.content
+  WHERE new.author = 'user'
+    AND new.reply_to IS NULL
+    AND coalesce(new.pending, 0) = 0;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_thoughts_delete
+AFTER DELETE ON comments BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'thought' AND item_id = old.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_highlights_insert
+AFTER INSERT ON weread_highlights BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_highlight', new.bookmark_id, new.mark_text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_highlights_update
+AFTER UPDATE OF mark_text ON weread_highlights BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_highlight' AND item_id = old.bookmark_id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_highlight', new.bookmark_id, new.mark_text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_highlights_delete
+AFTER DELETE ON weread_highlights BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_highlight' AND item_id = old.bookmark_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_thoughts_insert
+AFTER INSERT ON weread_thoughts BEGIN
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_thought', new.review_id, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_thoughts_update
+AFTER UPDATE OF content ON weread_thoughts BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_thought' AND item_id = old.review_id;
+  INSERT INTO quick_search_fts (bucket, item_id, search_text)
+  VALUES ('weread_thought', new.review_id, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS quick_search_weread_thoughts_delete
+AFTER DELETE ON weread_thoughts BEGIN
+  DELETE FROM quick_search_fts WHERE bucket = 'weread_thought' AND item_id = old.review_id;
+END;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT
+  'article',
+  id,
+  (case when source_type = 'ebook'
+    then coalesce(nullif(json_extract(ebook_metadata, '$.displayTitle'), ''), title)
+    else title end) || coalesce(' · ' || byline, '')
+FROM articles;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'collection', id, name
+FROM collections;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'weread_book', book_id, title || coalesce(' · ' || author, '')
+FROM weread_books;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'highlight', id, json_extract(anchor, '$.exact')
+FROM annotations
+WHERE author = 'user'
+  AND coalesce(json_extract(anchor, '$.exact'), '') <> '';
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'thought', id, content
+FROM comments
+WHERE author = 'user'
+  AND reply_to IS NULL
+  AND coalesce(pending, 0) = 0;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'distillation', id, distillation_content
+FROM annotations
+WHERE distillation_status = 'published'
+  AND coalesce(distillation_content, '') <> '';
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'weread_highlight', bookmark_id, mark_text
+FROM weread_highlights;
+
+INSERT INTO quick_search_fts (bucket, item_id, search_text)
+SELECT 'weread_thought', review_id, content
+FROM weread_thoughts;
+`,
+  },
 ];
 
 type MigrationDatabase = {
