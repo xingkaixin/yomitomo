@@ -1268,7 +1268,7 @@ button.library-import-shelf-slot.is-book:hover {
 }
 
 .library-text-import-modes button:focus-visible {
-  outline: 2px solid var(--app-interactive-focus-ring);
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
   outline-offset: 2px;
 }
 

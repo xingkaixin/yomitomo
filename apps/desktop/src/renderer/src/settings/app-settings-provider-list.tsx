@@ -6,7 +6,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
 } from '@hugeicons/core-free-icons';
-import { useId, useReducer } from 'react';
+import { useReducer } from 'react';
 import { isChatGptOAuthProvider, type LlmProvider } from '@yomitomo/shared';
 import { providerLogoMap } from './app-settings-provider-assets';
 import { useTranslation } from 'react-i18next';
@@ -96,7 +96,6 @@ function ProviderCard({
   onEdit: (provider: LlmProvider) => void;
 }) {
   const { t } = useTranslation();
-  const titleId = useId();
   const [{ confirmOpen, menuOpen }, dispatch] = useReducer(providerCardReducer, {
     confirmOpen: false,
     menuOpen: false,
@@ -127,18 +126,25 @@ function ProviderCard({
           menuOpen ? 'provider-card is-interactive is-menu-open' : 'provider-card is-interactive'
         }
       >
-        <button
-          aria-labelledby={titleId}
-          className="provider-card-trigger"
-          type="button"
-          onClick={() => onEdit(provider)}
-        />
         <header className="provider-card-header">
           <div className="provider-card-identity">
             <img className="provider-card-logo" src={logo} alt="" />
-            <ReaderTooltip align="start" content={displayName} onlyWhenTruncated>
-              <h4 id={titleId}>{displayName}</h4>
-            </ReaderTooltip>
+            <h4>
+              <ReaderTooltip
+                align="start"
+                content={displayName}
+                onlyWhenTruncated
+                truncateSelector=".provider-card-title"
+              >
+                <button
+                  className="provider-card-trigger"
+                  type="button"
+                  onClick={() => onEdit(provider)}
+                >
+                  <span className="provider-card-title">{displayName}</span>
+                </button>
+              </ReaderTooltip>
+            </h4>
           </div>
           {used ? <span className="provider-used-label">{t('settings.models.used')}</span> : null}
         </header>

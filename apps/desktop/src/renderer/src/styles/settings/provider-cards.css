@@ -58,20 +58,42 @@
   cursor: pointer;
 }
 
+.provider-card:has(.provider-card-trigger:focus-visible) {
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
+  outline-offset: 2px;
+}
+
 .provider-card-trigger {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.provider-card-trigger::after {
+  content: '';
   position: absolute;
   inset: 0;
   z-index: 1;
-  border: 0;
   border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
 }
 
 .provider-card-trigger:focus-visible {
-  outline: 2px solid var(--app-interactive-focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: none;
+}
+
+.provider-card-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .provider-card:hover {
@@ -84,7 +106,6 @@
 }
 
 .provider-card-header {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -112,11 +133,15 @@
 .provider-card-identity h4,
 .provider-create-title {
   margin: 0;
-  overflow: hidden;
+  min-width: 0;
   color: hsl(var(--foreground));
   font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
+}
+
+.provider-create-title {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -275,7 +300,7 @@
 }
 
 .provider-create-card:focus-visible {
-  outline: 2px solid var(--app-interactive-focus-ring);
+  outline: 2px solid var(--focus-ring, var(--app-interactive-focus-ring));
   outline-offset: 2px;
 }
 

@@ -15,7 +15,8 @@ import {
 } from '../reader-settings';
 import type { ReaderSettings } from '../reader-types';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
-import { Radio, RadioGroup } from '../components/ui/radio-group';
+import { Radio } from '@base-ui/react/radio';
+import { RadioGroup } from '@base-ui/react/radio-group';
 import { ReaderTooltip } from '../shared/reader-component-primitives';
 
 export type ReaderAnnotationLineControl = {
@@ -141,7 +142,7 @@ export function ReaderToolbarAppearancePopover({
               {readerBackgroundOptions
                 .filter((paper) => paper.tone === tone)
                 .map((paper) => (
-                  <Radio
+                  <Radio.Root
                     aria-label={paperName(paper.label)}
                     className="reader-appearance-paper"
                     key={paper.value}
@@ -149,7 +150,7 @@ export function ReaderToolbarAppearancePopover({
                     value={paper.value}
                   >
                     文
-                  </Radio>
+                  </Radio.Root>
                 ))}
             </RadioGroup>
           </div>
@@ -199,7 +200,7 @@ function ReaderLineColorSection({
         }}
       >
         {colors.map((color, index) => (
-          <Radio
+          <Radio.Root
             aria-label={`${label} ${index + 1}`}
             className="reader-appearance-line"
             key={color}

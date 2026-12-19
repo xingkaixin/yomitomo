@@ -18,7 +18,7 @@ import {
 import { acceptTextImportFiles, readTextImportFiles } from './text-import-batch';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogOverlay, DialogPortal } from '../components/ui/dialog';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '../components/ui/tabs';
+import { Tabs } from '@base-ui/react/tabs';
 import { getDesktopApi } from '../shell/app-desktop-api';
 
 type TextImportMode = 'paste' | 'upload';
@@ -308,7 +308,7 @@ export function TextImportDialog({
                 ))}
               </div>
             ) : (
-              <Tabs
+              <Tabs.Root
                 className="library-text-import-input"
                 value={mode}
                 onValueChange={(nextMode) => {
@@ -317,18 +317,18 @@ export function TextImportDialog({
                   }
                 }}
               >
-                <TabsList activateOnFocus className="library-text-import-modes">
-                  <TabsTab value="paste">
+                <Tabs.List activateOnFocus className="library-text-import-modes">
+                  <Tabs.Tab value="paste">
                     <HugeiconsIcon icon={ClipboardTypeIcon} size={15} />
                     {t('library.import.text.modePaste')}
-                  </TabsTab>
-                  <TabsTab value="upload">
+                  </Tabs.Tab>
+                  <Tabs.Tab value="upload">
                     <HugeiconsIcon icon={Upload01Icon} size={15} />
                     {t('library.import.text.modeUpload')}
-                  </TabsTab>
-                </TabsList>
+                  </Tabs.Tab>
+                </Tabs.List>
 
-                <TabsPanel className="library-text-import-panel" value="paste">
+                <Tabs.Panel className="library-text-import-panel" value="paste">
                   <textarea
                     className="library-text-import-textarea"
                     value={pasteContent}
@@ -347,9 +347,9 @@ export function TextImportDialog({
                     />
                     {t('library.import.text.asMarkdown')}
                   </label>
-                </TabsPanel>
+                </Tabs.Panel>
 
-                <TabsPanel className="library-text-import-panel" value="upload">
+                <Tabs.Panel className="library-text-import-panel" value="upload">
                   <label
                     className={['library-ebook-dropzone', dragging ? 'is-dragging' : '']
                       .filter(Boolean)
@@ -392,8 +392,8 @@ export function TextImportDialog({
                       <em>{t('library.import.text.dropHint')}</em>
                     </span>
                   </label>
-                </TabsPanel>
-              </Tabs>
+                </Tabs.Panel>
+              </Tabs.Root>
             )}
 
             {errors.length > 0 ? (
