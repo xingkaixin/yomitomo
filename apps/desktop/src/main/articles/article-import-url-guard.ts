@@ -1,7 +1,6 @@
-import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
-export function isAllowedRenderedImportUrlSync(rawUrl: string): boolean {
+export function isAllowedRenderedImportUrl(rawUrl: string): boolean {
   const url = parseRenderedImportUrl(rawUrl);
   if (!url) return false;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
@@ -15,22 +14,20 @@ export function isAllowedRenderedImportUrlSync(rawUrl: string): boolean {
   return true;
 }
 
-export async function isAllowedRenderedImportUrl(rawUrl: string): Promise<boolean> {
-  if (!isAllowedRenderedImportUrlSync(rawUrl)) return false;
-
-  const url = parseRenderedImportUrl(rawUrl);
-  if (!url) return false;
-
-  const hostname = normalizeHostname(url.hostname);
-  if (isIP(hostname) !== 0) return true;
-
-  try {
-    const addresses = await lookup(hostname, { all: true, verbatim: true });
-    if (addresses.length === 0) return false;
-    return addresses.every((entry) => !isBlockedRenderedImportIp(entry.address));
-  } catch {
-    return false;
+export function isAllowedRenderedImportSubresourceUrl(
+  rawUrl: string,
+  resourceType?: string,
+): boolean {
+  if (rawUrl === 'about:blank') return true;
+  if (
+    resourceType &&
+    resourceType !== 'mainFrame' &&
+    resourceType !== 'subFrame' &&
+    (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:'))
+  ) {
+    return true;
   }
+  return isAllowedRenderedImportUrl(rawUrl);
 }
 
 export function isBlockedRenderedImportIp(rawAddress: string): boolean {
@@ -87,7 +84,6 @@ function parseIpv4Octets(address: string): [number, number, number, number] | nu
 function isBlockedIpv4Octets([a, b]: [number, number, number, number]): boolean {
   if (a === 0) return true; // 0.0.0.0/8 (unspecified / this network)
   if (a === 10) return true; // 10.0.0.0/8 (RFC 1918)
-  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (RFC 6598 CGNAT)
   if (a === 127) return true; // 127.0.0.0/8 (loopback)
   if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / cloud metadata)
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC 1918)

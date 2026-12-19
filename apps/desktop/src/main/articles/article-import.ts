@@ -22,8 +22,8 @@ import {
   readArticleImportResponseBytes,
 } from './article-import-response';
 import {
+  isAllowedRenderedImportSubresourceUrl,
   isAllowedRenderedImportUrl,
-  isAllowedRenderedImportUrlSync,
 } from './article-import-url-guard';
 import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 
@@ -304,10 +304,9 @@ async function loadRenderedArticleHtml(
   signal: AbortSignal,
 ): Promise<ArticleHtml> {
   throwIfArticleImportCanceled(signal);
-  if (!(await isAllowedRenderedImportUrl(url))) {
+  if (!isAllowedRenderedImportUrl(url)) {
     throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
   }
-  throwIfArticleImportCanceled(signal);
 
   const importId = createArticleImportId();
   const webPreferences = createArticleImportWebPreferences(importId);
@@ -339,10 +338,9 @@ async function loadRenderedArticleHtml(
     const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
     const finalUrl = typeof page.url === 'string' && page.url ? page.url : url;
-    if (!(await isAllowedRenderedImportUrl(finalUrl))) {
+    if (!isAllowedRenderedImportUrl(finalUrl)) {
       throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
     }
-    throwIfArticleImportCanceled(signal);
     if (typeof page.html !== 'string' || !page.html.trim()) {
       throw new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY');
     }
@@ -367,6 +365,7 @@ async function loadRenderedArticleHtml(
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timeout);
+    importSession.webRequest.onBeforeRequest(null);
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
     await clearArticleImportSession(importSession, importId);
   }
@@ -394,26 +393,17 @@ function denyArticleImportPageCapabilities(webContents: WebContents) {
   webContents.session.setPermissionCheckHandler(() => false);
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   webContents.on('will-navigate', (event, url) => {
-    if (isAllowedRenderedImportUrlSync(url || event.url)) return;
+    if (isAllowedRenderedImportUrl(url || event.url)) return;
     event.preventDefault();
   });
   webContents.on('will-redirect', (event, url) => {
-    if (isAllowedRenderedImportUrlSync(url || event.url)) return;
+    if (isAllowedRenderedImportUrl(url || event.url)) return;
     event.preventDefault();
   });
   webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    if (details.url === 'about:blank') {
-      callback({ cancel: false });
-      return;
-    }
-    if (!isAllowedRenderedImportUrlSync(details.url)) {
-      callback({ cancel: true });
-      return;
-    }
-    void isAllowedRenderedImportUrl(details.url).then(
-      (allowed) => callback({ cancel: !allowed }),
-      () => callback({ cancel: true }),
-    );
+    callback({
+      cancel: !isAllowedRenderedImportSubresourceUrl(details.url, details.resourceType),
+    });
   });
 }
 
