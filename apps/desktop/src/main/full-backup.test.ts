@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import {
-  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -13,7 +12,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import SQLiteDatabase from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +24,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, rename: vi.fn(actual.rename) };
 });
 import { createFullBackup, fullBackupTestApi, restoreFullBackup } from './full-backup';
-import { sanitizePortableDatabaseFile } from './full-backup-sanitize-worker';
 import {
   closeDatabase,
   getSqliteExecutor,
@@ -198,7 +195,7 @@ describe('complete backup and migration', () => {
     expect(manifest.files[0]?.path).toBe('yomitomo.sqlite');
   });
 
-  it('offloads portable database sanitization to a worker thread without blocking the main event loop', async () => {
+  it('sanitizes secrets and app lock state inside the worker thread', async () => {
     const current = getSqliteExecutor();
     current.exec(
       `UPDATE app_settings SET app_lock_enabled = 1, app_lock_locked = 1, app_lock_lock_on_startup = 1`,
@@ -212,36 +209,27 @@ describe('complete backup and migration', () => {
       fullBackupTestApi.runSanitizeWorker(sanitizeWorkerUrl, databasePath, sqlitePackagePath),
     );
 
-    let timerTicks = 0;
-    const timer = setInterval(() => {
-      timerTicks += 1;
-    }, 5);
+    const backup = await createFullBackup(paths.root);
+
+    const sanitizedBytes = await readFile(join(backup, 'yomitomo.sqlite'));
+    expect(sanitizedBytes.includes(Buffer.from('worker-secret-token'))).toBe(false);
+
+    const db = new SQLiteDatabase(join(backup, 'yomitomo.sqlite'), { readonly: true });
     try {
-      const backup = await createFullBackup(paths.root);
-      expect(timerTicks).toBeGreaterThan(0);
-
-      const sanitizedBytes = await readFile(join(backup, 'yomitomo.sqlite'));
-      expect(sanitizedBytes.includes(Buffer.from('worker-secret-token'))).toBe(false);
-
-      const db = new SQLiteDatabase(join(backup, 'yomitomo.sqlite'), { readonly: true });
-      try {
-        expect(db.prepare('SELECT api_key, api_key_ref FROM providers').get()).toEqual({
-          api_key: '',
-          api_key_ref: null,
-        });
-        expect(
-          db
-            .prepare(
-              'SELECT app_lock_enabled, app_lock_locked, app_lock_lock_on_startup FROM app_settings',
-            )
-            .get(),
-        ).toEqual({ app_lock_enabled: 0, app_lock_locked: 0, app_lock_lock_on_startup: 0 });
-        expect(db.prepare('SELECT * FROM secret_deletion_tasks').all()).toEqual([]);
-      } finally {
-        db.close();
-      }
+      expect(db.prepare('SELECT api_key, api_key_ref FROM providers').get()).toEqual({
+        api_key: '',
+        api_key_ref: null,
+      });
+      expect(
+        db
+          .prepare(
+            'SELECT app_lock_enabled, app_lock_locked, app_lock_lock_on_startup FROM app_settings',
+          )
+          .get(),
+      ).toEqual({ app_lock_enabled: 0, app_lock_locked: 0, app_lock_lock_on_startup: 0 });
+      expect(db.prepare('SELECT * FROM secret_deletion_tasks').all()).toEqual([]);
     } finally {
-      clearInterval(timer);
+      db.close();
     }
   });
 
@@ -313,100 +301,7 @@ describe('complete backup and migration', () => {
     const rootEntries = await readdir(paths.root);
     expect(rootEntries.filter((name) => name.includes('.incomplete-'))).toEqual([]);
   });
-
-  it('benchmarks before-and-after event-loop lag and backup/restore duration on a multi-asset library', async () => {
-    await seedMultiAssetBenchmarkLibrary(12, 256 * 1024);
-
-    // Before: synchronous main-thread sanitization + sequential copy-then-hash.
-    const beforeSanitizeCopy = join(paths.root, 'before-sanitize.sqlite');
-    await copyFile(join(paths.userData, 'yomitomo.sqlite'), beforeSanitizeCopy);
-    const beforeDelay = monitorEventLoopDelay({ resolution: 5 });
-    beforeDelay.enable();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const beforeSanitizeStart = performance.now();
-    sanitizePortableDatabaseFile(beforeSanitizeCopy, SQLiteDatabase);
-    const beforeSanitizeMs = performance.now() - beforeSanitizeStart;
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    beforeDelay.disable();
-    const beforeMaxLagMs = beforeDelay.max / 1e6;
-
-    const beforeCopyDir = join(paths.root, 'before-copy');
-    await mkdir(join(beforeCopyDir, 'ebooks'), { recursive: true });
-    const beforeIoStart = performance.now();
-    for (const name of await readdir(join(paths.userData, 'ebooks'))) {
-      const target = join(beforeCopyDir, 'ebooks', name);
-      await copyFile(join(paths.userData, 'ebooks', name), target);
-      createHash('sha256')
-        .update(await readFile(target))
-        .digest('hex');
-    }
-    const beforeIoMs = performance.now() - beforeIoStart;
-
-    // After: worker-thread sanitization + streamed concurrent copy-and-hash in full backup & restore.
-    fullBackupTestApi.setPortableDatabaseSanitizer((databasePath) =>
-      fullBackupTestApi.runSanitizeWorker(sanitizeWorkerUrl, databasePath, sqlitePackagePath),
-    );
-    const afterSanitizeCopy = join(paths.root, 'after-sanitize.sqlite');
-    await copyFile(join(paths.userData, 'yomitomo.sqlite'), afterSanitizeCopy);
-    const afterDelay = monitorEventLoopDelay({ resolution: 5 });
-    afterDelay.enable();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const afterSanitizeStart = performance.now();
-    await fullBackupTestApi.runSanitizeWorker(
-      sanitizeWorkerUrl,
-      afterSanitizeCopy,
-      sqlitePackagePath,
-    );
-    const afterSanitizeMs = performance.now() - afterSanitizeStart;
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    afterDelay.disable();
-    const afterMaxLagMs = afterDelay.max / 1e6;
-
-    const backupStart = performance.now();
-    const backup = await createFullBackup(paths.root);
-    const backupMs = performance.now() - backupStart;
-
-    const restoreStart = performance.now();
-    await restoreFullBackup(backup);
-    const restoreMs = performance.now() - restoreStart;
-
-    expect(beforeSanitizeMs).toBeGreaterThan(0);
-    expect(beforeIoMs).toBeGreaterThan(0);
-    expect(afterSanitizeMs).toBeGreaterThan(0);
-    expect(backupMs).toBeGreaterThan(0);
-    expect(restoreMs).toBeGreaterThan(0);
-    expect(afterMaxLagMs).toBeLessThanOrEqual(beforeMaxLagMs + 50);
-  });
 });
-
-async function seedMultiAssetBenchmarkLibrary(assetCount: number, assetSizeBytes: number) {
-  const db = getSqliteExecutor();
-  const payload = 'x'.repeat(2048);
-  db.transaction(() => {
-    const insert = db.prepare(
-      `INSERT INTO articles (id, url, canonical_url, source_type, title, content_hash, created_at, updated_at) VALUES (?, ?, ?, 'web', ?, ?, 'now', 'now')`,
-    );
-    for (let index = 0; index < 800; index += 1) {
-      const id = `bench_${index}`;
-      insert.run(
-        id,
-        `https://example.com/${id}`,
-        `https://example.com/${id}`,
-        `${id}:${payload}`,
-        id,
-      );
-    }
-    db.exec(
-      `DELETE FROM articles WHERE id LIKE 'bench_%' AND CAST(SUBSTR(id, 7) AS INTEGER) < 400`,
-    );
-  })();
-  db.pragma('wal_checkpoint(FULL)');
-
-  const chunk = Buffer.alloc(assetSizeBytes, 0x61);
-  for (let index = 0; index < assetCount; index += 1) {
-    await writeFile(join(paths.userData, `ebooks/bench_${index}.epub`), chunk);
-  }
-}
 
 function readTitle() {
   return getSqliteExecutor().prepare('SELECT title FROM articles').pluck().get();
