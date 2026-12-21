@@ -8,6 +8,9 @@ import {
   createTranslationTextAnchor,
   extractBilingualTranslationBlocks,
   extractWebArticleTranslationBlocks,
+  invalidateBilingualTranslationCache,
+  patchBilingualTranslation,
+  patchBilingualTranslationBlockIndicator,
   rangeIntersectsBilingualTranslation,
   rangeForTranslationTextAnchor,
   sourceTextContent,
@@ -159,5 +162,178 @@ describe('article bilingual translation', () => {
 
     const resolvedRange = rangeForTranslationTextAnchor(container, anchor!);
     expect(resolvedRange?.toString()).toBe('这一段应该被翻');
+  });
+
+  it('patches a single streamed segment in place without replacing untouched sibling nodes', () => {
+    const root = document.createElement('article');
+    root.innerHTML = [
+      '<p>First paragraph that should be translated in place.</p>',
+      '<p>Second paragraph that should remain untouched during streaming.</p>',
+      '<p>Third paragraph that will finish last.</p>',
+    ].join('');
+    const blocks = extractBilingualTranslationBlocks(root);
+    expect(blocks).toHaveLength(3);
+
+    const baseTranslation: ArticleTranslation = {
+      id: 'translation_stream',
+      articleId: 'article_1',
+      sourceId: 'article',
+      sourceContentHash: 'hash',
+      targetLanguage: '简体中文',
+      promptVersion: 1,
+      status: 'translating',
+      segments: blocks.map((block, index) => ({
+        id: `segment_${index}`,
+        translationId: 'translation_stream',
+        sourceBlockId: block.id,
+        sourceTextHash: block.textHash,
+        sourceText: block.text,
+        translatedText: index === 1 ? '第二段已经完成的译文。' : undefined,
+        status: index === 1 ? 'ready' : 'translating',
+        order: block.order,
+        createdAt: '2026-06-14T00:00:00.000Z',
+        updatedAt: '2026-06-14T00:00:00.000Z',
+      })),
+      createdAt: '2026-06-14T00:00:00.000Z',
+      updatedAt: '2026-06-14T00:00:00.000Z',
+    };
+
+    expect(patchBilingualTranslation(root, baseTranslation)).toBe(true);
+    const sourceNodesBefore = Array.from(root.querySelectorAll('p'));
+    const translationNodesBefore = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-reader-translation]'),
+    );
+    expect(translationNodesBefore).toHaveLength(3);
+
+    // Stream an update for only the first segment.
+    const nextSegments = baseTranslation.segments.slice();
+    nextSegments[0] = {
+      ...nextSegments[0],
+      status: 'ready',
+      translatedText: '第一段刚刚流式完成的译文。',
+    };
+    const nextTranslation: ArticleTranslation = {
+      ...baseTranslation,
+      segments: nextSegments,
+    };
+    expect(patchBilingualTranslation(root, nextTranslation)).toBe(true);
+    // Calling again with identical state is a no-op.
+    expect(patchBilingualTranslation(root, nextTranslation)).toBe(false);
+
+    const sourceNodesAfter = Array.from(root.querySelectorAll('p'));
+    const translationNodesAfter = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-reader-translation]'),
+    );
+    expect(sourceNodesAfter[0]).toBe(sourceNodesBefore[0]);
+    expect(sourceNodesAfter[1]).toBe(sourceNodesBefore[1]);
+    expect(sourceNodesAfter[2]).toBe(sourceNodesBefore[2]);
+    expect(translationNodesAfter[0]).toBe(translationNodesBefore[0]);
+    expect(translationNodesAfter[1]).toBe(translationNodesBefore[1]);
+    expect(translationNodesAfter[2]).toBe(translationNodesBefore[2]);
+    expect(translationNodesAfter[0]?.textContent).toBe('第一段刚刚流式完成的译文。');
+    expect(translationNodesAfter[1]?.textContent).toBe('第二段已经完成的译文。');
+  });
+
+  it('toggles successBlockIds and single-block indicators without replacing article body or siblings', () => {
+    const root = document.createElement('article');
+    root.innerHTML = [
+      '<p>First paragraph that should flash a success indicator.</p>',
+      '<p>Second paragraph that stays completely untouched.</p>',
+    ].join('');
+    const blocks = extractBilingualTranslationBlocks(root);
+    const translation: ArticleTranslation = {
+      id: 'translation_success',
+      articleId: 'article_1',
+      sourceId: 'article',
+      sourceContentHash: 'hash',
+      targetLanguage: '简体中文',
+      promptVersion: 1,
+      status: 'ready',
+      segments: blocks.map((block, index) => ({
+        id: `segment_${index}`,
+        translationId: 'translation_success',
+        sourceBlockId: block.id,
+        sourceTextHash: block.textHash,
+        sourceText: block.text,
+        translatedText: `第 ${index + 1} 段译文。`,
+        status: 'ready',
+        order: block.order,
+        createdAt: '2026-06-14T00:00:00.000Z',
+        updatedAt: '2026-06-14T00:00:00.000Z',
+      })),
+      createdAt: '2026-06-14T00:00:00.000Z',
+      updatedAt: '2026-06-14T00:00:00.000Z',
+    };
+
+    patchBilingualTranslation(root, translation, {
+      successBlockIds: new Set([blocks[0].id]),
+    });
+    const firstSource = root.querySelectorAll('p')[0];
+    const secondSource = root.querySelectorAll('p')[1];
+    const [firstTranslation, secondTranslation] = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-reader-translation]'),
+    );
+    expect(
+      firstSource?.querySelector('.reader-bilingual-translation-indicator.is-success'),
+    ).toBeTruthy();
+    expect(secondSource?.querySelector('.reader-bilingual-translation-indicator')).toBeNull();
+
+    // Clear success indicator directly on target block.
+    expect(patchBilingualTranslationBlockIndicator(root, blocks[0].id, 'ready')).toBe(true);
+    expect(firstSource?.querySelector('.reader-bilingual-translation-indicator')).toBeNull();
+    expect(root.querySelectorAll('p')[0]).toBe(firstSource);
+    expect(root.querySelectorAll('p')[1]).toBe(secondSource);
+    expect(root.querySelectorAll('[data-reader-translation]')[0]).toBe(firstTranslation);
+    expect(root.querySelectorAll('[data-reader-translation]')[1]).toBe(secondTranslation);
+
+    // Re-enable via successBlockIds option on patchBilingualTranslation.
+    expect(
+      patchBilingualTranslation(root, translation, {
+        successBlockIds: new Set([blocks[1].id]),
+      }),
+    ).toBe(true);
+    expect(
+      secondSource?.querySelector('.reader-bilingual-translation-indicator.is-success'),
+    ).toBeTruthy();
+    expect(root.querySelectorAll('[data-reader-translation]')[0]).toBe(firstTranslation);
+    expect(root.querySelectorAll('[data-reader-translation]')[1]).toBe(secondTranslation);
+  });
+
+  it('drops stale cached state after external innerHTML replacement without false positives', () => {
+    const root = document.createElement('article');
+    root.innerHTML = '<p>Original paragraph to translate before replacement.</p>';
+    const blocks = extractBilingualTranslationBlocks(root);
+    const translation: ArticleTranslation = {
+      id: 'translation_replace',
+      articleId: 'article_1',
+      sourceId: 'article',
+      sourceContentHash: 'hash',
+      targetLanguage: '简体中文',
+      promptVersion: 1,
+      status: 'ready',
+      segments: [
+        {
+          id: 'segment_0',
+          translationId: 'translation_replace',
+          sourceBlockId: blocks[0].id,
+          sourceTextHash: blocks[0].textHash,
+          sourceText: blocks[0].text,
+          translatedText: '已翻译内容。',
+          status: 'ready',
+          order: blocks[0].order,
+          createdAt: '2026-06-14T00:00:00.000Z',
+          updatedAt: '2026-06-14T00:00:00.000Z',
+        },
+      ],
+      createdAt: '2026-06-14T00:00:00.000Z',
+      updatedAt: '2026-06-14T00:00:00.000Z',
+    };
+
+    expect(patchBilingualTranslation(root, translation)).toBe(true);
+    root.innerHTML = '<p>Fresh replacement paragraph with no translation nodes.</p>';
+
+    expect(clearBilingualTranslation(root)).toBe(false);
+    invalidateBilingualTranslationCache(root);
+    expect(patchBilingualTranslation(root, translation)).toBe(false);
   });
 });

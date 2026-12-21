@@ -196,6 +196,10 @@ export function useWebReaderBoxes({
     if (marker) measureRef.current?.(true);
   }, []);
 
+  const scheduleRemeasure = useCallback(() => {
+    measureRef.current?.(true);
+  }, []);
+
   return {
     boxes: result.boxes,
     // Rendered after the reader surface so the article and canvas exist when the markers mount.
@@ -203,6 +207,7 @@ export function useWebReaderBoxes({
       createElement('span', { hidden: true, key: contentKey, ref: attachContent }),
       createElement('span', { hidden: true, key: annotationLayoutKey, ref: remeasure }),
     ],
+    scheduleRemeasure,
     text: result.text,
     tocItems: result.tocItems,
   };

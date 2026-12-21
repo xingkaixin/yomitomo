@@ -1,13 +1,16 @@
-import { useCallback, useMemo, useReducer, useRef, type RefObject } from 'react';
+import { useCallback, useMemo, useRef, type RefObject } from 'react';
 import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { useTranslation } from 'react-i18next';
 import type { Annotation, ArticleRecord, ArticleTranslation } from '@yomitomo/shared';
 import {
-  articleHtmlWithBilingualTranslation,
+  clearBilingualTranslation,
   extractWebArticleTranslationBlocks,
   getArticleSelection,
+  invalidateBilingualTranslationCache,
   isRangeInsideArticle,
+  patchBilingualTranslation,
+  patchBilingualTranslationBlockIndicator,
   scrollReaderSurfaceToRect,
 } from '@yomitomo/core';
 import { appToast } from '../../shell/app-toast';
@@ -24,53 +27,30 @@ const translationSelectionToastThrottleMs = 2000;
 const translationSuccessFeedbackDurationMs = 2000;
 const emptyTranslationSuccessBlockIds = new Set<string>();
 
-type WebArticleHtmlState = {
-  frozen: boolean;
-  // The latest html, shown once a selection gesture no longer freezes the article.
-  latestHtml: string;
-  shownHtml: string;
-  successBlockIds: ReadonlySet<string>;
+type WebTranslationPatchRequest = {
+  contentHtml: string;
+  retryLabel: string;
+  style: string;
+  translation: ArticleTranslation | null;
+  visible: boolean;
 };
 
-type WebArticleHtmlEvent =
-  | { type: 'htmlArrived'; html: string; selectionActive: boolean }
-  | { type: 'selectionFinished' }
-  | { type: 'selectionStarted' }
-  | { type: 'successFeedbackCleared'; blockIds: Iterable<string> | 'all' }
-  | { type: 'translationSegmentSucceeded'; blockId: string };
+const webTranslationPatchIds = new WeakMap<WebTranslationPatchRequest, number>();
+let nextWebTranslationPatchId = 0;
 
-function webArticleHtmlReducer(
-  state: WebArticleHtmlState,
-  event: WebArticleHtmlEvent,
-): WebArticleHtmlState {
-  switch (event.type) {
-    case 'htmlArrived': {
-      const frozen = state.frozen || event.selectionActive;
-      return {
-        ...state,
-        frozen,
-        latestHtml: event.html,
-        shownHtml: frozen ? state.shownHtml : event.html,
-      };
-    }
-    case 'selectionFinished':
-      return state.frozen ? { ...state, frozen: false, shownHtml: state.latestHtml } : state;
-    case 'selectionStarted':
-      return state.frozen ? state : { ...state, frozen: true };
-    case 'successFeedbackCleared': {
-      if (state.successBlockIds.size === 0) return state;
-      if (event.blockIds === 'all') return { ...state, successBlockIds: new Set() };
-      const successBlockIds = new Set(state.successBlockIds);
-      for (const blockId of event.blockIds) successBlockIds.delete(blockId);
-      return successBlockIds.size === state.successBlockIds.size
-        ? state
-        : { ...state, successBlockIds };
-    }
-    case 'translationSegmentSucceeded':
-      return state.successBlockIds.has(event.blockId)
-        ? state
-        : { ...state, successBlockIds: new Set(state.successBlockIds).add(event.blockId) };
+function webTranslationPatchId(request: WebTranslationPatchRequest) {
+  let id = webTranslationPatchIds.get(request);
+  if (id === undefined) {
+    nextWebTranslationPatchId += 1;
+    id = nextWebTranslationPatchId;
+    webTranslationPatchIds.set(request, id);
   }
+  return id;
+}
+
+function webTranslationRootElement(articleElement: HTMLElement | null) {
+  if (!articleElement) return null;
+  return articleElement.querySelector<HTMLElement>('.reader-article-body') ?? articleElement;
 }
 
 type UseWebBilingualTranslationInput = {
@@ -79,6 +59,7 @@ type UseWebBilingualTranslationInput = {
   articleRef: RefObject<HTMLElement | null>;
   contentHtml: string;
   deleteAnnotation: (annotationId: string) => Promise<void>;
+  onTranslationLayoutChanged?: () => void;
   scrollRef: RefObject<HTMLElement | null>;
   style: string;
   targetLanguage?: string;
@@ -90,21 +71,24 @@ export function useWebBilingualTranslation({
   articleRef,
   contentHtml,
   deleteAnnotation,
+  onTranslationLayoutChanged,
   scrollRef,
   style,
   targetLanguage,
 }: UseWebBilingualTranslationInput) {
   const { t } = useTranslation();
-  const [view, dispatch] = useReducer(webArticleHtmlReducer, contentHtml, (html) => ({
-    frozen: false,
-    latestHtml: html,
-    shownHtml: html,
-    successBlockIds: emptyTranslationSuccessBlockIds,
-  }));
+  const frozenRef = useRef(false);
+  const pendingPatchRef = useRef(false);
+  const latestPatchRef = useRef<WebTranslationPatchRequest | null>(null);
+  const lastAppliedContentHtmlRef = useRef<string | null>(null);
+  const successBlockIdsRef = useRef(new Set<string>());
   const htmlRenderFlushTimerRef = useRef<number | null>(null);
   const translationSuccessTimerRef = useRef(new Map<string, number>());
   const selectionToastAtRef = useRef(0);
   const readAnnotations = useStableCallback(() => annotations);
+  const notifyTranslationLayoutChanged = useStableCallback(() => {
+    onTranslationLayoutChanged?.();
+  });
 
   const scrollTranslationBlockIntoView = useCallback(
     (blockId: string) => {
@@ -129,20 +113,15 @@ export function useWebBilingualTranslation({
     [articleRef, scrollRef],
   );
 
-  const { successBlockIds } = view;
-  const translationSurface = useMemo<TranslationSurfaceAdapter<string>>(
+  const translationSurface = useMemo<TranslationSurfaceAdapter<WebTranslationPatchRequest>>(
     () => ({
-      applyTranslation: (translation, visible) =>
-        visible && translation
-          ? articleHtmlWithBilingualTranslation(document, contentHtml, translation, {
-              retryLabel: t('readerTranslation.common.retryTranslationSegment'),
-              style,
-              successBlockIds:
-                translation.status === 'translating'
-                  ? emptyTranslationSuccessBlockIds
-                  : successBlockIds,
-            })
-          : contentHtml,
+      applyTranslation: (translation, visible) => ({
+        contentHtml,
+        retryLabel: t('readerTranslation.common.retryTranslationSegment'),
+        style,
+        translation,
+        visible,
+      }),
       extractBlocks: () =>
         extractWebArticleTranslationBlocks(document, contentHtml).map(({ id, text }) => ({
           id,
@@ -150,7 +129,7 @@ export function useWebBilingualTranslation({
         })),
       scrollToBlock: scrollTranslationBlockIntoView,
     }),
-    [contentHtml, scrollTranslationBlockIntoView, style, successBlockIds, t],
+    [contentHtml, scrollTranslationBlockIntoView, style, t],
   );
 
   const countTranslationAnnotations = useCallback(
@@ -175,27 +154,58 @@ export function useWebBilingualTranslation({
     [countTranslationAnnotations, prepareTranslationAnnotationRemoval],
   );
 
+  const patchTargetBlockSuccessIndicator = useCallback(
+    (blockId: string, status: 'ready' | 'success') => {
+      const articleElement = articleRef.current;
+      const targetRoot = webTranslationRootElement(articleElement);
+      if (!articleElement || !targetRoot) return;
+      if (frozenRef.current || shouldFreezeWebArticleHtml(articleElement)) {
+        frozenRef.current = true;
+        pendingPatchRef.current = true;
+        return;
+      }
+      const patch = latestPatchRef.current;
+      if (!patch?.visible || !patch.translation || patch.translation.status === 'translating') {
+        return;
+      }
+      const segment = patch.translation.segments.find((item) => item.sourceBlockId === blockId);
+      if (!segment || segment.status !== 'ready') return;
+      patchBilingualTranslationBlockIndicator(targetRoot, blockId, status);
+    },
+    [articleRef],
+  );
+
   const clearTranslationSuccessFeedback = useCallback((blockIds: Iterable<string> | 'all') => {
     const timers = translationSuccessTimerRef.current;
-    for (const blockId of blockIds === 'all' ? [...timers.keys()] : blockIds) {
+    if (blockIds === 'all') {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+      successBlockIdsRef.current.clear();
+      return;
+    }
+    for (const blockId of blockIds) {
       window.clearTimeout(timers.get(blockId));
       timers.delete(blockId);
+      successBlockIdsRef.current.delete(blockId);
     }
-    dispatch({ type: 'successFeedbackCleared', blockIds });
   }, []);
 
-  const showTranslationSuccessFeedback = useCallback((blockId: string) => {
-    const timers = translationSuccessTimerRef.current;
-    window.clearTimeout(timers.get(blockId));
-    dispatch({ type: 'translationSegmentSucceeded', blockId });
-    timers.set(
-      blockId,
-      window.setTimeout(() => {
-        timers.delete(blockId);
-        dispatch({ type: 'successFeedbackCleared', blockIds: [blockId] });
-      }, translationSuccessFeedbackDurationMs),
-    );
-  }, []);
+  const showTranslationSuccessFeedback = useCallback(
+    (blockId: string) => {
+      const timers = translationSuccessTimerRef.current;
+      window.clearTimeout(timers.get(blockId));
+      successBlockIdsRef.current.add(blockId);
+      timers.set(
+        blockId,
+        window.setTimeout(() => {
+          timers.delete(blockId);
+          successBlockIdsRef.current.delete(blockId);
+          patchTargetBlockSuccessIndicator(blockId, 'ready');
+        }, translationSuccessFeedbackDurationMs),
+      );
+    },
+    [patchTargetBlockSuccessIndicator],
+  );
 
   const receiveTranslation = useCallback(
     (translation: ArticleTranslation, previous: ArticleTranslation | null) => {
@@ -225,16 +235,8 @@ export function useWebBilingualTranslation({
     targetLanguage,
     translationAnnotations,
   });
-  const nextHtml = session.surfaceOutput ?? contentHtml;
-  if (nextHtml !== view.latestHtml) {
-    // A replaced article body would drop the reader's selection, so new html waits for it.
-    dispatch({
-      type: 'htmlArrived',
-      html: nextHtml,
-      selectionActive: !view.frozen && shouldFreezeWebArticleHtml(articleRef.current),
-    });
-  }
-  const renderedHtml = view.shownHtml;
+  const patchRequest = session.surfaceOutput;
+  const readPatchRequest = useStableCallback(() => patchRequest);
   const isSelectionDisabled = session.visible && session.translationInProgress;
 
   const debugContext = useStableCallback(() => ({
@@ -242,23 +244,61 @@ export function useWebBilingualTranslation({
     hasTranslation: Boolean(session.translation),
     translationStatus: session.translation?.status ?? null,
     translationSegmentCount: session.translation?.segments.length ?? 0,
-    articleHtmlFrozen: view.frozen,
-    pendingArticleHtml: view.frozen && view.latestHtml !== view.shownHtml,
+    articleHtmlFrozen: frozenRef.current,
+    pendingArticleHtml: frozenRef.current && pendingPatchRef.current,
     translationSelectionDisabled: isSelectionDisabled,
   }));
-  const readView = useStableCallback(() => view);
-  const readTranslation = useStableCallback(() => session.translation);
 
-  const flushHtmlRendering = useCallback((reason: string) => {
-    const { latestHtml, shownHtml } = readView();
-    dispatch({ type: 'selectionFinished' });
-    if (latestHtml === shownHtml) return;
-    logReaderSelectionDebug('article-html:flush', () => ({
-      ...debugContext(),
-      reason,
-      htmlChars: latestHtml.length,
-    }));
-  }, []);
+  const applyPatchToDom = useCallback(
+    (articleElement: HTMLElement, targetRoot: HTMLElement, patch: WebTranslationPatchRequest) => {
+      if (lastAppliedContentHtmlRef.current !== patch.contentHtml) {
+        invalidateBilingualTranslationCache(targetRoot);
+        lastAppliedContentHtmlRef.current = patch.contentHtml;
+      }
+      const activeSuccessBlockIds =
+        patch.translation?.status === 'translating'
+          ? emptyTranslationSuccessBlockIds
+          : successBlockIdsRef.current;
+      const changed =
+        patch.visible && patch.translation
+          ? patchBilingualTranslation(targetRoot, patch.translation, {
+              retryLabel: patch.retryLabel,
+              style: patch.style,
+              successBlockIds: activeSuccessBlockIds,
+            })
+          : clearBilingualTranslation(targetRoot);
+      pendingPatchRef.current = false;
+      if (changed) notifyTranslationLayoutChanged();
+      logReaderSelectionDebug('article-dom:rendered', () => ({
+        ...debugContext(),
+        contentHtmlChars: patch.contentHtml.length,
+        renderedTranslationStatus: patch.translation?.status ?? null,
+        renderedTranslationSegmentCount: patch.translation?.segments.length ?? 0,
+        dom: describeArticleTranslationDom(articleElement),
+      }));
+    },
+    [debugContext, notifyTranslationLayoutChanged],
+  );
+
+  const flushHtmlRendering = useCallback(
+    (reason: string) => {
+      const hadPending = pendingPatchRef.current;
+      frozenRef.current = false;
+      if (!hadPending) return;
+      const articleElement = articleRef.current;
+      const targetRoot = webTranslationRootElement(articleElement);
+      const patch = latestPatchRef.current;
+      if (articleElement && targetRoot && patch) {
+        applyPatchToDom(articleElement, targetRoot, patch);
+      }
+      logReaderSelectionDebug('article-html:flush', () => ({
+        ...debugContext(),
+        reason,
+        htmlChars: patch?.contentHtml.length ?? 0,
+      }));
+    },
+    [applyPatchToDom, articleRef, debugContext],
+  );
 
   const finishSelection = useCallback(
     (reason: string) => {
@@ -273,36 +313,39 @@ export function useWebBilingualTranslation({
     [flushHtmlRendering],
   );
 
-  const startSelection = useCallback((reason: string) => {
-    const { frozen, shownHtml } = readView();
-    if (frozen) return;
-    dispatch({ type: 'selectionStarted' });
-    if (htmlRenderFlushTimerRef.current) {
-      window.clearTimeout(htmlRenderFlushTimerRef.current);
-      htmlRenderFlushTimerRef.current = null;
-    }
-    logReaderSelectionDebug('article-html:freeze', () => ({
-      ...debugContext(),
-      reason,
-      htmlChars: shownHtml.length,
-    }));
-  }, []);
-
-  const logArticleRendered = useCallback(
-    (marker: HTMLElement | null) => {
-      const articleElement = articleRef.current;
-      if (!marker || !articleElement) return;
-      const { shownHtml } = readView();
-      const translation = readTranslation();
-      logReaderSelectionDebug('article-dom:rendered', () => ({
+  const startSelection = useCallback(
+    (reason: string) => {
+      if (frozenRef.current) return;
+      frozenRef.current = true;
+      if (htmlRenderFlushTimerRef.current) {
+        window.clearTimeout(htmlRenderFlushTimerRef.current);
+        htmlRenderFlushTimerRef.current = null;
+      }
+      logReaderSelectionDebug('article-html:freeze', () => ({
         ...debugContext(),
-        contentHtmlChars: shownHtml.length,
-        renderedTranslationStatus: translation?.status ?? null,
-        renderedTranslationSegmentCount: translation?.segments.length ?? 0,
-        dom: describeArticleTranslationDom(articleElement),
+        reason,
+        htmlChars: latestPatchRef.current?.contentHtml.length ?? 0,
       }));
     },
-    [articleRef],
+    [debugContext],
+  );
+
+  const applyTranslationPatch = useCallback(
+    (marker: HTMLElement | null) => {
+      const patch = readPatchRequest();
+      if (!marker || !patch) return;
+      latestPatchRef.current = patch;
+      const articleElement = articleRef.current;
+      const targetRoot = webTranslationRootElement(articleElement);
+      if (!articleElement || !targetRoot) return;
+      if (frozenRef.current || shouldFreezeWebArticleHtml(articleElement)) {
+        frozenRef.current = true;
+        pendingPatchRef.current = true;
+        return;
+      }
+      applyPatchToDom(articleElement, targetRoot, patch);
+    },
+    [applyPatchToDom, articleRef],
   );
 
   useMountEffect(() => () => {
@@ -328,9 +371,10 @@ export function useWebBilingualTranslation({
       context: debugContext,
     },
     dialog: session.dialog,
-    // Rendered after the reader surface, so it logs the article body that was just committed.
-    renderedMarker: <span hidden key={renderedHtml} ref={logArticleRendered} />,
-    renderedHtml,
+    // Rendered after the reader surface, so it patches the article body that was just committed.
+    renderedMarker: patchRequest ? (
+      <span hidden key={webTranslationPatchId(patchRequest)} ref={applyTranslationPatch} />
+    ) : null,
     retryBlock: session.retryBlock,
     selection: {
       finish: finishSelection,
