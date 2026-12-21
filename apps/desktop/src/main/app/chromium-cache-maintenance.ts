@@ -5,6 +5,7 @@ import { app, session as electronSession, type Session } from 'electron';
 import { errorMessage, isRecord } from '@yomitomo/shared';
 
 const DEFAULT_THRESHOLD_BYTES = 200 * 1024 * 1024;
+const CACHE_WALK_CONCURRENCY = 24;
 const MARKER_VERSION = 1;
 const MAX_CLEANUP_ATTEMPTS = 3;
 const MARKER_PATH = ['maintenance', 'chromium-cache-maintenance.json'] as const;
@@ -64,6 +65,8 @@ type CacheFootprint = {
   failedDirectoryCount: number;
   totalBytes: number;
 };
+
+type ConcurrencyLimiter = <T>(task: () => Promise<T>) => Promise<T>;
 
 export function chromiumCacheMaintenanceMarkerPath(userDataPath = app.getPath('userData')) {
   return join(userDataPath, ...MARKER_PATH);
@@ -217,27 +220,32 @@ async function removeCacheDirectory(path: string) {
 
 async function chromiumCacheFootprint(userDataPath: string): Promise<CacheFootprint> {
   const specs = await chromiumCacheDirectorySpecs(userDataPath);
-  const directories: ChromiumCacheDirectoryReport[] = [];
-
-  for (const spec of specs) {
-    try {
-      const size = await pathSize(spec.path);
-      directories.push({
-        ...spec,
-        bytes: size.bytes,
-        exists: size.exists,
-        failed: false,
-      });
-    } catch (error) {
-      directories.push({
-        ...spec,
-        bytes: 0,
-        error: errorMessage(error),
-        exists: false,
-        failed: true,
-      });
-    }
-  }
+  const run = createConcurrencyLimiter(CACHE_WALK_CONCURRENCY);
+  const directories = await Promise.all(
+    specs.map(async (spec): Promise<ChromiumCacheDirectoryReport> => {
+      try {
+        const size = await pathSize(spec.path, run);
+        return {
+          bytes: size.bytes,
+          exists: size.exists,
+          failed: false,
+          key: spec.key,
+          path: spec.path,
+          removeOnCleanup: spec.removeOnCleanup,
+        };
+      } catch (error) {
+        return {
+          bytes: 0,
+          error: errorMessage(error),
+          exists: false,
+          failed: true,
+          key: spec.key,
+          path: spec.path,
+          removeOnCleanup: spec.removeOnCleanup,
+        };
+      }
+    }),
+  );
 
   return {
     directories,
@@ -274,10 +282,13 @@ async function chromiumCacheDirectorySpecs(userDataPath: string): Promise<CacheD
   return specs;
 }
 
-async function pathSize(path: string): Promise<{ bytes: number; exists: boolean }> {
+async function pathSize(
+  path: string,
+  run: ConcurrencyLimiter,
+): Promise<{ bytes: number; exists: boolean }> {
   let entryStat: Awaited<ReturnType<typeof lstat>>;
   try {
-    entryStat = await lstat(path);
+    entryStat = await run(() => lstat(path));
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return { bytes: 0, exists: false };
     throw error;
@@ -285,19 +296,56 @@ async function pathSize(path: string): Promise<{ bytes: number; exists: boolean 
 
   if (!entryStat.isDirectory()) return { bytes: entryStat.size, exists: true };
 
-  let bytes = 0;
-  const entries = await readdir(path, { withFileTypes: true });
+  const entries = await run(() => readdir(path, { withFileTypes: true }));
+  const childTasks: Array<Promise<number>> = [];
   for (const entry of entries) {
     const entryPath = join(path, entry.name);
     if (entry.isDirectory()) {
-      bytes += (await pathSize(entryPath)).bytes;
+      childTasks.push(pathSize(entryPath, run).then((size) => size.bytes));
       continue;
     }
     if (entry.isFile()) {
-      bytes += (await lstat(entryPath)).size;
+      childTasks.push(run(() => lstat(entryPath)).then((stat) => stat.size));
     }
   }
+  const childBytes = await Promise.all(childTasks);
+  let bytes = 0;
+  for (const size of childBytes) {
+    bytes += size;
+  }
   return { bytes, exists: true };
+}
+
+function createConcurrencyLimiter(limit: number): ConcurrencyLimiter {
+  let active = 0;
+  let head = 0;
+  const queue: Array<(() => void) | undefined> = [];
+
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active < limit) {
+      active += 1;
+    } else {
+      await new Promise<void>((resolve) => {
+        queue.push(resolve);
+      });
+    }
+    try {
+      return await task();
+    } finally {
+      const next = queue[head];
+      if (next) {
+        queue[head] = undefined;
+        head += 1;
+        if (head === queue.length) {
+          queue.length = 0;
+          head = 0;
+        }
+        next();
+      } else {
+        active -= 1;
+      }
+    }
+  };
 }
 
 async function pathExists(path: string) {
