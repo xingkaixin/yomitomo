@@ -306,6 +306,11 @@ describe('LibraryHome multi-select and bulk actions', () => {
     expect(mocks.onOpenArticle).not.toHaveBeenCalled();
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy();
     expect(screen.getByText('1 selected')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /More actions/i })).toBeNull();
+
+    // Clicking a dimmed collection card in select mode does not open the collection.
+    fireEvent.click(screen.getByRole('heading', { name: 'Research' }));
+    expect(mocks.onOpenArticle).not.toHaveBeenCalled();
 
     // Clicking another card body in select mode toggles selection instead of opening the reader.
     fireEvent.click(screen.getByRole('heading', { name: 'WeRead Book One' }));
@@ -332,7 +337,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
       makeArticleEntity('art_2', 'Article Two'),
       makeWeReadEntity('wr_1', 'WeRead Book One'),
     ];
-    renderLibraryHome({ entities, collections: [col] });
+    const { mocks } = renderLibraryHome({ entities, collections: [col] });
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select “Article One”' }));
     expect(screen.getByText('1 selected')).toBeTruthy();
@@ -342,6 +347,10 @@ describe('LibraryHome multi-select and bulk actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
+
+    // Deselecting all exits select mode so clicking a card opens it again.
+    fireEvent.click(screen.getByRole('heading', { name: 'Article One' }));
+    expect(mocks.onOpenArticle).toHaveBeenCalledTimes(1);
   });
 
   it('adds all selected items to an existing or newly created collection in one batch call', async () => {
@@ -356,7 +365,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
     fireEvent.click(screen.getByRole('heading', { name: 'WeRead Book One' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
 
-    const researchOption = await screen.findByRole('button', { name: 'Research' });
+    const researchOption = await screen.findByRole('checkbox', { name: 'Research' });
     fireEvent.click(researchOption);
 
     await waitFor(() => {
@@ -406,14 +415,20 @@ describe('LibraryHome multi-select and bulk actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unpin' }));
 
     await waitFor(() => {
-      expect(onSetLibraryPin).toHaveBeenCalledWith({
-        target: { kind: 'article', id: 'art_1' },
-        pinned: false,
-      });
-      expect(onSetLibraryPin).toHaveBeenCalledWith({
-        target: { kind: 'weread', id: 'wr_1' },
-        pinned: false,
-      });
+      expect(onSetLibraryPin).toHaveBeenCalledWith(
+        {
+          target: { kind: 'article', id: 'art_1' },
+          pinned: false,
+        },
+        { silent: true },
+      );
+      expect(onSetLibraryPin).toHaveBeenCalledWith(
+        {
+          target: { kind: 'weread', id: 'wr_1' },
+          pinned: false,
+        },
+        { silent: true },
+      );
     });
     expect(toastSuccess).toHaveBeenCalledWith('Unpinned 2 items');
 
@@ -468,8 +483,8 @@ describe('LibraryHome multi-select and bulk actions', () => {
     await waitFor(() => {
       expect(onDeleteArticle).toHaveBeenCalledTimes(2);
     });
-    expect(onDeleteArticle).toHaveBeenCalledWith('art_1');
-    expect(onDeleteArticle).toHaveBeenCalledWith('art_2');
+    expect(onDeleteArticle).toHaveBeenCalledWith('art_1', { silent: true });
+    expect(onDeleteArticle).toHaveBeenCalledWith('art_2', { silent: true });
     expect(toastWarning).toHaveBeenCalledWith('Deleted 1 items, 1 failed');
     await waitFor(() => {
       expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
@@ -496,14 +511,22 @@ describe('LibraryHome multi-select and bulk actions', () => {
     await waitFor(() => {
       expect(mocks.onRemoveCollectionMember).toHaveBeenCalledTimes(2);
     });
-    expect(mocks.onRemoveCollectionMember).toHaveBeenCalledWith('col_1', {
-      kind: 'article',
-      id: 'art_1',
-    });
-    expect(mocks.onRemoveCollectionMember).toHaveBeenCalledWith('col_1', {
-      kind: 'weread',
-      id: 'wr_1',
-    });
+    expect(mocks.onRemoveCollectionMember).toHaveBeenCalledWith(
+      'col_1',
+      {
+        kind: 'article',
+        id: 'art_1',
+      },
+      { silent: true },
+    );
+    expect(mocks.onRemoveCollectionMember).toHaveBeenCalledWith(
+      'col_1',
+      {
+        kind: 'weread',
+        id: 'wr_1',
+      },
+      { silent: true },
+    );
     expect(mocks.onDeleteArticle).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith('Removed 2 items from collection');
   });

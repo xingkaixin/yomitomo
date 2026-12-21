@@ -407,6 +407,10 @@ export function BulkAddToCollectionsDialog({
 
   async function addToCollection(collectionId: string) {
     if (pendingIds.has(collectionId) || memberRefs.length === 0) return;
+    if (fullCollectionIds.has(collectionId)) {
+      onClose();
+      return;
+    }
     dispatch({ type: 'toggleStarted', collectionId });
     try {
       await onAddMembers(collectionId, memberRefs);
@@ -421,7 +425,7 @@ export function BulkAddToCollectionsDialog({
     }
   }
 
-  async function createAndAdd(event: React.FormEvent<HTMLFormElement>) {
+  async function createAndAdd(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newCollectionName.trim();
     if (!name || creating || memberRefs.length === 0) return;
@@ -461,6 +465,8 @@ export function BulkAddToCollectionsDialog({
                     <button
                       key={collection.id}
                       type="button"
+                      role="checkbox"
+                      aria-checked={checked}
                       disabled={pending || creating}
                       className={
                         checked

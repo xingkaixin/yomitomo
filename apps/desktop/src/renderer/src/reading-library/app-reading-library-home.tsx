@@ -69,6 +69,7 @@ import { LibraryEntityGrid } from './app-reading-library-entity-grid';
 import { CollectionIcon } from './collection-icon';
 import { SettingsConfirmDialog } from '../settings/app-settings-confirm-dialog';
 import { appToast } from '../shell/app-toast';
+import { playAppSoundEffect } from '../sound/app-sound-effects';
 import {
   closeCollectionWithTransition,
   openCollectionWithTransition,
@@ -83,7 +84,6 @@ import {
   libraryEntityPinTarget,
   libraryItemTitle,
 } from './app-reading-library-entities';
-import { toggleCatalogSelection } from './library-catalog-selection';
 import { useLibrarySearchClearDissolve } from './app-reading-library-search-clear-dissolve';
 
 const BulkAddToCollectionsDialog = lazy(() =>
@@ -155,11 +155,14 @@ type LibraryHomeImports = {
 };
 
 type LibraryHomeItemActions = {
-  onDeleteArticle: (articleId: string) => Promise<boolean>;
+  onDeleteArticle: (articleId: string, options?: { silent?: boolean }) => Promise<boolean>;
   onOpenArticle: (article: ArticleRecord | ArticleSummaryRecord) => void;
   onOpenWeReadBook: (book: WeReadBook) => void;
   onOpenWeReadExternal: (book: WeReadBook) => void;
-  onSetLibraryPin: (input: SetLibraryPinInput) => Promise<boolean | void> | void;
+  onSetLibraryPin: (
+    input: SetLibraryPinInput,
+    options?: { silent?: boolean },
+  ) => Promise<boolean | void> | void;
   onUpdateArticleMetadata: (input: {
     articleId: string;
     title: string;
@@ -172,7 +175,11 @@ type LibraryHomeCollectionActions = {
   onRenameCollection: (collectionId: string, name: string) => Promise<void> | void;
   onDeleteCollection: (collectionId: string) => Promise<void> | void;
   onAddCollectionMembers: (collectionId: string, members: ContentRef[]) => Promise<void> | void;
-  onRemoveCollectionMember: (collectionId: string, member: ContentRef) => Promise<void> | void;
+  onRemoveCollectionMember: (
+    collectionId: string,
+    member: ContentRef,
+    options?: { silent?: boolean },
+  ) => Promise<void> | void;
 };
 
 type LibraryHomeSettingsControl = {
@@ -242,8 +249,6 @@ export function LibraryHome({
   } = weRead;
   const [
     {
-      bulkCollectionsOpen,
-      bulkDeleteConfirmOpen,
       collectionNameDialog,
       editingArticle,
       managingCollectionsItem,
@@ -327,24 +332,21 @@ export function LibraryHome({
     [pageEntities],
   );
   const selectionScopeKey = `${activeCollectionId ?? 'library'}|${searchQuery}|${selectedTypesKey}|${sort}|${statusFilter}|${page}|${pageSize}`;
-  const selectMode = selectionState.scopeKey === selectionScopeKey && selectionState.active;
-  const bulkBusy = selectionState.scopeKey === selectionScopeKey && selectionState.busy;
-  const selectedItemsMap =
-    selectionState.scopeKey === selectionScopeKey
-      ? selectionState.selectedItems
-      : EMPTY_SELECTED_ITEMS;
-  const selectedKeys = useMemo(() => new Set(selectedItemsMap.keys()), [selectedItemsMap]);
-  const pageItemByKey = useMemo(() => {
-    const map = new Map<string, LibraryCatalogItem>();
-    for (const item of selectablePageItems) {
-      map.set(contentRefKey(libraryCatalogItemRef(item)), item);
-    }
-    return map;
-  }, [selectablePageItems]);
+  const isCurrentSelectionScope = selectionState.scopeKey === selectionScopeKey;
+  const selectMode = isCurrentSelectionScope && selectionState.active;
+  const bulkBusy = isCurrentSelectionScope && selectionState.busy;
+  const bulkDialog = isCurrentSelectionScope ? selectionState.dialog : null;
+  const bulkCollectionsOpen = bulkDialog === 'collections';
+  const bulkDeleteConfirmOpen = bulkDialog === 'delete';
+  const selectedKeys = isCurrentSelectionScope ? selectionState.selectedKeys : EMPTY_SELECTED_KEYS;
   const selectedItems = useMemo(
-    () => Array.from(selectedItemsMap.entries(), ([key, item]) => pageItemByKey.get(key) ?? item),
-    [pageItemByKey, selectedItemsMap],
+    () =>
+      selectablePageItems.filter((item) =>
+        selectedKeys.has(contentRefKey(libraryCatalogItemRef(item))),
+      ),
+    [selectablePageItems, selectedKeys],
   );
+  const bulkBarVisible = selectMode && selectedItems.length > 0;
   const selectedMemberRefs = useMemo(
     () => selectedItems.map(libraryCatalogItemRef),
     [selectedItems],
@@ -451,7 +453,6 @@ export function LibraryHome({
   );
 
   const exitSelectMode = useStableCallback(() => {
-    dispatchOverlay({ type: 'bulkDialogsClosed' });
     dispatchSelection({ type: 'exited', scopeKey: selectionScopeKey });
   });
 
@@ -467,25 +468,29 @@ export function LibraryHome({
 
   const handleBulkTogglePin = async () => {
     if (selectedItems.length === 0 || bulkBusy) return;
+    const runScopeKey = selectionScopeKey;
     const nextPinned = !allSelectedPinned;
     const targets = selectedItems.filter((item) => item.pinned !== nextPinned);
     const itemsToUpdate = targets.length > 0 ? targets : selectedItems;
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: true });
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: true });
     let succeeded = 0;
     let failed = 0;
     for (const item of itemsToUpdate) {
       try {
-        const result = await onSetLibraryPin({
-          target: libraryEntityPinTarget(item),
-          pinned: nextPinned,
-        });
+        const result = await onSetLibraryPin(
+          {
+            target: libraryEntityPinTarget(item),
+            pinned: nextPinned,
+          },
+          { silent: true },
+        );
         if (result === false) failed += 1;
         else succeeded += 1;
       } catch {
         failed += 1;
       }
     }
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: false });
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: false });
     if (succeeded > 0 && failed === 0) {
       appToast.success(
         t(nextPinned ? 'library.bulk.pinnedToast' : 'library.bulk.unpinnedToast', {
@@ -508,18 +513,21 @@ export function LibraryHome({
 
   const handleBulkRemoveFromCollection = async () => {
     if (!activeCollection || selectedItems.length === 0 || bulkBusy) return;
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: true });
+    const runScopeKey = selectionScopeKey;
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: true });
     let succeeded = 0;
     let failed = 0;
     for (const item of selectedItems) {
       try {
-        await removeCollectionMember(activeCollection.id, libraryCatalogItemRef(item));
+        await removeCollectionMember(activeCollection.id, libraryCatalogItemRef(item), {
+          silent: true,
+        });
         succeeded += 1;
       } catch {
         failed += 1;
       }
     }
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: false });
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: false });
     if (succeeded > 0 && failed === 0) {
       appToast.success(t('library.bulk.removedFromCollectionToast', { count: succeeded }));
       exitSelectMode();
@@ -532,21 +540,25 @@ export function LibraryHome({
   };
 
   const handleBulkDeleteConfirm = async () => {
-    dispatchOverlay({ type: 'bulkDeleteClosed' });
+    dispatchSelection({ type: 'dialogChanged', scopeKey: selectionScopeKey, dialog: null });
     if (selectedArticles.length === 0 || bulkBusy) return;
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: true });
+    const runScopeKey = selectionScopeKey;
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: true });
     let succeeded = 0;
     let failed = 0;
     for (const item of selectedArticles) {
       try {
-        const deleted = await onDeleteArticle(item.article.id);
+        const deleted = await onDeleteArticle(item.article.id, { silent: true });
         if (deleted) succeeded += 1;
         else failed += 1;
       } catch {
         failed += 1;
       }
     }
-    dispatchSelection({ type: 'busyChanged', scopeKey: selectionScopeKey, busy: false });
+    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: false });
+    if (succeeded > 0) {
+      playAppSoundEffect('library.delete_item', settings);
+    }
     if (succeeded > 0 && failed === 0) {
       appToast.success(t('library.bulk.deletedToast', { count: succeeded }));
       exitSelectMode();
@@ -573,8 +585,12 @@ export function LibraryHome({
     if (members.length === 0) return;
     await onAddCollectionMembers(collectionId, members);
   };
-  const removeCollectionMember = async (collectionId: string, member: ContentRef) => {
-    await onRemoveCollectionMember(collectionId, member);
+  const removeCollectionMember = async (
+    collectionId: string,
+    member: ContentRef,
+    options?: { silent?: boolean },
+  ) => {
+    await onRemoveCollectionMember(collectionId, member, options);
   };
   const searchClear = useLibrarySearchClearDissolve({
     inputRef: searchInputRef,
@@ -587,9 +603,13 @@ export function LibraryHome({
 
   return (
     <section
-      className={
-        fileDrop.dragging ? 'library-home is-mixed is-file-dragging' : 'library-home is-mixed'
-      }
+      className={[
+        'library-home is-mixed',
+        fileDrop.dragging ? 'is-file-dragging' : '',
+        bulkBarVisible ? 'is-bulk-bar-open' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       aria-label={t('library.title')}
       {...fileDrop.handlers}
     >
@@ -979,7 +999,7 @@ export function LibraryHome({
           </div>
         </div>
       </div>
-      {selectMode && selectedItems.length > 0 ? (
+      {bulkBarVisible ? (
         <LibraryBulkActionBar
           allPageItemsSelected={allPageItemsSelected}
           allSelectedPinned={allSelectedPinned}
@@ -987,9 +1007,21 @@ export function LibraryHome({
           deletableCount={selectedArticles.length}
           inCollectionScope={Boolean(activeCollection)}
           selectedCount={selectedItems.length}
-          onAddToCollection={() => dispatchOverlay({ type: 'bulkCollectionsOpened' })}
+          onAddToCollection={() =>
+            dispatchSelection({
+              type: 'dialogChanged',
+              scopeKey: selectionScopeKey,
+              dialog: 'collections',
+            })
+          }
           onCancel={exitSelectMode}
-          onDelete={() => dispatchOverlay({ type: 'bulkDeleteRequested' })}
+          onDelete={() =>
+            dispatchSelection({
+              type: 'dialogChanged',
+              scopeKey: selectionScopeKey,
+              dialog: 'delete',
+            })
+          }
           onRemoveFromCollection={
             activeCollection ? () => void handleBulkRemoveFromCollection() : undefined
           }
@@ -1133,7 +1165,13 @@ export function LibraryHome({
               await addCollectionMembers(collectionId, members);
               exitSelectMode();
             }}
-            onClose={() => dispatchOverlay({ type: 'bulkCollectionsClosed' })}
+            onClose={() =>
+              dispatchSelection({
+                type: 'dialogChanged',
+                scopeKey: selectionScopeKey,
+                dialog: null,
+              })
+            }
             onCreateCollection={onCreateCollection}
           />
         </Suspense>
@@ -1151,7 +1189,9 @@ export function LibraryHome({
         }
         open={bulkDeleteConfirmOpen && selectedArticles.length > 0}
         title={t('library.bulk.deleteConfirmTitle', { count: selectedArticles.length })}
-        onCancel={() => dispatchOverlay({ type: 'bulkDeleteClosed' })}
+        onCancel={() =>
+          dispatchSelection({ type: 'dialogChanged', scopeKey: selectionScopeKey, dialog: null })
+        }
         onConfirm={() => void handleBulkDeleteConfirm()}
       />
       {importDialogs.dialogs}
@@ -1192,8 +1232,6 @@ const measureLibraryBottom = measureLibraryInset('--library-bottom-height');
 type CollectionNameDialogState = { type: 'create' } | { type: 'rename'; collection: Collection };
 
 type LibraryHomeOverlays = {
-  bulkCollectionsOpen: boolean;
-  bulkDeleteConfirmOpen: boolean;
   collectionNameDialog: CollectionNameDialogState | null;
   editingArticle: ArticleSummaryRecord | null;
   managingCollectionsItem: LibraryCatalogItem | null;
@@ -1203,11 +1241,6 @@ type LibraryHomeOverlays = {
 
 type LibraryHomeOverlayEvent =
   | { type: 'typeMenuOpenChanged'; open: boolean }
-  | { type: 'bulkCollectionsOpened' }
-  | { type: 'bulkCollectionsClosed' }
-  | { type: 'bulkDeleteRequested' }
-  | { type: 'bulkDeleteClosed' }
-  | { type: 'bulkDialogsClosed' }
   | { type: 'collectionCreateRequested' }
   | { type: 'collectionRenameRequested'; collection: Collection }
   | { type: 'collectionNameDialogClosed' }
@@ -1219,8 +1252,6 @@ type LibraryHomeOverlayEvent =
   | { type: 'itemCollectionsClosed' };
 
 const initialLibraryHomeOverlays: LibraryHomeOverlays = {
-  bulkCollectionsOpen: false,
-  bulkDeleteConfirmOpen: false,
   collectionNameDialog: null,
   editingArticle: null,
   managingCollectionsItem: null,
@@ -1235,16 +1266,6 @@ function libraryHomeOverlayReducer(
   switch (event.type) {
     case 'typeMenuOpenChanged':
       return { ...overlays, typeMenuOpen: event.open };
-    case 'bulkCollectionsOpened':
-      return { ...overlays, bulkCollectionsOpen: true };
-    case 'bulkCollectionsClosed':
-      return { ...overlays, bulkCollectionsOpen: false };
-    case 'bulkDeleteRequested':
-      return { ...overlays, bulkDeleteConfirmOpen: true };
-    case 'bulkDeleteClosed':
-      return { ...overlays, bulkDeleteConfirmOpen: false };
-    case 'bulkDialogsClosed':
-      return { ...overlays, bulkCollectionsOpen: false, bulkDeleteConfirmOpen: false };
     case 'collectionCreateRequested':
       return { ...overlays, collectionNameDialog: { type: 'create' } };
     case 'collectionRenameRequested':
@@ -1269,13 +1290,16 @@ function libraryHomeOverlayReducer(
   }
 }
 
-const EMPTY_SELECTED_ITEMS: ReadonlyMap<string, LibraryCatalogItem> = new Map();
+const EMPTY_SELECTED_KEYS: ReadonlySet<string> = new Set();
+
+type LibraryBulkDialog = 'collections' | 'delete' | null;
 
 type LibraryBulkSelectionState = {
   active: boolean;
   busy: boolean;
+  dialog: LibraryBulkDialog;
   scopeKey: string;
-  selectedItems: Map<string, LibraryCatalogItem>;
+  selectedKeys: Set<string>;
 };
 
 type LibraryBulkSelectionEvent =
@@ -1287,51 +1311,85 @@ type LibraryBulkSelectionEvent =
       items: LibraryCatalogItem[];
       selectAll: boolean;
     }
+  | { type: 'dialogChanged'; scopeKey: string; dialog: LibraryBulkDialog }
   | { type: 'busyChanged'; scopeKey: string; busy: boolean }
   | { type: 'exited'; scopeKey: string };
 
 const initialLibraryBulkSelection: LibraryBulkSelectionState = {
   active: false,
   busy: false,
+  dialog: null,
   scopeKey: '',
-  selectedItems: new Map(),
+  selectedKeys: new Set(),
 };
 
 function libraryBulkSelectionReducer(
   state: LibraryBulkSelectionState,
   event: LibraryBulkSelectionEvent,
 ): LibraryBulkSelectionState {
+  if (event.type === 'busyChanged' && state.scopeKey !== event.scopeKey) {
+    return state;
+  }
   const base: LibraryBulkSelectionState =
     state.scopeKey === event.scopeKey
       ? state
-      : { active: false, busy: false, scopeKey: event.scopeKey, selectedItems: new Map() };
+      : {
+          active: false,
+          busy: false,
+          dialog: null,
+          scopeKey: event.scopeKey,
+          selectedKeys: new Set(),
+        };
   switch (event.type) {
     case 'modeToggled':
       if (base.active) {
-        return { active: false, busy: false, scopeKey: event.scopeKey, selectedItems: new Map() };
+        return {
+          active: false,
+          busy: false,
+          dialog: null,
+          scopeKey: event.scopeKey,
+          selectedKeys: new Set(),
+        };
       }
       return { ...base, active: true };
     case 'itemToggled': {
-      const nextSelected = toggleCatalogSelection(
-        base.selectedItems,
-        libraryCatalogItemRef(event.item),
-        event.item,
-      );
-      return { ...base, active: true, selectedItems: nextSelected };
+      const key = contentRefKey(libraryCatalogItemRef(event.item));
+      const nextSelected = new Set(base.selectedKeys);
+      if (nextSelected.has(key)) nextSelected.delete(key);
+      else nextSelected.add(key);
+      return {
+        ...base,
+        active: nextSelected.size > 0,
+        dialog: nextSelected.size > 0 ? base.dialog : null,
+        selectedKeys: nextSelected,
+      };
     }
     case 'pageSelectionToggled': {
-      const nextSelected = new Map(base.selectedItems);
+      const nextSelected = new Set(base.selectedKeys);
       for (const item of event.items) {
         const key = contentRefKey(libraryCatalogItemRef(item));
-        if (event.selectAll) nextSelected.set(key, item);
+        if (event.selectAll) nextSelected.add(key);
         else nextSelected.delete(key);
       }
-      return { ...base, active: true, selectedItems: nextSelected };
+      return {
+        ...base,
+        active: nextSelected.size > 0,
+        dialog: nextSelected.size > 0 ? base.dialog : null,
+        selectedKeys: nextSelected,
+      };
     }
+    case 'dialogChanged':
+      return { ...base, dialog: event.dialog };
     case 'busyChanged':
       return { ...base, busy: event.busy };
     case 'exited':
-      return { active: false, busy: false, scopeKey: event.scopeKey, selectedItems: new Map() };
+      return {
+        active: false,
+        busy: false,
+        dialog: null,
+        scopeKey: event.scopeKey,
+        selectedKeys: new Set(),
+      };
   }
 }
 

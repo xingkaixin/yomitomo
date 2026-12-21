@@ -393,6 +393,10 @@
   opacity: 0.48;
 }
 
+.library-home.is-bulk-bar-open .library-entity-scroll {
+  padding-bottom: calc(var(--library-bottom-height) + 96px);
+}
+
 .library-bulk-action-bar {
   position: absolute;
   bottom: calc(var(--library-bottom-height, 56px) + 16px);

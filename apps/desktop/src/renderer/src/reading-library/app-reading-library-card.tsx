@@ -335,13 +335,18 @@ export function LibraryShelfItem({
   selected?: boolean;
 }) {
   const selectable = Boolean(onToggleSelect);
-  const handleCardActivate = selectMode && onToggleSelect ? onToggleSelect : onOpen;
+  const disabledInSelectMode = selectMode && !selectable;
+  const handleCardActivate = disabledInSelectMode
+    ? undefined
+    : selectMode && onToggleSelect
+      ? onToggleSelect
+      : onOpen;
   const className = [
     'library-shelf-item',
     selectable ? 'is-selectable' : '',
     selectMode ? 'is-select-mode' : '',
     selected ? 'is-selected' : '',
-    selectMode && !selectable ? 'is-unselectable' : '',
+    disabledInSelectMode ? 'is-unselectable' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -351,6 +356,8 @@ export function LibraryShelfItem({
       <button
         className="library-shelf-item-open"
         type="button"
+        disabled={disabledInSelectMode}
+        tabIndex={selectMode && selectable ? -1 : undefined}
         aria-label={selectMode && selectable && selectLabel ? selectLabel : openLabel}
         aria-pressed={selectMode && selectable ? selected : undefined}
         onClick={handleCardActivate}
@@ -375,7 +382,7 @@ export function LibraryShelfItem({
         </div>
       ) : null}
       {pin ? <div className="library-item-pin">{pin}</div> : null}
-      {actions}
+      {selectMode ? null : actions}
       <div className="library-shelf-item-cover" aria-hidden="true">
         {cover}
       </div>
