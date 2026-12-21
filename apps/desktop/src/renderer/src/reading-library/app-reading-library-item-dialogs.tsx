@@ -79,7 +79,7 @@ export function EditArticleMetadataDialog({
     submitting: false,
   });
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextTitle = title.trim();
     if (!nextTitle) {
@@ -260,7 +260,7 @@ export function ItemCollectionsDialog({
     }
   }
 
-  async function createAndAdd(event: React.FormEvent<HTMLFormElement>) {
+  async function createAndAdd(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newCollectionName.trim();
     if (!name || creating) return;

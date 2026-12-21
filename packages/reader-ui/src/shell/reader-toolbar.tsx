@@ -64,7 +64,7 @@ export type ReaderFloatingToolbarProps = {
   controls?: React.ReactNode;
   hasToc: boolean;
   search?: ReaderSearchToolbarState;
-  searchInputRef?: React.MutableRefObject<HTMLInputElement | null>;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   labels?: ReaderFloatingToolbarLabels;
   showAnnotationNavigation: boolean;
   tocOpen: boolean;
@@ -329,7 +329,7 @@ function ReaderFloatingSearchToolbar({
 }: {
   labels?: ReaderFloatingSearchToolbarLabels;
   search: ReaderSearchToolbarState;
-  searchInputRef?: React.MutableRefObject<HTMLInputElement | null>;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
 }) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const clear = useSearchClearDissolve({
