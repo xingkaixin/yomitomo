@@ -1,3 +1,5 @@
+import { Radio } from '@base-ui/react/radio';
+import { RadioGroup } from '@base-ui/react/radio-group';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Add01Icon, Cancel01Icon } from '@hugeicons/core-free-icons';
 import { useCallback, useRef } from 'react';
@@ -145,30 +147,26 @@ export function AddThoughtDialog({
                   className="annotation-discussion-add-editor"
                   accessory={
                     <div className="annotation-discussion-add-composer-accessory">
-                      <div
-                        className="annotation-discussion-add-mode"
-                        role="tablist"
+                      <RadioGroup
                         aria-label={t('discussion.addThought.mode')}
+                        className="annotation-discussion-add-mode"
+                        value={mode}
+                        onValueChange={(nextMode) => {
+                          if (nextMode === 'self' || nextMode === 'assistant') {
+                            onModeChange(nextMode);
+                          }
+                        }}
                       >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={mode === 'self'}
-                          className={mode === 'self' ? 'is-active' : ''}
-                          onClick={() => onModeChange('self')}
-                        >
+                        <Radio.Root className="annotation-discussion-add-mode-option" value="self">
                           {t('discussion.addThought.selfMode')}
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={mode === 'assistant'}
-                          className={mode === 'assistant' ? 'is-active' : ''}
-                          onClick={() => onModeChange('assistant')}
+                        </Radio.Root>
+                        <Radio.Root
+                          className="annotation-discussion-add-mode-option"
+                          value="assistant"
                         >
                           {t('discussion.addThought.assistantMode')}
-                        </button>
-                      </div>
+                        </Radio.Root>
+                      </RadioGroup>
                       {agents.length > 0 ? (
                         <div className="annotation-discussion-add-agents">
                           <AgentAvatarStack
