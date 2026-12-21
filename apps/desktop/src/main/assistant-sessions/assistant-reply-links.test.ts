@@ -1,11 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { buildEpubBookIndex } from '@yomitomo/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as core from '@yomitomo/core';
 import type { Annotation, ArticleRecord } from '@yomitomo/shared';
+import * as readableRanges from './assistant-readable-ranges';
 import {
   resolveArticleReplyLinks,
   resolveReplyLinks,
   type ReplyDiscussion,
 } from './assistant-reply-links';
+
+const { buildEpubBookIndex } = core;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const snapshot = { text: '第一段。\n\n游戏#1：搞笑版', sections: [] };
 const findDiscussion = (id: string): ReplyDiscussion | undefined => {
@@ -144,5 +151,227 @@ describe('resolveReplyLinks', () => {
 
     const reopened = resolveArticleReplyLinks(article, snapshot);
     expect(reopened.annotations[0].comments[0].content).toBe(annotation.comments[0].content);
+  });
+
+  it('clips partially visible blocks and drops whitespace-only slices', () => {
+    const partialSnapshot = { text: 'Alpha   Beta\n\nGamma   Delta', sections: [] };
+    // Range covers "  Beta" (6..12) inside b1 (0..12) and "Gamma  " (14..21) inside b2 (14..27).
+    expect(
+      resolveReplyLinks('见 b1、b2 和 b1-b2', partialSnapshot, () => undefined, [
+        { textStart: 6, textEnd: 12 },
+        { textStart: 14, textEnd: 21 },
+      ]),
+    ).toBe(
+      '见 [「Beta」](#passage:8-12)、[「Gamma」](#passage:14-19) 和 [「Beta」](#passage:8-19)',
+    );
+
+    // Range covers only the spaces between Alpha and Beta (5..8): trimmed slice is empty, so drop.
+    expect(
+      resolveReplyLinks('见 b1 和 [空白](#b1)', partialSnapshot, () => undefined, [
+        { textStart: 5, textEnd: 8 },
+      ]),
+    ).toBe('见 b1 和 空白');
+  });
+
+  it('shares one text index, uses first-match-wins discussion map, and skips user-only annotations', () => {
+    const timestamp = '2026-08-01T00:00:00.000Z';
+    const indexSpy = vi.spyOn(core, 'createArticleTextIndex');
+    const visibleRangesSpy = vi.spyOn(readableRanges, 'visibleRanges');
+
+    const userOnly: Annotation = {
+      id: 'annotation_user_only',
+      anchor: { exact: '用户划线', prefix: '', suffix: '', start: 0, end: 4 },
+      author: { kind: 'user', username: 'reader' },
+      color: '#888888',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      comments: [
+        {
+          id: 'comment_dup',
+          author: { kind: 'user', username: 'reader' },
+          content: '保持 b1 原样不改写',
+          createdAt: timestamp,
+        },
+      ],
+    };
+    const firstAgent: Annotation = {
+      id: 'annotation_1',
+      anchor: { exact: '第一段。', prefix: '', suffix: '', start: 0, end: 4 },
+      author: { kind: 'user', username: 'reader' },
+      color: '#888888',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      comments: [
+        {
+          id: 'comment_agent_1',
+          author: { kind: 'agent', agentId: 'agent_1', username: 'assistant' },
+          content: '参考 b1 和 comment_dup',
+          createdAt: timestamp,
+        },
+      ],
+    };
+    const secondAgent: Annotation = {
+      id: 'annotation_2',
+      anchor: { exact: '游戏#1：搞笑版', prefix: '', suffix: '', start: 6, end: 14 },
+      author: { kind: 'user', username: 'reader' },
+      color: '#888888',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      comments: [
+        {
+          id: 'comment_dup',
+          author: { kind: 'user', username: 'reader' },
+          content: '重复 comment id 晚于 userOnly',
+          createdAt: timestamp,
+        },
+        {
+          id: 'comment_agent_2',
+          author: { kind: 'agent', agentId: 'agent_1', username: 'assistant' },
+          content: '参考 b2、annotation_1 和 comment_dup',
+          createdAt: timestamp,
+        },
+      ],
+    };
+    const article: ArticleRecord = {
+      id: 'article-multi',
+      url: 'https://example.com/multi',
+      canonicalUrl: 'https://example.com/multi',
+      title: 'Multi',
+      sourceType: 'web',
+      contentHash: 'multi',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      annotations: [userOnly, firstAgent, secondAgent],
+    };
+
+    const resolved = resolveArticleReplyLinks(article, snapshot);
+
+    expect(resolved.annotations[0]).toBe(userOnly);
+    expect(resolved.annotations[1].comments[0].content).toBe(
+      '参考 [「第一段。」](#passage:0-4) 和 [「用户划线」](#discussion:annotation_user_only)',
+    );
+    expect(resolved.annotations[2].comments[1].content).toBe(
+      '参考 [「游戏#1：搞笑版」](#passage:6-14)、[「第一段。」](#discussion:annotation_1) 和 [「用户划线」](#discussion:annotation_user_only)',
+    );
+    expect(indexSpy).toHaveBeenCalledTimes(1);
+    expect(visibleRangesSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not build the text index when agent comments contain no block citations', () => {
+    const timestamp = '2026-08-01T00:00:00.000Z';
+    const indexSpy = vi.spyOn(core, 'createArticleTextIndex');
+    const article: ArticleRecord = {
+      id: 'article-no-blocks',
+      url: 'https://example.com/no-blocks',
+      canonicalUrl: 'https://example.com/no-blocks',
+      title: 'No Blocks',
+      sourceType: 'web',
+      contentHash: 'no-blocks',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      annotations: [
+        {
+          id: 'annotation_1',
+          anchor: { exact: '第一段。', prefix: '', suffix: '', start: 0, end: 4 },
+          author: { kind: 'user', username: 'reader' },
+          color: '#888888',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          comments: [
+            {
+              id: 'comment_1',
+              author: { kind: 'user', username: 'reader' },
+              content: '问题',
+              createdAt: timestamp,
+            },
+            {
+              id: 'comment_agent_1',
+              author: { kind: 'agent', agentId: 'agent_1', username: 'assistant' },
+              content: '只引用讨论 comment_1，不引用段落块。',
+              createdAt: timestamp,
+            },
+          ],
+        },
+      ],
+    };
+
+    const resolved = resolveArticleReplyLinks(article, snapshot);
+
+    expect(resolved.annotations[0].comments[1].content).toBe(
+      '只引用讨论 [「第一段。」](#discussion:annotation_1)，不引用段落块。',
+    );
+    expect(indexSpy).not.toHaveBeenCalled();
+  });
+
+  it('clips partially visible EPUB blocks while sharing one text index across annotations', () => {
+    const timestamp = '2026-08-01T00:00:00.000Z';
+    const indexSpy = vi.spyOn(core, 'createArticleTextIndex');
+    const epubSnapshot = { text: '第一章正文  第二章剧透', sections: [] };
+    const bookIndex = buildEpubBookIndex({
+      articleId: 'epub-partial',
+      chapters: [
+        { id: 'c1', title: 'Chapter 1', paragraphs: ['第一章正文'] },
+        { id: 'c2', title: 'Chapter 2', paragraphs: ['第二章剧透'] },
+      ],
+    });
+    const article: ArticleRecord = {
+      id: 'epub-partial',
+      url: 'local://epub-partial',
+      canonicalUrl: 'local://epub-partial',
+      title: 'EPUB Partial',
+      sourceType: 'ebook',
+      contentHash: 'epub-partial',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      ebook: {
+        metadata: { format: 'epub', fileName: 'partial.epub', fileSize: 1 },
+        chapters: [],
+        index: bookIndex,
+      },
+      annotations: [
+        {
+          id: 'annotation_c1',
+          anchor: { exact: '第一章正文', prefix: '', suffix: '', start: 0, end: 5 },
+          author: { kind: 'user', username: 'reader' },
+          color: '#888888',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          comments: [
+            {
+              id: 'comment_c1',
+              author: { kind: 'agent', agentId: 'agent_1', username: 'assistant' },
+              content: '见 b1',
+              createdAt: timestamp,
+            },
+          ],
+        },
+        {
+          id: 'annotation_c2',
+          anchor: { exact: '第二章剧透', prefix: '', suffix: '', start: 7, end: 12 },
+          author: { kind: 'user', username: 'reader' },
+          color: '#888888',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          comments: [
+            {
+              id: 'comment_c2',
+              author: { kind: 'agent', agentId: 'agent_1', username: 'assistant' },
+              content: '见 b1',
+              createdAt: timestamp,
+            },
+          ],
+        },
+      ],
+    };
+
+    const resolved = resolveArticleReplyLinks(article, epubSnapshot);
+
+    // Chapter 1 annotation sees only [0, 5) of b1 ("第一章正文"), never "第二章剧透".
+    expect(resolved.annotations[0].comments[0].content).toBe('见 [「第一章正文」](#passage:0-5)');
+    // Chapter 2 annotation sees the full b1 ("第一章正文  第二章剧透").
+    expect(resolved.annotations[1].comments[0].content).toBe(
+      '见 [「第一章正文 第二章剧透」](#passage:0-12)',
+    );
+    expect(indexSpy).toHaveBeenCalledTimes(1);
   });
 });
