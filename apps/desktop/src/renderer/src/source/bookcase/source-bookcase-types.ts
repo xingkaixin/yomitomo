@@ -17,6 +17,7 @@ type SourceBookcaseContent<TArticle extends ArticleRecord | null> = {
   agents: Agent[];
   annotations: Annotation[];
   article: TArticle;
+  collections?: string[];
   userProfile: UserProfile;
 };
 

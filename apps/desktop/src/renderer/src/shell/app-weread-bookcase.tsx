@@ -34,6 +34,7 @@ type WeReadOpenTarget = {
 
 export function WeReadBookcase({
   currentNoteKey,
+  exportCollections,
   exportSettings,
   focusNote,
   detail,
@@ -48,6 +49,7 @@ export function WeReadBookcase({
   onSync,
 }: {
   currentNoteKey: string | null;
+  exportCollections?: string[];
   exportSettings?: Pick<
     ResolvedAppSettings,
     'markdownExportFrontmatter' | 'markdownExportTemplate'
@@ -162,6 +164,7 @@ export function WeReadBookcase({
                     labels: markdownExportLabels(),
                     includeFrontmatter: exportSettings?.markdownExportFrontmatter ?? false,
                     template: exportSettings?.markdownExportTemplate,
+                    collections: exportCollections,
                   })
                 }
                 buttonClassName="weread-icon-button"

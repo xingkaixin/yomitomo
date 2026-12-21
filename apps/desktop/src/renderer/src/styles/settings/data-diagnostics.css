@@ -146,18 +146,6 @@
   word-break: break-word;
 }
 
-.bulk-export-dialog {
-  width: min(520px, calc(100vw - 32px));
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-}
-
-.bulk-export-dialog-header {
-  display: grid;
-  gap: 4px;
-}
-
 .data-primary-action.is-loading svg,
 .data-restore-action.is-loading svg,
 .data-danger-action.is-loading svg {

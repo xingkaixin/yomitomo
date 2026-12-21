@@ -1927,7 +1927,6 @@ export const enResources = {
         logCleared: 'Log file cleared.',
         bulkExport: {
           group: 'Notes export',
-          dialogTitle: 'Export notes',
           note: 'Export highlighted articles and WeRead books to a local folder as Markdown files with YAML frontmatter or as a UTF-8 CSV summary.',
           formatLabel: 'Export format',
           formatMarkdown: 'Markdown (.md)',

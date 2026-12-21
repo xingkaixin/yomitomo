@@ -1844,7 +1844,6 @@ export const zhCNResources = {
         logCleared: '日志文件已清空。',
         bulkExport: {
           group: '批量导出笔记',
-          dialogTitle: '导出笔记',
           note: '将带批注的文章与微信读书书籍一键导出到本地文件夹，支持带 YAML Frontmatter 的 Markdown 文件或 UTF-8 CSV 汇总表。',
           formatLabel: '导出格式',
           formatMarkdown: 'Markdown (.md)',

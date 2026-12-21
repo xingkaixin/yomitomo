@@ -7,15 +7,20 @@ const testRoot = '/tmp/yomitomo-bulk-export-test';
 const appDataDir = join(testRoot, 'app-data');
 const exportDir = join(testRoot, 'export-out');
 
+const { mockOpenPath, mockShowOpenDialog } = vi.hoisted(() => ({
+  mockOpenPath: vi.fn(),
+  mockShowOpenDialog: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   app: {
     getPath: () => appDataDir,
   },
   dialog: {
-    showOpenDialog: vi.fn(),
+    showOpenDialog: mockShowOpenDialog,
   },
   shell: {
-    openPath: vi.fn(),
+    openPath: mockOpenPath,
   },
 }));
 
@@ -26,8 +31,14 @@ vi.mock('./native/sqlite', async () => {
   };
 });
 
+import { desktopIpcInvokeDescriptors } from '../ipc-contract';
 import { writeArticleRows } from './articles/article-row-writes';
-import { bulkExportNotesToDirectory } from './bulk-export';
+import {
+  bulkExportNotesToDirectory,
+  bulkExportNotesWithDialog,
+  openExportDirectory,
+  resetAuthorizedExportDirectoriesForTest,
+} from './bulk-export';
 import {
   addCollectionMembersRows,
   createCollectionRows,
@@ -40,6 +51,9 @@ import './store/store-snapshot';
 
 beforeEach(async () => {
   closeDatabase();
+  resetAuthorizedExportDirectoriesForTest();
+  mockShowOpenDialog.mockReset();
+  mockOpenPath.mockReset();
   await rm(testRoot, { recursive: true, force: true });
   await mkdir(exportDir, { recursive: true });
 });
@@ -252,6 +266,7 @@ describe('bulk notes export', () => {
     const files = await readdir(exportDir);
     expect(files).toEqual(['yomitomo-notes-library.csv']);
     const csv = await readFile(join(exportDir, 'yomitomo-notes-library.csv'), 'utf8');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('article_title,author,source_url,quote,distillation,note\r\n');
     expect(csv).toContain(
       '"CSV, ""Article""",Author A,https://example.com/csv-1,"Highlight, with ""quotes""",,',
@@ -267,6 +282,49 @@ describe('bulk notes export', () => {
         scope: { kind: 'all' },
       }),
     ).rejects.toThrow('DATA_MANAGEMENT_EXPORT_DIR_NOT_WRITABLE');
+  });
+
+  it('rejects arbitrary paths in openExportDirectory and only allows dialog-selected export folders', async () => {
+    await expect(openExportDirectory(exportDir)).rejects.toThrow(
+      'DATA_MANAGEMENT_EXPORT_DIR_NOT_AUTHORIZED',
+    );
+    expect(mockOpenPath).not.toHaveBeenCalled();
+
+    mockShowOpenDialog.mockResolvedValue({
+      canceled: false,
+      filePaths: [exportDir],
+    });
+    mockOpenPath.mockResolvedValue('');
+
+    const result = await bulkExportNotesWithDialog(null, {
+      format: 'markdown',
+      scope: { kind: 'all' },
+    });
+    expect(result.canceled).toBe(false);
+
+    await openExportDirectory(exportDir);
+    expect(mockOpenPath).toHaveBeenCalledWith(exportDir);
+
+    await expect(openExportDirectory('/tmp')).rejects.toThrow(
+      'DATA_MANAGEMENT_EXPORT_DIR_NOT_AUTHORIZED',
+    );
+  });
+
+  it('marks data:bulk-export databaseIndependent so DB lease is not held across the folder picker', async () => {
+    expect(desktopIpcInvokeDescriptors['data:bulk-export']).toMatchObject({
+      databaseIndependent: true,
+    });
+
+    mockShowOpenDialog.mockResolvedValue({
+      canceled: true,
+      filePaths: [],
+    });
+
+    const result = await bulkExportNotesWithDialog(null, {
+      format: 'markdown',
+      scope: { kind: 'all' },
+    });
+    expect(result).toEqual({ canceled: true });
   });
 });
 

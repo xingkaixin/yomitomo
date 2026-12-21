@@ -143,7 +143,7 @@ export function PdfiumBookcase(props: PdfiumBookcaseProps) {
 function PdfiumArticleReader({
   annotationActions: { onArticleChange, onFocusedAnnotation, onOpenAnnotation },
   articleActions,
-  content: { agents, annotations: articleAnnotations, article, userProfile },
+  content: { agents, annotations: articleAnnotations, article, collections, userProfile },
   presentation: {
     distillationAnimation,
     messageSendShortcut,
@@ -290,6 +290,7 @@ function PdfiumArticleReader({
                           agents,
                           annotations: articleAnnotations,
                           article,
+                          collections,
                           distillationAnimation,
                           focusAnnotationId,
                           messageSendShortcut,
@@ -355,6 +356,7 @@ type PdfiumDocumentProps = {
     agents: PdfiumBookcaseProps['content']['agents'];
     annotations: PdfiumBookcaseProps['content']['annotations'];
     article: PdfArticleRecord;
+    collections: PdfiumBookcaseProps['content']['collections'];
     distillationAnimation: PdfiumBookcaseProps['presentation']['distillationAnimation'];
     focusAnnotationId: PdfiumBookcaseProps['readerControl']['focusAnnotationId'];
     messageSendShortcut: PdfiumBookcaseProps['presentation']['messageSendShortcut'];
@@ -379,6 +381,7 @@ function PdfiumDocument({ actions, document, source, toc, viewportOverlay }: Pdf
     agents,
     annotations: articleAnnotations,
     article,
+    collections,
     distillationAnimation,
     focusAnnotationId,
     messageSendShortcut,
@@ -461,6 +464,7 @@ function PdfiumDocument({ actions, document, source, toc, viewportOverlay }: Pdf
   const annotationLine = useReaderAnnotationLine(userProfile);
   const sourceReaderApp = useSourceReaderApp({
     articleActions,
+    collections,
     onOpenEvidenceSource,
     messageSendShortcut,
     selectionActionShortcuts,

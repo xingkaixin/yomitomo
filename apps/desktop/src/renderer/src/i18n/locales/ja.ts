@@ -1946,7 +1946,6 @@ export const jaResources = {
         logCleared: 'ログファイルがクリアされました。',
         bulkExport: {
           group: 'ノートの一括エクスポート',
-          dialogTitle: 'ノートをエクスポート',
           note: 'ハイライトやメモがある記事と WeRead の本を、YAML フロントマター付き Markdown または UTF-8 CSV としてローカルフォルダに一括書き出しします。',
           formatLabel: '出力形式',
           formatMarkdown: 'Markdown (.md)',

@@ -20,14 +20,6 @@ import type {
 } from '../../../ipc-contract';
 import { Button } from '../components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from '../components/ui/dialog';
-import {
   Select,
   SelectContent,
   SelectGroup,
@@ -114,11 +106,9 @@ function bulkExportControlReducer(
 
 export function BulkExportControls({
   collections,
-  defaultCollectionId,
   disabled = false,
 }: {
   collections: Collection[];
-  defaultCollectionId?: string | null;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -136,12 +126,15 @@ export function BulkExportControls({
     dispatch({ type: 'progressUpdated', event });
   });
 
-  const rawScopeValue = selectedScope ?? (defaultCollectionId || ALL_SCOPE_VALUE);
-  const effectiveScopeValue =
-    rawScopeValue !== ALL_SCOPE_VALUE &&
-    collections.some((collection) => collection.id === rawScopeValue)
-      ? rawScopeValue
-      : ALL_SCOPE_VALUE;
+  const rawScopeValue = selectedScope ?? ALL_SCOPE_VALUE;
+  const selectedCollection =
+    rawScopeValue !== ALL_SCOPE_VALUE
+      ? collections.find((collection) => collection.id === rawScopeValue)
+      : undefined;
+  const effectiveScopeValue = selectedCollection ? selectedCollection.id : ALL_SCOPE_VALUE;
+  const effectiveScopeLabel = selectedCollection
+    ? selectedCollection.name
+    : t('settings.data.bulkExport.scopeAll');
 
   async function handleExport() {
     if (disabled || busy) return;
@@ -225,7 +218,7 @@ export function BulkExportControls({
               className="bulk-export-scope-select"
               aria-label={t('settings.data.bulkExport.scopeLabel')}
             >
-              <SelectValue />
+              <SelectValue>{effectiveScopeLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent className="theme-select-content">
               <SelectGroup>
@@ -479,41 +472,15 @@ export function MarkdownTemplateSettingsGroup({
   );
 }
 
-export function BulkExportDialog({
-  collections,
-  defaultCollectionId,
-  open,
-  onOpenChange,
-}: {
-  collections: Collection[];
-  defaultCollectionId?: string | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPortal>
-        <DialogOverlay className="theme-dialog-overlay" />
-        <DialogContent className="theme-dialog-content bulk-export-dialog">
-          <div className="bulk-export-dialog-header">
-            <DialogTitle>{t('settings.data.bulkExport.dialogTitle')}</DialogTitle>
-            <DialogDescription>{t('settings.data.bulkExport.note')}</DialogDescription>
-          </div>
-          <BulkExportControls collections={collections} defaultCollectionId={defaultCollectionId} />
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
-  );
-}
-
 function bulkExportErrorMessage(error: unknown, t: ReturnType<typeof useTranslation>['t']) {
   const message = error instanceof Error ? error.message : '';
   if (message === 'DATA_MANAGEMENT_EXPORT_DIR_NOT_WRITABLE') {
     return t('settings.data.errors.exportDirNotWritable');
   }
-  if (message === 'DATA_MANAGEMENT_EXPORT_DIR_NOT_FOUND') {
+  if (
+    message === 'DATA_MANAGEMENT_EXPORT_DIR_NOT_FOUND' ||
+    message === 'DATA_MANAGEMENT_EXPORT_DIR_NOT_AUTHORIZED'
+  ) {
     return t('settings.data.errors.exportDirNotFound');
   }
   return message || t('settings.data.errorFallback');

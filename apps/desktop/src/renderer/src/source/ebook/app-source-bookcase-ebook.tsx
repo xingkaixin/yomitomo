@@ -60,7 +60,7 @@ export function EbookBookcase(props: EbookBookcaseProps) {
 function EbookReader({
   annotationActions: { onArticleChange, onFocusedAnnotation, onOpenAnnotation },
   articleActions,
-  content: { agents, annotations: articleAnnotations, article, userProfile },
+  content: { agents, annotations: articleAnnotations, article, collections, userProfile },
   presentation: {
     distillationAnimation,
     messageSendShortcut,
@@ -101,6 +101,7 @@ function EbookReader({
   };
   const sourceReaderApp = useSourceReaderApp({
     articleActions,
+    collections,
     onOpenEvidenceSource,
     beforeOpenAnnotation,
     messageSendShortcut,

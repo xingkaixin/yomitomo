@@ -467,6 +467,27 @@ export function ReadingLibrary({
     },
   } satisfies React.ComponentProps<typeof LibraryHome>;
 
+  const collectionNamesById = new Map(
+    collections.map((collection) => [collection.id, collection.name]),
+  );
+  const selectedWeReadBookCollections = selectedWeReadBook
+    ? collectionMembers
+        .filter(
+          (member) =>
+            member.member.kind === 'weread' && member.member.id === selectedWeReadBook.book.bookId,
+        )
+        .map((member) => collectionNamesById.get(member.collectionId))
+        .filter((name): name is string => Boolean(name))
+    : undefined;
+  const selectedArticleCollections = selectedArticle
+    ? collectionMembers
+        .filter(
+          (member) => member.member.kind === 'article' && member.member.id === selectedArticle.id,
+        )
+        .map((member) => collectionNamesById.get(member.collectionId))
+        .filter((name): name is string => Boolean(name))
+    : undefined;
+
   if (!selectedArticle && !selectedWeReadBook) {
     return <LibraryHome {...libraryHomeProps} />;
   }
@@ -489,6 +510,7 @@ export function ReadingLibrary({
               {selectedWeReadBook ? (
                 <WeReadBookcase
                   key={selectedWeReadBook.book.bookId}
+                  exportCollections={selectedWeReadBookCollections}
                   exportSettings={settings}
                   focusNote={navigation.model.focusNote}
                   currentNoteKey={
@@ -542,6 +564,7 @@ export function ReadingLibrary({
                     agents,
                     annotations,
                     article: selectedArticle,
+                    collections: selectedArticleCollections,
                     userProfile,
                   }}
                   presentation={{

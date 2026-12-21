@@ -58,7 +58,7 @@ export function WebSourceBookcase(props: WebSourceBookcaseProps) {
 function WebSourceReader({
   annotationActions: { onArticleChange, onFocusedAnnotation, onOpenAnnotation },
   articleActions,
-  content: { agents, annotations: articleAnnotations, article, userProfile },
+  content: { agents, annotations: articleAnnotations, article, collections, userProfile },
   presentation: {
     distillationAnimation,
     messageSendShortcut,
@@ -74,6 +74,7 @@ function WebSourceReader({
   const sourceReaderApp = useSourceReaderApp({
     articleActions,
     beforeOpenAnnotation,
+    collections,
     messageSendShortcut,
     onOpenEvidenceSource,
     settings,

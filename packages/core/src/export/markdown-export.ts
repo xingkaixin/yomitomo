@@ -205,8 +205,7 @@ type TemplateRenderContext = {
   items: TemplateAnnotationItem[];
 };
 
-const SIMPLE_TOKEN_PATTERN = /\{\{([a-z_]+)\}\}/g;
-const SECTION_BLOCK_PATTERN = /\{\{#([a-z_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g;
+const TEMPLATE_NODE_PATTERN = /\{\{#([a-z_]+)\}\}([\s\S]*?)\{\{\/\1\}\}|\{\{([a-z_]+)\}\}/g;
 
 export function renderMarkdownTemplate(template: string, context: TemplateRenderContext): string {
   const normalizedTemplate = normalizeLineEndings(template);
@@ -229,42 +228,59 @@ export function renderMarkdownTemplate(template: string, context: TemplateRender
     annotations: context.defaultAnnotationsBody,
   };
 
-  const withBlocks = normalizedTemplate.replace(
-    SECTION_BLOCK_PATTERN,
-    (_match, key: string, inner: string) => {
-      if (key === 'annotations') {
-        if (context.items.length === 0) return '';
-        const renderedItems = context.items
-          .map((item) => renderItemTemplate(inner, itemTokens(item)))
-          .map((block) => block.trim())
-          .filter(Boolean);
-        return renderedItems.join('\n\n---\n\n');
-      }
-      const value = docTokens[key];
-      if (!value) return '';
-      return replaceSimpleTokens(inner, docTokens);
-    },
-  );
-
-  const rendered = replaceSimpleTokens(withBlocks, docTokens)
+  const rendered = renderTemplateSinglePass(normalizedTemplate, docTokens, (key, inner) => {
+    if (key === 'annotations') {
+      if (context.items.length === 0) return '';
+      const renderedItems = context.items
+        .map((item) => renderItemTemplate(inner, itemTokens(item)))
+        .map((block) => block.trim())
+        .filter(Boolean);
+      return renderedItems.join('\n\n---\n\n');
+    }
+    if (!docTokens[key]) return '';
+    return renderTemplateSinglePass(inner, docTokens, (nestedKey, nestedInner) => {
+      if (nestedKey === 'annotations' || !docTokens[nestedKey]) return '';
+      return renderSimpleTokens(nestedInner, docTokens);
+    });
+  })
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   return rendered ? `${rendered}\n` : '';
 }
 
 function renderItemTemplate(template: string, tokens: Record<string, string>): string {
-  const withConditionals = template.replace(
-    SECTION_BLOCK_PATTERN,
-    (_match, key: string, inner: string) => {
-      if (!tokens[key]) return '';
-      return replaceSimpleTokens(inner, tokens);
-    },
-  );
-  return replaceSimpleTokens(withConditionals, tokens);
+  return renderTemplateSinglePass(template, tokens, (key, inner) => {
+    if (!tokens[key]) return '';
+    return renderSimpleTokens(inner, tokens);
+  });
 }
 
-function replaceSimpleTokens(template: string, tokens: Record<string, string>): string {
-  return template.replace(SIMPLE_TOKEN_PATTERN, (match, key: string) =>
+function renderTemplateSinglePass(
+  template: string,
+  tokens: Record<string, string>,
+  onBlock: (key: string, inner: string) => string,
+): string {
+  return template.replace(
+    TEMPLATE_NODE_PATTERN,
+    (
+      match,
+      blockKey: string | undefined,
+      blockInner: string | undefined,
+      tokenKey: string | undefined,
+    ) => {
+      if (blockKey !== undefined && blockInner !== undefined) {
+        return onBlock(blockKey, blockInner);
+      }
+      if (tokenKey !== undefined && Object.hasOwn(tokens, tokenKey)) {
+        return tokens[tokenKey];
+      }
+      return match;
+    },
+  );
+}
+
+function renderSimpleTokens(template: string, tokens: Record<string, string>): string {
+  return template.replace(/\{\{([a-z_]+)\}\}/g, (match, key: string) =>
     Object.hasOwn(tokens, key) ? tokens[key] : match,
   );
 }
@@ -516,14 +532,21 @@ export function formatHighlightsCsv(rows: HighlightCsvRow[]): string {
       ].join(','),
     ),
   ];
-  return `${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+const CSV_FORMULA_TRIGGER_PATTERN = /^(?:[=+\-@\t\r]|[ ]+[=+\-@])/;
+
+function neutralizeCsvFormula(value: string): string {
+  return CSV_FORMULA_TRIGGER_PATTERN.test(value) ? `'${value}` : value;
 }
 
 function escapeCsvField(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const safeValue = neutralizeCsvFormula(value);
+  if (/[",\r\n]/.test(safeValue)) {
+    return `"${safeValue.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safeValue;
 }
 
 export function formatSampleExportPreview({

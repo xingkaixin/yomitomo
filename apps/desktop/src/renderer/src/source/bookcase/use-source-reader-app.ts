@@ -156,6 +156,7 @@ function initialSourceReaderPanels(articleId: string): SourceReaderPanelsState {
 
 export type UseSourceReaderAppInput = {
   articleActions: ReaderArticleActions;
+  collections?: string[];
   onOpenEvidenceSource?: (target: ReadingEvidenceSourceTarget) => void;
   beforeOpenAnnotation?: () => void;
   messageSendShortcut?: MessageSendShortcut;
@@ -168,6 +169,7 @@ const noSubscription = () => () => undefined;
 
 export function useSourceReaderApp({
   articleActions,
+  collections,
   onOpenEvidenceSource,
   beforeOpenAnnotation,
   messageSendShortcut,
@@ -433,6 +435,7 @@ export function useSourceReaderApp({
           labels: markdownExportLabels(),
           includeFrontmatter: settings?.markdownExportFrontmatter ?? true,
           template: settings?.markdownExportTemplate,
+          collections,
         }),
       buttonClassName: 'open-article-button is-icon-only',
       disabled: session.annotations.length === 0,

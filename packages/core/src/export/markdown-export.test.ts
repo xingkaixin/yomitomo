@@ -405,6 +405,83 @@ describe('markdown export formatting', () => {
     expect(defaultRendered).toContain('> Key quote here');
   });
 
+  it('preserves literal {{...}} tokens inside user highlights, distillations, notes, and titles without second-pass mutation', () => {
+    const article: ArticleRecord = {
+      id: 'article_literal_tokens',
+      sourceType: 'web',
+      url: 'https://example.com/tokens',
+      canonicalUrl: 'https://example.com/tokens',
+      title: 'Mustache {{author}} Guide',
+      byline: 'Real Author',
+      contentHtml: '',
+      contentHash: 'hash',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+      annotations: [
+        {
+          id: 'anno_literal_1',
+          anchor: {
+            exact: 'Use {{title}} and {{comments}} and {{#author}}raw{{/author}} verbatim',
+            prefix: '',
+            suffix: '',
+            start: 0,
+            end: 69,
+          },
+          author: { kind: 'user', userId: userProfile.id, username: 'kevin', nickname: 'Kevin' },
+          color: '#f4c95d',
+          distillation: {
+            status: 'published',
+            content: 'Keep {{title}} and {{quote}} intact',
+            publishedAt: '2026-06-01T01:00:00.000Z',
+            updatedAt: '2026-06-01T01:00:00.000Z',
+          },
+          comments: [
+            {
+              id: 'c_literal_1',
+              author: {
+                kind: 'user',
+                userId: userProfile.id,
+                username: 'kevin',
+                nickname: 'Kevin',
+              },
+              content: 'Note referencing {{title}} and {{author}} and {{distillation}}',
+              createdAt: '2026-06-01T00:30:00.000Z',
+            },
+          ],
+          createdAt: '2026-06-01T00:15:00.000Z',
+          updatedAt: '2026-06-01T01:00:00.000Z',
+        },
+      ],
+    };
+
+    const customTemplate = [
+      '# {{title}}',
+      '{{#author}}By {{author}}{{/author}}',
+      '',
+      '{{#annotations}}',
+      '{{#quote}}RAW: {{quote_text}}{{/quote}}',
+      '{{#distillation}}DISTILL: {{distillation}}{{/distillation}}',
+      '{{#comments}}COMMENTS:\n{{comments}}{{/comments}}',
+      '{{/annotations}}',
+    ].join('\n');
+
+    const markdown = formatArticleNotesMarkdown({
+      article,
+      userProfile,
+      agents: [agent],
+      includeFrontmatter: false,
+      template: customTemplate,
+    });
+
+    expect(markdown).toContain('# Mustache {{author}} Guide');
+    expect(markdown).toContain('By Real Author');
+    expect(markdown).toContain(
+      'RAW: Use {{title}} and {{comments}} and {{#author}}raw{{/author}} verbatim',
+    );
+    expect(markdown).toContain('DISTILL: Keep {{title}} and {{quote}} intact');
+    expect(markdown).toContain('Note referencing {{title}} and {{author}} and {{distillation}}');
+  });
+
   it('disambiguates duplicate titles deterministically without overwriting', () => {
     const used = new Set<string>();
     const first = disambiguateMarkdownFileName('Duplicate Title', 'art_aaaa1111', used);
@@ -417,7 +494,7 @@ describe('markdown export formatting', () => {
     expect(new Set([first.toLowerCase(), second.toLowerCase(), third.toLowerCase()]).size).toBe(3);
   });
 
-  it('exports article and WeRead highlights to RFC 4180 CSV with proper quoting', () => {
+  it('exports article and WeRead highlights to UTF-8 BOM RFC 4180 CSV with formula-injection neutralization', () => {
     const article: ArticleRecord = {
       id: 'article_csv',
       sourceType: 'web',
@@ -501,13 +578,32 @@ describe('markdown export formatting', () => {
     ];
     const csv = formatHighlightsCsv(rows);
 
+    expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toBe(
-      [
+      `\uFEFF${[
         'article_title,author,source_url,quote,distillation,note',
         '"Quotes, ""Commas"" & Lines","Author, Jr.",https://example.com/csv,"Line 1\n""Quoted"", text","Summary, with comma","Kevin: Note ""here"""',
         'WeRead Book,Writer,,Book highlight,,Book thought',
         '',
-      ].join('\r\n'),
+      ].join('\r\n')}`,
+    );
+
+    const formulaCsv = formatHighlightsCsv([
+      {
+        articleTitle: "=CMD|' /C calc'!A0",
+        author: '+1+1',
+        sourceUrl: '-2+3',
+        quote: '@SUM(1+1)',
+        distillation: '\t=1+1',
+        note: '  =HYPERLINK("https://evil.example")',
+      },
+    ]);
+    expect(formulaCsv).toBe(
+      `\uFEFF${[
+        'article_title,author,source_url,quote,distillation,note',
+        `'=CMD|' /C calc'!A0,'+1+1,'-2+3,'@SUM(1+1),'\t=1+1,"'  =HYPERLINK(""https://evil.example"")"`,
+        '',
+      ].join('\r\n')}`,
     );
   });
 });

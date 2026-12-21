@@ -1,6 +1,6 @@
 import { constants as fsConstants } from 'node:fs';
 import { access, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { app, dialog, shell, type BrowserWindow, type OpenDialogOptions } from 'electron';
 import {
   disambiguateMarkdownFileName,
@@ -18,7 +18,7 @@ import type { BulkExportInput, BulkExportProgressEvent, BulkExportResult } from 
 import { readCollectionMemberRows, readCollectionRows } from './collections/collection-repository';
 import * as schema from './db/schema';
 import { listAnnotatedArticleIds, readArticleForExport } from './store/store-articles';
-import { getDatabase } from './store/store-db';
+import { getDatabase, withDatabaseLease } from './store/store-db';
 import { normalizeUser, rowToAgent, rowToSettings, rowToUser } from './store/store-normalizers';
 import { readWeReadBookDetail, readWeReadBooks } from './weread/weread-repository';
 
@@ -28,6 +28,12 @@ type BulkExportDirectoryInput = BulkExportInput & {
   targetDir: string;
   exportedAt?: string;
 };
+
+const authorizedExportDirectories = new Set<string>();
+
+export function resetAuthorizedExportDirectoriesForTest(): void {
+  authorizedExportDirectories.clear();
+}
 
 export async function bulkExportNotesWithDialog(
   parentWindow: BrowserWindow | null,
@@ -45,15 +51,24 @@ export async function bulkExportNotesWithDialog(
   const targetDir = result.filePaths[0];
   if (result.canceled || !targetDir) return { canceled: true };
 
-  return bulkExportNotesToDirectory({ ...input, targetDir }, onProgress);
+  const resolvedTargetDir = resolve(targetDir);
+  const exportResult = await withDatabaseLease(() =>
+    bulkExportNotesToDirectory({ ...input, targetDir: resolvedTargetDir }, onProgress),
+  );
+  authorizedExportDirectories.add(resolvedTargetDir);
+  return exportResult;
 }
 
 export async function openExportDirectory(directoryPath: string): Promise<void> {
-  const info = await stat(directoryPath).catch(() => null);
+  const resolvedPath = resolve(directoryPath);
+  if (!authorizedExportDirectories.has(resolvedPath)) {
+    throw new Error('DATA_MANAGEMENT_EXPORT_DIR_NOT_AUTHORIZED');
+  }
+  const info = await stat(resolvedPath).catch(() => null);
   if (!info || !info.isDirectory()) {
     throw new Error('DATA_MANAGEMENT_EXPORT_DIR_NOT_FOUND');
   }
-  const error = await shell.openPath(directoryPath);
+  const error = await shell.openPath(resolvedPath);
   if (error) throw new Error(error);
 }
 

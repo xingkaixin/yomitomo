@@ -576,6 +576,7 @@ export const dataIpcInvokeDescriptors = {
     route: ['data', 'bulkExport'],
     roles: mainOnly,
     validation: 'schema',
+    databaseIndependent: true,
   }),
   'data:open-directory': desktopIpcInvoke<DesktopIpcSchemaArgs<'data:open-directory'>, void>()({
     route: ['data', 'openDirectory'],
