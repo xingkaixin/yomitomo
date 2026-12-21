@@ -1,0 +1,41 @@
+{
+  "version": "0.19.0",
+  "highlights": [
+    {
+      "type": "new",
+      "title": "Recover blocked URL imports with built-in browser capture",
+      "description": "When a web page requires sign-in, fails verification, or blocks direct capture, choose Retry, Open in browser to sign in and import the visible page, or switch to Paste text with the source URL preserved. Capture sessions stay isolated locally and can be cleared in Settings.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Multi-select and bulk organize your library",
+      "description": "Select multiple items on the shelf or inside a collection to add or remove them from collections, pin or unpin them, or delete local items in one step from the floating action bar, while safely skipping read-only WeRead entries.",
+      "audience": "reader"
+    },
+    {
+      "type": "new",
+      "title": "Customize reader shortcuts with modifier chords or disable them",
+      "description": "Remap Copy, Record thought, Ask, and the new Reader Q&A toggle to modifier combinations like Alt+Q, disable individual actions you do not use, and avoid conflicts with system-reserved shortcuts.",
+      "audience": "settings"
+    },
+    {
+      "type": "new",
+      "title": "Keyboard and click unlock for App Lock, plus synthesized UI sounds",
+      "description": "Unlock the App Lock slide handle with a single click, Enter, or Space alongside dragging; desktop controls and feedback cues now play lightweight Web Audio synthesized sounds.",
+      "audience": "settings"
+    },
+    {
+      "type": "changed",
+      "title": "Faster translation, stats, and backups with cleaner dense views",
+      "description": "Bilingual translations now patch paragraphs in place, reading stats pre-aggregate in SQLite, and full backups offload sanitization to a worker with streamed asset I/O—alongside decluttered Settings, Stats, diagnostics, and review layouts.",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "Stronger App Lock and import safety, plus smoother keyboard navigation",
+      "description": "Updating your App Lock PIN now requires verifying the current PIN, headless web import restricts unsafe redirects and requests, and unified focus rings with Base UI controls improve keyboard and screen-reader navigation.",
+      "audience": "settings"
+    }
+  ]
+}

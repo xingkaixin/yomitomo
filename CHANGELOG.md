@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.19.0 - 2026-12-21
+
+### Features
+
+- Added URL import recovery actions and interactive browser capture: when direct web import fails or hits sign-in or anti-bot walls, choose **Retry**, **Open in browser** (opens an isolated capture window where you can sign in and click **Import this page**; the session closes on App Lock, is excluded from complete backups, and can be cleared under Settings > Data Management), or **Paste text** with the source URL preserved. (#1186)
+- Added multi-select mode and a floating bulk action bar in the reading library so you can select items across a page or collection to batch add to collections, remove from a collection, pin or unpin, or delete local items while safely skipping read-only WeRead records. (#1188)
+- Expanded reader shortcut customization to support modifier chords (such as `Alt+Q`), per-action disabling, system-reserved shortcut protection, and a customizable **Reader Q&A** shortcut (`Q` by default when no text is selected). (#1189)
+- Added keyboard (`Enter` / `Space`) and single-click activation to the App Lock slide-to-unlock handle alongside drag-to-unlock, with `prefers-reduced-motion` support. (#1185)
+- Added synthesized Web Audio interaction sounds across desktop controls and the `yomitomo.app` landing page (with a mute toggle in the nav), and replaced bundled tonal feedback MP3s (import success, thought completion, and sound preview) with synthesized Web Audio playback. (#1174, #1175)
+- Decluttered dense UI layouts across settings, provider cards, reading memory status, local and WeRead reading stats, AI diagnostics, sedimentation, and review views, and aligned dark-mode hairlines and shared chrome dividers. (#1157)
+- Updated DashScope preset `maxOutputTokens` for `glm-5.2` to `131,072` to match models.dev.
+
+### Performance
+
+- Patched bilingual translation nodes in place with a cached block index instead of rebuilding surrounding DOM during paragraph translation updates. (#1190)
+- Pre-aggregated reading statistics in SQLite and returned a fixed-size IPC snapshot instead of sending raw rows to the renderer. (#1164)
+- Offloaded full-backup database sanitization to a worker thread and streamed backup/restore asset I/O to keep the main process responsive on large libraries. (#1166)
+- Batched Reading Memory review queries and pre-filtered asset pages to speed up review preparation. (#1160)
+- Shared a lazy text index and discussion lookup map when generating passage and discussion links in assistant replies. (#1184)
+
+### Fixes
+
+- Required verifying the current PIN before updating the App Lock PIN. (#1158)
+- Restricted navigation and network requests inside the headless rendered web-import window to prevent unsafe redirects or schemes while keeping proxy compatibility. (#1159)
+- Improved keyboard navigation, screen-reader semantics, and form controls across desktop and web: synced the document `lang` attribute, centralized focus-visible ring tokens, adopted Base UI `Select`, `Tabs`, and `RadioGroup` primitives, flattened nested interactive rows, added a shared search input with accessible field labels, migrated masthead tooltips to `ReaderTooltip`, and aligned website cover button `aria-label` text. (#1169, #1170, #1171, #1172, #1178, #1182, #1187)
+
+### Engineering
+
+- Improved `yomitomo.app` landing conversion and SEO with Windows/mobile download CTAs, locale-tailored guides, top download promos on WeRead guides, and responsive 960 px day/night backgrounds. (#1156)
+- Upgraded Electron to 45.8.2, `@earendil-works/*` (`pi-ai`, `pi-durable`, `chord`, `pi-schema`) to 1.10.0, `@base-ui/react` to 1.10.0, TypeScript 7 to 7.1.2, Astro to 7.5.2, pnpm to 12.30.1, `oxlint` to 1.98.0, `oxfmt` to 0.83.0, `jsdom` to 31.3.0, and workspace dependencies; added transitive security overrides (`cross-spawn`, `semver`, `unzipper`, `vue`, `brace-expansion`, `tar`) and regenerated `THIRD_PARTY_NOTICES.md`. (#1173)
+- Migrated renderer shortcuts to `@tanstack/react-hotkeys`, migrated IPC schemas to Zod v4 APIs and UI components to React 19 ref and form event types, extracted shared ebook indexing, mention autocomplete, library card menu/pin, and native keyring helpers, removed dead exports, and tightened macOS CI runner usage. (#1154, #1155, #1162, #1163, #1165, #1168, #1177, #1179, #1180, #1181, #1183)
+
 ## 0.18.6 - 2026-12-13
 
 ### Features

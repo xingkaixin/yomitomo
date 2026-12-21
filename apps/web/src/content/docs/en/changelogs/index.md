@@ -5,6 +5,17 @@ sidebar:
   hidden: true
 ---
 
+## 0.19.0
+
+Released: 2026-12-21
+
+- Added URL import recovery actions (Retry, interactive **Open in browser** capture with a clearable isolated session, and **Paste text** preserving the source URL), plus library multi-select mode with a floating bulk action bar for collections, pinning, and local deletion.
+- Expanded reader shortcuts with modifier chords, per-action disabling, and a dedicated Reader Q&A shortcut; added keyboard (`Enter` / `Space`) and single-click activation to the App Lock slide handle and required current PIN verification when changing PIN.
+- Accelerated bilingual translation (in-place DOM patching), reading stats (SQLite pre-aggregation), and full backups (worker sanitization and streamed asset I/O), added synthesized Web Audio interaction sounds for desktop and web, decluttered dense layouts, and improved keyboard accessibility.
+- Improved `yomitomo.app` conversion and locale guides, aligned DashScope `glm-5.2` output limits with models.dev, and upgraded Electron 45.8.2, `pi-ai` 1.10.0, Astro 7.5.2, and transitive security overrides.
+
+[View 0.19.0 release notes](/en/changelogs/v0-19-0/)
+
 ## 0.18.6
 
 Released: 2026-12-13

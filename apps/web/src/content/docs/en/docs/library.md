@@ -42,7 +42,7 @@ Deleting a collection only removes the grouping itself and its membership links.
 3. Paste any article URL starting with `http://` or `https://`.
 4. Yomitomo will automatically extract the clean title, author, body text, and images.
 
-For dynamically rendered web pages, Yomitomo uses an internal headless engine to render the DOM before content extraction. HTML responses exceeding 5 MB are rejected.
+For dynamically rendered web pages, Yomitomo uses an internal headless engine to render the DOM before content extraction. HTML responses exceeding 5 MB are rejected. If direct fetching fails or hits a sign-in or verification wall, choose **Retry**, **Open in browser** (sign in or verify in the isolated browser window, then click **Import this page** at the top), or **Paste text** with the source URL preserved. Capture cookies and cache stay in a local isolated session, close when the app locks, are excluded from complete backups, and can be cleared under **Settings > Data Management**.
 
 <picture>
   <source
@@ -105,6 +105,10 @@ Use “All” on the left of the search field to select Collections, Web, Ebooks
 Filters, search terms, and the current collection persist across navigation. Sort the library by recently updated, title, reading progress, or annotation count, and filter by unread, reading, finished, or annotated. Pin frequently used items or collections; other items follow the selected order. Use the footer to change pages and the number of items per page.
 
 On the default first page of the library, quick home actions let you resume your latest in-progress local read (with chapter or page details) or jump directly into blind review for an earlier excerpt. From anywhere in the main window, press `⌘K` (`Ctrl+K` on Windows) or open quick search to search titles, authors, collections, highlights, original thoughts, published distillations, and synced WeRead notes offline and jump straight to the source.
+
+## Multi-Select and Bulk Actions
+
+Enter multi-select mode on a shelf or inside a collection to pick multiple items (or select all items on the current page) and use the floating bottom toolbar to batch add to collections, remove from a collection, pin or unpin, or delete local items. Read-only WeRead entries are automatically skipped during bulk deletion.
 
 ## Edit Info and Relink Files
 

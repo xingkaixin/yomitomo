@@ -60,13 +60,13 @@ When your reflections around a passage mature into a concrete takeaway, framewor
 
 | Shortcut                   | Action                                      |
 | -------------------------- | ------------------------------------------- |
-| `C`                        | Copy selected text                          |
-| `A`                        | Create a highlight from selected text       |
-| `Q`                        | Ask AI about selected text                  |
-| `⌘F` / `Ctrl+F`            | Search the current document                 |
-| `⌘K` / `Ctrl+K`            | Quick search across saved reading and notes |
-| `←` / `→`                  | Previous / next page in ebooks and PDFs     |
-| `⌘/Ctrl` + `+` / `−` / `0` | Zoom a PDF in, out, or back to default      |
-| `⌘L` / `Ctrl+L`            | Lock the app (when App Lock is enabled)     |
+| `C`                        | Copy selected text                                            |
+| `A`                        | Create a highlight from selected text                         |
+| `Q`                        | Ask AI about selected text / toggle Reader Q&A without selection |
+| `⌘F` / `Ctrl+F`            | Search the current document                                   |
+| `⌘K` / `Ctrl+K`            | Quick search across saved reading and notes                   |
+| `←` / `→`                  | Previous / next page in ebooks and PDFs                       |
+| `⌘/Ctrl` + `+` / `−` / `0` | Zoom a PDF in, out, or back to default                        |
+| `⌘L` / `Ctrl+L`            | Lock the app (when App Lock is enabled)                       |
 
-`C`, `A`, `Q`, and the message send shortcut can be customized in **Settings > Shortcuts**.
+Copy, Record thought, Ask, Reader Q&A, and message send shortcuts can be customized in **Settings > Shortcuts**, with support for modifier chords (such as `Alt+Q`) or per-action disabling.
