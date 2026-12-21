@@ -26,7 +26,8 @@ import {
   readStoredSecret,
   readWeReadApiKey,
   saveProviderApiKey,
-  saveWeReadApiKey,
+  saveStoredSecret,
+  wereadApiKeyRef,
 } from './provider-secrets';
 
 describe('provider secrets', () => {
@@ -39,9 +40,9 @@ describe('provider secrets', () => {
     await expect(saveProviderApiKey('anthropic', 'provider-secret')).resolves.toBe(
       'provider:anthropic:apiKey',
     );
-    await expect(saveWeReadApiKey('weread-secret', 'weread_1')).resolves.toBe(
-      'weread:weread_1:apiKey',
-    );
+    const wereadRef = wereadApiKeyRef('weread_1');
+    expect(wereadRef).toBe('weread:weread_1:apiKey');
+    await saveStoredSecret(wereadRef, 'weread-secret');
 
     expect(passwords.get('provider:anthropic:apiKey')).toBe('provider-secret');
     expect(passwords.get('weread:weread_1:apiKey')).toBe('weread-secret');

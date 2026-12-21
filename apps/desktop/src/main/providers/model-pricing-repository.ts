@@ -74,13 +74,6 @@ export type ModelPricingDatabaseRunner = <T>(
   operation: (database: StoreDatabase) => T,
 ) => Promise<T>;
 
-export async function refreshModelsDevPrices(
-  database: StoreDatabase,
-  options?: { signal?: AbortSignal },
-) {
-  return refreshModelsDevPricesWithDatabase(async (operation) => operation(database), options);
-}
-
 export async function refreshModelsDevPricesWithDatabase(
   withDatabase: ModelPricingDatabaseRunner,
   options?: { signal?: AbortSignal },

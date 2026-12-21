@@ -34,10 +34,6 @@ vi.mock('../providers/provider-secrets', () => ({
     async (secretRef?: string | null) =>
       testPaths.secrets.get(secretRef || 'weread:default:apiKey') || '',
   ),
-  saveWeReadApiKey: vi.fn(async (apiKey: string) => {
-    testPaths.secrets.set('weread:default:apiKey', apiKey);
-    return 'weread:default:apiKey';
-  }),
   saveStoredSecret: vi.fn(async (ref: string, secret: string) => {
     testPaths.secrets.set(ref, secret);
   }),

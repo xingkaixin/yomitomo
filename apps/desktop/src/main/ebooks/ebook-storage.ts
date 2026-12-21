@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app } from 'electron';
 import type { EbookFormat } from '@yomitomo/shared';
@@ -15,15 +15,6 @@ function ebookFilePath(articleId: string, format: EbookFormat = 'epub') {
   const safeId = articleId.replace(/[^a-z0-9_-]/gi, '');
   if (!safeId) throw new Error('EBOOK_SOURCE_INVALID_ID');
   return join(ebookDirectory(), `${safeId}.${format}`);
-}
-
-export async function saveEbookSourceFile(
-  articleId: string,
-  data: ArrayBuffer,
-  format: EbookFormat = 'epub',
-) {
-  await mkdir(ebookDirectory(), { recursive: true });
-  await writeFile(ebookFilePath(articleId, format), Buffer.from(data));
 }
 
 export function stageEbookSourceFile(

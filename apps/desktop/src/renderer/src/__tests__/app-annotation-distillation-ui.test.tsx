@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashText } from '@yomitomo/shared';
 import {
-  applyDistillationProposalToDraft,
+  planDistillationProposalChange,
   planDistillationProposalChangeSet,
 } from '../annotation-discussion/app-annotation-sedimentation-proposals';
 
@@ -101,7 +101,7 @@ describe('annotation distillation proposals', () => {
   });
 
   it('keeps the draft unchanged when a replace target appears multiple times', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '判断一。判断二。',
       {
         id: 'proposal_1',
@@ -122,7 +122,7 @@ describe('annotation distillation proposals', () => {
   });
 
   it('recovers the insertion anchor when a model writes it into content', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '第一段。第二段',
       {
         id: 'proposal_1',
@@ -137,14 +137,16 @@ describe('annotation distillation proposals', () => {
 
     expect(result).toEqual({
       ok: true,
-      draft: '第一段。\n新增段落。\n第二段',
-      changeOffset: 5,
-      changeLength: 5,
+      change: expect.objectContaining({
+        draft: '第一段。\n新增段落。\n第二段',
+        changeOffset: 5,
+        changeLength: 5,
+      }),
     });
   });
 
   it('does not append insert proposals when the anchor is missing', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '第一段',
       {
         id: 'proposal_1',
@@ -165,7 +167,7 @@ describe('annotation distillation proposals', () => {
   });
 
   it('does not append unanchored insert proposals when the source draft changed', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '第一段',
       {
         id: 'proposal_1',
@@ -186,7 +188,7 @@ describe('annotation distillation proposals', () => {
   });
 
   it('does not insert duplicate proposal content', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '第一段\n新增段落',
       {
         id: 'proposal_1',
@@ -207,7 +209,7 @@ describe('annotation distillation proposals', () => {
   });
 
   it('replaces a proposal target when only quote marks differ', () => {
-    const result = applyDistillationProposalToDraft(
+    const result = planDistillationProposalChange(
       '作者自己“莫名其妙知道的很多诡异的细节”需要收敛',
       {
         id: 'proposal_1',
@@ -223,9 +225,11 @@ describe('annotation distillation proposals', () => {
 
     expect(result).toEqual({
       ok: true,
-      draft: '作者自己积累的特定领域知识需要收敛',
-      changeOffset: 2,
-      changeLength: 11,
+      change: expect.objectContaining({
+        draft: '作者自己积累的特定领域知识需要收敛',
+        changeOffset: 2,
+        changeLength: 11,
+      }),
     });
   });
 });

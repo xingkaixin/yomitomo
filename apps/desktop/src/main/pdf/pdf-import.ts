@@ -251,10 +251,6 @@ export function renderPdfThumbnailFromBuffer(data: ArrayBuffer): Promise<Buffer 
   return defaultPdfWorkerClient.renderPdfThumbnailFromBuffer(data);
 }
 
-export function disposePdfWorker() {
-  return defaultPdfWorkerClient.dispose();
-}
-
 export function encodeThumbnailBitmap(raw: PdfThumbnailBitmap | null): Buffer | null {
   if (!raw || raw.width <= 0 || raw.height <= 0 || raw.bitmap.byteLength === 0) return null;
   try {

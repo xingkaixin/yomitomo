@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteEbookSourceFile, readEbookSourceFile, saveEbookSourceFile } from './ebook-storage';
+import { deleteEbookSourceFile, readEbookSourceFile, stageEbookSourceFile } from './ebook-storage';
 
 const testPaths = vi.hoisted(() => ({
   userData: '',
@@ -27,8 +27,21 @@ describe('ebook source storage', () => {
   });
 
   it('reads and deletes saved AZW3 and MOBI source files', async () => {
-    await saveEbookSourceFile('article-azw3', new Uint8Array([4, 5]).buffer, 'azw3');
-    await saveEbookSourceFile('article-mobi', new Uint8Array([6, 7]).buffer, 'mobi');
+    const stagedAzw3 = await stageEbookSourceFile(
+      'article-azw3',
+      new Uint8Array([4, 5]).buffer,
+      'azw3',
+    );
+    await stagedAzw3.commit();
+    await stagedAzw3.finalize();
+
+    const stagedMobi = await stageEbookSourceFile(
+      'article-mobi',
+      new Uint8Array([6, 7]).buffer,
+      'mobi',
+    );
+    await stagedMobi.commit();
+    await stagedMobi.finalize();
 
     await expect(readEbookSourceFile('article-azw3')).resolves.toEqual(Buffer.from([4, 5]));
     await expect(readEbookSourceFile('article-mobi')).resolves.toEqual(Buffer.from([6, 7]));

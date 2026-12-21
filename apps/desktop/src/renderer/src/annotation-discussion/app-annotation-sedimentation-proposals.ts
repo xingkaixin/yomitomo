@@ -21,18 +21,6 @@ export type ProposalApplyFailureReason =
   | 'duplicate_insert'
   | 'conflicting_changes';
 
-export type ProposalApplyResult =
-  | {
-      ok: true;
-      draft: string;
-      changeOffset: number;
-      changeLength: number;
-    }
-  | {
-      ok: false;
-      reason: ProposalApplyFailureReason;
-    };
-
 export type DistillationProposalDraftChange =
   | {
       kind: 'insert';
@@ -120,21 +108,6 @@ export function proposalApplyFailureMessage(reason: ProposalApplyFailureReason) 
     return i18next.t('sedimentation.proposalErrors.conflictingChanges');
   }
   return i18next.t('sedimentation.proposalErrors.targetNotFound');
-}
-
-export function applyDistillationProposalToDraft(
-  draft: string,
-  proposal: AnnotationDistillationProposal,
-  selection: DraftSelectionSnapshot | null,
-): ProposalApplyResult {
-  const result = planDistillationProposalChange(draft, proposal, selection);
-  if (!result.ok) return result;
-  return {
-    ok: true,
-    draft: result.change.draft,
-    changeOffset: result.change.changeOffset,
-    changeLength: result.change.changeLength,
-  };
 }
 
 export function planDistillationProposalChange(

@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { PdfPageGeometry } from '@embedpdf/models';
-import { buildPdfTextDocument } from './pdfium-text-document';
-import {
-  pdfPageHasTranslatableText,
-  pdfPageTranslationBlocks,
-  pdfTranslationBlockBounds,
-  pdfTranslationBlocks,
-} from './pdfium-translation-blocks';
+import { pdfPageTranslationBlocks, pdfTranslationBlockBounds } from './pdfium-translation-blocks';
 
-const singleColumn = ['第一段正文。\n\n第二段正文。'];
+const singleColumn = '第一段正文。\n\n第二段正文。';
 
-describe('pdfTranslationBlocks', () => {
+describe('pdfPageTranslationBlocks', () => {
   it('splits a single-column page on blank lines with exact text offsets', () => {
-    const blocks = pdfTranslationBlocks(buildPdfTextDocument(singleColumn));
+    const blocks = pdfPageTranslationBlocks(0, singleColumn);
 
     expect(blocks.map((block) => block.text)).toEqual(['第一段正文。', '第二段正文。']);
     expect(blocks.map((block) => block.order)).toEqual([0, 1]);
-    expect(singleColumn[0].slice(blocks[0].startOffset, blocks[0].endOffset)).toBe('第一段正文。');
-    expect(singleColumn[0].slice(blocks[1].startOffset, blocks[1].endOffset)).toBe('第二段正文。');
+    expect(singleColumn.slice(blocks[0].startOffset, blocks[0].endOffset)).toBe('第一段正文。');
+    expect(singleColumn.slice(blocks[1].startOffset, blocks[1].endOffset)).toBe('第二段正文。');
   });
 
   it('changes only the ids of pages whose text changed', () => {
-    const before = pdfTranslationBlocks(buildPdfTextDocument(['第一页。', '第二页。']));
-    const after = pdfTranslationBlocks(buildPdfTextDocument(['第一页。', '第二页改动。']));
+    const before = [
+      ...pdfPageTranslationBlocks(0, '第一页。'),
+      ...pdfPageTranslationBlocks(1, '第二页。', 1),
+    ];
+    const after = [
+      ...pdfPageTranslationBlocks(0, '第一页。'),
+      ...pdfPageTranslationBlocks(1, '第二页改动。', 1),
+    ];
 
     expect(after[0]?.id).toBe(before[0]?.id);
     expect(after[1]?.id).not.toBe(before[1]?.id);
@@ -46,10 +46,10 @@ describe('pdfTranslationBlocks', () => {
   });
 
   it('detects scanned or empty PDF pages with no translatable text layer', () => {
-    expect(pdfPageHasTranslatableText('')).toBe(false);
-    expect(pdfPageHasTranslatableText('   \n\n  \t  ')).toBe(false);
-    expect(pdfPageHasTranslatableText('a')).toBe(false);
-    expect(pdfPageHasTranslatableText('Hello world paragraph.')).toBe(true);
+    expect(pdfPageTranslationBlocks(0, '')).toHaveLength(0);
+    expect(pdfPageTranslationBlocks(0, '   \n\n  \t  ')).toHaveLength(0);
+    expect(pdfPageTranslationBlocks(0, 'a')).toHaveLength(0);
+    expect(pdfPageTranslationBlocks(0, 'Hello world paragraph.').length).toBeGreaterThan(0);
   });
 
   it('computes normalized page bounding rect from PDFium glyph geometry', () => {

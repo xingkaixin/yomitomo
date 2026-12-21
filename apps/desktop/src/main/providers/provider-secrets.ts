@@ -18,12 +18,6 @@ export async function saveProviderApiKey(providerId: string, apiKey: string) {
   return ref;
 }
 
-export async function saveWeReadApiKey(apiKey: string, accountId = 'default') {
-  const ref = wereadApiKeyRef(accountId);
-  await saveStoredSecret(ref, apiKey);
-  return ref;
-}
-
 export async function saveStoredSecret(ref: string, secret: string) {
   await saveKeyringSecret(ref, secret);
 }

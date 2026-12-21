@@ -1625,10 +1625,6 @@ export const jaResources = {
         aiComments: 'アシスタント',
         todayDelta: '今日 +{{count}}',
       },
-      summary: {
-        period:
-          '{{distillations}} 件の蒸留 · {{thoughts}} 件の考察 · {{annotations}} 件のハイライト · {{aiComments}} 件のアシスタント投稿',
-      },
       overview: {
         today: '今日',
         recordedDays: '{{count}} 日分を記録しました',
@@ -1636,11 +1632,6 @@ export const jaResources = {
         weekActiveStartToday: '今日から始まる今週のアクティブ日は {{count}} 日です',
         nextGoal: '次の目標',
         total: '合計: {{summary}}',
-      },
-      goals: {
-        sevenDayLitNext: '7日間バッジが点灯しました。次のスタンプを集め続けます',
-        sevenDayRemaining:
-          '{{count}} 個のスタンプを集めました。あと {{remaining}} 日読んで、7 日間バッジを点灯させてください',
       },
       activity: {
         sevenDayProgress: '7日間の進捗状況',

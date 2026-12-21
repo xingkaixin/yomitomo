@@ -103,23 +103,6 @@ function buildReadingStatsViewData(snapshot: ReadingStatsSnapshot): ReadingStats
   };
 }
 
-export function periodSummary(stats: ReadingStatsPeriod) {
-  return i18next.t('readingStats.summary.period', {
-    aiComments: stats.aiComments,
-    annotations: stats.annotations,
-    distillations: stats.distillations,
-    thoughts: stats.thoughts,
-  });
-}
-
-export function nextGoalText(litStampCount: number, remaining: number) {
-  if (remaining <= 0) return i18next.t('readingStats.goals.sevenDayLitNext');
-  return i18next.t('readingStats.goals.sevenDayRemaining', {
-    count: litStampCount,
-    remaining,
-  });
-}
-
 export function activityStampLabel(day: ActivityStamp) {
   if (day.status === 'unstarted')
     return i18next.t('readingStats.activity.label.unstarted', { date: day.date });
