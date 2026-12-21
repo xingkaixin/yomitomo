@@ -45,6 +45,7 @@ export function normalizeFeedUrl(rawUrl: string): string | null {
   } catch {
     return null;
   }
+  if (parsed.username || parsed.password) return null;
   parsed.hash = '';
   const href = parsed.href;
   return isAllowedRenderedImportUrl(href) ? href : null;
@@ -62,6 +63,7 @@ export function resolveSafeFeedUrl(
   } catch {
     return undefined;
   }
+  if (parsed.username || parsed.password) return undefined;
   const href = parsed.href;
   return isAllowedRenderedImportUrl(href) ? href : undefined;
 }

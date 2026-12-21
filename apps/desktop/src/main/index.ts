@@ -448,15 +448,18 @@ function startDeferredStartupWork() {
         if (quitting) return;
         mainProcessRuntime = startMainProcessRuntime({
           getPersistenceModules: async () => {
-            const [feedRepository, storeModelPricing, weReadRepository] = await Promise.all([
-              import('./feeds/feed-repository'),
-              import('./store/store-model-pricing'),
-              import('./weread/weread-repository'),
-            ]);
-            return { feedRepository, storeModelPricing, weReadRepository };
+            const [{ storeSettings }, feedRepository, storeModelPricing, weReadRepository] =
+              await Promise.all([
+                getStartupPersistenceModules(),
+                import('./feeds/feed-repository'),
+                import('./store/store-model-pricing'),
+                import('./weread/weread-repository'),
+              ]);
+            return { feedRepository, storeModelPricing, storeSettings, weReadRepository };
           },
           getAppUpdaterModule,
           getAppVersion: () => app.getVersion(),
+          isAppLocked: () => sensitiveRendererEventsLocked,
           sendFeedStateUpdated,
           sendWeReadStateUpdated,
           elapsedMs,

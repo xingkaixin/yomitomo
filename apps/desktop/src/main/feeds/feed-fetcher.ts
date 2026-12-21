@@ -13,6 +13,7 @@ import {
 export const MAX_FEED_RESPONSE_BYTES = 5_000_000;
 const FEED_FETCH_TIMEOUT_MS = 15_000;
 const MAX_FEED_REDIRECTS = 5;
+const MAX_DISCOVERED_FEED_CANDIDATES = 5;
 const FEED_USER_AGENT = 'Yomitomo/1.0 (+https://yomitomo.app)';
 
 export type FeedFetchFn = typeof fetch;
@@ -105,7 +106,10 @@ export async function discoverAndFetchFeed(
     };
   }
 
-  const candidates = discoverFeedLinksFromHtml(raw.bodyText, raw.finalUrl);
+  const candidates = discoverFeedLinksFromHtml(raw.bodyText, raw.finalUrl).slice(
+    0,
+    MAX_DISCOVERED_FEED_CANDIDATES,
+  );
   for (const candidate of candidates) {
     try {
       const result = await fetchFeedConditional(candidate.url, options);
@@ -165,16 +169,20 @@ async function safeFetchText(
       if (!location) {
         throw new Error('FEED_REDIRECT_INVALID');
       }
-      let nextUrl: string;
+      let nextParsed: URL;
       try {
-        nextUrl = new URL(location, currentUrl).href;
+        nextParsed = new URL(location, currentUrl);
       } catch {
         throw new Error('FEED_REDIRECT_INVALID');
       }
-      if (!isAllowedRenderedImportUrl(nextUrl)) {
+      if (
+        nextParsed.username ||
+        nextParsed.password ||
+        !isAllowedRenderedImportUrl(nextParsed.href)
+      ) {
         throw new Error('FEED_URL_BLOCKED');
       }
-      currentUrl = nextUrl;
+      currentUrl = nextParsed.href;
       continue;
     }
 

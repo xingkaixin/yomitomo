@@ -51,6 +51,51 @@ describe('main process runtime', () => {
       await runtime.dispose();
     }
   });
+
+  it('skips background feed polling while App Lock is locked', async () => {
+    vi.useFakeTimers();
+    const listFeedSubscriptionsForRefresh = vi.fn(() => [
+      {
+        id: 'sub-1',
+        feedUrl: 'https://example.org/rss.xml',
+        title: 'Example',
+        pollIntervalMinutes: 30,
+        enabled: true,
+      },
+    ]);
+    const dependencies = runtimeDependencies();
+    const runtime = startMainProcessRuntime({
+      ...dependencies.input,
+      getPersistenceModules: async () => ({
+        ...(await dependencies.input.getPersistenceModules()),
+        storeSettings: {
+          readAppLockSettings: () => ({
+            appLockEnabled: true,
+            appLockLocked: true,
+            appLockLockOnStartup: true,
+          }),
+        },
+        feedRepository: {
+          listFeedSubscriptionsForRefresh,
+          getFeedSummaryCounts: vi.fn(() => ({ unread: 0, saved: 0, dismissed: 0 })),
+          recordFeedFetchError: vi.fn(),
+          recordFeedFetchNotModified: vi.fn(),
+          recordFeedFetchSuccess: vi.fn(() => ({ newEntryCount: 0 })),
+        },
+      }),
+      timing: {
+        ...dependencies.input.timing,
+        feedPollStartupDelayMs: 10,
+        feedPollIntervalMs: 20,
+      },
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(15);
+      expect(listFeedSubscriptionsForRefresh).not.toHaveBeenCalled();
+    } finally {
+      await runtime.dispose();
+    }
+  });
 });
 
 function runtimeDependencies(

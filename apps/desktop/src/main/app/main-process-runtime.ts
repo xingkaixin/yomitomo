@@ -2,9 +2,9 @@ import { performance } from 'node:perf_hooks';
 import { Effect, Exit, Fiber, Scope } from 'effect';
 import { recurringTaskEffect } from './recurring-task';
 import type { FeedStateChangedEvent, ReadingMemoryUsageKey } from '@yomitomo/shared';
+import { isAppLockSettingsLocked } from '../../app-store';
 import type { WeReadState } from '../../ipc-contract';
 import { readingMemoryEnabled } from '../../reading-memory-release';
-import { refreshFeedSubscriptions } from '../feeds/feed-sync';
 import { modelPriceRefreshIntervalMs } from '../providers/model-pricing-repository';
 import {
   createDesktopTelemetryControllerForEnvironment,
@@ -43,6 +43,7 @@ type RuntimePersistenceModules = {
     | 'recordFeedFetchSuccess'
   >;
   storeModelPricing: Pick<typeof import('../store/store-model-pricing'), 'refreshModelPrices'>;
+  storeSettings?: Pick<typeof import('../store/store-settings'), 'readAppLockSettings'>;
   weReadRepository: Pick<
     typeof import('../weread/weread-repository'),
     | 'readStoredWeReadApiKey'
@@ -56,6 +57,7 @@ type MainProcessRuntimeDependencies = {
   getPersistenceModules: () => Promise<RuntimePersistenceModules>;
   getAppUpdaterModule: () => Promise<Pick<typeof import('./app-updater'), 'checkForAppUpdates'>>;
   getAppVersion: () => string;
+  isAppLocked?: () => boolean;
   sendFeedStateUpdated?: (event: FeedStateChangedEvent) => void;
   sendWeReadStateUpdated: (state: WeReadState) => void;
   elapsedMs: (startedAt: number) => number;
@@ -244,10 +246,29 @@ export function startMainProcessRuntime(
   };
 
   const pollDueFeeds = async (reason: string, signal: AbortSignal) => {
-    if (disposePromise || signal.aborted) return;
+    if (disposePromise || signal.aborted || dependencies.isAppLocked?.()) return;
     try {
       const modules = await dependencies.getPersistenceModules();
-      if (!modules.feedRepository || disposePromise || signal.aborted) return;
+      if (
+        !modules.feedRepository ||
+        disposePromise ||
+        signal.aborted ||
+        dependencies.isAppLocked?.()
+      ) {
+        return;
+      }
+      const { locked, hasSubscriptions } = await withDatabaseLease(async () => {
+        const appLockLocked = modules.storeSettings
+          ? isAppLockSettingsLocked(modules.storeSettings.readAppLockSettings())
+          : false;
+        if (appLockLocked) return { locked: true, hasSubscriptions: false };
+        const subscriptions = modules.feedRepository!.listFeedSubscriptionsForRefresh();
+        return { locked: false, hasSubscriptions: subscriptions.length > 0 };
+      });
+      if (locked || !hasSubscriptions || disposePromise || signal.aborted) return;
+
+      const { refreshFeedSubscriptions } = await import('../feeds/feed-sync');
+      if (disposePromise || signal.aborted || dependencies.isAppLocked?.()) return;
       const result = await refreshFeedSubscriptions({
         persistence: modules.feedRepository,
         onlyDue: true,

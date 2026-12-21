@@ -680,23 +680,24 @@
 .feed-dialog-overlay {
   position: fixed;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
   background: var(--app-overlay-scrim, rgba(0, 0, 0, 0.35));
   z-index: 60;
 }
 
 .feed-dialog-content {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: hsl(var(--card));
   color: hsl(var(--card-foreground));
   border: 1px solid hsl(var(--border));
   border-radius: 10px;
   box-shadow: var(--app-dialog-shadow);
   padding: 20px;
-  z-index: 61;
 }
 
 .feed-dialog-header {
@@ -792,12 +793,4 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
-}
-
-.settings-nav-item-badge {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: hsl(var(--muted-foreground));
 }

@@ -3,9 +3,6 @@ import { dialog } from 'electron';
 import type { FeedStateChangedEvent } from '@yomitomo/shared';
 import { isSourceImportError } from '../../ipc/article-import-boundary';
 import { DesktopIpcError, isDesktopIpcErrorLike } from '../../ipc-errors';
-import { discoverAndFetchFeed } from '../feeds/feed-fetcher';
-import { parseOpml, serializeOpml } from '../feeds/feed-opml';
-import { refreshFeedSubscriptions } from '../feeds/feed-sync';
 import { withDatabaseLease } from '../store/store-db';
 import { handleDesktopIpc, type DesktopMainIpcContext } from './ipc';
 
@@ -46,6 +43,7 @@ export function registerFeedIpc(context: FeedIpcContext) {
   });
 
   handleDesktopIpc('feed:discover', async (_event, input) => {
+    const { discoverAndFetchFeed } = await import('../feeds/feed-fetcher');
     const discovered = await discoverAndFetchFeed(input.url);
     return {
       feedUrl: discovered.feedUrl,
@@ -57,6 +55,7 @@ export function registerFeedIpc(context: FeedIpcContext) {
   });
 
   handleDesktopIpc('feed:subscribe', async (_event, input) => {
+    const { discoverAndFetchFeed } = await import('../feeds/feed-fetcher');
     const discovered = await discoverAndFetchFeed(input.url);
     const { feedRepository } = await context.getPersistenceModules();
 
@@ -107,7 +106,10 @@ export function registerFeedIpc(context: FeedIpcContext) {
   });
 
   handleDesktopIpc('feed:refresh', async (_event, input) => {
-    const { feedRepository } = await context.getPersistenceModules();
+    const [{ feedRepository }, { refreshFeedSubscriptions }] = await Promise.all([
+      context.getPersistenceModules(),
+      import('../feeds/feed-sync'),
+    ]);
     const result = await refreshFeedSubscriptions({
       persistence: feedRepository,
       subscriptionId: input?.subscriptionId,
@@ -215,8 +217,11 @@ export function registerFeedIpc(context: FeedIpcContext) {
       xml = await readFile(picked.filePaths[0], 'utf8');
     }
 
+    const [{ parseOpml }, { feedRepository }] = await Promise.all([
+      import('../feeds/feed-opml'),
+      context.getPersistenceModules(),
+    ]);
     const parsed = parseOpml(xml);
-    const { feedRepository } = await context.getPersistenceModules();
     const result = await withDatabaseLease(async () => {
       const imported = feedRepository.importOpmlFeedItems(parsed.items, parsed.invalidCount);
       notifyFeedState(feedRepository);
@@ -224,7 +229,10 @@ export function registerFeedIpc(context: FeedIpcContext) {
     });
 
     if (result.importedCount > 0) {
-      void refreshFeedSubscriptions({ persistence: feedRepository })
+      void import('../feeds/feed-sync')
+        .then(({ refreshFeedSubscriptions }) =>
+          refreshFeedSubscriptions({ persistence: feedRepository }),
+        )
         .then(() =>
           withDatabaseLease(async () => {
             notifyFeedState(feedRepository);
@@ -239,7 +247,10 @@ export function registerFeedIpc(context: FeedIpcContext) {
   });
 
   handleDesktopIpc('feed:export-opml', async (_event, input) => {
-    const { feedRepository } = await context.getPersistenceModules();
+    const [{ feedRepository }, { serializeOpml }] = await Promise.all([
+      context.getPersistenceModules(),
+      import('../feeds/feed-opml'),
+    ]);
     const subscriptions = await withDatabaseLease(async () =>
       feedRepository.listFeedSubscriptions(),
     );

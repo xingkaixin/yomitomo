@@ -20,19 +20,6 @@ export function applyFeedCountsEvent(queryClient: QueryClient, counts: FeedSumma
   void queryClient.invalidateQueries({ queryKey: ['feed', 'entries'] });
 }
 
-export function useFeedSummaryCounts(enabled: boolean) {
-  return useQuery({
-    queryKey: feedCountsQueryKey,
-    enabled: enabled && Boolean(getOptionalDesktopApi()?.feed?.getCounts),
-    queryFn: async () => {
-      const getCounts = getOptionalDesktopApi()?.feed?.getCounts;
-      if (!getCounts) return { unread: 0, saved: 0, dismissed: 0 };
-      return getCounts();
-    },
-    staleTime: 60_000,
-  });
-}
-
 export function useFeedSubscriptions() {
   return useQuery({
     queryKey: feedSubscriptionsQueryKey,

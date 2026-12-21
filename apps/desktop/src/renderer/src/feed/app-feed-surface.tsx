@@ -22,6 +22,7 @@ import {
   type FeedSubscription,
 } from '@yomitomo/shared';
 import { getDesktopApi } from '../shell/app-desktop-api';
+import { useDesktopStoreApi } from '../shell/app-desktop-store';
 import { AddFeedDialog } from './app-feed-add-dialog';
 import { sanitizeFeedPreviewHtml } from './feed-html-sanitize';
 import { invalidateFeedQueries, useFeedEntries, useFeedSubscriptions } from './use-feed-queries';
@@ -75,6 +76,7 @@ function feedSurfaceReducer(state: FeedSurfaceState, action: FeedSurfaceAction):
 export function FeedSurface({ onOpenLibraryArticle }: FeedSurfaceProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const desktopStoreApi = useDesktopStoreApi();
 
   const [state, dispatch] = useReducer(feedSurfaceReducer, INITIAL_FEED_SURFACE_STATE);
   const {
@@ -250,7 +252,12 @@ export function FeedSurface({ onOpenLibraryArticle }: FeedSurfaceProps) {
     setSavingEntryId(entry.id);
     setStatusNotice(null);
     try {
-      const result = await getDesktopApi().feed.saveToLibrary({ entryId: entry.id });
+      const result = await desktopStoreApi.getState().articleStore.runMutation({
+        invoke: () => getDesktopApi().feed.saveToLibrary({ entryId: entry.id }),
+        reconcile: (saved) => ({
+          patches: saved.importResult.status === 'imported' ? [saved.importResult.patch] : [],
+        }),
+      });
       invalidateFeedQueries(queryClient);
       if (result.entry.savedArticleId) {
         setStatusNotice(t('feed.notices.savedToLibrary'));

@@ -100,110 +100,111 @@ export function AddFeedDialog({
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => (!nextOpen ? handleClose() : undefined)}>
       <DialogPortal>
-        <DialogOverlay className="feed-dialog-overlay" />
-        <DialogContent className="feed-dialog-content" aria-label={t('feed.addDialog.title')}>
-          <header className="feed-dialog-header">
-            <div className="feed-dialog-title-row">
-              <HugeiconsIcon icon={RssConnected01Icon} size={18} aria-hidden="true" />
-              <h2>{t('feed.addDialog.title')}</h2>
-            </div>
-            <DialogClose
-              aria-label={t('common.cancel')}
-              className="feed-icon-btn"
-              disabled={Boolean(busy)}
-              type="button"
-              onClick={handleClose}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
-            </DialogClose>
-          </header>
+        <DialogOverlay className="feed-dialog-overlay">
+          <DialogContent className="feed-dialog-content" aria-label={t('feed.addDialog.title')}>
+            <header className="feed-dialog-header">
+              <div className="feed-dialog-title-row">
+                <HugeiconsIcon icon={RssConnected01Icon} size={18} aria-hidden="true" />
+                <h2>{t('feed.addDialog.title')}</h2>
+              </div>
+              <DialogClose
+                aria-label={t('common.cancel')}
+                className="feed-icon-btn"
+                disabled={Boolean(busy)}
+                type="button"
+                onClick={handleClose}
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={16} aria-hidden="true" />
+              </DialogClose>
+            </header>
 
-          {!discovered ? (
-            <form className="feed-dialog-form" onSubmit={(e) => void handleDiscover(e)}>
-              <label className="feed-dialog-field">
-                <span>{t('feed.addDialog.urlLabel')}</span>
-                <input
-                  autoFocus
-                  className="feed-input"
-                  placeholder={t('feed.addDialog.urlPlaceholder')}
-                  type="text"
-                  value={urlInput}
-                  onChange={(e) => dispatch({ urlInput: e.target.value })}
-                />
-              </label>
-              <p className="feed-dialog-hint">{t('feed.addDialog.urlHint')}</p>
-              {error ? <p className="feed-dialog-error">{error}</p> : null}
-              <div className="feed-dialog-actions">
-                <button
-                  className="feed-btn-secondary"
-                  disabled={Boolean(busy)}
-                  type="button"
-                  onClick={handleClose}
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  className="feed-btn-primary"
-                  disabled={!urlInput.trim() || Boolean(busy)}
-                  type="submit"
-                >
-                  {busy === 'discover'
-                    ? t('feed.addDialog.discovering')
-                    : t('feed.addDialog.findFeed')}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form className="feed-dialog-form" onSubmit={(e) => void handleSubscribe(e)}>
-              <div className="feed-discovered-summary">
-                <span className="feed-discovered-badge">{discovered.format.toUpperCase()}</span>
-                <span className="feed-discovered-url">{discovered.feedUrl}</span>
-              </div>
-              <label className="feed-dialog-field">
-                <span>{t('feed.addDialog.titleLabel')}</span>
-                <input
-                  autoFocus
-                  className="feed-input"
-                  type="text"
-                  value={titleInput}
-                  onChange={(e) => dispatch({ titleInput: e.target.value })}
-                />
-              </label>
-              <label className="feed-dialog-field">
-                <span>{t('feed.addDialog.folderLabel')}</span>
-                <input
-                  className="feed-input"
-                  list="feed-existing-folders"
-                  placeholder={t('feed.addDialog.folderPlaceholder')}
-                  type="text"
-                  value={folderInput}
-                  onChange={(e) => dispatch({ folderInput: e.target.value })}
-                />
-                <datalist id="feed-existing-folders">
-                  {existingFolders.map((folder) => (
-                    <option key={folder} value={folder} />
-                  ))}
-                </datalist>
-              </label>
-              {error ? <p className="feed-dialog-error">{error}</p> : null}
-              <div className="feed-dialog-actions">
-                <button
-                  className="feed-btn-secondary"
-                  disabled={Boolean(busy)}
-                  type="button"
-                  onClick={() => dispatch({ discovered: null })}
-                >
-                  {t('feed.addDialog.back')}
-                </button>
-                <button className="feed-btn-primary" disabled={Boolean(busy)} type="submit">
-                  {busy === 'subscribe'
-                    ? t('feed.addDialog.subscribing')
-                    : t('feed.addDialog.subscribe')}
-                </button>
-              </div>
-            </form>
-          )}
-        </DialogContent>
+            {!discovered ? (
+              <form className="feed-dialog-form" onSubmit={(e) => void handleDiscover(e)}>
+                <label className="feed-dialog-field">
+                  <span>{t('feed.addDialog.urlLabel')}</span>
+                  <input
+                    autoFocus
+                    className="feed-input"
+                    placeholder={t('feed.addDialog.urlPlaceholder')}
+                    type="text"
+                    value={urlInput}
+                    onChange={(e) => dispatch({ urlInput: e.target.value })}
+                  />
+                </label>
+                <p className="feed-dialog-hint">{t('feed.addDialog.urlHint')}</p>
+                {error ? <p className="feed-dialog-error">{error}</p> : null}
+                <div className="feed-dialog-actions">
+                  <button
+                    className="feed-btn-secondary"
+                    disabled={Boolean(busy)}
+                    type="button"
+                    onClick={handleClose}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    className="feed-btn-primary"
+                    disabled={!urlInput.trim() || Boolean(busy)}
+                    type="submit"
+                  >
+                    {busy === 'discover'
+                      ? t('feed.addDialog.discovering')
+                      : t('feed.addDialog.findFeed')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form className="feed-dialog-form" onSubmit={(e) => void handleSubscribe(e)}>
+                <div className="feed-discovered-summary">
+                  <span className="feed-discovered-badge">{discovered.format.toUpperCase()}</span>
+                  <span className="feed-discovered-url">{discovered.feedUrl}</span>
+                </div>
+                <label className="feed-dialog-field">
+                  <span>{t('feed.addDialog.titleLabel')}</span>
+                  <input
+                    autoFocus
+                    className="feed-input"
+                    type="text"
+                    value={titleInput}
+                    onChange={(e) => dispatch({ titleInput: e.target.value })}
+                  />
+                </label>
+                <label className="feed-dialog-field">
+                  <span>{t('feed.addDialog.folderLabel')}</span>
+                  <input
+                    className="feed-input"
+                    list="feed-existing-folders"
+                    placeholder={t('feed.addDialog.folderPlaceholder')}
+                    type="text"
+                    value={folderInput}
+                    onChange={(e) => dispatch({ folderInput: e.target.value })}
+                  />
+                  <datalist id="feed-existing-folders">
+                    {existingFolders.map((folder) => (
+                      <option key={folder} value={folder} />
+                    ))}
+                  </datalist>
+                </label>
+                {error ? <p className="feed-dialog-error">{error}</p> : null}
+                <div className="feed-dialog-actions">
+                  <button
+                    className="feed-btn-secondary"
+                    disabled={Boolean(busy)}
+                    type="button"
+                    onClick={() => dispatch({ discovered: null })}
+                  >
+                    {t('feed.addDialog.back')}
+                  </button>
+                  <button className="feed-btn-primary" disabled={Boolean(busy)} type="submit">
+                    {busy === 'subscribe'
+                      ? t('feed.addDialog.subscribing')
+                      : t('feed.addDialog.subscribe')}
+                  </button>
+                </div>
+              </form>
+            )}
+          </DialogContent>
+        </DialogOverlay>
       </DialogPortal>
     </Dialog>
   );
