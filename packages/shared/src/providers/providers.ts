@@ -49,7 +49,7 @@ export const providerPresets: ProviderPreset[] = [
       'kimi-k3': 1_048_576,
       'kimi-k2.6': 16_384,
       'glm-5.3': 131_072,
-      'glm-5.2': 128_000,
+      'glm-5.2': 131_072,
     },
   },
   {
