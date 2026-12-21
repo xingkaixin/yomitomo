@@ -1,12 +1,10 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
-  ArrowDown01Icon,
   GlobeIcon,
   Image01Icon,
   InternetAntenna01Icon,
   LanguageCircleIcon,
   LockKeyIcon,
-  Tick01Icon,
   VolumeHighIcon,
 } from '@hugeicons/core-free-icons';
 import React, { useReducer } from 'react';
@@ -29,7 +27,13 @@ import {
   SettingsToggle,
 } from './app-settings-kit';
 import { playAppSoundEffect, syncAppSoundEffectSettings } from '../sound/app-sound-effects';
-import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
 import { Kbd } from '../components/ui/kbd';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '../components/ui/input-otp';
 import {
@@ -75,15 +79,23 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
   const savedSoundVolumePercent = Math.round(
     normalizeSoundEffectsVolume(settingsDraft.soundEffectsVolume) * 100,
   );
-  const [
-    { draggedSoundVolumePercent, saveSection, translationLanguageOpen, translationStyleOpen },
-    dispatch,
-  ] = useReducer(generalSettingsReducer, {
-    draggedSoundVolumePercent: null,
-    saveSection: null,
-    translationLanguageOpen: false,
-    translationStyleOpen: false,
-  });
+  const [{ draggedSoundVolumePercent, saveSection }, dispatch] = useReducer(
+    generalSettingsReducer,
+    {
+      draggedSoundVolumePercent: null,
+      saveSection: null,
+    },
+  );
+  const selectedTranslationLanguage = settingsDraft.bilingualTranslationTargetLanguage || 'zh-CN';
+  const selectedTranslationLanguageLabel = t(
+    translationLanguageOptions.find((option) => option.value === selectedTranslationLanguage)
+      ?.labelKey || 'settings.general.translationLanguageZh',
+  );
+  const selectedTranslationStyle = settingsDraft.bilingualTranslationStyle || 'dashedLine';
+  const selectedTranslationStyleLabel = t(
+    translationStyleOptions.find((option) => option.value === selectedTranslationStyle)?.labelKey ||
+      'settings.general.translationStyleDashedLine',
+  );
   const soundVolumePercent = draggedSoundVolumePercent ?? savedSoundVolumePercent;
   const appLockWorkflow = useAppLockSettingsWorkflow({
     messages: {
@@ -271,61 +283,35 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
           title={t('settings.general.translationTargetTitle')}
           description={t('settings.general.translationTargetDescription')}
         >
-          <Popover
-            open={translationLanguageOpen}
-            onOpenChange={(open) => dispatch({ type: 'translationLanguageOpenChanged', open })}
+          <Select
+            value={selectedTranslationLanguage}
+            onValueChange={(value) => {
+              const matched = translationLanguageOptions.find((option) => option.value === value);
+              if (matched) {
+                saveTranslationSettings({
+                  bilingualTranslationTargetLanguage: matched.value,
+                });
+              }
+            }}
           >
-            <PopoverTrigger asChild>
-              <button
-                aria-expanded={translationLanguageOpen}
-                aria-label={t('settings.general.translationTargetTitle')}
-                className="settings-combobox-trigger"
-                role="combobox"
-                type="button"
-              >
-                <span>
-                  {t(
-                    translationLanguageOptions.find(
-                      (option) =>
-                        option.value ===
-                        (settingsDraft.bilingualTranslationTargetLanguage || 'zh-CN'),
-                    )?.labelKey || 'settings.general.translationLanguageZh',
-                  )}
-                </span>
-                <HugeiconsIcon icon={ArrowDown01Icon} size={15} />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="settings-combobox-popover" sideOffset={8}>
-              <div className="settings-combobox-list" role="listbox">
-                {translationLanguageOptions.map((option) => {
-                  const selected =
-                    option.value === (settingsDraft.bilingualTranslationTargetLanguage || 'zh-CN');
-                  return (
-                    <button
-                      aria-selected={selected}
-                      className={
-                        selected
-                          ? 'settings-combobox-option is-selected'
-                          : 'settings-combobox-option'
-                      }
-                      key={option.value}
-                      role="option"
-                      type="button"
-                      onClick={() => {
-                        saveTranslationSettings({
-                          bilingualTranslationTargetLanguage: option.value,
-                        });
-                        dispatch({ type: 'translationLanguageOpenChanged', open: false });
-                      }}
-                    >
-                      <span>{t(option.labelKey)}</span>
-                      {selected ? <HugeiconsIcon icon={Tick01Icon} size={14} /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </PopoverContent>
-          </Popover>
+            <SelectTrigger
+              aria-label={t('settings.general.translationTargetTitle')}
+              className="settings-combobox-trigger"
+            >
+              <SelectValue>{selectedTranslationLanguageLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end" className="settings-combobox-popover" sideOffset={8}>
+              {translationLanguageOptions.map((option) => (
+                <SelectItem
+                  className="settings-combobox-option"
+                  key={option.value}
+                  value={option.value}
+                >
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </SettingsRow>
         <SettingsRow
           align="start"
@@ -335,61 +321,35 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
         >
           <>
             <div className="settings-translation-style-control">
-              <Popover
-                open={translationStyleOpen}
-                onOpenChange={(open) => dispatch({ type: 'translationStyleOpenChanged', open })}
+              <Select
+                value={selectedTranslationStyle}
+                onValueChange={(value) => {
+                  const matched = translationStyleOptions.find((option) => option.value === value);
+                  if (matched) {
+                    saveTranslationSettings({
+                      bilingualTranslationStyle: matched.value,
+                    });
+                  }
+                }}
               >
-                <PopoverTrigger asChild>
-                  <button
-                    aria-expanded={translationStyleOpen}
-                    aria-label={t('settings.general.translationStyleTitle')}
-                    className="settings-combobox-trigger"
-                    role="combobox"
-                    type="button"
-                  >
-                    <span>
-                      {t(
-                        translationStyleOptions.find(
-                          (option) =>
-                            option.value ===
-                            (settingsDraft.bilingualTranslationStyle || 'dashedLine'),
-                        )?.labelKey || 'settings.general.translationStyleDashedLine',
-                      )}
-                    </span>
-                    <HugeiconsIcon icon={ArrowDown01Icon} size={15} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="settings-combobox-popover" sideOffset={8}>
-                  <div className="settings-combobox-list" role="listbox">
-                    {translationStyleOptions.map((option) => {
-                      const selected =
-                        option.value === (settingsDraft.bilingualTranslationStyle || 'dashedLine');
-                      return (
-                        <button
-                          aria-selected={selected}
-                          className={
-                            selected
-                              ? 'settings-combobox-option is-selected'
-                              : 'settings-combobox-option'
-                          }
-                          key={option.value}
-                          role="option"
-                          type="button"
-                          onClick={() => {
-                            saveTranslationSettings({
-                              bilingualTranslationStyle: option.value,
-                            });
-                            dispatch({ type: 'translationStyleOpenChanged', open: false });
-                          }}
-                        >
-                          <span>{t(option.labelKey)}</span>
-                          {selected ? <HugeiconsIcon icon={Tick01Icon} size={14} /> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
+                <SelectTrigger
+                  aria-label={t('settings.general.translationStyleTitle')}
+                  className="settings-combobox-trigger"
+                >
+                  <SelectValue>{selectedTranslationStyleLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent align="end" className="settings-combobox-popover" sideOffset={8}>
+                  {translationStyleOptions.map((option) => (
+                    <SelectItem
+                      className="settings-combobox-option"
+                      key={option.value}
+                      value={option.value}
+                    >
+                      {t(option.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div
               className="settings-translation-style-preview"
@@ -677,16 +637,12 @@ function PinOtpInput({
 type GeneralSettingsState = {
   draggedSoundVolumePercent: number | null;
   saveSection: GeneralSaveSection | null;
-  translationLanguageOpen: boolean;
-  translationStyleOpen: boolean;
 };
 
 type GeneralSettingsEvent =
   | { type: 'saveStarted'; section: GeneralSaveSection }
   | { type: 'soundVolumeDragged'; percent: number }
-  | { type: 'soundVolumeReleased' }
-  | { type: 'translationLanguageOpenChanged'; open: boolean }
-  | { type: 'translationStyleOpenChanged'; open: boolean };
+  | { type: 'soundVolumeReleased' };
 
 function generalSettingsReducer(
   state: GeneralSettingsState,
@@ -699,9 +655,5 @@ function generalSettingsReducer(
       return { ...state, draggedSoundVolumePercent: event.percent };
     case 'soundVolumeReleased':
       return { ...state, draggedSoundVolumePercent: null };
-    case 'translationLanguageOpenChanged':
-      return { ...state, translationLanguageOpen: event.open };
-    case 'translationStyleOpenChanged':
-      return { ...state, translationStyleOpen: event.open };
   }
 }

@@ -250,8 +250,11 @@
   gap: 10px;
 }
 
-.annotation-discussion-add-mode button {
+.annotation-discussion-add-mode-option {
+  display: inline-flex;
   height: 32px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--app-edge);
   border-radius: 999px;
   background: var(--app-raised);
@@ -259,9 +262,16 @@
   font-size: 12px;
   font-weight: 820;
   padding: 0 14px;
+  cursor: pointer;
+  user-select: none;
 }
 
-.annotation-discussion-add-mode button.is-active {
+.annotation-discussion-add-mode-option:focus-visible {
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
+}
+
+.annotation-discussion-add-mode-option[aria-checked='true'] {
   border-color: var(--app-ink-edge);
   background: var(--app-ink);
   color: var(--app-ink-fg);

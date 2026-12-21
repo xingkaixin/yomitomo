@@ -238,12 +238,18 @@
   color: hsl(var(--foreground));
 }
 
-.stats-view-tab.is-active {
+.stats-view-tab:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
+}
+
+.stats-view-tab[aria-selected='true'] {
   color: hsl(var(--foreground));
   font-weight: 600;
 }
 
-.stats-view-tab.is-active::after {
+.stats-view-tab[aria-selected='true']::after {
   content: '';
   position: absolute;
   left: 0;

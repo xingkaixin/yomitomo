@@ -3,14 +3,24 @@
 import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LlmProvider, ThemePreference } from '@yomitomo/shared';
+import type {
+  LlmProvider,
+  PublicAgent,
+  ResolvedAppSettings,
+  ThemePreference,
+} from '@yomitomo/shared';
 import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
+import { AddThoughtDialog } from '../annotation-discussion/app-annotation-discussion-add-dialog';
 import { initializeAppI18n } from '../i18n/app-i18n';
 import { TextImportDialog } from '../reading-library/app-reading-library-text-import';
+import { ReadingStatsPanel } from '../reading-stats/app-reading-stats';
 import type { ProviderDraft } from '../settings/app-settings';
+import { GeneralSettings } from '../settings/app-settings-general-panel';
 import { ProviderList } from '../settings/app-settings-provider-list';
 import { ProviderModelFields } from '../settings/app-settings-provider-model-fields';
+import type { SaveableDraft } from '../settings/settings-draft-saver';
 import { ThemeSelector } from '../theme/app-theme-selector';
+import { renderWithQueryClient } from './query-test-utils';
 
 beforeEach(() => {
   initializeAppI18n('zh-CN');
@@ -265,5 +275,314 @@ describe('ThemeSelector tooltip and keyboard accessibility', () => {
     fireEvent.keyDown(lightRadio, { key: 'ArrowUp' });
     expect(systemRadio.getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(systemRadio);
+  });
+});
+
+function createResolvedAppSettings(
+  overrides: Partial<ResolvedAppSettings> = {},
+): ResolvedAppSettings {
+  return {
+    uiLanguage: 'zh-CN',
+    themeId: 'system',
+    soundEffectsEnabled: true,
+    soundEffectsVolume: 0.7,
+    appLockEnabled: false,
+    appLockLocked: false,
+    appLockLockOnStartup: false,
+    appLockShortcut: undefined,
+    libraryPageSize: undefined,
+    libraryContentSources: [],
+    defaultProviderId: undefined,
+    readingAssistantProviderId: undefined,
+    reviewAssistantProviderId: undefined,
+    bilingualTranslationProviderId: undefined,
+    bilingualTranslationTargetLanguage: 'zh-CN',
+    bilingualTranslationStyle: 'dashedLine',
+    bilingualTranslationAiContextAware: true,
+    messageSendShortcut: 'enter',
+    selectionActionShortcuts: {
+      copy: 'c',
+      annotate: 'n',
+      ask: 'a',
+    },
+    saveArticleImages: true,
+    readingMemoryRemoteConsent: false,
+    telemetryEnabled: true,
+    developerModeEnabled: false,
+    logRetentionDays: 14,
+    onboardingCompletedAt: undefined,
+    lastSeenVersion: undefined,
+    ...overrides,
+  };
+}
+
+function GeneralSettingsHarness({
+  onSave = vi.fn(),
+}: {
+  onSave?: (next: ResolvedAppSettings) => void;
+}) {
+  const [value, setValue] = useState<ResolvedAppSettings>(() => createResolvedAppSettings());
+  const draft: SaveableDraft<ResolvedAppSettings> = {
+    canSave: true,
+    reset: setValue,
+    save: async (override) => {
+      const next = override ?? value;
+      onSave(next);
+      return next;
+    },
+    saveError: '',
+    saveState: 'idle',
+    update: setValue,
+    value,
+  };
+
+  return <GeneralSettings draft={draft} />;
+}
+
+describe('GeneralSettings translation selects accessibility', () => {
+  it('supports Base UI Select combobox semantics, Arrow/Home/End/Enter selection, and Escape focus return', async () => {
+    const onSave = vi.fn();
+    const { container } = render(<GeneralSettingsHarness onSave={onSave} />);
+
+    const languageTrigger = screen.getByRole('combobox', { name: '双语翻译目标语言' });
+    expect(languageTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(languageTrigger.textContent).toContain('中文');
+
+    languageTrigger.focus();
+    fireEvent.keyDown(languageTrigger, { key: 'ArrowDown' });
+
+    const languageListbox = await screen.findByRole('listbox');
+    expect(languageTrigger.getAttribute('aria-expanded')).toBe('true');
+    const languageControls = languageTrigger.getAttribute('aria-controls');
+    expect(languageControls).toBeTruthy();
+    expect(
+      languageControls === languageListbox.id ||
+        Boolean(
+          languageControls && document.getElementById(languageControls)?.contains(languageListbox),
+        ),
+    ).toBe(true);
+
+    const languageOptions = within(languageListbox).getAllByRole('option');
+    expect(languageOptions).toHaveLength(3);
+
+    fireEvent.keyDown(languageListbox, { key: 'End' });
+    await waitFor(() => {
+      expect(languageOptions[2].hasAttribute('data-highlighted')).toBe(true);
+    });
+
+    fireEvent.keyDown(languageListbox, { key: 'Home' });
+    await waitFor(() => {
+      expect(languageOptions[0].hasAttribute('data-highlighted')).toBe(true);
+    });
+
+    fireEvent.keyDown(languageListbox, { key: 'ArrowDown' });
+    await waitFor(() => {
+      expect(languageOptions[1].hasAttribute('data-highlighted')).toBe(true);
+    });
+
+    fireEvent.keyDown(languageOptions[1], { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(languageTrigger.getAttribute('aria-expanded')).toBe('false');
+      expect(languageTrigger.textContent).toContain('英文');
+      expect(document.activeElement).toBe(languageTrigger);
+    });
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ bilingualTranslationTargetLanguage: 'en' }),
+    );
+
+    const styleTrigger = screen.getByRole('combobox', { name: '译文样式' });
+    expect(styleTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      container.querySelector('.settings-translation-style-preview')?.getAttribute('data-style'),
+    ).toBe('dashedLine');
+
+    styleTrigger.focus();
+    fireEvent.keyDown(styleTrigger, { key: 'ArrowDown' });
+
+    const styleListbox = await screen.findByRole('listbox');
+    expect(styleTrigger.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.keyDown(styleListbox, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(styleTrigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(styleTrigger);
+    });
+
+    fireEvent.keyDown(styleTrigger, { key: 'ArrowDown' });
+    const reopenedStyleListbox = await screen.findByRole('listbox');
+    const styleOptions = within(reopenedStyleListbox).getAllByRole('option');
+    expect(styleOptions).toHaveLength(5);
+
+    fireEvent.keyDown(reopenedStyleListbox, { key: 'End' });
+    await waitFor(() => {
+      expect(styleOptions[4].hasAttribute('data-highlighted')).toBe(true);
+    });
+
+    fireEvent.keyDown(reopenedStyleListbox, { key: 'ArrowUp' });
+    await waitFor(() => {
+      expect(styleOptions[3].hasAttribute('data-highlighted')).toBe(true);
+    });
+
+    fireEvent.keyDown(styleOptions[3], { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(
+        container.querySelector('.settings-translation-style-preview')?.getAttribute('data-style'),
+      ).toBe('weakened');
+      expect(document.activeElement).toBe(styleTrigger);
+    });
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ bilingualTranslationStyle: 'weakened' }),
+    );
+  });
+});
+
+describe('ReadingStatsPanel view tabs accessibility', () => {
+  it('exposes ARIA tablist/tabpanel linkages, roving tabIndex, and Arrow/Home/End navigation while keeping SegmentedControl intact', async () => {
+    renderWithQueryClient(<ReadingStatsPanel articles={[]} onRefresh={vi.fn()} />);
+
+    const viewTablist = screen.getByRole('tablist', { name: '统计视图' });
+    const [readingTab, usageTab] = within(viewTablist).getAllByRole('tab');
+
+    expect(readingTab.getAttribute('aria-selected')).toBe('true');
+    expect(readingTab.tabIndex).toBe(0);
+    expect(usageTab.getAttribute('aria-selected')).toBe('false');
+    expect(usageTab.tabIndex).toBe(-1);
+
+    const readingPanel = screen.getByRole('tabpanel');
+    expect(readingTab.getAttribute('aria-controls')).toBe(readingPanel.id);
+    expect(readingPanel.getAttribute('aria-labelledby')).toBe(readingTab.id);
+    expect(within(readingPanel).getByRole('tablist', { name: '统计来源' })).toBeTruthy();
+
+    readingTab.focus();
+    fireEvent.keyDown(readingTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(usageTab.getAttribute('aria-selected')).toBe('true');
+      expect(usageTab.tabIndex).toBe(0);
+      expect(readingTab.getAttribute('aria-selected')).toBe('false');
+      expect(readingTab.tabIndex).toBe(-1);
+      expect(document.activeElement).toBe(usageTab);
+    });
+
+    const usagePanel = screen.getByRole('tabpanel');
+    expect(usageTab.getAttribute('aria-controls')).toBe(usagePanel.id);
+    expect(usagePanel.getAttribute('aria-labelledby')).toBe(usageTab.id);
+
+    fireEvent.keyDown(usageTab, { key: 'Home' });
+    await waitFor(() => {
+      expect(readingTab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(readingTab);
+    });
+
+    fireEvent.keyDown(readingTab, { key: 'End' });
+    await waitFor(() => {
+      expect(usageTab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(usageTab);
+    });
+
+    fireEvent.keyDown(usageTab, { key: 'ArrowLeft' });
+    await waitFor(() => {
+      expect(readingTab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(readingTab);
+    });
+  });
+});
+
+const discussionAgents: PublicAgent[] = [
+  {
+    id: 'agent_1',
+    kind: 'annotation',
+    nickname: '周现',
+    username: 'zhou',
+    avatar: '',
+    annotationColor: '#54a0ff',
+    annotationDensity: 'medium',
+    temperature: 0.5,
+    enabled: true,
+    personalityName: '周现',
+  },
+];
+
+function AddThoughtDialogHarness() {
+  const [mode, setMode] = useState<'self' | 'assistant'>('self');
+  const [draft, setDraft] = useState('保留草稿内容');
+  const [caretIndex, setCaretIndex] = useState(draft.length);
+
+  return (
+    <AddThoughtDialog
+      agents={discussionAgents}
+      caretIndex={caretIndex}
+      celebrating={false}
+      draft={draft}
+      messageSendShortcut="enter"
+      mode={mode}
+      runningAgents={[]}
+      submitting={false}
+      onCancel={vi.fn()}
+      onCaretChange={setCaretIndex}
+      onDraftChange={setDraft}
+      onModeChange={setMode}
+      onRetry={vi.fn()}
+      onRetryAll={vi.fn()}
+      onSubmit={vi.fn()}
+    />
+  );
+}
+
+describe('AddThoughtDialog mode switcher accessibility', () => {
+  it('supports radiogroup semantics, roving tabIndex, arrow-key switching, and preserves the shared composer draft', async () => {
+    render(<AddThoughtDialogHarness />);
+
+    const modeGroup = screen.getByRole('radiogroup', { name: '添加方式' });
+    const [selfRadio, assistantRadio] = within(modeGroup).getAllByRole('radio');
+
+    expect(selfRadio.getAttribute('aria-checked')).toBe('true');
+    expect(selfRadio.tabIndex).toBe(0);
+    expect(assistantRadio.getAttribute('aria-checked')).toBe('false');
+    expect(assistantRadio.tabIndex).toBe(-1);
+
+    const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '想法内容' });
+    expect(textarea.value).toBe('保留草稿内容');
+
+    selfRadio.focus();
+    fireEvent.keyDown(selfRadio, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(assistantRadio.getAttribute('aria-checked')).toBe('true');
+      expect(assistantRadio.tabIndex).toBe(0);
+      expect(selfRadio.getAttribute('aria-checked')).toBe('false');
+      expect(selfRadio.tabIndex).toBe(-1);
+      expect(document.activeElement).toBe(assistantRadio);
+    });
+
+    const assistantTextarea = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: '给助手的指令',
+    });
+    expect(assistantTextarea.value).toBe('保留草稿内容');
+
+    fireEvent.keyDown(assistantRadio, { key: 'ArrowLeft' });
+    await waitFor(() => {
+      expect(selfRadio.getAttribute('aria-checked')).toBe('true');
+      expect(selfRadio.tabIndex).toBe(0);
+      expect(assistantRadio.getAttribute('aria-checked')).toBe('false');
+      expect(assistantRadio.tabIndex).toBe(-1);
+      expect(document.activeElement).toBe(selfRadio);
+    });
+
+    fireEvent.keyDown(selfRadio, { key: 'ArrowDown' });
+    await waitFor(() => {
+      expect(assistantRadio.getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(assistantRadio);
+    });
+
+    fireEvent.keyDown(assistantRadio, { key: 'ArrowUp' });
+    await waitFor(() => {
+      expect(selfRadio.getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(selfRadio);
+    });
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '想法内容' }).value).toBe(
+      '保留草稿内容',
+    );
   });
 });
