@@ -3,12 +3,14 @@
 import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LlmProvider } from '@yomitomo/shared';
+import type { LlmProvider, ThemePreference } from '@yomitomo/shared';
+import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
 import { initializeAppI18n } from '../i18n/app-i18n';
 import { TextImportDialog } from '../reading-library/app-reading-library-text-import';
 import type { ProviderDraft } from '../settings/app-settings';
 import { ProviderList } from '../settings/app-settings-provider-list';
 import { ProviderModelFields } from '../settings/app-settings-provider-model-fields';
+import { ThemeSelector } from '../theme/app-theme-selector';
 
 beforeEach(() => {
   initializeAppI18n('zh-CN');
@@ -216,5 +218,52 @@ describe('TextImportDialog tabs accessibility', () => {
       expect(pasteTab.getAttribute('aria-selected')).toBe('true');
       expect(document.activeElement).toBe(pasteTab);
     });
+  });
+});
+
+function ThemeSelectorHarness() {
+  const [preference, setPreference] = useState<ThemePreference>('system');
+  return (
+    <ReaderTooltipProvider>
+      <ThemeSelector themePreference={preference} onSelectThemePreference={setPreference} />
+    </ReaderTooltipProvider>
+  );
+}
+
+describe('ThemeSelector tooltip and keyboard accessibility', () => {
+  it('opens a dismissible ReaderTooltip on focus and preserves arrow-key radio navigation', async () => {
+    render(<ThemeSelectorHarness />);
+
+    const radiogroup = screen.getByRole('radiogroup', { name: '主题' });
+    const [systemRadio, lightRadio, darkRadio] = within(radiogroup).getAllByRole('radio');
+
+    systemRadio.focus();
+    fireEvent.focus(systemRadio);
+    await waitFor(() => {
+      const popup = document.querySelector('.reader-tooltip-content');
+      expect(popup?.textContent).toBe('跟随系统');
+    });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(document.querySelector('.reader-tooltip-content')).toBeNull();
+    });
+    expect(document.activeElement).toBe(systemRadio);
+
+    fireEvent.keyDown(systemRadio, { key: 'ArrowRight' });
+    expect(lightRadio.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(lightRadio);
+
+    fireEvent.keyDown(lightRadio, { key: 'ArrowDown' });
+    expect(darkRadio.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(darkRadio);
+
+    fireEvent.keyDown(darkRadio, { key: 'ArrowLeft' });
+    expect(lightRadio.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(lightRadio);
+
+    fireEvent.keyDown(lightRadio, { key: 'ArrowUp' });
+    expect(systemRadio.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(systemRadio);
   });
 });

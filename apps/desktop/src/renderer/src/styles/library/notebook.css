@@ -71,36 +71,6 @@
   transform: scale(1.04);
 }
 
-.copy-icon-button[data-tooltip]::after {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: 20;
-  opacity: 0;
-  border: 1px solid hsl(var(--border) / 0.74);
-  border-radius: 0;
-  background: hsl(var(--card));
-  color: hsl(var(--foreground));
-  content: attr(data-tooltip);
-  font-size: 12px;
-  font-weight: 760;
-  line-height: 1;
-  padding: 7px 9px;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 140ms ease,
-    transform 140ms ease;
-  white-space: nowrap;
-  box-shadow: 0 10px 24px hsl(var(--foreground) / 0.08);
-}
-
-.copy-icon-button[data-tooltip]:hover::after,
-.copy-icon-button[data-tooltip]:focus-visible::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .library-card-more,
   .library-shelf-content {

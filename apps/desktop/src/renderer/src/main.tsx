@@ -62,7 +62,10 @@ import {
 } from './settings/app-settings-drafts';
 import { SettingsNavButton } from './settings/app-settings-nav-button';
 import { AppSidebarToggle, useAppSidebar } from './shell/app-sidebar';
-import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
+import {
+  ReaderTooltip,
+  ReaderTooltipProvider,
+} from '@yomitomo/reader-ui/reader-component-primitives';
 import { getDesktopApi } from './shell/app-desktop-api';
 import { StoreLoadErrorScreen } from './shell/app-store-load-error';
 import { ThemeSelector } from './theme/app-theme-selector';
@@ -264,19 +267,20 @@ function ReadyApp({
                 onClick={() => session.actions.requestUpdateDialog(appUpdateState)}
               />
               <div className="app-section-actions">
-                <button
-                  aria-label={t('nav.profile')}
-                  className="app-nav-profile-button"
-                  data-tooltip={t('nav.profile')}
-                  type="button"
-                  onClick={(event) => session.actions.openProfileDialog(event.currentTarget)}
-                >
-                  <AvatarImage
-                    value={store.user.avatar || ''}
-                    className="app-nav-profile-avatar"
-                    fallback={store.user.nickname?.slice(0, 1) || t('common.me')}
-                  />
-                </button>
+                <ReaderTooltip align="start" content={t('nav.profile')} side="top">
+                  <button
+                    aria-label={t('nav.profile')}
+                    className="app-nav-profile-button"
+                    type="button"
+                    onClick={(event) => session.actions.openProfileDialog(event.currentTarget)}
+                  >
+                    <AvatarImage
+                      value={store.user.avatar || ''}
+                      className="app-nav-profile-avatar"
+                      fallback={store.user.nickname?.slice(0, 1) || t('common.me')}
+                    />
+                  </button>
+                </ReaderTooltip>
                 <ThemeSelector
                   themePreference={theme.themePreference}
                   onSelectThemePreference={(preference) =>
@@ -284,26 +288,32 @@ function ReadyApp({
                   }
                 />
                 {lockEnabled ? (
-                  <button
-                    aria-label={t('appLock.lockNow', { shortcut: shortcutLabel })}
-                    className="app-nav-lock-button"
-                    data-tooltip={t('appLock.lockNow', { shortcut: shortcutLabel })}
-                    type="button"
-                    onClick={() => void lockApp()}
+                  <ReaderTooltip
+                    align="end"
+                    content={t('appLock.lockNow', { shortcut: shortcutLabel })}
+                    side="top"
                   >
-                    <HugeiconsIcon icon={LockKeyIcon} aria-hidden="true" size={18} />
-                  </button>
+                    <button
+                      aria-label={t('appLock.lockNow', { shortcut: shortcutLabel })}
+                      className="app-nav-lock-button"
+                      type="button"
+                      onClick={() => void lockApp()}
+                    >
+                      <HugeiconsIcon icon={LockKeyIcon} aria-hidden="true" size={18} />
+                    </button>
+                  </ReaderTooltip>
                 ) : null}
-                <button
-                  aria-current={session.surface === 'settings' ? 'page' : undefined}
-                  aria-label={t('nav.settings')}
-                  className="app-nav-settings-button"
-                  data-tooltip={t('nav.settings')}
-                  type="button"
-                  onClick={session.actions.openSettings}
-                >
-                  <HugeiconsIcon icon={Settings02Icon} aria-hidden="true" size={18} />
-                </button>
+                <ReaderTooltip align="end" content={t('nav.settings')} side="top">
+                  <button
+                    aria-current={session.surface === 'settings' ? 'page' : undefined}
+                    aria-label={t('nav.settings')}
+                    className="app-nav-settings-button"
+                    type="button"
+                    onClick={session.actions.openSettings}
+                  >
+                    <HugeiconsIcon icon={Settings02Icon} aria-hidden="true" size={18} />
+                  </button>
+                </ReaderTooltip>
               </div>
             </nav>
           </AppMasthead>
