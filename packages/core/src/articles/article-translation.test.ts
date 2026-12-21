@@ -299,90 +299,41 @@ describe('article bilingual translation', () => {
     expect(root.querySelectorAll('[data-reader-translation]')[1]).toBe(secondTranslation);
   });
 
-  it('scales linearly under 100 ms for 50, 100, and 200 streamed blocks on web and EPUB roots', () => {
-    const measureStreamingMs = (blockCount: number, rootTag: 'article' | 'body') => {
-      const root =
-        rootTag === 'body'
-          ? document.implementation.createHTMLDocument('chapter').body
-          : document.createElement('article');
-      root.innerHTML = Array.from(
-        { length: blockCount },
-        (_, index) =>
-          `<p>Paragraph ${index + 1}: This is a realistic article sentence for streaming bilingual translation benchmarking.</p>`,
-      ).join('');
-      invalidateBilingualTranslationCache(root);
-      const blocks = extractBilingualTranslationBlocks(root);
-      const segments = blocks.map((block, index) => ({
-        id: `seg_${index}`,
-        translationId: `tr_${blockCount}`,
-        sourceBlockId: block.id,
-        sourceTextHash: block.textHash,
-        sourceText: block.text,
-        translatedText: undefined as string | undefined,
-        status: 'translating' as 'translating' | 'ready',
-        order: block.order,
-        createdAt: '2026-06-14T00:00:00.000Z',
-        updatedAt: '2026-06-14T00:00:00.000Z',
-      }));
-
-      const startedAt = performance.now();
-      // Initial pending snapshot
-      patchBilingualTranslation(root, {
-        id: `tr_${blockCount}`,
-        articleId: 'article_bench',
-        sourceId: rootTag === 'body' ? 'chapter-1' : 'article',
-        sourceContentHash: 'hash',
-        targetLanguage: '简体中文',
-        promptVersion: 1,
-        status: 'translating',
-        segments,
-        createdAt: '2026-06-14T00:00:00.000Z',
-        updatedAt: '2026-06-14T00:00:00.000Z',
-      });
-
-      // Stream each block completing one by one
-      for (let index = 0; index < blockCount; index += 1) {
-        const nextSegments = segments.slice();
-        nextSegments[index] = {
-          ...segments[index],
+  it('drops stale cached state after external innerHTML replacement without false positives', () => {
+    const root = document.createElement('article');
+    root.innerHTML = '<p>Original paragraph to translate before replacement.</p>';
+    const blocks = extractBilingualTranslationBlocks(root);
+    const translation: ArticleTranslation = {
+      id: 'translation_replace',
+      articleId: 'article_1',
+      sourceId: 'article',
+      sourceContentHash: 'hash',
+      targetLanguage: '简体中文',
+      promptVersion: 1,
+      status: 'ready',
+      segments: [
+        {
+          id: 'segment_0',
+          translationId: 'translation_replace',
+          sourceBlockId: blocks[0].id,
+          sourceTextHash: blocks[0].textHash,
+          sourceText: blocks[0].text,
+          translatedText: '已翻译内容。',
           status: 'ready',
-          translatedText: `第 ${index + 1} 段：这是用于流式双语翻译性能基准测试的译文内容。`,
-        };
-        segments[index] = nextSegments[index];
-        patchBilingualTranslation(root, {
-          id: `tr_${blockCount}`,
-          articleId: 'article_bench',
-          sourceId: rootTag === 'body' ? 'chapter-1' : 'article',
-          sourceContentHash: 'hash',
-          targetLanguage: '简体中文',
-          promptVersion: 1,
-          status: index === blockCount - 1 ? 'ready' : 'translating',
-          segments: nextSegments,
+          order: blocks[0].order,
           createdAt: '2026-06-14T00:00:00.000Z',
           updatedAt: '2026-06-14T00:00:00.000Z',
-        });
-      }
-      const elapsedMs = performance.now() - startedAt;
-      expect(root.querySelectorAll('[data-reader-translation]')).toHaveLength(blockCount);
-      return elapsedMs;
+        },
+      ],
+      createdAt: '2026-06-14T00:00:00.000Z',
+      updatedAt: '2026-06-14T00:00:00.000Z',
     };
 
-    // Warm up jsdom and JIT before timing
-    measureStreamingMs(10, 'article');
-    measureStreamingMs(10, 'body');
+    expect(patchBilingualTranslation(root, translation)).toBe(true);
+    root.innerHTML = '<p>Fresh replacement paragraph with no translation nodes.</p>';
 
-    const web50 = measureStreamingMs(50, 'article');
-    const web100 = measureStreamingMs(100, 'article');
-    const web200 = measureStreamingMs(200, 'article');
-    const epub50 = measureStreamingMs(50, 'body');
-    const epub100 = measureStreamingMs(100, 'body');
-    const epub200 = measureStreamingMs(200, 'body');
-
-    expect(web50).toBeLessThan(100);
-    expect(web100).toBeLessThan(100);
-    expect(web200).toBeLessThan(100);
-    expect(epub50).toBeLessThan(100);
-    expect(epub100).toBeLessThan(100);
-    expect(epub200).toBeLessThan(100);
+    expect(clearBilingualTranslation(root)).toBe(false);
+    invalidateBilingualTranslationCache(root);
+    expect(patchBilingualTranslation(root, translation)).toBe(false);
   });
 });

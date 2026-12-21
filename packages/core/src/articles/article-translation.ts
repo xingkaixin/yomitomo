@@ -293,12 +293,18 @@ export function patchBilingualTranslationBlockIndicator(
 export function clearBilingualTranslation(root: ParentNode) {
   const state = bilingualTranslationRootCache.get(root);
   let removedTracked = false;
-  if (state && state.renderedByBlockId.size > 0) {
-    for (const rendered of state.renderedByBlockId.values()) {
-      removeRenderedSegment(rendered);
+  if (state) {
+    if (!isRootBlockIndexValid(root, state)) {
+      bilingualTranslationRootCache.delete(root);
+    } else if (state.renderedByBlockId.size > 0) {
+      for (const rendered of state.renderedByBlockId.values()) {
+        if (root.contains(rendered.sourceElement)) {
+          removeRenderedSegment(rendered);
+          removedTracked = true;
+        }
+      }
+      state.renderedByBlockId.clear();
     }
-    state.renderedByBlockId.clear();
-    removedTracked = true;
   }
 
   const removedUntracked = clearUntrackedBilingualTranslationNodes(root);
@@ -324,7 +330,7 @@ function getOrCreateRootState(root: HTMLElement): BilingualTranslationRootState 
   return state;
 }
 
-function isRootBlockIndexValid(root: HTMLElement, state: BilingualTranslationRootState) {
+function isRootBlockIndexValid(root: ParentNode, state: BilingualTranslationRootState) {
   if (state.blocksById.size === 0) {
     return root.firstElementChild === null;
   }

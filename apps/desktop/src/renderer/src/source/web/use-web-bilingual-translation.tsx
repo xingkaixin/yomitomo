@@ -177,15 +177,16 @@ export function useWebBilingualTranslation({
 
   const clearTranslationSuccessFeedback = useCallback((blockIds: Iterable<string> | 'all') => {
     const timers = translationSuccessTimerRef.current;
-    const ids = blockIds === 'all' ? [...successBlockIdsRef.current] : [...blockIds];
-    for (const blockId of blockIds === 'all' ? [...timers.keys()] : ids) {
+    if (blockIds === 'all') {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+      successBlockIdsRef.current.clear();
+      return;
+    }
+    for (const blockId of blockIds) {
       window.clearTimeout(timers.get(blockId));
       timers.delete(blockId);
-    }
-    if (blockIds === 'all') {
-      successBlockIdsRef.current.clear();
-    } else {
-      for (const blockId of ids) successBlockIdsRef.current.delete(blockId);
+      successBlockIdsRef.current.delete(blockId);
     }
   }, []);
 
