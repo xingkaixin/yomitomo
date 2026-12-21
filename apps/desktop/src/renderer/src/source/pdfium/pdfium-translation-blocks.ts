@@ -1,7 +1,6 @@
 import type { PdfPageGeometry } from '@embedpdf/models';
 import { hashText, type PdfRect } from '@yomitomo/shared';
 import { clampRatio, pdfiumRectsForTextRange } from './pdfium-geometry';
-import type { PdfTextDocument } from './pdfium-text-document';
 
 export type PdfTranslationBlock = {
   id: string;
@@ -36,18 +35,6 @@ export function pdfPageTranslationBlocks(
     });
   }
   return blocks;
-}
-
-export function pdfTranslationBlocks(document: PdfTextDocument): PdfTranslationBlock[] {
-  const blocks: PdfTranslationBlock[] = [];
-  for (const page of document.pages) {
-    blocks.push(...pdfPageTranslationBlocks(page.pageIndex, page.pageText, blocks.length));
-  }
-  return blocks;
-}
-
-export function pdfPageHasTranslatableText(pageText: string) {
-  return pdfPageTranslationBlocks(0, pageText).length > 0;
 }
 
 export function pdfTranslationBlockId(pageIndex: number, blockIndex: number, text: string) {

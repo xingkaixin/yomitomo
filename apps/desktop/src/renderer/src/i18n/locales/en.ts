@@ -1608,10 +1608,6 @@ export const enResources = {
         aiComments: 'Assistant',
         todayDelta: '+{{count}} today',
       },
-      summary: {
-        period:
-          '{{distillations}} distillations · {{thoughts}} thoughts · {{annotations}} highlights · {{aiComments}} assistant contributions',
-      },
       overview: {
         today: 'Today',
         recordedDays: '{{count}} days recorded',
@@ -1619,11 +1615,6 @@ export const enResources = {
         weekActiveStartToday: '{{count}} active days this week, starting today',
         nextGoal: 'Next goal',
         total: 'Total: {{summary}}',
-      },
-      goals: {
-        sevenDayLitNext: 'Seven-day badge lit. Keep collecting the next stamp',
-        sevenDayRemaining:
-          '{{count}} stamps collected. Read {{remaining}} more days to light the seven-day badge',
       },
       activity: {
         sevenDayProgress: 'Seven-day progress',

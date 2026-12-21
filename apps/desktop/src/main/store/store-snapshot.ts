@@ -59,12 +59,6 @@ export async function readShellStoreWithProfile(): Promise<{
   return { store: await readStoreInternal(profile, { includeArticles: false }), profile };
 }
 
-export function warmStoreDatabaseWithProfile() {
-  const profile: StoreReadProfileEntry[] = [];
-  measureStoreRead(profile, 'get_database', getDatabase);
-  return profile;
-}
-
 async function readStoreInternal(
   profile?: StoreReadProfileEntry[],
   options: { includeArticles?: boolean; cloneCached?: boolean } = {},

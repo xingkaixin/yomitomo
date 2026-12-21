@@ -5,10 +5,6 @@ const LazyAppIsland = lazy(() =>
   import('./app-island').then((module) => ({ default: module.AppIsland })),
 );
 
-export function preloadAppIsland() {
-  return import('./app-island');
-}
-
 export function AppIslandHost() {
   const notice = useIslandNotice();
   const mountedRef = useRef(false);

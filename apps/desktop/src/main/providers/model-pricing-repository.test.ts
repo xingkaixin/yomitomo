@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../db/schema';
-import { refreshModelsDevPrices } from './model-pricing-repository';
+import { refreshModelsDevPricesWithDatabase } from './model-pricing-repository';
 import type { StoreDatabase } from '../store/store-db';
 
 type ModelPriceRow = typeof schema.modelPriceRecords.$inferSelect;
@@ -40,7 +40,9 @@ describe('model pricing repository', () => {
       }),
     );
 
-    const result = await refreshModelsDevPrices(database.store);
+    const result = await refreshModelsDevPricesWithDatabase(async (operation) =>
+      operation(database.store),
+    );
 
     expect(result).toEqual({ refreshed: true, recordCount: 1, reason: 'updated' });
     expect(database.rows.modelPrices).toMatchObject([
@@ -92,7 +94,7 @@ describe('model pricing repository', () => {
       }),
     );
 
-    await refreshModelsDevPrices(database.store);
+    await refreshModelsDevPricesWithDatabase(async (operation) => operation(database.store));
 
     expect(database.rows.assistantRuns[0]).toMatchObject({
       estimatedCostMicros: 10_500,
@@ -125,7 +127,7 @@ describe('model pricing repository', () => {
       }),
     );
 
-    await refreshModelsDevPrices(database.store);
+    await refreshModelsDevPricesWithDatabase(async (operation) => operation(database.store));
 
     expect(database.rows.assistantRuns[0].estimatedCostMicros).toBeNull();
   });
@@ -139,7 +141,9 @@ describe('model pricing repository', () => {
     const database = pricingDatabase();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(body));
 
-    await expect(refreshModelsDevPrices(database.store)).rejects.toThrow('models.dev 响应解析失败');
+    await expect(
+      refreshModelsDevPricesWithDatabase(async (operation) => operation(database.store)),
+    ).rejects.toThrow('models.dev 响应解析失败');
     expect(database.rows.modelPrices).toEqual([]);
     expect(database.rows.assistantRuns).toEqual([]);
   });

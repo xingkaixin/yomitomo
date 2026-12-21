@@ -1542,10 +1542,6 @@ export const zhCNResources = {
         aiComments: '助手参与',
         todayDelta: '+{{count}} 今日',
       },
-      summary: {
-        period:
-          '{{distillations}} 条沉淀 · {{thoughts}} 条想法 · {{annotations}} 条划线 · {{aiComments}} 次助手参与',
-      },
       overview: {
         today: '今日活动',
         recordedDays: '已记录 {{count}} 天',
@@ -1553,10 +1549,6 @@ export const zhCNResources = {
         weekActiveStartToday: '本周活跃 {{count}} 天，今天开始记录',
         nextGoal: '下一目标',
         total: '累计：{{summary}}',
-      },
-      goals: {
-        sevenDayLitNext: '七日章已点亮，继续收集下一枚藏书票',
-        sevenDayRemaining: '已收集 {{count}} 枚藏书票，再读 {{remaining}} 天点亮七日章',
       },
       activity: {
         sevenDayProgress: '七日章进度',
