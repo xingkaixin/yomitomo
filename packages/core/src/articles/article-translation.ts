@@ -37,6 +37,35 @@ export function extractBilingualTranslationBlocks(
   return translationBlockEntries(root).map(({ block }) => block);
 }
 
+type BilingualTranslationSegment = ArticleTranslation['segments'][number];
+type BilingualTranslationIndicatorStatus = BilingualTranslationSegment['status'] | 'success';
+
+type RenderedSegmentState = {
+  indicatorElement: HTMLElement | null;
+  indicatorStatus: BilingualTranslationIndicatorStatus;
+  retryLabel: string;
+  segment: BilingualTranslationSegment;
+  sourceElement: HTMLElement;
+  sourceText: string;
+  status: BilingualTranslationSegment['status'];
+  style: string;
+  translatedText: string;
+  translationElement: HTMLElement | null;
+};
+
+type BilingualTranslationRootState = {
+  blocksById: Map<string, HTMLElement>;
+  renderedByBlockId: Map<string, RenderedSegmentState>;
+};
+
+const defaultRetryLabel = 'Retry translation';
+const defaultTranslationStyle = 'dashedLine';
+const bilingualTranslationRootCache = new WeakMap<ParentNode, BilingualTranslationRootState>();
+
+export function invalidateBilingualTranslationCache(root: ParentNode) {
+  bilingualTranslationRootCache.delete(root);
+}
+
 export function articleHtmlWithBilingualTranslation(
   articleDocument: Document,
   html: string,
@@ -47,7 +76,7 @@ export function articleHtmlWithBilingualTranslation(
 
   const container = articleDocument.createElement('div');
   container.innerHTML = html;
-  const changed = applyBilingualTranslation(container, translation, options);
+  const changed = patchBilingualTranslation(container, translation, options);
   return changed ? container.innerHTML : html;
 }
 
@@ -56,40 +85,262 @@ export function applyBilingualTranslation(
   translation: ArticleTranslation | null,
   options: ArticleBilingualTranslationRenderOptions = {},
 ) {
-  let changed = clearBilingualTranslation(root);
+  const changed = patchBilingualTranslation(root, translation, options);
   if (!translation) return changed;
+  const state = bilingualTranslationRootCache.get(root);
+  return changed || Boolean(state && state.renderedByBlockId.size > 0);
+}
 
-  const segmentsByBlockId = new Map(
-    translation.segments.map((segment) => [segment.sourceBlockId, segment]),
-  );
+export function patchBilingualTranslation(
+  root: HTMLElement,
+  translation: ArticleTranslation | null,
+  options: ArticleBilingualTranslationRenderOptions = {},
+) {
+  if (!translation) return clearBilingualTranslation(root);
+
+  const state = getOrCreateRootState(root);
   const articleDocument = root.ownerDocument;
+  const style = options.style || defaultTranslationStyle;
+  const retryLabel = options.retryLabel || defaultRetryLabel;
+  const successBlockIds = options.successBlockIds;
 
-  translationBlockEntries(root).forEach(({ block, element }) => {
-    const segment = segmentsByBlockId.get(block.id);
-    if (!segment) return;
-    const indicator = createTranslationIndicator(articleDocument, segment, {
-      retryLabel: options.retryLabel,
-      status:
-        segment.status === 'ready' && options.successBlockIds?.has(block.id)
-          ? 'success'
-          : segment.status,
-    });
-    const translationElement = createTranslationElement(
-      articleDocument,
+  let changed = false;
+  const previousRenderedCount = state.renderedByBlockId.size;
+  let matchedPreviousRenderedCount = 0;
+
+  for (const segment of translation.segments) {
+    const blockId = segment.sourceBlockId;
+    const prev = state.renderedByBlockId.get(blockId);
+    if (prev) matchedPreviousRenderedCount += 1;
+
+    const indicatorStatus: BilingualTranslationIndicatorStatus =
+      segment.status === 'ready' && successBlockIds?.has(blockId) ? 'success' : segment.status;
+
+    if (
+      prev &&
+      prev.segment === segment &&
+      prev.style === style &&
+      prev.indicatorStatus === indicatorStatus &&
+      (indicatorStatus !== 'failed' || prev.retryLabel === retryLabel)
+    ) {
+      continue;
+    }
+
+    const sourceElement = prev?.sourceElement ?? state.blocksById.get(blockId);
+    if (!sourceElement) continue;
+
+    const translatedText = segment.translatedText?.trim() || '';
+    const sourceText = segment.sourceText;
+
+    if (
+      prev &&
+      prev.sourceElement === sourceElement &&
+      prev.status === segment.status &&
+      prev.translatedText === translatedText &&
+      prev.style === style &&
+      prev.indicatorStatus === indicatorStatus &&
+      (indicatorStatus !== 'failed' || prev.retryLabel === retryLabel) &&
+      (segment.status === 'failed' ||
+        (segment.status === 'ready' && Boolean(translatedText)) ||
+        prev.sourceText === sourceText) &&
+      (!prev.translationElement || prev.translationElement.parentNode !== null) &&
+      (!prev.indicatorElement || prev.indicatorElement.parentNode !== null)
+    ) {
+      prev.segment = segment;
+      continue;
+    }
+
+    const needsIndicator = indicatorStatus !== 'ready';
+    const needsTranslationElement = segment.status !== 'failed';
+    if (!needsIndicator && !needsTranslationElement) {
+      if (prev) {
+        removeRenderedSegment(prev);
+        state.renderedByBlockId.delete(blockId);
+        changed = true;
+      }
+      continue;
+    }
+
+    if (sourceElement.getAttribute('data-reader-source-block-id') !== blockId) {
+      sourceElement.setAttribute('data-reader-source-block-id', blockId);
+      changed = true;
+    }
+
+    let nextIndicatorElement = prev?.indicatorElement ?? null;
+    const indicatorChanged =
+      !prev ||
+      prev.indicatorStatus !== indicatorStatus ||
+      (indicatorStatus === 'failed' && prev.retryLabel !== retryLabel) ||
+      (needsIndicator &&
+        (!nextIndicatorElement || nextIndicatorElement.parentNode !== sourceElement));
+    if (indicatorChanged) {
+      nextIndicatorElement?.remove();
+      nextIndicatorElement = createTranslationIndicator(articleDocument, segment, {
+        retryLabel,
+        status: indicatorStatus,
+      });
+      if (nextIndicatorElement) sourceElement.append(nextIndicatorElement);
+      changed = true;
+    }
+
+    let nextTranslationElement = prev?.translationElement ?? null;
+    if (!needsTranslationElement) {
+      if (nextTranslationElement) {
+        nextTranslationElement.remove();
+        nextTranslationElement = null;
+        changed = true;
+      }
+    } else if (!nextTranslationElement || nextTranslationElement.parentNode === null) {
+      nextTranslationElement = createTranslationElement(articleDocument, segment, style);
+      if (nextTranslationElement) {
+        sourceElement.insertAdjacentElement('afterend', nextTranslationElement);
+        changed = true;
+      }
+    } else {
+      const statusChanged = !prev || prev.status !== segment.status;
+      const styleChanged = !prev || prev.style !== style;
+      const contentChanged =
+        statusChanged ||
+        !prev ||
+        prev.translatedText !== translatedText ||
+        (!(segment.status === 'ready' && Boolean(translatedText)) &&
+          prev.sourceText !== sourceText);
+
+      if (statusChanged) {
+        nextTranslationElement.className = `reader-bilingual-translation is-${segment.status}`;
+        nextTranslationElement.setAttribute('data-reader-translation-status', segment.status);
+        changed = true;
+      }
+      if (styleChanged) {
+        nextTranslationElement.setAttribute('data-reader-translation-style', style);
+        changed = true;
+      }
+      if (contentChanged) {
+        if (segment.status === 'ready' && translatedText) {
+          nextTranslationElement.textContent = translatedText;
+        } else {
+          nextTranslationElement.replaceChildren(
+            createTranslationSkeleton(articleDocument, sourceText),
+          );
+        }
+        changed = true;
+      }
+    }
+
+    state.renderedByBlockId.set(blockId, {
+      indicatorElement: nextIndicatorElement,
+      indicatorStatus,
+      retryLabel,
       segment,
-      options.style || 'dashedLine',
-    );
-    if (!indicator && !translationElement) return;
-    element.setAttribute('data-reader-source-block-id', block.id);
-    if (indicator) element.append(indicator);
-    if (translationElement) element.insertAdjacentElement('afterend', translationElement);
-    changed = true;
-  });
+      sourceElement,
+      sourceText,
+      status: segment.status,
+      style,
+      translatedText,
+      translationElement: nextTranslationElement,
+    });
+  }
+
+  if (matchedPreviousRenderedCount < previousRenderedCount) {
+    const activeBlockIds = new Set<string>();
+    for (const segment of translation.segments) {
+      activeBlockIds.add(segment.sourceBlockId);
+    }
+    for (const [blockId, rendered] of state.renderedByBlockId.entries()) {
+      if (activeBlockIds.has(blockId)) continue;
+      removeRenderedSegment(rendered);
+      state.renderedByBlockId.delete(blockId);
+      changed = true;
+    }
+  }
 
   return changed;
 }
 
+export function patchBilingualTranslationBlockIndicator(
+  root: HTMLElement,
+  blockId: string,
+  status: BilingualTranslationIndicatorStatus,
+  options: { retryLabel?: string } = {},
+) {
+  const state = bilingualTranslationRootCache.get(root);
+  if (!state) return false;
+  const rendered = state.renderedByBlockId.get(blockId);
+  if (!rendered || !root.contains(rendered.sourceElement)) return false;
+
+  const retryLabel = options.retryLabel || rendered.retryLabel || defaultRetryLabel;
+  if (
+    rendered.indicatorStatus === status &&
+    (status !== 'failed' || rendered.retryLabel === retryLabel) &&
+    (status === 'ready' || rendered.indicatorElement?.parentNode === rendered.sourceElement)
+  ) {
+    return false;
+  }
+
+  rendered.indicatorElement?.remove();
+  const nextIndicator = createTranslationIndicator(
+    root.ownerDocument,
+    { sourceBlockId: blockId },
+    { retryLabel, status },
+  );
+  if (nextIndicator) rendered.sourceElement.append(nextIndicator);
+  rendered.indicatorElement = nextIndicator;
+  rendered.indicatorStatus = status;
+  rendered.retryLabel = retryLabel;
+  return true;
+}
+
 export function clearBilingualTranslation(root: ParentNode) {
+  const state = bilingualTranslationRootCache.get(root);
+  let removedTracked = false;
+  if (state && state.renderedByBlockId.size > 0) {
+    for (const rendered of state.renderedByBlockId.values()) {
+      removeRenderedSegment(rendered);
+    }
+    state.renderedByBlockId.clear();
+    removedTracked = true;
+  }
+
+  const removedUntracked = clearUntrackedBilingualTranslationNodes(root);
+  return removedTracked || removedUntracked;
+}
+
+function getOrCreateRootState(root: HTMLElement): BilingualTranslationRootState {
+  const cached = bilingualTranslationRootCache.get(root);
+  if (cached && isRootBlockIndexValid(root, cached)) {
+    return cached;
+  }
+
+  clearUntrackedBilingualTranslationNodes(root);
+  const blocksById = new Map<string, HTMLElement>();
+  for (const { block, element } of translationBlockEntries(root)) {
+    blocksById.set(block.id, element);
+  }
+  const state: BilingualTranslationRootState = {
+    blocksById,
+    renderedByBlockId: new Map(),
+  };
+  bilingualTranslationRootCache.set(root, state);
+  return state;
+}
+
+function isRootBlockIndexValid(root: HTMLElement, state: BilingualTranslationRootState) {
+  if (state.blocksById.size === 0) {
+    return root.firstElementChild === null;
+  }
+  for (const element of state.blocksById.values()) {
+    return root.contains(element);
+  }
+  return true;
+}
+
+function removeRenderedSegment(rendered: RenderedSegmentState) {
+  rendered.translationElement?.remove();
+  rendered.indicatorElement?.remove();
+  rendered.sourceElement.removeAttribute('data-reader-source-block-id');
+}
+
+function clearUntrackedBilingualTranslationNodes(root: ParentNode) {
   const translationElements = Array.from(
     root.querySelectorAll<HTMLElement>(bilingualTranslationSelector),
   );
@@ -237,10 +488,10 @@ function createTranslationElement(
 
 function createTranslationIndicator(
   articleDocument: Document,
-  segment: ArticleTranslation['segments'][number],
+  segment: Pick<BilingualTranslationSegment, 'sourceBlockId'>,
   options: {
     retryLabel?: string;
-    status: ArticleTranslation['segments'][number]['status'] | 'success';
+    status: BilingualTranslationIndicatorStatus;
   },
 ) {
   if (options.status === 'ready') return null;

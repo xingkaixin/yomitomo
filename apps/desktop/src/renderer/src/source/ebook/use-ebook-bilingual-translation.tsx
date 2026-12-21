@@ -3,9 +3,10 @@ import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import { useTranslation } from 'react-i18next';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import {
-  applyBilingualTranslation,
   clearBilingualTranslation,
   extractBilingualTranslationBlocks,
+  invalidateBilingualTranslationCache,
+  patchBilingualTranslation,
 } from '@yomitomo/core';
 import type { EbookArticleRecord } from '../bookcase/source-bookcase-types';
 import {
@@ -18,6 +19,8 @@ import {
   currentFoliateContents,
   type FoliateViewElement,
 } from './ebook-foliate-view';
+
+const ebookStreamingLayoutCoalesceMs = 120;
 
 type ActiveEbookTranslationSource = {
   doc: Document;
@@ -32,6 +35,13 @@ type UseEbookBilingualTranslationInput = {
 };
 
 type EbookTranslationEffect = () => void | (() => void);
+
+type LayoutCoalesceState = {
+  dirty: boolean;
+  frame: number | null;
+  frameWindow: (Window & typeof globalThis) | null;
+  timer: number | null;
+};
 
 const translationEffectIds = new WeakMap<EbookTranslationEffect, number>();
 let nextTranslationEffectId = 0;
@@ -54,15 +64,74 @@ export function useEbookBilingualTranslation({
   const { t } = useTranslation();
   const activeSourceRef = useRef<ActiveEbookTranslationSource | null>(null);
   const activeDocumentCleanupRef = useRef<() => void>(() => {});
+  const layoutCoalesceRef = useRef<LayoutCoalesceState>({
+    dirty: false,
+    frame: null,
+    frameWindow: null,
+    timer: null,
+  });
   const [activeSource, dispatch] = useReducer(activeEbookTranslationSourceReducer, null);
   const supported = article.ebook.metadata.format === 'epub';
   const layoutChanged = useStableCallback(onLayoutChange);
 
+  const cancelPendingLayoutChange = useCallback(() => {
+    const pending = layoutCoalesceRef.current;
+    if (pending.timer !== null) {
+      window.clearTimeout(pending.timer);
+      pending.timer = null;
+    }
+    if (pending.frame !== null) {
+      (pending.frameWindow ?? window).cancelAnimationFrame(pending.frame);
+      pending.frame = null;
+      pending.frameWindow = null;
+    }
+    pending.dirty = false;
+  }, []);
+
+  const scheduleLayoutChange = useCallback(
+    (doc: Document, streaming: boolean) => {
+      const pending = layoutCoalesceRef.current;
+      const targetWindow = doc.defaultView ?? window;
+      const flushInFrame = () => {
+        if (pending.frame !== null) return;
+        pending.frameWindow = targetWindow;
+        pending.frame = targetWindow.requestAnimationFrame(() => {
+          pending.frame = null;
+          pending.frameWindow = null;
+          pending.dirty = false;
+          layoutChanged();
+        });
+      };
+
+      pending.dirty = true;
+      if (!streaming) {
+        if (pending.timer !== null) {
+          window.clearTimeout(pending.timer);
+          pending.timer = null;
+        }
+        flushInFrame();
+        return;
+      }
+
+      if (pending.timer !== null || pending.frame !== null) return;
+      pending.timer = window.setTimeout(() => {
+        pending.timer = null;
+        if (!pending.dirty) return;
+        flushInFrame();
+      }, ebookStreamingLayoutCoalesceMs);
+    },
+    [layoutChanged],
+  );
+
   const detachFoliateDocument = useCallback(() => {
+    cancelPendingLayoutChange();
+    if (activeSourceRef.current?.doc.body) {
+      invalidateBilingualTranslationCache(activeSourceRef.current.doc.body);
+    }
     activeDocumentCleanupRef.current();
     activeDocumentCleanupRef.current = () => {};
     activeSourceRef.current = null;
-  }, []);
+  }, [cancelPendingLayoutChange]);
 
   const translationSurface =
     useMemo<TranslationSurfaceAdapter<EbookTranslationEffect> | null>(() => {
@@ -72,20 +141,23 @@ export function useEbookBilingualTranslation({
         sourceId,
         applyTranslation: (translation, visible) => () =>
           runWhenEbookSelectionSettles(doc, () => {
-            const changed = visible
-              ? applyBilingualTranslation(doc.body, translation, {
-                  retryLabel: t('readerTranslation.common.retryTranslationSegment'),
-                  style,
-                })
-              : clearBilingualTranslation(doc.body);
-            if (!changed) return;
-            doc.defaultView?.requestAnimationFrame?.(() => layoutChanged());
+            const changed =
+              visible && translation
+                ? patchBilingualTranslation(doc.body, translation, {
+                    retryLabel: t('readerTranslation.common.retryTranslationSegment'),
+                    style,
+                  })
+                : clearBilingualTranslation(doc.body);
+            const streaming = visible && translation?.status === 'translating';
+            if (changed || (!streaming && layoutCoalesceRef.current.dirty)) {
+              scheduleLayoutChange(doc, streaming);
+            }
           }),
         extractBlocks: () =>
           extractBilingualTranslationBlocks(doc.body).map(({ id, text }) => ({ id, text })),
         scrollToBlock: (blockId) => scrollEbookTranslationBlockIntoView(doc, blockId),
       };
-    }, [activeSource, style, supported, t]);
+    }, [activeSource, scheduleLayoutChange, style, supported, t]);
 
   const session = useSourceBilingualTranslation({
     articleId: article.id,
@@ -105,6 +177,7 @@ export function useEbookBilingualTranslation({
       if (current?.doc === nextSource.doc && current.sourceId === nextSource.sourceId) return;
 
       detachFoliateDocument();
+      invalidateBilingualTranslationCache(nextSource.doc.body);
       activeSourceRef.current = nextSource;
       dispatch({ type: 'documentAttached', source: nextSource });
       const handleClick = (event: MouseEvent) => {

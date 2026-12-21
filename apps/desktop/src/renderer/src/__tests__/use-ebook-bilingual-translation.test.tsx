@@ -242,4 +242,117 @@ describe('useEbookBilingualTranslation', () => {
       'The current chapter keeps its original source text intact.',
     );
   });
+
+  it('patches streamed EPUB segments in place and coalesces layoutChanged with a final flush', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = [
+        '<p>First chapter paragraph to translate incrementally.</p>',
+        '<p>Second chapter paragraph to translate incrementally.</p>',
+        '<p>Third chapter paragraph to translate incrementally.</p>',
+      ].join('');
+      const view = {
+        book: { sections: [{ id: 'chapter-1' }] },
+        getPageInfo: () => ({ sectionIndex: 0, pageIndex: 0, pageCount: 1 }),
+        renderer: { getContents: () => [{ doc: document, index: 0 }] },
+      } as unknown as FoliateViewElement;
+      const blocks = extractBilingualTranslationBlocks(document.body);
+      const pending: ArticleTranslation = {
+        ...translationFor(document, ''),
+        status: 'translating',
+        segments: blocks.map((block, index) => ({
+          id: `seg-${index + 1}`,
+          translationId: 'translation-1',
+          sourceBlockId: block.id,
+          sourceTextHash: block.textHash,
+          sourceText: block.text,
+          translatedText: undefined,
+          status: 'translating',
+          order: block.order,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      };
+      const api = installDesktopApi(null, pending);
+      const onLayoutChange = vi.fn();
+      const { result } = renderTranslationHook(onLayoutChange);
+
+      act(() => result.current.attachFoliateDocument(view));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      act(() => {
+        api.callbacks.forEach((receive) => receive({ type: 'snapshot', translation: pending }));
+      });
+      const translationNodesBefore = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-reader-translation]'),
+      );
+      expect(translationNodesBefore).toHaveLength(3);
+
+      // Stream segments 0 and 1 rapidly while still translating.
+      for (const index of [0, 1]) {
+        act(() => {
+          api.callbacks.forEach((receive) =>
+            receive({
+              type: 'segment',
+              translationId: pending.id,
+              articleId: pending.articleId,
+              sourceId: pending.sourceId,
+              targetLanguage: pending.targetLanguage,
+              status: 'translating',
+              updatedAt: now,
+              segment: {
+                ...pending.segments[index],
+                status: 'ready',
+                translatedText: `第 ${index + 1} 段译文。`,
+              },
+            }),
+          );
+        });
+      }
+
+      // Untouched third translation node keeps the exact same DOM object reference.
+      const translationNodesMid = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-reader-translation]'),
+      );
+      expect(translationNodesMid[0]).toBe(translationNodesBefore[0]);
+      expect(translationNodesMid[1]).toBe(translationNodesBefore[1]);
+      expect(translationNodesMid[2]).toBe(translationNodesBefore[2]);
+      // Coalesced during active streaming: layoutChanged has not fired yet before the coalesce window.
+      expect(onLayoutChange).toHaveBeenCalledTimes(0);
+
+      // Final segment completes translation -> immediate rAF final flush.
+      act(() => {
+        api.callbacks.forEach((receive) =>
+          receive({
+            type: 'segment',
+            translationId: pending.id,
+            articleId: pending.articleId,
+            sourceId: pending.sourceId,
+            targetLanguage: pending.targetLanguage,
+            status: 'ready',
+            updatedAt: now,
+            segment: {
+              ...pending.segments[2],
+              status: 'ready',
+              translatedText: '第 3 段译文。',
+            },
+          }),
+        );
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(32);
+      });
+      expect(onLayoutChange).toHaveBeenCalledTimes(1);
+      expect(
+        Array.from(document.querySelectorAll('[data-reader-translation]')).map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(['第 1 段译文。', '第 2 段译文。', '第 3 段译文。']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

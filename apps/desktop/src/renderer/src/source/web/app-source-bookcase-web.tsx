@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
+import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import type { Annotation, ReaderQuestionContext } from '@yomitomo/shared';
 import { createTextAnchor, resolveTextAnchor } from '@yomitomo/shared';
 import {
@@ -117,17 +118,21 @@ function WebSourceReader({
       sourceArticleBodyHtml({ canonicalUrl, contentHtml: articleHtml, excerpt, url: articleUrl }),
     [articleHtml, articleUrl, canonicalUrl, excerpt],
   );
+  const articleBodyHtml = useMemo(() => ({ __html: contentHtml }), [contentHtml]);
+  const scheduleTranslationBoxRemeasure = useStableCallback(() => {
+    readerBoxes.scheduleRemeasure();
+  });
   const bilingualTranslation = useWebBilingualTranslation({
     annotations,
     article,
     articleRef,
     contentHtml,
     deleteAnnotation,
+    onTranslationLayoutChanged: scheduleTranslationBoxRemeasure,
     scrollRef,
     style: settings?.bilingualTranslationStyle || 'dashedLine',
     targetLanguage: settings?.bilingualTranslationTargetLanguage,
   });
-  const translatedContentHtml = bilingualTranslation.renderedHtml;
   const translationSelectionDisabled = bilingualTranslation.selection.isDisabled;
   const readerBoxes = useWebReaderBoxes({
     annotationAgents,
@@ -135,7 +140,7 @@ function WebSourceReader({
     article,
     articleRef,
     canvasRef,
-    contentHtml: translatedContentHtml,
+    contentHtml,
     onMeasured: (measured, outlineChanged) => {
       railDiagnostics.boxesMeasured();
       if (!outlineChanged) return;
@@ -151,7 +156,7 @@ function WebSourceReader({
   const { boxes, tocItems } = readerBoxes;
   const activeToc = useWebActiveTocIndex({
     articleRef,
-    contentVersion: translatedContentHtml,
+    contentVersion: contentHtml,
     scrollRef,
     tocItems,
   });
@@ -540,7 +545,7 @@ function WebSourceReader({
           ]
             .filter(Boolean)
             .join(' ')}
-          dangerouslySetInnerHTML={{ __html: translatedContentHtml }}
+          dangerouslySetInnerHTML={articleBodyHtml}
           onClick={handleArticleClick}
           onMouseDown={webReaderSelection.actions.onMouseDown}
         />
