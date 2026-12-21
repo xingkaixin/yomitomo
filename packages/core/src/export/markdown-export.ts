@@ -32,7 +32,50 @@ export const defaultMarkdownExportLabels: MarkdownExportLabels = {
   untitled: '未命名文章',
 };
 
-export type ArticleMarkdownExportInput = {
+export type MarkdownExportSourceType = ArticleRecord['sourceType'] | 'weread';
+
+export type MarkdownExportFrontmatterInput = {
+  title: string;
+  author?: string;
+  sourceUrl?: string;
+  sourceType: MarkdownExportSourceType;
+  collections?: string[];
+  exportedAt: string;
+};
+
+export type MarkdownExportOptions = {
+  includeFrontmatter?: boolean;
+  template?: string;
+  collections?: string[];
+  exportedAt?: string;
+};
+
+export const DEFAULT_MARKDOWN_EXPORT_TEMPLATE = [
+  '# {{title}}',
+  '',
+  '{{#metadata}}{{metadata}}',
+  '',
+  '{{/metadata}}{{annotations}}',
+].join('\n');
+
+export const MARKDOWN_EXPORT_TEMPLATE_TOKENS = [
+  '{{title}}',
+  '{{author}}',
+  '{{source_url}}',
+  '{{source_type}}',
+  '{{collections}}',
+  '{{exported_at}}',
+  '{{metadata}}',
+  '{{annotations}}',
+  '{{#annotations}}...{{/annotations}}',
+  '{{quote}}',
+  '{{quote_text}}',
+  '{{distillation}}',
+  '{{comments}}',
+  '{{chapter}}',
+] as const;
+
+export type ArticleMarkdownExportInput = MarkdownExportOptions & {
   article: ArticleRecord;
   userProfile: UserProfile;
   agents?: PublicAgent[];
@@ -48,9 +91,18 @@ export type DistillationMarkdownExportInput = {
   labels?: Partial<MarkdownExportLabels>;
 };
 
-export type WeReadBookMarkdownExportInput = {
+export type WeReadBookMarkdownExportInput = MarkdownExportOptions & {
   detail: WeReadBookDetail;
   labels?: Partial<MarkdownExportLabels>;
+};
+
+export type HighlightCsvRow = {
+  articleTitle: string;
+  author: string;
+  sourceUrl: string;
+  quote: string;
+  distillation: string;
+  note: string;
 };
 
 export function sanitizeMarkdownFileName(title: string, fallback = 'notes'): string {
@@ -64,6 +116,157 @@ export function sanitizeMarkdownFileName(title: string, fallback = 'notes'): str
     .trim();
   const base = cleaned || fallback;
   return `${base}.md`;
+}
+
+export function disambiguateMarkdownFileName(
+  title: string,
+  stableId: string,
+  usedNames: Set<string>,
+  fallback = 'notes',
+): string {
+  const baseFileName = sanitizeMarkdownFileName(title, fallback);
+  const baseKey = baseFileName.toLowerCase();
+  if (!usedNames.has(baseKey)) {
+    usedNames.add(baseKey);
+    return baseFileName;
+  }
+
+  const stem = baseFileName.replace(/\.md$/i, '');
+  const shortId = stableShortId(stableId);
+  let candidate = `${stem}-${shortId}.md`;
+  let counter = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    candidate = `${stem}-${shortId}-${counter}.md`;
+    counter += 1;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function stableShortId(value: string): string {
+  const normalized = value.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (normalized.length >= 6) {
+    return normalized.slice(0, 8).toLowerCase();
+  }
+  // Deterministic 32-bit FNV-1a hash fallback for short or non-ASCII IDs.
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36).padStart(6, '0').slice(0, 8);
+}
+
+export function formatYamlFrontmatter(input: MarkdownExportFrontmatterInput): string {
+  const lines: string[] = ['---'];
+  lines.push(`title: ${escapeYamlString(input.title)}`);
+  if (input.author?.trim()) {
+    lines.push(`author: ${escapeYamlString(input.author.trim())}`);
+  }
+  if (input.sourceUrl?.trim()) {
+    lines.push(`source: ${escapeYamlString(input.sourceUrl.trim())}`);
+  }
+  lines.push(`source_type: ${escapeYamlString(input.sourceType)}`);
+  const collections = (input.collections ?? []).map((name) => name.trim()).filter(Boolean);
+  if (collections.length > 0) {
+    lines.push('collections:');
+    for (const collection of collections) {
+      lines.push(`  - ${escapeYamlString(collection)}`);
+    }
+  }
+  lines.push(`exported_at: ${escapeYamlString(input.exportedAt)}`);
+  lines.push('---');
+  return lines.join('\n');
+}
+
+function escapeYamlString(value: string): string {
+  // JSON double-quoted strings are valid YAML 1.2 scalars and safely escape
+  // colons, quotes, newlines, control characters, and YAML keywords.
+  return JSON.stringify(normalizeLineEndings(value));
+}
+
+type TemplateAnnotationItem = {
+  quote: string;
+  quoteText: string;
+  distillation: string;
+  comments: string;
+  chapter: string;
+};
+
+type TemplateRenderContext = {
+  title: string;
+  author: string;
+  sourceUrl: string;
+  sourceType: MarkdownExportSourceType;
+  collections: string;
+  exportedAt: string;
+  metadata: string;
+  defaultAnnotationsBody: string;
+  items: TemplateAnnotationItem[];
+};
+
+const SIMPLE_TOKEN_PATTERN = /\{\{([a-z_]+)\}\}/g;
+const SECTION_BLOCK_PATTERN = /\{\{#([a-z_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g;
+
+export function renderMarkdownTemplate(template: string, context: TemplateRenderContext): string {
+  const normalizedTemplate = normalizeLineEndings(template);
+  const itemTokens = (item: TemplateAnnotationItem): Record<string, string> => ({
+    quote: item.quote,
+    quote_text: item.quoteText,
+    distillation: item.distillation,
+    comments: item.comments,
+    chapter: item.chapter,
+  });
+
+  const docTokens: Record<string, string> = {
+    title: context.title,
+    author: context.author,
+    source_url: context.sourceUrl,
+    source_type: context.sourceType,
+    collections: context.collections,
+    exported_at: context.exportedAt,
+    metadata: context.metadata,
+    annotations: context.defaultAnnotationsBody,
+  };
+
+  const withBlocks = normalizedTemplate.replace(
+    SECTION_BLOCK_PATTERN,
+    (_match, key: string, inner: string) => {
+      if (key === 'annotations') {
+        if (context.items.length === 0) return '';
+        const renderedItems = context.items
+          .map((item) => renderItemTemplate(inner, itemTokens(item)))
+          .map((block) => block.trim())
+          .filter(Boolean);
+        return renderedItems.join('\n\n---\n\n');
+      }
+      const value = docTokens[key];
+      if (!value) return '';
+      return replaceSimpleTokens(inner, docTokens);
+    },
+  );
+
+  const rendered = replaceSimpleTokens(withBlocks, docTokens)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return rendered ? `${rendered}\n` : '';
+}
+
+function renderItemTemplate(template: string, tokens: Record<string, string>): string {
+  const withConditionals = template.replace(
+    SECTION_BLOCK_PATTERN,
+    (_match, key: string, inner: string) => {
+      if (!tokens[key]) return '';
+      return replaceSimpleTokens(inner, tokens);
+    },
+  );
+  return replaceSimpleTokens(withConditionals, tokens);
+}
+
+function replaceSimpleTokens(template: string, tokens: Record<string, string>): string {
+  return template.replace(SIMPLE_TOKEN_PATTERN, (match, key: string) =>
+    Object.hasOwn(tokens, key) ? tokens[key] : match,
+  );
 }
 
 function stripControlChars(value: string) {
@@ -80,28 +283,63 @@ export function formatArticleNotesMarkdown({
   userProfile,
   agents = [],
   labels: labelOverrides,
+  includeFrontmatter = false,
+  template,
+  collections,
+  exportedAt,
 }: ArticleMarkdownExportInput): string {
   const labels = resolveLabels(labelOverrides);
   const title = article.title.trim() || labels.untitled;
-  const sections: string[] = [`# ${title}`];
+  const author = articleAuthor(article);
+  const sourceUrl = articleSourceUrl(article);
+  const resolvedExportedAt = exportedAt || new Date().toISOString();
 
   const meta = buildMetadataLines({
-    author: articleAuthor(article),
-    sourceUrl: articleSourceUrl(article),
+    author,
+    sourceUrl,
     labels,
   });
-  if (meta.length > 0) sections.push(meta.join('\n'));
 
   const annotations = sortAnnotations(article.annotations);
   const annotationBlocks = annotations
     .map((annotation) => formatAnnotationBlock(annotation, userProfile, agents, labels))
     .filter(Boolean);
+  const defaultAnnotationsBody = annotationBlocks.join('\n\n---\n\n');
 
-  if (annotationBlocks.length > 0) {
-    sections.push(annotationBlocks.join('\n\n---\n\n'));
+  let body: string;
+  if (template?.trim()) {
+    const items = annotations.map((annotation) =>
+      buildArticleTemplateItem(annotation, userProfile, agents, labels),
+    );
+    body = renderMarkdownTemplate(template, {
+      title,
+      author: author ?? '',
+      sourceUrl: sourceUrl ?? '',
+      sourceType: article.sourceType,
+      collections: (collections ?? []).filter(Boolean).join(', '),
+      exportedAt: resolvedExportedAt,
+      metadata: meta.join('\n'),
+      defaultAnnotationsBody,
+      items,
+    });
+  } else {
+    const sections: string[] = [`# ${title}`];
+    if (meta.length > 0) sections.push(meta.join('\n'));
+    if (defaultAnnotationsBody) sections.push(defaultAnnotationsBody);
+    body = `${sections.join('\n\n')}\n`;
   }
 
-  return `${sections.join('\n\n')}\n`;
+  if (!includeFrontmatter) return body;
+
+  const frontmatter = formatYamlFrontmatter({
+    title,
+    author,
+    sourceUrl,
+    sourceType: article.sourceType,
+    collections,
+    exportedAt: resolvedExportedAt,
+  });
+  return body ? `${frontmatter}\n\n${body}` : `${frontmatter}\n`;
 }
 
 export function formatDistillationMarkdown({
@@ -136,16 +374,20 @@ export function formatDistillationMarkdown({
 export function formatWeReadBookMarkdown({
   detail,
   labels: labelOverrides,
+  includeFrontmatter = false,
+  template,
+  collections,
+  exportedAt,
 }: WeReadBookMarkdownExportInput): string {
   const labels = resolveLabels(labelOverrides);
   const title = detail.book.title.trim() || labels.untitled;
-  const sections: string[] = [`# ${title}`];
+  const author = detail.book.author?.trim() || undefined;
+  const resolvedExportedAt = exportedAt || new Date().toISOString();
 
   const meta = buildMetadataLines({
-    author: detail.book.author?.trim() || undefined,
+    author,
     labels,
   });
-  if (meta.length > 0) sections.push(meta.join('\n'));
 
   const groups = groupWeReadNotes(detail);
   const groupsByChapter = new Map<number | 'other', WeReadNoteGroup[]>();
@@ -157,15 +399,202 @@ export function formatWeReadBookMarkdown({
   }
 
   const chapterOrder = orderedWeReadChapters(detail, groupsByChapter, labels);
+  const chapterSections: string[] = [];
+  const templateItems: TemplateAnnotationItem[] = [];
   for (const chapter of chapterOrder) {
     const chapterGroups = groupsByChapter.get(chapter.key);
     if (!chapterGroups || chapterGroups.length === 0) continue;
     const itemBlocks = chapterGroups.map(formatWeReadNoteGroup).filter(Boolean);
     if (itemBlocks.length === 0) continue;
-    sections.push(`## ${chapter.title}\n\n${itemBlocks.join('\n\n')}`);
+    chapterSections.push(`## ${chapter.title}\n\n${itemBlocks.join('\n\n')}`);
+    for (const group of chapterGroups) {
+      templateItems.push(buildWeReadTemplateItem(group, chapter.title));
+    }
+  }
+  const defaultAnnotationsBody = chapterSections.join('\n\n');
+
+  let body: string;
+  if (template?.trim()) {
+    body = renderMarkdownTemplate(template, {
+      title,
+      author: author ?? '',
+      sourceUrl: '',
+      sourceType: 'weread',
+      collections: (collections ?? []).filter(Boolean).join(', '),
+      exportedAt: resolvedExportedAt,
+      metadata: meta.join('\n'),
+      defaultAnnotationsBody,
+      items: templateItems,
+    });
+  } else {
+    const sections: string[] = [`# ${title}`];
+    if (meta.length > 0) sections.push(meta.join('\n'));
+    if (defaultAnnotationsBody) sections.push(defaultAnnotationsBody);
+    body = `${sections.join('\n\n')}\n`;
   }
 
-  return `${sections.join('\n\n')}\n`;
+  if (!includeFrontmatter) return body;
+
+  const frontmatter = formatYamlFrontmatter({
+    title,
+    author,
+    sourceType: 'weread',
+    collections,
+    exportedAt: resolvedExportedAt,
+  });
+  return body ? `${frontmatter}\n\n${body}` : `${frontmatter}\n`;
+}
+
+export function extractArticleCsvRows({
+  article,
+  userProfile,
+  agents = [],
+  labels: labelOverrides,
+}: Pick<
+  ArticleMarkdownExportInput,
+  'article' | 'userProfile' | 'agents' | 'labels'
+>): HighlightCsvRow[] {
+  const labels = resolveLabels(labelOverrides);
+  const articleTitle = article.title.trim() || labels.untitled;
+  const author = articleAuthor(article) ?? '';
+  const sourceUrl = articleSourceUrl(article) ?? '';
+
+  return sortAnnotations(article.annotations).map((annotation) => {
+    const distillation =
+      annotation.distillation?.status === 'published' ? annotation.distillation.content.trim() : '';
+    const note = formatAnnotationPlainComments(annotation, userProfile, agents, labels);
+    return {
+      articleTitle,
+      author,
+      sourceUrl,
+      quote: annotation.anchor.exact.trim(),
+      distillation,
+      note,
+    };
+  });
+}
+
+export function extractWeReadBookCsvRows({
+  detail,
+  labels: labelOverrides,
+}: Pick<WeReadBookMarkdownExportInput, 'detail' | 'labels'>): HighlightCsvRow[] {
+  const labels = resolveLabels(labelOverrides);
+  const articleTitle = detail.book.title.trim() || labels.untitled;
+  const author = detail.book.author?.trim() ?? '';
+
+  return groupWeReadNotes(detail)
+    .map((group) => {
+      const quote = (group.highlight?.markText || group.thoughts[0]?.abstract || '').trim();
+      const note = group.thoughts
+        .map((thought) => thought.content.trim())
+        .filter(Boolean)
+        .join('\n\n');
+      return {
+        articleTitle,
+        author,
+        sourceUrl: '',
+        quote,
+        distillation: '',
+        note,
+      };
+    })
+    .filter((row) => Boolean(row.quote || row.note));
+}
+
+export function formatHighlightsCsv(rows: HighlightCsvRow[]): string {
+  const header = ['article_title', 'author', 'source_url', 'quote', 'distillation', 'note'];
+  const lines = [
+    header.join(','),
+    ...rows.map((row) =>
+      [
+        escapeCsvField(row.articleTitle),
+        escapeCsvField(row.author),
+        escapeCsvField(row.sourceUrl),
+        escapeCsvField(row.quote),
+        escapeCsvField(row.distillation),
+        escapeCsvField(row.note),
+      ].join(','),
+    ),
+  ];
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+function escapeCsvField(value: string): string {
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function formatSampleExportPreview({
+  includeFrontmatter,
+  template,
+  labels,
+}: {
+  includeFrontmatter: boolean;
+  template?: string;
+  labels?: Partial<MarkdownExportLabels>;
+}): string {
+  const sampleUser: UserProfile = {
+    id: 'sample_user',
+    nickname: 'Reader',
+    username: 'reader',
+    avatar: '',
+    annotationColor: '#f4c95d',
+    updatedAt: '2026-06-01T00:00:00.000Z',
+  };
+  const sampleArticle: ArticleRecord = {
+    id: 'sample_article',
+    sourceType: 'web',
+    url: 'https://example.com/deep-work',
+    canonicalUrl: 'https://example.com/deep-work',
+    title: 'Deep Work: Rules for Focused Success',
+    byline: 'Cal Newport',
+    contentHtml: '',
+    contentHash: 'sample',
+    createdAt: '2026-06-01T00:00:00.000Z',
+    updatedAt: '2026-06-01T00:00:00.000Z',
+    annotations: [
+      {
+        id: 'sample_annotation',
+        anchor: {
+          exact: 'Clarity about what matters provides clarity about what does not.',
+          prefix: '',
+          suffix: '',
+          start: 0,
+          end: 64,
+        },
+        author: { kind: 'user', userId: 'sample_user', username: 'reader', nickname: 'Reader' },
+        color: '#f4c95d',
+        distillation: {
+          status: 'published',
+          content: 'Focus requires explicit boundaries around low-value tasks.',
+          publishedAt: '2026-06-01T01:00:00.000Z',
+          updatedAt: '2026-06-01T01:00:00.000Z',
+        },
+        comments: [
+          {
+            id: 'sample_comment',
+            author: { kind: 'user', userId: 'sample_user', username: 'reader', nickname: 'Reader' },
+            content: 'Apply this to weekly planning.',
+            createdAt: '2026-06-01T00:30:00.000Z',
+          },
+        ],
+        createdAt: '2026-06-01T00:15:00.000Z',
+        updatedAt: '2026-06-01T01:00:00.000Z',
+      },
+    ],
+  };
+
+  return formatArticleNotesMarkdown({
+    article: sampleArticle,
+    userProfile: sampleUser,
+    labels,
+    includeFrontmatter,
+    template,
+    collections: ['Productivity', 'Favorites'],
+    exportedAt: '2026-06-01T12:00:00.000Z',
+  });
 }
 
 function resolveLabels(overrides?: Partial<MarkdownExportLabels>): MarkdownExportLabels {
@@ -219,6 +648,67 @@ function formatAnnotationBlock(
     parts.push(`### ${labels.distillation}\n\n${annotation.distillation.content}`);
   }
 
+  const threadLines = formatAnnotationThreadLines(annotation, userProfile, agents, labels);
+  if (threadLines.length > 0) {
+    parts.push(threadLines.join('\n'));
+  }
+
+  return parts.join('\n\n');
+}
+
+function buildArticleTemplateItem(
+  annotation: Annotation,
+  userProfile: UserProfile,
+  agents: PublicAgent[],
+  labels: MarkdownExportLabels,
+): TemplateAnnotationItem {
+  const quoteText = annotation.anchor.exact.trim();
+  const quote = quoteText ? formatBlockquote(annotation.anchor.exact) : '';
+  const distillation =
+    annotation.distillation?.status === 'published' && annotation.distillation.content.trim()
+      ? annotation.distillation.content.trim()
+      : '';
+  const comments = formatAnnotationThreadLines(annotation, userProfile, agents, labels).join('\n');
+  return {
+    quote,
+    quoteText,
+    distillation,
+    comments,
+    chapter: '',
+  };
+}
+
+function buildWeReadTemplateItem(
+  group: WeReadNoteGroup,
+  chapterTitle: string,
+): TemplateAnnotationItem {
+  const quoteText = (group.highlight?.markText || group.thoughts[0]?.abstract || '').trim();
+  const quote = quoteText ? formatBlockquote(quoteText) : '';
+  const comments = group.thoughts
+    .filter((thought) => thought.content.trim())
+    .map((thought) => {
+      const lines = normalizeLineEndings(thought.content).split('\n');
+      if (lines.length === 1) return `- ${lines[0]}`;
+      return [`- ${lines[0]}`, ...lines.slice(1).map((line) => (line ? `  ${line}` : ''))].join(
+        '\n',
+      );
+    })
+    .join('\n');
+  return {
+    quote,
+    quoteText,
+    distillation: '',
+    comments,
+    chapter: chapterTitle,
+  };
+}
+
+function formatAnnotationThreadLines(
+  annotation: Annotation,
+  userProfile: UserProfile,
+  agents: PublicAgent[],
+  labels: MarkdownExportLabels,
+): string[] {
   const threads = annotationCommentThreads(annotation.comments)
     .map(({ root, replies }) => ({
       root,
@@ -236,11 +726,36 @@ function formatAnnotationBlock(
       threadLines.push(formatCommentListItem(reply, userProfile, agents, labels, 1));
     }
   }
-  if (threadLines.length > 0) {
-    parts.push(threadLines.join('\n'));
-  }
+  return threadLines;
+}
 
-  return parts.join('\n\n');
+function formatAnnotationPlainComments(
+  annotation: Annotation,
+  userProfile: UserProfile,
+  agents: PublicAgent[],
+  labels: MarkdownExportLabels,
+): string {
+  const threads = annotationCommentThreads(annotation.comments)
+    .map(({ root, replies }) => ({
+      root,
+      replies: replies.toSorted(compareCommentsOldestFirst),
+    }))
+    .toSorted((left, right) => compareCommentsOldestFirst(left.root, right.root));
+
+  const entries: string[] = [];
+  for (const thread of threads) {
+    for (const comment of [thread.root, ...thread.replies]) {
+      const text = comment.content.trim();
+      if (!text) continue;
+      const persona = commentPersona(comment, userProfile, agents);
+      const authorLabel =
+        comment.author.kind === 'agent'
+          ? `${persona.nickname} (${labels.aiTag})`
+          : persona.nickname;
+      entries.push(`${authorLabel}: ${text}`);
+    }
+  }
+  return entries.join('\n\n');
 }
 
 function formatCommentListItem(

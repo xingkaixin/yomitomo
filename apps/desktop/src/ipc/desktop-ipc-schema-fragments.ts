@@ -165,6 +165,26 @@ export const articleIpcInvokeSchemas = {
 };
 
 export const dataIpcInvokeSchemas = {
+  'data:bulk-export': z.tuple([
+    z.object({
+      format: z.enum(['markdown', 'csv']),
+      scope: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('all') }),
+        z.object({ kind: z.literal('collection'), collectionId: idSchema }),
+      ]),
+      labels: z
+        .object({
+          aiTag: z.string().max(64).optional(),
+          author: z.string().max(64).optional(),
+          distillation: z.string().max(64).optional(),
+          otherNotes: z.string().max(64).optional(),
+          source: z.string().max(64).optional(),
+          untitled: z.string().max(128).optional(),
+        })
+        .optional(),
+    }),
+  ]),
+  'data:open-directory': z.tuple([z.string().trim().min(1).max(4096)]),
   'data:open-path': z.tuple([z.enum(['dataDir', 'logFile', 'databaseFile'])]),
 };
 

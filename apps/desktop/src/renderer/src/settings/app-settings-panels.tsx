@@ -21,6 +21,7 @@ import { useHotkeyRecorder } from '@tanstack/react-hotkeys';
 import { useQuery } from '@tanstack/react-query';
 import type {
   AppSettingsPatch,
+  Collection,
   ResolvedAppSettings,
   DesktopStore,
   MessageSendShortcut,
@@ -42,6 +43,7 @@ import { appToast } from '../shell/app-toast';
 import { playAppSoundEffect } from '../sound/app-sound-effects';
 import { AutoSaveStatus } from './app-settings-save-status';
 import { SettingsConfirmDialog } from './app-settings-confirm-dialog';
+import { BulkExportSettingsGroup, MarkdownTemplateSettingsGroup } from './bulk-export-panel';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { Button } from '../components/ui/button';
 import { Kbd } from '../components/ui/kbd';
@@ -545,9 +547,11 @@ function dataManagementReducer(
 }
 
 export function DataManagementSettings({
+  collections = [],
   settings,
   onStoreUpdated,
 }: {
+  collections?: Collection[];
   settings: AppSettingsPatch;
   onStoreUpdated: (store: DesktopStore) => void;
 }) {
@@ -704,6 +708,14 @@ export function DataManagementSettings({
       trail={[t('settings.data.trailRoot'), t('settings.data.trailPage')]}
       description={t('settings.data.description')}
     >
+      <BulkExportSettingsGroup collections={collections} disabled={Boolean(busyAction)} />
+
+      <MarkdownTemplateSettingsGroup
+        disabled={Boolean(busyAction)}
+        settings={settings}
+        onStoreUpdated={onStoreUpdated}
+      />
+
       <SettingsGroup label={t('settings.data.fullBackupGroup')} padded>
         <div className="settings-callout">
           <HugeiconsIcon icon={InformationCircleIcon} size={16} />

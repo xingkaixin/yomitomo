@@ -60,6 +60,8 @@ function createRoutesDraft(): ResolvedAppSettings {
       ask: 'a',
     },
     saveArticleImages: false,
+    markdownExportFrontmatter: true,
+    markdownExportTemplate: undefined,
     readingMemoryRemoteConsent: false,
     telemetryEnabled: false,
     developerModeEnabled: false,

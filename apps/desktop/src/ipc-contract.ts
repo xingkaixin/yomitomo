@@ -18,6 +18,7 @@ import type {
   AnnotationDiscussionWindowStateEvent,
   AnnotationDiscussionWindowTransition,
   AnnotationDistillationCommittedEvent,
+  BulkExportProgressEvent,
   WeReadState,
 } from './ipc/desktop-ipc-domain';
 export {
@@ -109,6 +110,7 @@ export type DesktopIpcToRendererEventMap = {
   'assistant:run': AssistantRunEvent;
   'assistant:reveal-passage': AssistantPassageRevealRequest;
   'collection:patched': CollectionStorePatch;
+  'data:bulk-export-progress': BulkExportProgressEvent;
   'library-pin:patched': LibraryPinPatch;
   'weread:state-updated': WeReadState;
 };

@@ -181,15 +181,28 @@ export { createReaderSearch, findReaderSearchMatches } from './reader/search';
 export type { ReaderSearchMatch, ReaderSearchOptions, ReaderSearchResult } from './reader/search';
 
 export {
+  DEFAULT_MARKDOWN_EXPORT_TEMPLATE,
+  MARKDOWN_EXPORT_TEMPLATE_TOKENS,
   defaultMarkdownExportLabels,
+  disambiguateMarkdownFileName,
+  extractArticleCsvRows,
+  extractWeReadBookCsvRows,
   formatArticleNotesMarkdown,
   formatDistillationMarkdown,
+  formatHighlightsCsv,
+  formatSampleExportPreview,
   formatWeReadBookMarkdown,
+  formatYamlFrontmatter,
+  renderMarkdownTemplate,
   sanitizeMarkdownFileName,
 } from './export/markdown-export';
 export type {
   ArticleMarkdownExportInput,
   DistillationMarkdownExportInput,
+  HighlightCsvRow,
+  MarkdownExportFrontmatterInput,
   MarkdownExportLabels,
+  MarkdownExportOptions,
+  MarkdownExportSourceType,
   WeReadBookMarkdownExportInput,
 } from './export/markdown-export';

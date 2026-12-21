@@ -40,9 +40,15 @@ export function normalizeAppSettings(settings: AppSettingsInput | undefined): Re
     telemetryEnabled: normalizeBoolean(settings?.telemetryEnabled, true),
     developerModeEnabled: Boolean(settings?.developerModeEnabled),
     logRetentionDays: normalizeLogRetentionDays(settings?.logRetentionDays),
+    markdownExportFrontmatter: normalizeBoolean(settings?.markdownExportFrontmatter, true),
+    markdownExportTemplate: normalizeMarkdownExportTemplate(settings?.markdownExportTemplate),
     onboardingCompletedAt: normalizeOptionalString(settings?.onboardingCompletedAt),
     lastSeenVersion: normalizeOptionalString(settings?.lastSeenVersion),
   };
+}
+
+function normalizeMarkdownExportTemplate(value: unknown) {
+  return typeof value === 'string' && value.trim().length > 0 ? value.slice(0, 20_000) : undefined;
 }
 
 function normalizeOptionalString(value: unknown) {

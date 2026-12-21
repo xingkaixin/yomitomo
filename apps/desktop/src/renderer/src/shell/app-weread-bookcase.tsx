@@ -2,6 +2,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowLeft01Icon, LinkSquare01Icon, Refresh01Icon } from '@hugeicons/core-free-icons';
 import React, { useCallback, useMemo, useReducer } from 'react';
 import type {
+  ResolvedAppSettings,
   WeReadBookDetail,
   WeReadChapter,
   WeReadHighlight,
@@ -33,6 +34,7 @@ type WeReadOpenTarget = {
 
 export function WeReadBookcase({
   currentNoteKey,
+  exportSettings,
   focusNote,
   detail,
   inAppReader,
@@ -46,6 +48,10 @@ export function WeReadBookcase({
   onSync,
 }: {
   currentNoteKey: string | null;
+  exportSettings?: Pick<
+    ResolvedAppSettings,
+    'markdownExportFrontmatter' | 'markdownExportTemplate'
+  >;
   focusNote?: WeReadNoteTarget;
   detail: WeReadBookDetail;
   inAppReader: boolean;
@@ -154,6 +160,8 @@ export function WeReadBookcase({
                   formatWeReadBookMarkdown({
                     detail,
                     labels: markdownExportLabels(),
+                    includeFrontmatter: exportSettings?.markdownExportFrontmatter ?? false,
+                    template: exportSettings?.markdownExportTemplate,
                   })
                 }
                 buttonClassName="weread-icon-button"

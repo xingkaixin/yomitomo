@@ -489,6 +489,7 @@ export function ReadingLibrary({
               {selectedWeReadBook ? (
                 <WeReadBookcase
                   key={selectedWeReadBook.book.bookId}
+                  exportSettings={settings}
                   focusNote={navigation.model.focusNote}
                   currentNoteKey={
                     weReadReader?.bookId === selectedWeReadBook.book.bookId

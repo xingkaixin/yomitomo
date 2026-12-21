@@ -376,6 +376,7 @@ function ReadyApp({
                   ) : null}
                   {session.settingsSection === 'data' ? (
                     <surfaces.DataManagementSettings
+                      collections={store.collections}
                       settings={store.settings}
                       onStoreUpdated={applyStore}
                     />

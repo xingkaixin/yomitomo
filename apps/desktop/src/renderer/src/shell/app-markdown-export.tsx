@@ -26,6 +26,17 @@ export function markdownExportLabels(): MarkdownExportLabels {
   };
 }
 
+export function bulkExportLabels() {
+  return {
+    aiTag: i18next.t('markdownExport.aiTag'),
+    author: i18next.t('markdownExport.author'),
+    distillation: i18next.t('markdownExport.distillation'),
+    otherNotes: i18next.t('markdownExport.otherNotes'),
+    source: i18next.t('markdownExport.source'),
+    untitled: i18next.t('discussion.untitledArticle'),
+  };
+}
+
 export async function copyMarkdownText(markdown: string) {
   try {
     await navigator.clipboard.writeText(markdown);

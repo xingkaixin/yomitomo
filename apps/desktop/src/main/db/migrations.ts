@@ -1433,6 +1433,13 @@ CREATE TABLE IF NOT EXISTS chatgpt_oauth_accounts (
 ALTER TABLE chatgpt_oauth_accounts ADD COLUMN model_capabilities_json TEXT;
 `,
   },
+  {
+    id: '0079_markdown_export_settings',
+    sql: `
+ALTER TABLE app_settings ADD COLUMN markdown_export_frontmatter INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE app_settings ADD COLUMN markdown_export_template TEXT;
+`,
+  },
 ];
 
 type MigrationDatabase = {
@@ -1514,6 +1521,14 @@ export function ensureAdditiveSchemaColumns(database: MigrationDatabase) {
     {
       name: 'telemetry_enabled',
       sql: 'ALTER TABLE app_settings ADD COLUMN telemetry_enabled INTEGER NOT NULL DEFAULT 1',
+    },
+    {
+      name: 'markdown_export_frontmatter',
+      sql: 'ALTER TABLE app_settings ADD COLUMN markdown_export_frontmatter INTEGER NOT NULL DEFAULT 1',
+    },
+    {
+      name: 'markdown_export_template',
+      sql: 'ALTER TABLE app_settings ADD COLUMN markdown_export_template TEXT',
     },
   ]) {
     if (existingColumns.has(column.name)) continue;

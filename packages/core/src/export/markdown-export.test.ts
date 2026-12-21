@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createPdfTextAnchor } from '@yomitomo/shared';
 import type { ArticleRecord, PublicAgent, UserProfile, WeReadBookDetail } from '@yomitomo/shared';
 import {
+  DEFAULT_MARKDOWN_EXPORT_TEMPLATE,
+  disambiguateMarkdownFileName,
+  extractArticleCsvRows,
+  extractWeReadBookCsvRows,
   formatArticleNotesMarkdown,
   formatDistillationMarkdown,
+  formatHighlightsCsv,
   formatWeReadBookMarkdown,
+  formatYamlFrontmatter,
   sanitizeMarkdownFileName,
 } from './markdown-export';
 
@@ -282,5 +288,226 @@ describe('markdown export formatting', () => {
     expect(sanitizeMarkdownFileName('  Notes: A/B\\C*?"<>|  ')).toBe('Notes A B C.md');
     expect(sanitizeMarkdownFileName('already.md')).toBe('already.md');
     expect(sanitizeMarkdownFileName('...   ...')).toBe('notes.md');
+  });
+
+  it('generates valid escaped YAML frontmatter with title, author, source, source_type, collections, and exported_at', () => {
+    const frontmatter = formatYamlFrontmatter({
+      title: 'Deep Work: "Rules" & Notes\nLine 2',
+      author: 'Cal: Newport',
+      sourceUrl: 'https://example.com/deep-work?a=1&b=2',
+      sourceType: 'web',
+      collections: ['PKM: Obsidian', 'Favorites'],
+      exportedAt: '2026-06-01T12:00:00.000Z',
+    });
+
+    expect(frontmatter).toBe(
+      [
+        '---',
+        'title: "Deep Work: \\"Rules\\" & Notes\\nLine 2"',
+        'author: "Cal: Newport"',
+        'source: "https://example.com/deep-work?a=1&b=2"',
+        'source_type: "web"',
+        'collections:',
+        '  - "PKM: Obsidian"',
+        '  - "Favorites"',
+        'exported_at: "2026-06-01T12:00:00.000Z"',
+        '---',
+      ].join('\n'),
+    );
+  });
+
+  it('renders custom Markdown templates with safe tokens and without executing JavaScript', () => {
+    const article: ArticleRecord = {
+      id: 'article_tpl',
+      sourceType: 'web',
+      url: 'https://example.com/tpl',
+      canonicalUrl: 'https://example.com/tpl',
+      title: 'Template Test',
+      byline: 'Jane Doe',
+      contentHtml: '',
+      contentHash: 'hash',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+      annotations: [
+        {
+          id: 'anno_tpl_1',
+          anchor: { exact: 'Key quote here', prefix: '', suffix: '', start: 0, end: 14 },
+          author: { kind: 'user', userId: userProfile.id, username: 'kevin', nickname: 'Kevin' },
+          color: '#f4c95d',
+          distillation: {
+            status: 'published',
+            content: 'Distilled insight',
+            publishedAt: '2026-06-01T01:00:00.000Z',
+            updatedAt: '2026-06-01T01:00:00.000Z',
+          },
+          comments: [
+            {
+              id: 'c_1',
+              author: {
+                kind: 'user',
+                userId: userProfile.id,
+                username: 'kevin',
+                nickname: 'Kevin',
+              },
+              content: 'My note',
+              createdAt: '2026-06-01T00:30:00.000Z',
+            },
+          ],
+          createdAt: '2026-06-01T00:15:00.000Z',
+          updatedAt: '2026-06-01T01:00:00.000Z',
+        },
+      ],
+    };
+
+    const customTemplate = [
+      '# {{title}}',
+      '{{#author}}By {{author}} ({{source_type}}){{/author}}',
+      '{{#collections}}Collections: {{collections}}{{/collections}}',
+      'Literal expression: {{process.exit(1)}} ${1+1}',
+      '',
+      '{{#annotations}}',
+      '## Highlight',
+      '{{quote}}',
+      '{{#distillation}}**Takeaway**: {{distillation}}{{/distillation}}',
+      '{{#comments}}',
+      '### Notes',
+      '{{comments}}',
+      '{{/comments}}',
+      '{{/annotations}}',
+    ].join('\n');
+
+    const markdown = formatArticleNotesMarkdown({
+      article,
+      userProfile,
+      agents: [agent],
+      includeFrontmatter: true,
+      template: customTemplate,
+      collections: ['Research'],
+      exportedAt: '2026-06-01T12:00:00.000Z',
+    });
+
+    expect(markdown).toContain('---\ntitle: "Template Test"');
+    expect(markdown).toContain('By Jane Doe (web)');
+    expect(markdown).toContain('Collections: Research');
+    expect(markdown).toContain('Literal expression: {{process.exit(1)}} ${1+1}');
+    expect(markdown).toContain('> Key quote here');
+    expect(markdown).toContain('**Takeaway**: Distilled insight');
+    expect(markdown).toContain('- **Kevin**:\n\n  My note');
+
+    const defaultRendered = formatArticleNotesMarkdown({
+      article,
+      userProfile,
+      agents: [agent],
+      includeFrontmatter: false,
+      template: DEFAULT_MARKDOWN_EXPORT_TEMPLATE,
+    });
+    expect(defaultRendered).toContain('# Template Test');
+    expect(defaultRendered).toContain('> Key quote here');
+  });
+
+  it('disambiguates duplicate titles deterministically without overwriting', () => {
+    const used = new Set<string>();
+    const first = disambiguateMarkdownFileName('Duplicate Title', 'art_aaaa1111', used);
+    const second = disambiguateMarkdownFileName('Duplicate Title', 'art_bbbb2222', used);
+    const third = disambiguateMarkdownFileName('duplicate title', 'art_cccc3333', used);
+
+    expect(first).toBe('Duplicate Title.md');
+    expect(second).toBe('Duplicate Title-art_bbbb.md');
+    expect(third).toBe('duplicate title-art_cccc.md');
+    expect(new Set([first.toLowerCase(), second.toLowerCase(), third.toLowerCase()]).size).toBe(3);
+  });
+
+  it('exports article and WeRead highlights to RFC 4180 CSV with proper quoting', () => {
+    const article: ArticleRecord = {
+      id: 'article_csv',
+      sourceType: 'web',
+      url: 'https://example.com/csv',
+      canonicalUrl: 'https://example.com/csv',
+      title: 'Quotes, "Commas" & Lines',
+      byline: 'Author, Jr.',
+      contentHtml: '',
+      contentHash: 'hash',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-06-01T00:00:00.000Z',
+      annotations: [
+        {
+          id: 'anno_csv_1',
+          anchor: { exact: 'Line 1\n"Quoted", text', prefix: '', suffix: '', start: 0, end: 20 },
+          author: { kind: 'user', userId: userProfile.id, username: 'kevin', nickname: 'Kevin' },
+          color: '#f4c95d',
+          distillation: {
+            status: 'published',
+            content: 'Summary, with comma',
+            publishedAt: '2026-06-01T01:00:00.000Z',
+            updatedAt: '2026-06-01T01:00:00.000Z',
+          },
+          comments: [
+            {
+              id: 'c_csv_1',
+              author: {
+                kind: 'user',
+                userId: userProfile.id,
+                username: 'kevin',
+                nickname: 'Kevin',
+              },
+              content: 'Note "here"',
+              createdAt: '2026-06-01T00:30:00.000Z',
+            },
+          ],
+          createdAt: '2026-06-01T00:15:00.000Z',
+          updatedAt: '2026-06-01T01:00:00.000Z',
+        },
+      ],
+    };
+
+    const detail: WeReadBookDetail = {
+      book: {
+        bookId: 'book_csv',
+        title: 'WeRead Book',
+        author: 'Writer',
+        reviewCount: 1,
+        noteCount: 1,
+        bookmarkCount: 1,
+        readingProgress: 0.5,
+        updatedAt: '2026-06-01T00:00:00.000Z',
+      },
+      chapters: [],
+      highlights: [
+        {
+          bookmarkId: 'h_csv',
+          bookId: 'book_csv',
+          chapterUid: 1,
+          range: '0-10',
+          markText: 'Book highlight',
+          createTime: 1000,
+        },
+      ],
+      thoughts: [
+        {
+          reviewId: 't_csv',
+          bookId: 'book_csv',
+          chapterUid: 1,
+          range: '0-10',
+          abstract: 'Book highlight',
+          content: 'Book thought',
+          createTime: 1001,
+        },
+      ],
+    };
+
+    const rows = [
+      ...extractArticleCsvRows({ article, userProfile, agents: [agent] }),
+      ...extractWeReadBookCsvRows({ detail }),
+    ];
+    const csv = formatHighlightsCsv(rows);
+
+    expect(csv).toBe(
+      [
+        'article_title,author,source_url,quote,distillation,note',
+        '"Quotes, ""Commas"" & Lines","Author, Jr.",https://example.com/csv,"Line 1\n""Quoted"", text","Summary, with comma","Kevin: Note ""here"""',
+        'WeRead Book,Writer,,Book highlight,,Book thought',
+        '',
+      ].join('\r\n'),
+    );
   });
 });

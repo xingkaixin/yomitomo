@@ -1,3 +1,4 @@
+import { asc } from 'drizzle-orm';
 import type {
   Annotation,
   ResolvedAppSettings,
@@ -8,6 +9,7 @@ import type {
   Comment,
   ReadingStatsSnapshot,
 } from '@yomitomo/shared';
+import * as schema from '../db/schema';
 import type {
   ArticleMetadataUpdateInput,
   ArticleReaderChatStateSaveInput,
@@ -87,6 +89,20 @@ export async function readArticle(id: string): Promise<ArticleRecord | null> {
     }
     throw error;
   }
+}
+
+export function listAnnotatedArticleIds(): string[] {
+  const database = getDatabase();
+  return database
+    .selectDistinct({ articleId: schema.annotations.articleId })
+    .from(schema.annotations)
+    .orderBy(asc(schema.annotations.articleId))
+    .all()
+    .map((row) => row.articleId);
+}
+
+export function readArticleForExport(id: string): ArticleRecord | null {
+  return readArticleRows(getDatabase(), id);
 }
 
 export async function listLibraryArticles(

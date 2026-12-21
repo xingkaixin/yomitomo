@@ -62,6 +62,8 @@ export type ResolvedAppSettings = {
   telemetryEnabled: boolean;
   developerModeEnabled: boolean;
   logRetentionDays: number;
+  markdownExportFrontmatter: boolean;
+  markdownExportTemplate: string | undefined;
   onboardingCompletedAt: string | undefined;
   lastSeenVersion: string | undefined;
 };

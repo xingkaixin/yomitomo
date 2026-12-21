@@ -40,6 +40,7 @@ export function settingsToRow(settings: ResolvedAppSettings, updatedAt = new Dat
     readingAssistantProviderId: normalized.readingAssistantProviderId ?? null,
     reviewAssistantProviderId: normalized.reviewAssistantProviderId ?? null,
     bilingualTranslationProviderId: normalized.bilingualTranslationProviderId ?? null,
+    markdownExportTemplate: normalized.markdownExportTemplate ?? null,
     onboardingCompletedAt: normalized.onboardingCompletedAt ?? null,
     lastSeenVersion: normalized.lastSeenVersion ?? null,
     updatedAt,

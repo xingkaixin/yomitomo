@@ -44,6 +44,7 @@ import type {
   AssistantExecutionRunDetail,
   AssistantExecutionRunListItem,
   AssistantExecutionSummary,
+  BulkExportResult,
   CreateCollectionResult,
   DataManagementPaths,
   DatabaseBackupResult,
@@ -567,6 +568,20 @@ export const dataIpcInvokeDescriptors = {
     validation: { exempt: 'no-args' },
     // Restore owns the lifecycle, so acquiring a lease would deadlock the drain.
     databaseLifecycle: true,
+  }),
+  'data:bulk-export': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'data:bulk-export'>,
+    BulkExportResult
+  >()({
+    route: ['data', 'bulkExport'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'data:open-directory': desktopIpcInvoke<DesktopIpcSchemaArgs<'data:open-directory'>, void>()({
+    route: ['data', 'openDirectory'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
   }),
   'data:open-path': desktopIpcInvoke<DesktopIpcSchemaArgs<'data:open-path'>, void>()({
     route: ['data', 'openPath'],

@@ -330,6 +330,30 @@ export type DataManagementPaths = {
   databaseFile: string;
 };
 
+export type BulkExportFormat = 'markdown' | 'csv';
+
+export type BulkExportScope = { kind: 'all' } | { kind: 'collection'; collectionId: string };
+
+export type BulkExportInput = DesktopIpcSchemaArgs<'data:bulk-export'>[0];
+
+export type BulkExportProgressEvent = {
+  current: number;
+  total: number;
+  title: string;
+};
+
+export type BulkExportResult =
+  | { canceled: true }
+  | {
+      canceled: false;
+      targetDir: string;
+      format: BulkExportFormat;
+      exportedCount: number;
+      skippedCount: number;
+      fileCount: number;
+      exportedAt: string;
+    };
+
 export type AssistantRuntimeTaskType = SharedAssistantRuntimeTaskType;
 
 export type AssistantExecutionTaskType = SharedAssistantExecutionTaskType;

@@ -203,6 +203,8 @@ describe('desktop store settings', () => {
       telemetryEnabled: false,
       developerModeEnabled: false,
       logRetentionDays: 30,
+      markdownExportFrontmatter: true,
+      markdownExportTemplate: undefined,
       onboardingCompletedAt: '2026-05-12T00:00:00.000Z',
       lastSeenVersion: undefined,
     });

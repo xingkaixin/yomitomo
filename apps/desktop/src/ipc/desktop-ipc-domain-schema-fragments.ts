@@ -279,6 +279,8 @@ const settingsSchema = checkedSchema<AppSettingsPatch>(
     telemetryEnabled: z.boolean().optional(),
     developerModeEnabled: z.boolean().optional(),
     logRetentionDays: z.union([z.literal(15), z.literal(30), z.literal(90)]).optional(),
+    markdownExportFrontmatter: z.boolean().optional(),
+    markdownExportTemplate: z.string().max(20_000).optional(),
     onboardingCompletedAt: timestampSchema.optional(),
     lastSeenVersion: z.string().max(128).optional(),
   }),

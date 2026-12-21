@@ -60,6 +60,10 @@ export const appSettings = sqliteTable('app_settings', {
     .notNull()
     .default(false),
   logRetentionDays: integer('log_retention_days'),
+  markdownExportFrontmatter: integer('markdown_export_frontmatter', { mode: 'boolean' })
+    .notNull()
+    .default(true),
+  markdownExportTemplate: text('markdown_export_template'),
   annotationMemoryBackfillVersion: text('annotation_memory_backfill_version'),
   onboardingCompletedAt: text('onboarding_completed_at'),
   lastSeenVersion: text('last_seen_version'),

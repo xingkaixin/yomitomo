@@ -26,6 +26,138 @@
   padding: 10px 12px;
 }
 
+.bulk-export-controls {
+  display: grid;
+  gap: 12px;
+}
+
+.bulk-export-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.bulk-export-option-field {
+  display: grid;
+  gap: 6px;
+}
+
+.bulk-export-option-label {
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.bulk-export-scope-select {
+  width: 100%;
+}
+
+.bulk-export-progress-item {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-export-error {
+  border-color: hsl(var(--destructive) / 0.45);
+  color: hsl(var(--destructive));
+}
+
+.bulk-export-template-editor {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.bulk-export-template-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bulk-export-template-hint {
+  color: hsl(var(--muted-foreground));
+  font-size: 11.5px;
+}
+
+.bulk-export-token-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-export-token-chip {
+  border: 1px solid var(--app-edge);
+  border-radius: 6px;
+  background: var(--app-well);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 3px 7px;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.bulk-export-token-chip:hover:not(:disabled) {
+  border-color: var(--app-interactive-selected-border);
+  background: var(--app-interactive-selected-bg);
+}
+
+.bulk-export-token-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.bulk-export-template-textarea {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.bulk-export-preview-section {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.bulk-export-preview {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--app-edge);
+  border-radius: 8px;
+  background: var(--app-well);
+  color: hsl(var(--foreground));
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bulk-export-dialog {
+  width: min(520px, calc(100vw - 32px));
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+
+.bulk-export-dialog-header {
+  display: grid;
+  gap: 4px;
+}
+
 .data-primary-action.is-loading svg,
 .data-restore-action.is-loading svg,
 .data-danger-action.is-loading svg {

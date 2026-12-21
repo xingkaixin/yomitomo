@@ -431,6 +431,8 @@ export function useSourceReaderApp({
           userProfile,
           agents: session.personaAgents,
           labels: markdownExportLabels(),
+          includeFrontmatter: settings?.markdownExportFrontmatter ?? true,
+          template: settings?.markdownExportTemplate,
         }),
       buttonClassName: 'open-article-button is-icon-only',
       disabled: session.annotations.length === 0,

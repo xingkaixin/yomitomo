@@ -26,6 +26,8 @@ const settingsDraftSectionByField = {
   messageSendShortcut: 'shortcuts',
   selectionActionShortcuts: 'shortcuts',
   saveArticleImages: 'general',
+  markdownExportFrontmatter: 'external',
+  markdownExportTemplate: 'external',
   telemetryEnabled: 'general',
   readingMemoryRemoteConsent: 'external',
   developerModeEnabled: 'external',

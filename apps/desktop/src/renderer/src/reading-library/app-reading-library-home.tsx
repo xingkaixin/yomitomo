@@ -5,6 +5,7 @@ import {
   ArrowRight01Icon,
   Book02Icon,
   Cancel01Icon,
+  Download01Icon,
   FileUploadIcon,
   FilterIcon,
   Globe02Icon,
@@ -94,6 +95,11 @@ const EditArticleMetadataDialog = lazy(() =>
 const ItemCollectionsDialog = lazy(() =>
   import('./app-reading-library-item-dialogs').then((module) => ({
     default: module.ItemCollectionsDialog,
+  })),
+);
+const BulkExportDialog = lazy(() =>
+  import('../settings/bulk-export-panel').then((module) => ({
+    default: module.BulkExportDialog,
   })),
 );
 import { useLibraryFileDrop } from './use-library-file-drop';
@@ -226,6 +232,7 @@ export function LibraryHome({
   } = weRead;
   const [
     {
+      bulkExportOpen,
       collectionNameDialog,
       editingArticle,
       managingCollectionsItem,
@@ -621,6 +628,19 @@ export function LibraryHome({
                 </SelectGroup>
               </SelectContent>
             </Select>
+            <ReaderTooltip content={t('settings.data.bulkExport.exportAction')} side="bottom">
+              <Button
+                aria-label={t('settings.data.bulkExport.exportAction')}
+                className="library-query-select-trigger"
+                size="sm"
+                type="button"
+                variant="outline"
+                onClick={() => dispatchOverlay({ type: 'bulkExportOpenChanged', open: true })}
+              >
+                <HugeiconsIcon icon={Download01Icon} size={15} />
+                <span>{t('settings.data.bulkExport.exportAction')}</span>
+              </Button>
+            </ReaderTooltip>
             <LibraryImportControls
               weReadSyncDisabled={!wereadSettings.configured || wereadSyncing}
               weReadSyncVisible={wereadAvailable}
@@ -887,6 +907,16 @@ export function LibraryHome({
         </Suspense>
       ) : null}
       {importDialogs.dialogs}
+      {bulkExportOpen ? (
+        <Suspense fallback={null}>
+          <BulkExportDialog
+            collections={collections}
+            defaultCollectionId={activeCollection?.id ?? null}
+            open={bulkExportOpen}
+            onOpenChange={(open) => dispatchOverlay({ type: 'bulkExportOpenChanged', open })}
+          />
+        </Suspense>
+      ) : null}
       {fileDrop.dragging ? (
         <div className="library-file-drop-overlay" aria-live="polite">
           <div className="library-file-drop-card">
@@ -924,6 +954,7 @@ const measureLibraryBottom = measureLibraryInset('--library-bottom-height');
 type CollectionNameDialogState = { type: 'create' } | { type: 'rename'; collection: Collection };
 
 type LibraryHomeOverlays = {
+  bulkExportOpen: boolean;
   collectionNameDialog: CollectionNameDialogState | null;
   editingArticle: ArticleSummaryRecord | null;
   managingCollectionsItem: LibraryCatalogItem | null;
@@ -932,6 +963,7 @@ type LibraryHomeOverlays = {
 };
 
 type LibraryHomeOverlayEvent =
+  | { type: 'bulkExportOpenChanged'; open: boolean }
   | { type: 'typeMenuOpenChanged'; open: boolean }
   | { type: 'collectionCreateRequested' }
   | { type: 'collectionRenameRequested'; collection: Collection }
@@ -944,6 +976,7 @@ type LibraryHomeOverlayEvent =
   | { type: 'itemCollectionsClosed' };
 
 const initialLibraryHomeOverlays: LibraryHomeOverlays = {
+  bulkExportOpen: false,
   collectionNameDialog: null,
   editingArticle: null,
   managingCollectionsItem: null,
@@ -956,6 +989,8 @@ function libraryHomeOverlayReducer(
   event: LibraryHomeOverlayEvent,
 ): LibraryHomeOverlays {
   switch (event.type) {
+    case 'bulkExportOpenChanged':
+      return { ...overlays, bulkExportOpen: event.open };
     case 'typeMenuOpenChanged':
       return { ...overlays, typeMenuOpen: event.open };
     case 'collectionCreateRequested':

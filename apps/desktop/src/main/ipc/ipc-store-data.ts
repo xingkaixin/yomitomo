@@ -3,6 +3,7 @@ import { DesktopIpcError } from '../../ipc-errors';
 import type { StartupStoreInitializationResult } from '../app/startup-store';
 import type { DesktopAppUpdaterModule, DesktopMainIpcContext } from './ipc';
 import { assertAppLockSettingsUnlocked, handleDesktopIpc } from './ipc';
+import { sendDesktopIpcRendererEvent } from './ipc-events';
 import {
   clearAgentRuntimeTraces,
   getAgentRuntimeTracePath,
@@ -69,6 +70,18 @@ export function registerStoreDataIpc(context: StoreDataIpcContext) {
   handleDesktopIpc('data:paths', async () => {
     const { getDataManagementPaths } = await import('../data-management');
     return getDataManagementPaths();
+  });
+  handleDesktopIpc('data:bulk-export', async (event, input) => {
+    const { bulkExportNotesWithDialog } = await import('../bulk-export');
+    return bulkExportNotesWithDialog(context.getMainWindow(), input, (progress) => {
+      if (!event.sender.isDestroyed()) {
+        sendDesktopIpcRendererEvent(event.sender, 'data:bulk-export-progress', progress);
+      }
+    });
+  });
+  handleDesktopIpc('data:open-directory', async (_event, directoryPath) => {
+    const { openExportDirectory } = await import('../bulk-export');
+    return openExportDirectory(directoryPath);
   });
   handleDesktopIpc('data:open-path', async (_event, kind) => {
     const { openDataManagementPath } = await import('../data-management');

@@ -18,6 +18,7 @@ import {
   type AnnotationDiscussionWindowStateEvent,
   type AnnotationDiscussionWindowTransition,
   type AnnotationDistillationCommittedEvent,
+  type BulkExportProgressEvent,
   type DesktopIpcInvokeApi,
   type DesktopIpcInvokeChannel,
   type DesktopIpcStreamProgressEvent,
@@ -81,6 +82,11 @@ export function createYomitomoDesktopApi(input: DesktopPreloadApiInput) {
         onDesktopIpcRendererEvent('annotation-distillation:committed', callback),
       onWindowClosing: (callback: () => void) =>
         onDesktopIpcRendererEvent('annotation-window:closing', callback),
+    },
+    data: {
+      ...invokeApi.data,
+      onBulkExportProgress: (callback: (event: BulkExportProgressEvent) => void) =>
+        onDesktopIpcRendererEvent('data:bulk-export-progress', callback),
     },
     updates: {
       ...invokeApi.updates,
