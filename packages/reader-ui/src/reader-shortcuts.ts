@@ -2,8 +2,8 @@ import {
   detectPlatform,
   formatForDisplay,
   matchesKeyboardEvent,
+  type HotkeyChord,
   type HotkeyPlatform,
-  type LetterKey,
 } from '@tanstack/react-hotkeys';
 import type { MessageSendShortcut, SelectionActionShortcuts } from '@yomitomo/shared';
 import {
@@ -57,7 +57,9 @@ export function isMessageSendShortcutEvent(
 
 export type SelectionActionShortcut = 'annotate' | 'ask' | 'copy';
 
-export type SelectionActionHotkeys = Record<SelectionActionShortcut, LetterKey>;
+export type ReaderActionShortcut = SelectionActionShortcut | 'readerChat';
+
+export type SelectionActionHotkeys = Record<ReaderActionShortcut, HotkeyChord | null>;
 
 export type SelectionActionShortcutKeyboardEvent = {
   key: string;
@@ -74,28 +76,47 @@ export type SelectionActionShortcutKeyboardEvent = {
   };
 };
 
+function toHotkeyChord(shortcut: string): HotkeyChord | null {
+  return shortcut ? (shortcut as HotkeyChord) : null;
+}
+
+export function formatReaderShortcutForDisplay(
+  shortcut: string | undefined,
+  platform?: HotkeyPlatform,
+) {
+  if (!shortcut) return '';
+  return formatForDisplay(shortcut as HotkeyChord, { platform: platform ?? detectPlatform() });
+}
+
 export function selectionActionHotkeys(
   shortcuts: Partial<SelectionActionShortcuts> = defaultSelectionActionShortcuts,
 ): SelectionActionHotkeys {
   const normalized = normalizeSelectionActionShortcuts(shortcuts);
   return {
-    annotate: normalized.annotate as LetterKey,
-    ask: normalized.ask as LetterKey,
-    copy: normalized.copy as LetterKey,
+    annotate: toHotkeyChord(normalized.annotate),
+    ask: toHotkeyChord(normalized.ask),
+    copy: toHotkeyChord(normalized.copy),
+    readerChat: toHotkeyChord(normalized.readerChat),
   };
 }
 
 export function selectionActionShortcut(
   event: SelectionActionShortcutKeyboardEvent,
   shortcuts: Partial<SelectionActionShortcuts> = defaultSelectionActionShortcuts,
+  platform?: string,
 ): SelectionActionShortcut | null {
   if (event.repeat || event.isComposing || event.nativeEvent?.isComposing) return null;
 
   const hotkeyEvent = toHotkeyEvent(event);
+  const hotkeyPlatform = resolveHotkeyPlatform(platform);
   const hotkeys = selectionActionHotkeys(shortcuts);
-  if (matchesKeyboardEvent(hotkeyEvent, hotkeys.ask)) return 'ask';
-  if (matchesKeyboardEvent(hotkeyEvent, hotkeys.annotate)) return 'annotate';
-  if (matchesKeyboardEvent(hotkeyEvent, hotkeys.copy)) return 'copy';
+  if (hotkeys.ask && matchesKeyboardEvent(hotkeyEvent, hotkeys.ask, hotkeyPlatform)) return 'ask';
+  if (hotkeys.annotate && matchesKeyboardEvent(hotkeyEvent, hotkeys.annotate, hotkeyPlatform)) {
+    return 'annotate';
+  }
+  if (hotkeys.copy && matchesKeyboardEvent(hotkeyEvent, hotkeys.copy, hotkeyPlatform)) {
+    return 'copy';
+  }
   return null;
 }
 

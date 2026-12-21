@@ -219,6 +219,7 @@ export { defaultUserProfile, normalizeUserProfile } from './user-profile';
 export {
   defaultMessageSendShortcut,
   defaultSelectionActionShortcuts,
+  isReservedSelectionActionShortcut,
   normalizeMessageSendShortcut,
   normalizeSelectionActionShortcutDraft,
   normalizeSelectionActionShortcutKey,

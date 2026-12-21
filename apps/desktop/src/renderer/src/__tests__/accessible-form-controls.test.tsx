@@ -58,6 +58,7 @@ function createRoutesDraft(): ResolvedAppSettings {
       copy: 'c',
       annotate: 'n',
       ask: 'a',
+      readerChat: 'q',
     },
     saveArticleImages: false,
     readingMemoryRemoteConsent: false,

@@ -28,12 +28,17 @@ import type {
 } from '@yomitomo/shared';
 import {
   defaultSelectionActionShortcuts,
+  isReservedSelectionActionShortcut,
   normalizeMessageSendShortcut,
   normalizeSelectionActionShortcutDraft,
   normalizeSelectionActionShortcutKey,
   selectionActionShortcutsConflict,
 } from '@yomitomo/shared';
-import { getShortcutModifier, messageSendShortcutKeys } from '@yomitomo/reader-ui/reader-shortcuts';
+import {
+  formatReaderShortcutForDisplay,
+  getShortcutModifier,
+  messageSendShortcutKeys,
+} from '@yomitomo/reader-ui/reader-shortcuts';
 import { useTranslation } from 'react-i18next';
 import { messageSendShortcutOptions } from './app-settings';
 import type { DataManagementPathKind } from '../../../preload';
@@ -96,12 +101,15 @@ type ShortcutSaveSection = 'message' | 'selection';
 
 type ShortcutSettingsState = {
   recordingAction: SelectionShortcutAction | null;
+  rejection: { action: SelectionShortcutAction; message: string } | null;
   saveSection: ShortcutSaveSection | null;
 };
 
 type ShortcutSettingsEvent =
   | { type: 'recordingFinished' }
   | { type: 'recordingStarted'; action: SelectionShortcutAction }
+  | { type: 'rejectionCleared' }
+  | { type: 'rejectionReported'; action: SelectionShortcutAction; message: string }
   | { type: 'saveStarted'; section: ShortcutSaveSection };
 
 function shortcutSettingsReducer(
@@ -110,9 +118,13 @@ function shortcutSettingsReducer(
 ): ShortcutSettingsState {
   switch (event.type) {
     case 'recordingFinished':
-      return { ...state, recordingAction: null };
+      return { ...state, recordingAction: null, rejection: null };
     case 'recordingStarted':
-      return { ...state, recordingAction: event.action };
+      return { ...state, recordingAction: event.action, rejection: null };
+    case 'rejectionCleared':
+      return { ...state, rejection: null };
+    case 'rejectionReported':
+      return { ...state, rejection: { action: event.action, message: event.message } };
     case 'saveStarted':
       return { ...state, saveSection: event.section };
   }
@@ -137,6 +149,11 @@ const selectionShortcutRows: Array<{
     action: 'ask',
     descriptionKey: 'settings.shortcuts.askDescription',
     labelKey: 'settings.shortcuts.askLabel',
+  },
+  {
+    action: 'readerChat',
+    descriptionKey: 'settings.shortcuts.readerChatDescription',
+    labelKey: 'settings.shortcuts.readerChatLabel',
   },
 ];
 
@@ -254,10 +271,14 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
     void draft.save(override);
   };
   const { t } = useTranslation();
-  const [{ recordingAction, saveSection }, dispatch] = useReducer(shortcutSettingsReducer, {
-    recordingAction: null,
-    saveSection: null,
-  });
+  const [{ recordingAction, rejection, saveSection }, dispatch] = useReducer(
+    shortcutSettingsReducer,
+    {
+      recordingAction: null,
+      rejection: null,
+      saveSection: null,
+    },
+  );
   const selectedShortcut = normalizeMessageSendShortcut(settingsDraft.messageSendShortcut);
   const shortcutModifier = getShortcutModifier();
   const selectionShortcuts = React.useMemo(
@@ -265,33 +286,66 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
     [settingsDraft.selectionActionShortcuts],
   );
 
+  function saveSelectionShortcuts(nextShortcuts: SelectionActionShortcuts) {
+    const nextDraft = {
+      ...settingsDraft,
+      selectionActionShortcuts: nextShortcuts,
+    };
+    onSettingsChange(nextDraft);
+    if (
+      !selectionActionShortcutsConflict(
+        normalizeSelectionActionShortcutDraft(nextDraft.selectionActionShortcuts),
+      )
+    ) {
+      dispatch({ type: 'saveStarted', section: 'selection' });
+      onSave(nextDraft);
+    }
+  }
+
   const recorder = useHotkeyRecorder({
-    validate: (recorded) => Boolean(normalizeSelectionActionShortcutKey(recorded, '')),
+    validate: (recorded) => {
+      const key = normalizeSelectionActionShortcutKey(recorded, '');
+      if (!key) return false;
+      if (isReservedSelectionActionShortcut(key)) {
+        return t('settings.shortcuts.reservedShortcut', {
+          key: formatReaderShortcutForDisplay(key),
+        });
+      }
+      return true;
+    },
     onRecord: (recorded) => {
       if (!recordingAction) return;
       const key = normalizeSelectionActionShortcutKey(recorded, '');
-      if (!key) return;
+      if (!key || isReservedSelectionActionShortcut(key)) return;
 
-      const nextDraft = {
-        ...settingsDraft,
-        selectionActionShortcuts: {
-          ...selectionShortcuts,
-          [recordingAction]: key,
-        },
-      };
-      onSettingsChange(nextDraft);
-      if (
-        !selectionActionShortcutsConflict(
-          normalizeSelectionActionShortcutDraft(nextDraft.selectionActionShortcuts),
-        )
-      ) {
-        dispatch({ type: 'saveStarted', section: 'selection' });
-        onSave(nextDraft);
-      }
+      saveSelectionShortcuts({
+        ...selectionShortcuts,
+        [recordingAction]: key,
+      });
       finishRecording();
     },
+    onReject: (recordedRejection) => {
+      if (!recordingAction) return;
+      if (recordedRejection.reason === 'validation' && recordedRejection.message) {
+        dispatch({
+          type: 'rejectionReported',
+          action: recordingAction,
+          message: recordedRejection.message,
+        });
+      }
+    },
     onCancel: finishRecording,
-    onClear: finishRecording,
+    onClear: () => {
+      if (!recordingAction) {
+        finishRecording();
+        return;
+      }
+      saveSelectionShortcuts({
+        ...selectionShortcuts,
+        [recordingAction]: '',
+      });
+      finishRecording();
+    },
   });
 
   function startRecording(action: SelectionShortcutAction) {
@@ -304,27 +358,30 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
+  function clearSelectionShortcut(action: SelectionShortcutAction) {
+    if (recordingAction) {
+      recorder.stopRecording();
+      finishRecording();
+    } else if (rejection) {
+      dispatch({ type: 'rejectionCleared' });
+    }
+    saveSelectionShortcuts({
+      ...selectionShortcuts,
+      [action]: '',
+    });
+  }
+
   function resetSelectionShortcut(action: SelectionShortcutAction) {
     if (recordingAction) {
       recorder.stopRecording();
       finishRecording();
+    } else if (rejection) {
+      dispatch({ type: 'rejectionCleared' });
     }
-    const nextDraft = {
-      ...settingsDraft,
-      selectionActionShortcuts: {
-        ...selectionShortcuts,
-        [action]: defaultSelectionActionShortcuts[action],
-      },
-    };
-    onSettingsChange(nextDraft);
-    if (
-      !selectionActionShortcutsConflict(
-        normalizeSelectionActionShortcutDraft(nextDraft.selectionActionShortcuts),
-      )
-    ) {
-      dispatch({ type: 'saveStarted', section: 'selection' });
-      onSave(nextDraft);
-    }
+    saveSelectionShortcuts({
+      ...selectionShortcuts,
+      [action]: defaultSelectionActionShortcuts[action],
+    });
   }
 
   function retrySave(section: ShortcutSaveSection) {
@@ -408,12 +465,22 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
           const rowLabel = t(row.labelKey);
           const rowDescription = t(row.descriptionKey);
           const key = selectionShortcuts[row.action];
+          const displayKey = key ? formatReaderShortcutForDisplay(key) : '';
           const defaultKey = defaultSelectionActionShortcuts[row.action];
+          const displayDefaultKey = formatReaderShortcutForDisplay(defaultKey);
           const modified = key !== defaultKey;
           const recording = recordingAction === row.action;
-          const conflictingRow = selectionShortcutRows.find(
-            (item) => item.action !== row.action && selectionShortcuts[item.action] === key,
-          );
+          const rowRejection = rejection?.action === row.action ? rejection.message : null;
+          const isSelectionContextAction = row.action !== 'readerChat';
+          const conflictingRow =
+            isSelectionContextAction && key
+              ? selectionShortcutRows.find(
+                  (item) =>
+                    item.action !== 'readerChat' &&
+                    item.action !== row.action &&
+                    selectionShortcuts[item.action] === key,
+                )
+              : undefined;
           const conflictingLabel = conflictingRow
             ? t(conflictingRow.labelKey)
             : t('settings.shortcuts.otherAction');
@@ -428,7 +495,11 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
             >
               {conflict ? (
                 <span className="shortcut-conflict-badge" role="alert">
-                  {t('settings.shortcuts.conflict', { key, label: conflictingLabel })}
+                  {t('settings.shortcuts.conflict', { key: displayKey, label: conflictingLabel })}
+                </span>
+              ) : rowRejection ? (
+                <span className="shortcut-conflict-badge" role="alert">
+                  {rowRejection}
                 </span>
               ) : null}
               <button
@@ -437,17 +508,33 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
                 aria-label={t('settings.shortcuts.setShortcut', { label: rowLabel })}
                 onClick={() => startRecording(row.action)}
               >
-                <Kbd className="settings-keycap">{recording ? '...' : key}</Kbd>
+                <Kbd
+                  className={
+                    !recording && !displayKey ? 'settings-keycap is-readonly' : 'settings-keycap'
+                  }
+                >
+                  {recording ? '...' : displayKey || t('settings.shortcuts.disabled')}
+                </Kbd>
                 <span>
                   {recording ? t('settings.shortcuts.recording') : t('settings.shortcuts.edit')}
                 </span>
               </button>
+              {key && !recording ? (
+                <button
+                  className="settings-reset-button"
+                  type="button"
+                  aria-label={t('settings.shortcuts.disableShortcut', { label: rowLabel })}
+                  onClick={() => clearSelectionShortcut(row.action)}
+                >
+                  {t('settings.shortcuts.disable')}
+                </button>
+              ) : null}
               {modified && !recording ? (
                 <button
                   className="settings-reset-button"
                   type="button"
                   aria-label={t('settings.shortcuts.resetShortcut', {
-                    key: defaultKey,
+                    key: displayDefaultKey,
                     label: rowLabel,
                   })}
                   onClick={() => resetSelectionShortcut(row.action)}

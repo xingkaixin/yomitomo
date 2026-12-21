@@ -26,6 +26,7 @@ export type SelectionActionShortcuts = {
   copy: string;
   annotate: string;
   ask: string;
+  readerChat: string;
 };
 
 export const defaultLibraryContentSourceOrder = [...ARTICLE_SOURCE_TYPES, 'weread'] as const;

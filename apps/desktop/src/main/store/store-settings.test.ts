@@ -191,7 +191,7 @@ describe('desktop store settings', () => {
       bilingualTranslationStyle: 'dashedLine',
       bilingualTranslationAiContextAware: false,
       messageSendShortcut: 'mod-enter',
-      selectionActionShortcuts: { copy: 'X', annotate: 'B', ask: 'Q' },
+      selectionActionShortcuts: { copy: 'X', annotate: 'B', ask: 'Q', readerChat: 'Q' },
       soundEffectsEnabled: false,
       soundEffectsVolume: 0.3,
       appLockEnabled: false,
