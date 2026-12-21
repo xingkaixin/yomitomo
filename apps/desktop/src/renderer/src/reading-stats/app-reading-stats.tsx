@@ -1,3 +1,4 @@
+import { Tabs } from '@base-ui/react/tabs';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { BarChartIcon, Refresh01Icon } from '@hugeicons/core-free-icons';
 import React, {
@@ -155,39 +156,45 @@ export function ReadingStatsPanel({
           ) : null
         }
       />
-      <div className="stats-top-nav">
-        <div aria-label={t('readingStats.viewTabs')} className="stats-view-tabs" role="tablist">
-          {viewOptions.map((option) => (
-            <button
-              key={option.value}
-              aria-selected={view === option.value}
-              className={view === option.value ? 'stats-view-tab is-active' : 'stats-view-tab'}
-              role="tab"
-              type="button"
-              onClick={() => dispatch({ type: 'viewSelected', view: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
+      <Tabs.Root
+        value={view}
+        onValueChange={(nextView) => {
+          if (nextView === 'reading' || nextView === 'usage') {
+            dispatch({ type: 'viewSelected', view: nextView });
+          }
+        }}
+      >
+        <div className="stats-top-nav">
+          <Tabs.List
+            activateOnFocus
+            aria-label={t('readingStats.viewTabs')}
+            className="stats-view-tabs"
+          >
+            {viewOptions.map((option) => (
+              <Tabs.Tab className="stats-view-tab" key={option.value} value={option.value}>
+                {option.label}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+          {view === 'reading' && source === 'local' ? (
+            <span className="stats-top-meta">
+              {t('readingStats.overview.recordedDays', { count: data.recordedDays })}
+              {' · '}
+              {data.peakDay
+                ? t('readingStats.overview.weekActiveWithPeak', {
+                    count: data.weekActiveDays,
+                    label: data.peakDay.label,
+                  })
+                : t('readingStats.overview.weekActiveStartToday', {
+                    count: data.weekActiveDays,
+                  })}
+            </span>
+          ) : null}
         </div>
-        {view === 'reading' && source === 'local' ? (
-          <span className="stats-top-meta">
-            {t('readingStats.overview.recordedDays', { count: data.recordedDays })}
-            {' · '}
-            {data.peakDay
-              ? t('readingStats.overview.weekActiveWithPeak', {
-                  count: data.weekActiveDays,
-                  label: data.peakDay.label,
-                })
-              : t('readingStats.overview.weekActiveStartToday', {
-                  count: data.weekActiveDays,
-                })}
-          </span>
-        ) : null}
-      </div>
-      {view === 'usage' ? <AiUsagePanel agents={agents} /> : null}
-      {view === 'reading' ? (
-        <>
+        <Tabs.Panel value="usage">
+          <AiUsagePanel agents={agents} />
+        </Tabs.Panel>
+        <Tabs.Panel value="reading">
           <SegmentedControl
             aria-label={t('readingStats.sourceTabs')}
             className="stats-source-tabs"
@@ -220,8 +227,8 @@ export function ReadingStatsPanel({
               )}
             </>
           ) : null}
-        </>
-      ) : null}
+        </Tabs.Panel>
+      </Tabs.Root>
     </div>
   );
 }

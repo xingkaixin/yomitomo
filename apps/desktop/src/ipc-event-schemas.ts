@@ -157,7 +157,7 @@ const publicAgentSchema = z.looseObject({
   avatar: avatarSchema,
   annotationColor: z.string().max(128),
   annotationDensity: z.enum(['low', 'medium', 'high']),
-  temperature: z.number().finite(),
+  temperature: z.number(),
   personalityName: shortTextSchema,
 });
 

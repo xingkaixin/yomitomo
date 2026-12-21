@@ -1,4 +1,5 @@
 import React from 'react';
+import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { cn } from '../../lib/utils';
 import { playAppSoundEffect } from '../../sound/app-sound-effects';
 
@@ -6,6 +7,7 @@ export type SegmentedControlOption<T extends string> = {
   value: T;
   label: React.ReactNode;
   ariaLabel?: string;
+  tooltip?: React.ReactNode;
   disabled?: boolean;
 };
 
@@ -78,22 +80,30 @@ export function SegmentedControl<T extends string>({
       }}
     >
       <span className="segmented-control-indicator" aria-hidden="true" />
-      {options.map((option) => (
-        <button
-          aria-label={option.ariaLabel}
-          aria-checked={role === 'radiogroup' ? value === option.value : undefined}
-          aria-selected={role === 'tablist' ? value === option.value : undefined}
-          className={cn('segmented-control-option', optionClassName)}
-          disabled={option.disabled}
-          key={option.value}
-          role={role === 'tablist' ? 'tab' : 'radio'}
-          tabIndex={option.value === enabledOptions[currentEnabledIndex]?.value ? 0 : -1}
-          type="button"
-          onClick={() => selectValue(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const button = (
+          <button
+            aria-label={option.ariaLabel}
+            aria-checked={role === 'radiogroup' ? value === option.value : undefined}
+            aria-selected={role === 'tablist' ? value === option.value : undefined}
+            className={cn('segmented-control-option', optionClassName)}
+            disabled={option.disabled}
+            key={option.tooltip ? undefined : option.value}
+            role={role === 'tablist' ? 'tab' : 'radio'}
+            tabIndex={option.value === enabledOptions[currentEnabledIndex]?.value ? 0 : -1}
+            type="button"
+            onClick={() => selectValue(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+        if (!option.tooltip) return button;
+        return (
+          <ReaderTooltip content={option.tooltip} key={option.value} side="top">
+            {button}
+          </ReaderTooltip>
+        );
+      })}
     </div>
   );
 }

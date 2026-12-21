@@ -12,6 +12,9 @@ const steps = [
   t('沉淀', 'Save', 'まとめ'),
 ];
 const title = t('慢读的理由', 'Why Read Slowly', 'ゆっくり読む理由');
+const coverBrand = 'Yomitomo';
+const coverLabel = `${title} ${coverBrand}`;
+const openCoverLabel = `${coverLabel}, ${t('翻开试读', 'open book', '本を開く')}`;
 const author = t('林见', 'Lin Jian', '林見');
 const first = t('真正留下来的，是你当时', 'What stays is the judgment', '本当に残るのは、');
 const second = t('停下来的那个判断。', 'you made when you stopped.', '立ち止まったときの判断だ。');
@@ -91,15 +94,11 @@ const second = t('停下来的那个判断。', 'you made when you stopped.', '�
           </div>
         </div>
         <div class="turn">
-          <button
-            id="openCover"
-            class="binding"
-            aria-label={t('翻开慢读的理由', 'Open the book', '本を開く')}
-          >
+          <button id="openCover" class="binding" aria-label={openCoverLabel}>
             <span class="foil">
               <strong>{title}</strong>
               <img loading="lazy" src="/assets/backgrounds/cover0.webp" alt="" />
-              <span>Yomitomo</span>
+              <span>{coverBrand}</span>
             </span>
           </button>
           <div class="leftPage">

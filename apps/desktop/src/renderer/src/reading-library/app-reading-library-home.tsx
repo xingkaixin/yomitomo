@@ -1030,7 +1030,7 @@ function CollectionNameDialog({
   });
   const isRename = dialog.type === 'rename';
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextName = name.trim();
     if (!nextName) {

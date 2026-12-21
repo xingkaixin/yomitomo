@@ -809,7 +809,7 @@ function ArticleImportDialog({
     importState.type === 'submitting' ? 180 : null,
   );
 
-  async function submitImport(event: React.FormEvent<HTMLFormElement>) {
+  async function submitImport(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     clearImportCloseTimer();
     clearCancelDelayTimer();

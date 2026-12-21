@@ -256,10 +256,10 @@ export const wereadIpcInvokeSchemas = {
   'weread:set-reader-bounds': z.tuple([
     z
       .object({
-        x: z.number().finite(),
-        y: z.number().finite(),
-        width: z.number().finite().nonnegative(),
-        height: z.number().finite().nonnegative(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number().nonnegative(),
+        height: z.number().nonnegative(),
         compact: z.boolean(),
       })
       .nullable(),

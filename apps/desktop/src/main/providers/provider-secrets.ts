@@ -1,8 +1,4 @@
-import { getDesktopAppProfile } from '../app/app-environment';
-
-type KeyringModule = typeof import('@napi-rs/keyring');
-
-let keyringModule: Promise<KeyringModule> | undefined;
+import { deleteKeyringSecret, readKeyringSecret, saveKeyringSecret } from '../native/keyring';
 
 export function providerApiKeyRef(providerId: string) {
   return `provider:${providerId}:apiKey`;
@@ -29,8 +25,7 @@ export async function saveWeReadApiKey(apiKey: string, accountId = 'default') {
 }
 
 export async function saveStoredSecret(ref: string, secret: string) {
-  const entry = await createEntry(ref);
-  await entry.setPassword(secret);
+  await saveKeyringSecret(ref, secret);
 }
 
 export function readProviderApiKey(apiKeyRef?: string | null) {
@@ -43,34 +38,9 @@ export function readWeReadApiKey(apiKeyRef?: string | null) {
 
 export async function readStoredSecret(ref?: string | null) {
   if (!ref) return '';
-  const entry = await createEntry(ref);
-  try {
-    return (await entry.getPassword()) || '';
-  } catch (error) {
-    if (isNoEntryError(error)) return '';
-    throw error;
-  }
+  return (await readKeyringSecret(ref)) || '';
 }
 
 export async function deleteStoredSecret(secretRef: string) {
-  const entry = await createEntry(secretRef);
-  try {
-    await entry.deletePassword();
-  } catch (error) {
-    if (!isNoEntryError(error)) throw error;
-  }
-}
-
-async function createEntry(account: string) {
-  const { AsyncEntry } = await loadKeyring();
-  return new AsyncEntry(getDesktopAppProfile().keychainService, account);
-}
-
-function loadKeyring() {
-  keyringModule ||= import('@napi-rs/keyring');
-  return keyringModule;
-}
-
-function isNoEntryError(error: unknown) {
-  return error instanceof Error && error.message.toLowerCase().includes('noentry');
+  await deleteKeyringSecret(secretRef);
 }
