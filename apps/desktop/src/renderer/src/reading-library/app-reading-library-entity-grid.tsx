@@ -1,12 +1,5 @@
 import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  Delete02Icon,
-  MoreHorizontalIcon,
-  PencilEdit01Icon,
-  PinIcon,
-  PinOffIcon,
-  SmartPhone01Icon,
-} from '@hugeicons/core-free-icons';
+import { Delete02Icon, PencilEdit01Icon, SmartPhone01Icon } from '@hugeicons/core-free-icons';
 import React, { useReducer } from 'react';
 import type { ArticleSummaryRecord, Collection, WeReadBook } from '@yomitomo/shared';
 import {
@@ -19,23 +12,20 @@ import { useTranslation } from 'react-i18next';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { SettingsConfirmDialog } from '../settings/app-settings-confirm-dialog';
 import { ArticleBook } from '../shell/app-article-book';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../components/ui/dropdown-menu';
+import { DropdownMenuItem } from '../components/ui/dropdown-menu';
 import {
   ArticleLibraryCard,
+  LibraryCardActionMenu,
   LibraryCounts,
   LibraryCoverProgress,
+  LibraryPinMenuItem,
+  LibraryPinnedIndicator,
   LibraryShelfItem,
 } from './app-reading-library-card';
 import { WeReadCover } from './app-reading-library-covers';
 import { CollectionAddIcon, CollectionIcon, CollectionRemoveIcon } from './collection-icon';
 import { contentRefKey } from './app-reading-library-entities';
 import { formatLibraryShortDate, weReadBookLibraryDate } from './app-reading-library-utils';
-import { libraryMenuReducer, type LibraryMenuEvent } from './library-menu-state';
 export function LibraryEntityGrid({
   activeCollectionId,
   actions,
@@ -158,87 +148,68 @@ function WeReadLibraryCard({
   pinned: boolean;
 }) {
   const { t } = useTranslation();
-  const [menuOpen, dispatchMenu] = useReducer(libraryMenuReducer, false);
   const libraryDate = weReadBookLibraryDate(book);
 
   return (
     <LibraryShelfItem
       actions={
-        <div className={menuOpen ? 'library-item-actions is-active' : 'library-item-actions'}>
-          <DropdownMenu
-            open={menuOpen}
-            onOpenChange={(open) => dispatchMenu({ type: 'openChanged', open })}
-          >
-            <div className="library-card-menu">
-              <DropdownMenuTrigger asChild>
+        <LibraryCardActionMenu title={book.title}>
+          {(closeMenu) => (
+            <>
+              <LibraryPinMenuItem
+                pinned={pinned}
+                onSelect={() => {
+                  closeMenu();
+                  onSetPinned(!pinned);
+                }}
+              />
+              <DropdownMenuItem asChild>
                 <button
-                  className={menuOpen ? 'library-card-more is-active' : 'library-card-more'}
                   type="button"
-                  aria-label={t('library.actions.more', { title: book.title })}
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="library-card-menu-popover"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <LibraryPinMenuItem
-                  pinned={pinned}
-                  onSelect={() => {
-                    dispatchMenu({ type: 'itemChosen' });
-                    onSetPinned(!pinned);
+                  onClick={() => {
+                    closeMenu();
+                    onOpenExternal();
                   }}
-                />
+                >
+                  <HugeiconsIcon icon={SmartPhone01Icon} size={14} />
+                  <span>{t('library.actions.openWeReadExternal')}</span>
+                </button>
+              </DropdownMenuItem>
+              {onManageCollections ? (
                 <DropdownMenuItem asChild>
                   <button
                     type="button"
                     onClick={() => {
-                      dispatchMenu({ type: 'itemChosen' });
-                      onOpenExternal();
+                      closeMenu();
+                      onManageCollections();
                     }}
                   >
-                    <HugeiconsIcon icon={SmartPhone01Icon} size={14} />
-                    <span>{t('library.actions.openWeReadExternal')}</span>
+                    <HugeiconsIcon icon={CollectionAddIcon} size={14} />
+                    <span>{t('library.collection.addToCollection')}</span>
                   </button>
                 </DropdownMenuItem>
-                {onManageCollections ? (
-                  <DropdownMenuItem asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dispatchMenu({ type: 'itemChosen' });
-                        onManageCollections();
-                      }}
-                    >
-                      <HugeiconsIcon icon={CollectionAddIcon} size={14} />
-                      <span>{t('library.collection.addToCollection')}</span>
-                    </button>
-                  </DropdownMenuItem>
-                ) : null}
-                {onRemoveFromCollection ? (
-                  <DropdownMenuItem asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dispatchMenu({ type: 'itemChosen' });
-                        void onRemoveFromCollection();
-                      }}
-                    >
-                      <HugeiconsIcon icon={CollectionRemoveIcon} size={14} />
-                      <span>{t('library.collection.removeMember')}</span>
-                    </button>
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </div>
-          </DropdownMenu>
-        </div>
+              ) : null}
+              {onRemoveFromCollection ? (
+                <DropdownMenuItem asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenu();
+                      void onRemoveFromCollection();
+                    }}
+                  >
+                    <HugeiconsIcon icon={CollectionRemoveIcon} size={14} />
+                    <span>{t('library.collection.removeMember')}</span>
+                  </button>
+                </DropdownMenuItem>
+              ) : null}
+            </>
+          )}
+        </LibraryCardActionMenu>
       }
       cover={<WeReadCover book={book} />}
       openLabel={t('library.actions.openWeRead', { title: book.title })}
-      pin={<PinnedIndicator pinned={pinned} />}
+      pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       progress={<LibraryCoverProgress progress={book.readingProgress / 100} />}
       onOpen={onOpen}
     >
@@ -283,10 +254,7 @@ function LibraryCollectionCard({
   pinned: boolean;
 }) {
   const { t } = useTranslation();
-  const [{ menuOpen, deleteConfirmOpen }, dispatchMenu] = useReducer(collectionCardMenuReducer, {
-    menuOpen: false,
-    deleteConfirmOpen: false,
-  });
+  const [deleteConfirmOpen, dispatchDeleteConfirm] = useReducer(deleteConfirmReducer, false);
   const title = entity.collection.name;
   const memberCount = entity.memberCount;
   const statsLabel = t('library.collection.memberCount', { count: memberCount });
@@ -295,82 +263,65 @@ function LibraryCollectionCard({
     <LibraryShelfItem
       actions={
         <>
-          <div className={menuOpen ? 'library-item-actions is-active' : 'library-item-actions'}>
-            <DropdownMenu
-              open={menuOpen}
-              onOpenChange={(open) => dispatchMenu({ type: 'openChanged', open })}
-            >
-              <div className="library-card-menu">
-                <DropdownMenuTrigger asChild>
+          <LibraryCardActionMenu title={title}>
+            {(closeMenu) => (
+              <>
+                <LibraryPinMenuItem
+                  pinned={pinned}
+                  onSelect={() => {
+                    closeMenu();
+                    onSetPinned(!pinned);
+                  }}
+                />
+                <DropdownMenuItem asChild>
                   <button
-                    className={menuOpen ? 'library-card-more is-active' : 'library-card-more'}
                     type="button"
-                    aria-label={t('library.actions.more', { title })}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  className="library-card-menu-popover"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <LibraryPinMenuItem
-                    pinned={pinned}
-                    onSelect={() => {
-                      dispatchMenu({ type: 'itemChosen' });
-                      onSetPinned(!pinned);
+                    onClick={() => {
+                      closeMenu();
+                      onRename();
                     }}
-                  />
-                  <DropdownMenuItem asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dispatchMenu({ type: 'itemChosen' });
-                        onRename();
-                      }}
-                    >
-                      <HugeiconsIcon icon={PencilEdit01Icon} size={14} />
-                      <span>{t('library.collection.rename')}</span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        dispatchMenu({ type: 'itemChosen' });
-                        onOpenPicker();
-                      }}
-                    >
-                      <HugeiconsIcon icon={CollectionAddIcon} size={14} />
-                      <span>{t('library.collection.addMembers')}</span>
-                    </button>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <button
-                      className="library-item-delete"
-                      type="button"
-                      onClick={() => {
-                        dispatchMenu({ type: 'deleteRequested' });
-                      }}
-                    >
-                      <HugeiconsIcon icon={Delete02Icon} size={14} />
-                      <span>{t('library.collection.delete')}</span>
-                    </button>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </div>
-            </DropdownMenu>
-          </div>
+                  >
+                    <HugeiconsIcon icon={PencilEdit01Icon} size={14} />
+                    <span>{t('library.collection.rename')}</span>
+                  </button>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMenu();
+                      onOpenPicker();
+                    }}
+                  >
+                    <HugeiconsIcon icon={CollectionAddIcon} size={14} />
+                    <span>{t('library.collection.addMembers')}</span>
+                  </button>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <button
+                    className="library-item-delete"
+                    type="button"
+                    onClick={() => {
+                      closeMenu();
+                      dispatchDeleteConfirm({ type: 'deleteRequested' });
+                    }}
+                  >
+                    <HugeiconsIcon icon={Delete02Icon} size={14} />
+                    <span>{t('library.collection.delete')}</span>
+                  </button>
+                </DropdownMenuItem>
+              </>
+            )}
+          </LibraryCardActionMenu>
           <SettingsConfirmDialog
             cancelLabel={t('settings.confirm.cancel')}
             confirmLabel={t('library.collection.deleteConfirm')}
             description={t('library.collection.deleteConfirmDescription')}
             open={deleteConfirmOpen}
             title={t('library.collection.deleteConfirmTitle', { name: title })}
-            onCancel={() => dispatchMenu({ type: 'deleteDismissed' })}
+            onCancel={() => dispatchDeleteConfirm({ type: 'deleteDismissed' })}
             onConfirm={() => {
-              dispatchMenu({ type: 'deleteDismissed' });
+              dispatchDeleteConfirm({ type: 'deleteDismissed' });
               onDelete();
             }}
           />
@@ -406,7 +357,7 @@ function LibraryCollectionCard({
       }
       label={title}
       openLabel={t('library.collection.open', { name: title })}
-      pin={<PinnedIndicator pinned={pinned} />}
+      pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       onOpen={onOpen}
     >
       <p className="library-shelf-item-kicker">{t('library.collection.coverKicker')}</p>
@@ -425,50 +376,10 @@ function LibraryCollectionCard({
   );
 }
 
-type CollectionCardMenu = { menuOpen: boolean; deleteConfirmOpen: boolean };
+type DeleteConfirmEvent = { type: 'deleteRequested' } | { type: 'deleteDismissed' };
 
-function collectionCardMenuReducer(
-  menu: CollectionCardMenu,
-  event: LibraryMenuEvent | { type: 'deleteRequested' } | { type: 'deleteDismissed' },
-): CollectionCardMenu {
-  switch (event.type) {
-    case 'openChanged':
-      return { ...menu, menuOpen: libraryMenuReducer(menu.menuOpen, event) };
-    case 'itemChosen':
-      return { ...menu, menuOpen: false };
-    case 'deleteRequested':
-      return { menuOpen: false, deleteConfirmOpen: true };
-    case 'deleteDismissed':
-      return { ...menu, deleteConfirmOpen: false };
-  }
-}
-
-function LibraryPinMenuItem({ pinned, onSelect }: { pinned: boolean; onSelect: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <DropdownMenuItem asChild>
-      <button type="button" onClick={onSelect}>
-        {pinned ? (
-          <HugeiconsIcon icon={PinOffIcon} size={14} />
-        ) : (
-          <HugeiconsIcon icon={PinIcon} size={14} />
-        )}
-        <span>{pinned ? t('library.actions.unpin') : t('library.actions.pin')}</span>
-      </button>
-    </DropdownMenuItem>
-  );
-}
-
-function PinnedIndicator({ pinned }: { pinned: boolean }) {
-  const { t } = useTranslation();
-  if (!pinned) return null;
-  return (
-    <ReaderTooltip content={t('library.actions.pinned')}>
-      <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
-        <HugeiconsIcon icon={PinIcon} size={13} />
-      </span>
-    </ReaderTooltip>
-  );
+function deleteConfirmReducer(_open: boolean, event: DeleteConfirmEvent) {
+  return event.type === 'deleteRequested';
 }
 
 function libraryEntityKey(entity: LibraryCatalogEntity) {
