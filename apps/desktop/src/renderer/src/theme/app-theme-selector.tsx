@@ -23,11 +23,15 @@ export function ThemeSelector({
     <SegmentedControl
       aria-label={t('theme.title')}
       className="app-nav-theme-switch"
-      options={(Object.keys(themeIcons) as ThemePreference[]).map((preference) => ({
-        value: preference,
-        ariaLabel: t(`theme.${preference}`),
-        label: <HugeiconsIcon icon={themeIcons[preference]} aria-hidden="true" size={15} />,
-      }))}
+      options={(Object.keys(themeIcons) as ThemePreference[]).map((preference) => {
+        const label = t(`theme.${preference}`);
+        return {
+          value: preference,
+          ariaLabel: label,
+          tooltip: label,
+          label: <HugeiconsIcon icon={themeIcons[preference]} aria-hidden="true" size={15} />,
+        };
+      })}
       silentSound
       value={themePreference}
       onValueChange={(preference) => {

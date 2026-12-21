@@ -385,48 +385,6 @@
   transform: scale(0.96);
 }
 
-.app-nav-lock-button::after,
-.app-nav-profile-button::after,
-.app-nav-settings-button::after {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 2;
-  opacity: 0;
-  border-radius: 999px;
-  background: var(--app-action-primary-bg);
-  box-shadow: var(--app-float-shadow);
-  color: var(--app-action-primary-fg);
-  content: attr(data-tooltip);
-  font-size: 12px;
-  font-weight: 760;
-  line-height: 1;
-  padding: 7px 10px;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease;
-  white-space: nowrap;
-}
-
-.app-nav-lock-button:hover::after,
-.app-nav-lock-button:focus-visible::after,
-.app-nav-profile-button:hover::after,
-.app-nav-profile-button:focus-visible::after,
-.app-nav-settings-button:hover::after,
-.app-nav-settings-button:focus-visible::after {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* These sit at the sidebar's right edge; a left-anchored label would run into the panel. */
-.app-nav-lock-button::after,
-.app-nav-settings-button::after {
-  right: 0;
-  left: auto;
-}
-
 .app-nav-settings-button[aria-current='page'] {
   border-color: var(--app-edge);
   background: var(--app-raised);
@@ -446,35 +404,6 @@
   width: 28px;
   min-height: 26px;
   padding: 0;
-}
-
-.app-nav-theme-switch .segmented-control-option::after {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: 2;
-  opacity: 0;
-  border-radius: 999px;
-  background: var(--app-action-primary-bg);
-  box-shadow: var(--app-float-shadow);
-  color: var(--app-action-primary-fg);
-  content: attr(aria-label);
-  font-size: 12px;
-  font-weight: 760;
-  line-height: 1;
-  padding: 7px 10px;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease;
-  white-space: nowrap;
-}
-
-.app-nav-theme-switch .segmented-control-option:hover::after,
-.app-nav-theme-switch .segmented-control-option:focus-visible::after {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 
 .app-lock-overlay {
