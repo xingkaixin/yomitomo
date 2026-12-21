@@ -570,30 +570,22 @@ export function useLibraryImportDialogs({
   onCommitTextImport: (input: { items: TextImportCommitItem[] }) => Promise<unknown>;
   onOpenArticle: (article: ArticleRecord) => void;
 }): LibraryImportDialogs {
-  const { actions, importDialog: activeDialog } = useLibrarySession();
+  const { actions, importDialog: activeDialog, importSourceUrl } = useLibrarySession();
   const {
     closeLibraryImport: closeDialog,
     openLibraryImport: openDialog,
     setLibraryImportBusy: setImportBusy,
   } = actions;
-  const [textImportInitialSourceUrl, setTextImportInitialSourceUrl] = useReducer(
-    (_state: string | undefined, next: string | undefined) => next,
-    undefined,
-  );
-
-  function closeImportDialog() {
-    setTextImportInitialSourceUrl(undefined);
-    closeDialog();
-  }
 
   function openFreshDialog(kind: 'article' | 'ebook' | 'pdf' | 'text') {
-    setTextImportInitialSourceUrl(undefined);
     openDialog(kind);
   }
 
   function switchToTextImport(sourceUrl: string) {
-    setTextImportInitialSourceUrl(sourceUrl.trim() || undefined);
-    openDialog('text');
+    const trimmed = sourceUrl.trim();
+    openDialog('text', {
+      sourceUrl: isValidArticleImportUrl(trimmed) ? trimmed : undefined,
+    });
   }
 
   const dialogs = (
@@ -602,7 +594,7 @@ export function useLibraryImportDialogs({
         <ArticleImportDialog
           settings={settings}
           onBusyChange={setImportBusy}
-          onClose={closeImportDialog}
+          onClose={closeDialog}
           onImportArticleUrl={onImportArticleUrl}
           onCancelArticleImport={onCancelArticleImport}
           onOpenArticle={onOpenArticle}
@@ -613,7 +605,7 @@ export function useLibraryImportDialogs({
         <EbookImportDialog
           settings={settings}
           onBusyChange={setImportBusy}
-          onClose={closeImportDialog}
+          onClose={closeDialog}
           onImportEbookFile={onImportEbookFile}
           onOpenArticle={onOpenArticle}
         />
@@ -622,7 +614,7 @@ export function useLibraryImportDialogs({
         <PdfImportDialog
           settings={settings}
           onBusyChange={setImportBusy}
-          onClose={closeImportDialog}
+          onClose={closeDialog}
           onImportPdfFile={onImportPdfFile}
           onOpenArticle={onOpenArticle}
         />
@@ -630,9 +622,9 @@ export function useLibraryImportDialogs({
       {activeDialog === 'text' ? (
         <Suspense fallback={null}>
           <TextImportDialog
-            initialSourceUrl={textImportInitialSourceUrl}
+            initialSourceUrl={importSourceUrl}
             onBusyChange={setImportBusy}
-            onClose={closeImportDialog}
+            onClose={closeDialog}
             onCommit={onCommitTextImport}
           />
         </Suspense>
@@ -1129,31 +1121,31 @@ export function ArticleImportDialog({
               ) : null}
               {importState.type === 'error' ? (
                 <div className="library-article-import-recovery" role="group">
-                  {importState.submittedUrl ? (
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onClick={() => {
-                        void startImport(importState.submittedUrl, false);
-                      }}
-                    >
-                      <HugeiconsIcon icon={Refresh01Icon} size={14} />
-                      {t('library.import.article.retry')}
-                    </Button>
-                  ) : null}
                   {showBrowserRecovery ? (
-                    <Button
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onClick={() => {
-                        void startImport(importState.submittedUrl, true);
-                      }}
-                    >
-                      <HugeiconsIcon icon={Globe02Icon} size={14} />
-                      {t('library.import.article.openInBrowser')}
-                    </Button>
+                    <>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          void startImport(importState.submittedUrl, false);
+                        }}
+                      >
+                        <HugeiconsIcon icon={Refresh01Icon} size={14} />
+                        {t('library.import.article.retry')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          void startImport(importState.submittedUrl, true);
+                        }}
+                      >
+                        <HugeiconsIcon icon={Globe02Icon} size={14} />
+                        {t('library.import.article.openInBrowser')}
+                      </Button>
+                    </>
                   ) : null}
                   {onSwitchToTextImport ? (
                     <Button
@@ -1163,7 +1155,8 @@ export function ArticleImportDialog({
                       onClick={() => {
                         clearImportCloseTimer();
                         clearCancelDelayTimer();
-                        onSwitchToTextImport(importState.submittedUrl || importUrl.trim());
+                        const candidate = importState.submittedUrl || importUrl.trim();
+                        onSwitchToTextImport(isValidArticleImportUrl(candidate) ? candidate : '');
                       }}
                     >
                       <HugeiconsIcon icon={TextIcon} size={14} />

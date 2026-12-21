@@ -1147,8 +1147,9 @@ export const zhCNResources = {
           retry: '重试',
           openInBrowser: '在浏览器中打开',
           pasteText: '粘贴文本',
-          interactiveCapturing: '等待浏览器加载并抓取',
-          interactiveHint: '请在打开的浏览器窗口中完成登录或验证，页面加载后将自动导入正文。',
+          interactiveCapturing: '等待浏览器抓取',
+          interactiveHint:
+            '请在打开的浏览器窗口中完成登录或验证，确认正文已显示后点击顶部“导入当前页”。',
         },
         ebook: {
           title: '添加电子书',
@@ -1869,6 +1870,15 @@ export const zhCNResources = {
           '会清空当前本机日志文件中的内容。操作不会删除数据库、文章或设置，但清空后的日志无法从应用内恢复。',
         clearLogConfirm: '清空日志文件',
         logCleared: '日志文件已清空。',
+        browserCaptureGroup: '网页抓取登录态',
+        browserCaptureTitle: '浏览器抓取登录状态',
+        browserCaptureDescription:
+          '通过“在浏览器中打开”登录目标站点后的 Cookie 和缓存只保存在本机独立会话中，不进完整备份。',
+        clearBrowserCapture: '清除登录状态',
+        clearBrowserCaptureConfirmTitle: '清除网页抓取登录状态？',
+        clearBrowserCaptureConfirmDescription:
+          '将清除通过内置抓取窗口保存的所有站点 Cookie 与缓存，已导入到阅读库的文章不受影响。',
+        clearBrowserCaptureConfirm: '清除登录状态',
         fullBackupGroup: '完整备份与迁移',
         fullBackupNote:
           '包含文章、批注、讨论、设置、电子书和 PDF 原件。请选择保存位置，并将生成的整个文件夹复制到新设备。模型密钥、微信读书凭据和应用锁密码需重新设置；本地模型需重新下载。',
@@ -1908,6 +1918,9 @@ export const zhCNResources = {
           logClearedTitle: '日志文件已清空',
           logClearedDescription: '当前本机日志文件现在为空。',
           clearLogFailedTitle: '日志文件未清空',
+          browserCaptureClearedTitle: '网页抓取登录状态已清除',
+          browserCaptureClearedDescription: '已清除内置抓取窗口保存的站点登录态和缓存。',
+          clearBrowserCaptureFailedTitle: '网页抓取登录状态未清除',
           backupDoneTitle: '数据库备份完成',
           backupDoneDescription: '已保存到 {{path}}',
           backupCanceledTitle: '已取消数据库备份',

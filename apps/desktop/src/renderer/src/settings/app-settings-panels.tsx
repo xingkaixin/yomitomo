@@ -569,7 +569,7 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
   );
 }
 
-type DataConfirmAction = 'clear-log' | 'restore-db' | 'restore-full';
+type DataConfirmAction = 'clear-browser-capture' | 'clear-log' | 'restore-db' | 'restore-full';
 
 type FullBackupReceipt = {
   completedAt: number;
@@ -694,6 +694,16 @@ export function DataManagementSettings({
     });
   }
 
+  async function clearBrowserCaptureSession() {
+    dispatch({ type: 'confirmDismissed' });
+    await runDataAction('clear-browser-capture', async () => {
+      await getDesktopApi().article.clearImportBrowserSession();
+      appToast.success(t('settings.data.toast.browserCaptureClearedTitle'), {
+        description: t('settings.data.toast.browserCaptureClearedDescription'),
+      });
+    });
+  }
+
   async function backupDatabase(complete = false) {
     await runDataAction(complete ? 'backup-full' : 'backup-db', async () => {
       const result = await (complete
@@ -777,19 +787,25 @@ export function DataManagementSettings({
           description: t('settings.data.clearLogConfirmDescription'),
           confirmLabel: t('settings.data.clearLogConfirm'),
         }
-      : confirmAction === 'restore-full'
+      : confirmAction === 'clear-browser-capture'
         ? {
-            title: t('settings.data.fullRestoreConfirmTitle'),
-            description: t('settings.data.fullRestoreConfirmDescription'),
-            confirmLabel: t('settings.data.restoreDatabaseConfirm'),
+            title: t('settings.data.clearBrowserCaptureConfirmTitle'),
+            description: t('settings.data.clearBrowserCaptureConfirmDescription'),
+            confirmLabel: t('settings.data.clearBrowserCaptureConfirm'),
           }
-        : confirmAction === 'restore-db'
+        : confirmAction === 'restore-full'
           ? {
-              title: t('settings.data.restoreDatabaseConfirmTitle'),
-              description: t('settings.data.restoreDatabaseConfirmDescription'),
+              title: t('settings.data.fullRestoreConfirmTitle'),
+              description: t('settings.data.fullRestoreConfirmDescription'),
               confirmLabel: t('settings.data.restoreDatabaseConfirm'),
             }
-          : null;
+          : confirmAction === 'restore-db'
+            ? {
+                title: t('settings.data.restoreDatabaseConfirmTitle'),
+                description: t('settings.data.restoreDatabaseConfirmDescription'),
+                confirmLabel: t('settings.data.restoreDatabaseConfirm'),
+              }
+            : null;
 
   return (
     <SettingsPage
@@ -896,6 +912,25 @@ export function DataManagementSettings({
         </div>
       </SettingsGroup>
 
+      <SettingsGroup label={t('settings.data.browserCaptureGroup')}>
+        <SettingsRow
+          title={t('settings.data.browserCaptureTitle')}
+          description={t('settings.data.browserCaptureDescription')}
+        >
+          <Button
+            className="action-button data-danger-action"
+            busy={busyAction === 'clear-browser-capture'}
+            disabled={Boolean(busyAction)}
+            type="button"
+            variant="secondary"
+            onClick={() => dispatch({ type: 'confirmRequested', action: 'clear-browser-capture' })}
+          >
+            <HugeiconsIcon icon={Delete02Icon} size={15} />
+            {t('settings.data.clearBrowserCapture')}
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+
       <SettingsGroup label={t('settings.data.databaseGroup')} padded>
         <div className="settings-callout">
           <HugeiconsIcon icon={InformationCircleIcon} size={16} />
@@ -942,6 +977,7 @@ export function DataManagementSettings({
           title={confirmDialog.title}
           onCancel={() => dispatch({ type: 'confirmDismissed' })}
           onConfirm={() => {
+            if (confirmAction === 'clear-browser-capture') void clearBrowserCaptureSession();
             if (confirmAction === 'clear-log') void clearLog();
             if (confirmAction === 'restore-db') void restoreDatabase();
             if (confirmAction === 'restore-full') void restoreDatabase(true);
@@ -1068,10 +1104,19 @@ function dataManagementErrorKey(message: string) {
 }
 
 function isToastDataAction(action: string) {
-  return ['clear-log', 'backup-db', 'restore-db', 'backup-full', 'restore-full'].includes(action);
+  return [
+    'clear-browser-capture',
+    'clear-log',
+    'backup-db',
+    'restore-db',
+    'backup-full',
+    'restore-full',
+  ].includes(action);
 }
 
 function dataActionErrorToastTitleKey(action: string) {
+  if (action === 'clear-browser-capture')
+    return 'settings.data.toast.clearBrowserCaptureFailedTitle';
   if (action === 'clear-log') return 'settings.data.toast.clearLogFailedTitle';
   if (action === 'backup-full') return 'settings.data.fullBackupFailed';
   if (action === 'restore-full') return 'settings.data.fullRestoreFailed';

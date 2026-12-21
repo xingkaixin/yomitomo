@@ -88,6 +88,9 @@ describe('file import errors', () => {
       'library.import.article.interactiveCapturing',
       'library.import.article.interactiveHint',
       'library.import.text.sourceUrlLabel',
+      'settings.data.browserCaptureGroup',
+      'settings.data.clearBrowserCapture',
+      'settings.data.toast.browserCaptureClearedTitle',
     ];
 
     for (const key of recoveryKeys) {
@@ -178,10 +181,16 @@ describe('article import recovery', () => {
       ).toBeNull(),
     );
     expect(
-      screen.getByRole('button', {
-        name: zhCNResources.app.library.import.article.pasteText,
+      screen.queryByRole('button', {
+        name: zhCNResources.app.library.import.article.retry,
       }),
-    ).toBeTruthy();
+    ).toBeNull();
+    const invalidPasteButton = screen.getByRole('button', {
+      name: zhCNResources.app.library.import.article.pasteText,
+    });
+    onSwitchToTextImport.mockClear();
+    fireEvent.click(invalidPasteButton);
+    expect(onSwitchToTextImport).toHaveBeenCalledWith('');
   });
 
   it('preserves initialSourceUrl in TextImportDialog paste mode and attaches it to frontMatter on commit', async () => {
@@ -350,7 +359,7 @@ function testSettings(): ResolvedAppSettings {
     bilingualTranslationStyle: 'blockquote',
     bilingualTranslationAiContextAware: false,
     messageSendShortcut: 'enter',
-    selectionActionShortcuts: { copy: '', annotate: '', ask: '' },
+    selectionActionShortcuts: { copy: '', annotate: '', ask: '', readerChat: '' },
     saveArticleImages: false,
     readingMemoryRemoteConsent: false,
     telemetryEnabled: false,

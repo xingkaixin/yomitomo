@@ -9,7 +9,7 @@ import {
 } from '../assistant-sessions/assistant-session-lifecycle';
 import { resolveArticleReplyLinks } from '../assistant-sessions/assistant-reply-links';
 import type { DesktopMainIpcContext } from './ipc';
-import { handleDesktopIpc } from './ipc';
+import { assertDesktopIpcChannelAllowedByAppLock, handleDesktopIpc } from './ipc';
 import { sendDesktopIpcRendererEvent } from './ipc-events';
 import { withDatabaseLease } from '../store/store-db';
 
@@ -57,6 +57,25 @@ type ArticleIpcContext = Pick<
       storeArticles: ArticlePersistence;
     }>;
   };
+
+let loadedArticleImportModule: typeof import('../articles/article-import') | null = null;
+let articleImportModulePromise: Promise<typeof import('../articles/article-import')> | null = null;
+
+function loadArticleImportModule() {
+  articleImportModulePromise ||= import('../articles/article-import').then((module) => {
+    loadedArticleImportModule = module;
+    return module;
+  });
+  return articleImportModulePromise;
+}
+
+export function cancelActiveArticleImports() {
+  if (loadedArticleImportModule) {
+    loadedArticleImportModule.cancelAllArticleImports();
+    return;
+  }
+  void articleImportModulePromise?.then((module) => module.cancelAllArticleImports());
+}
 
 export function registerArticleIpc(context: ArticleIpcContext) {
   let translationRuntimePromise: Promise<
@@ -203,7 +222,7 @@ export function registerArticleIpc(context: ArticleIpcContext) {
       const { canceledArticleSourceImport, importArticleSource } =
         await import('../articles/article-source-import');
       const { articleRecordFromUrl, isArticleImportCanceledError, isArticleImportChallengeRecord } =
-        await import('../articles/article-import');
+        await loadArticleImportModule();
       const importSettings = await withDatabaseLease(async () =>
         articlePersistence.readImportSettings(),
       );
@@ -217,8 +236,9 @@ export function registerArticleIpc(context: ArticleIpcContext) {
       );
       if (!record) return { status: 'canceled' };
 
-      const result = await withDatabaseLease(() =>
-        importArticleSource({
+      const result = await withDatabaseLease(async () => {
+        await assertDesktopIpcChannelAllowedByAppLock('article:import-url');
+        return importArticleSource({
           record,
           repository: articleImportRepository(articlePersistence),
           isDuplicate: (article) => Boolean(article && !isArticleImportChallengeRecord(article)),
@@ -227,15 +247,19 @@ export function registerArticleIpc(context: ArticleIpcContext) {
             id: existing.id,
             createdAt: existing.createdAt,
           }),
-        }),
-      );
+        });
+      });
       if (result.status === 'imported') context.sendArticlePatched(event, result.patch);
       return result;
     }),
   );
   handleDesktopIpc('article:import-url-cancel', async (_event, requestId) => {
-    const { cancelArticleImport } = await import('../articles/article-import');
+    const { cancelArticleImport } = await loadArticleImportModule();
     return cancelArticleImport(requestId);
+  });
+  handleDesktopIpc('article:clear-import-browser-session', async () => {
+    const { clearArticleImportBrowserSession } = await loadArticleImportModule();
+    await clearArticleImportBrowserSession();
   });
   handleDesktopIpc('ebook:import-file', (event, input: EbookImportFileInput) =>
     withSourceImportIpcErrors(async () => {

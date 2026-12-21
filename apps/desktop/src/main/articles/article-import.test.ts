@@ -54,30 +54,44 @@ vi.mock('node:worker_threads', () => ({
 }));
 
 vi.mock('electron', () => ({
-  BrowserWindow: class MockBrowserWindow {
-    readonly webContents = {
-      executeJavaScript: vi.fn().mockImplementation(() =>
-        Promise.resolve(
-          browserWindowMocks.nextRenderedPage || {
-            html: '<html><body>正文</body></html>',
-            htmlByteLength: 32,
-            text: '正文',
-            title: 'Article',
-            url: 'https://example.com/post',
+  app: {
+    getLocale: () => 'zh-CN',
+  },
+  session: {
+    fromPartition: vi.fn((partition: string) => {
+      let existing = browserWindowMocks.sessions.get(partition);
+      if (!existing) {
+        existing = {
+          clearCache: vi.fn().mockResolvedValue(undefined),
+          clearStorageData: vi.fn().mockResolvedValue(undefined),
+          setPermissionCheckHandler: vi.fn(),
+          setPermissionRequestHandler: vi.fn(),
+          webRequest: {
+            onBeforeRequest: vi.fn(),
           },
-        ),
-      ),
-      on: vi.fn(),
+        };
+        browserWindowMocks.sessions.set(partition, existing);
+      }
+      return existing;
+    }),
+  },
+  BrowserWindow: class MockBrowserWindow {
+    readonly webContents: {
+      executeJavaScript: ReturnType<typeof vi.fn>;
+      executeJavaScriptInIsolatedWorld: ReturnType<typeof vi.fn>;
+      isDestroyed: () => boolean;
+      off: ReturnType<typeof vi.fn>;
+      on: ReturnType<typeof vi.fn>;
       session: {
-        clearCache: vi.fn().mockResolvedValue(undefined),
-        clearStorageData: vi.fn().mockResolvedValue(undefined),
-        setPermissionCheckHandler: vi.fn(),
-        setPermissionRequestHandler: vi.fn(),
+        clearCache: ReturnType<typeof vi.fn>;
+        clearStorageData: ReturnType<typeof vi.fn>;
+        setPermissionCheckHandler: ReturnType<typeof vi.fn>;
+        setPermissionRequestHandler: ReturnType<typeof vi.fn>;
         webRequest: {
-          onBeforeRequest: vi.fn(),
-        },
-      },
-      setWindowOpenHandler: vi.fn(),
+          onBeforeRequest: ReturnType<typeof vi.fn>;
+        };
+      };
+      setWindowOpenHandler: ReturnType<typeof vi.fn>;
     };
     readonly options: {
       show?: boolean;
@@ -102,6 +116,44 @@ vi.mock('electron', () => ({
       };
     }) {
       this.options = options;
+      const partition = options.webPreferences?.partition || 'default';
+      let sharedSession = browserWindowMocks.sessions.get(partition);
+      if (!sharedSession) {
+        sharedSession = {
+          clearCache: vi.fn().mockResolvedValue(undefined),
+          clearStorageData: vi.fn().mockResolvedValue(undefined),
+          setPermissionCheckHandler: vi.fn(),
+          setPermissionRequestHandler: vi.fn(),
+          webRequest: {
+            onBeforeRequest: vi.fn(),
+          },
+        };
+        browserWindowMocks.sessions.set(partition, sharedSession);
+      }
+      this.webContents = {
+        executeJavaScript: vi.fn().mockImplementation(() =>
+          Promise.resolve(
+            browserWindowMocks.nextRenderedPage || {
+              html: '<html><body>正文</body></html>',
+              htmlByteLength: 32,
+              text: '正文',
+              title: 'Article',
+              url: 'https://example.com/post',
+            },
+          ),
+        ),
+        executeJavaScriptInIsolatedWorld: vi.fn().mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              browserWindowMocks.captureResolvers.push(resolve);
+            }),
+        ),
+        isDestroyed: () => this.destroyed,
+        off: vi.fn(),
+        on: vi.fn(),
+        session: sharedSession,
+        setWindowOpenHandler: vi.fn(),
+      };
       browserWindowMocks.instances.push(this);
     }
 
@@ -148,6 +200,7 @@ vi.mock('electron', () => ({
 }));
 
 const browserWindowMocks = vi.hoisted(() => ({
+  captureResolvers: [] as Array<(value: unknown) => void>,
   instances: [] as Array<{
     close: () => void;
     destroyed: boolean;
@@ -162,6 +215,9 @@ const browserWindowMocks = vi.hoisted(() => ({
     };
     webContents: {
       executeJavaScript: ReturnType<typeof vi.fn>;
+      executeJavaScriptInIsolatedWorld: ReturnType<typeof vi.fn>;
+      isDestroyed: () => boolean;
+      off: ReturnType<typeof vi.fn>;
       on: ReturnType<typeof vi.fn>;
       session: {
         clearCache: ReturnType<typeof vi.fn>;
@@ -185,11 +241,25 @@ const browserWindowMocks = vi.hoisted(() => ({
         url: string;
       }
     | undefined,
+  sessions: new Map<
+    string,
+    {
+      clearCache: ReturnType<typeof vi.fn>;
+      clearStorageData: ReturnType<typeof vi.fn>;
+      setPermissionCheckHandler: ReturnType<typeof vi.fn>;
+      setPermissionRequestHandler: ReturnType<typeof vi.fn>;
+      webRequest: {
+        onBeforeRequest: ReturnType<typeof vi.fn>;
+      };
+    }
+  >(),
 }));
 
 import {
   articleRecordFromUrl,
+  cancelAllArticleImports,
   cancelArticleImport,
+  clearArticleImportBrowserSession,
   MAX_ARTICLE_IMPORT_HTML_BYTES,
 } from './article-import';
 
@@ -198,7 +268,9 @@ describe('article import', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     workerMocks.instances.length = 0;
+    browserWindowMocks.captureResolvers.length = 0;
     browserWindowMocks.instances.length = 0;
+    browserWindowMocks.sessions.clear();
     browserWindowMocks.loadUrlDelayMs = 0;
     browserWindowMocks.nextRenderedPage = undefined;
     workerMocks.MockWorker.nextMessage = undefined;
@@ -610,7 +682,7 @@ describe('article import', () => {
     expect(workerMocks.instances).toHaveLength(1);
   });
 
-  it('uses a visible persistent browser partition and skips storage cleanup in interactive mode', async () => {
+  it('waits for explicit user capture in a visible persistent browser window and skips storage cleanup', async () => {
     vi.useFakeTimers();
     const article = articleRecord();
     workerMocks.MockWorker.nextMessage = { ok: true, article };
@@ -620,7 +692,20 @@ describe('article import', () => {
     const pending = articleRecordFromUrl('https://example.com/paywalled', {
       interactive: true,
     });
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(browserWindowMocks.captureResolvers).toHaveLength(1));
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(workerMocks.instances).toHaveLength(0);
+    expect(browserWindowMocks.instances[0].destroyed).toBe(false);
+
+    browserWindowMocks.captureResolvers[0]({
+      action: 'capture',
+      html: '<html><body>Member article content</body></html>',
+      htmlByteLength: 48,
+      text: 'Member article content',
+      title: 'Article',
+      url: 'https://example.com/paywalled',
+    });
 
     await expect(pending).resolves.toEqual(article);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -648,16 +733,31 @@ describe('article import', () => {
     );
   });
 
+  it('rejects interactive capture if user triggers capture while still on a WeChat verification page', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const pending = articleRecordFromUrl('https://mp.weixin.qq.com/s/test', {
+      interactive: true,
+    });
+    await vi.waitFor(() => expect(browserWindowMocks.captureResolvers).toHaveLength(1));
+
+    browserWindowMocks.captureResolvers[0]({
+      action: 'capture',
+      html: '<html><body><div id="js_verify">当前环境异常，完成验证后即可继续访问</div></body></html>',
+      htmlByteLength: 88,
+      text: '当前环境异常，完成验证后即可继续访问',
+      title: '验证',
+      url: 'https://mp.weixin.qq.com/s/test',
+    });
+
+    await expect(pending).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_CHALLENGE_BLOCKED',
+    });
+    expect(workerMocks.instances).toHaveLength(0);
+  });
+
   it('treats closing the interactive capture window before capture as canceled', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    browserWindowMocks.nextRenderedPage = {
-      html: '<html><title>Just a moment</title><body>cf-browser-verification</body></html>',
-      htmlByteLength: 77,
-      text: 'cf-browser-verification',
-      title: 'Just a moment',
-      url: 'https://example.com/challenge',
-    };
 
     const pending = articleRecordFromUrl('https://example.com/challenge', {
       interactive: true,
@@ -666,7 +766,7 @@ describe('article import', () => {
       importCode: 'ARTICLE_IMPORT_CANCELED',
     });
 
-    await vi.waitFor(() => expect(browserWindowMocks.instances).toHaveLength(1));
+    await vi.waitFor(() => expect(browserWindowMocks.captureResolvers).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(1_600);
     browserWindowMocks.instances[0].close();
 
@@ -676,6 +776,57 @@ describe('article import', () => {
     ).not.toHaveBeenCalled();
     expect(browserWindowMocks.instances[0].webContents.session.clearCache).not.toHaveBeenCalled();
     expect(workerMocks.instances).toHaveLength(0);
+  });
+
+  it('cancels active interactive imports on cancelAllArticleImports and clears persistent session on request', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    const pending = articleRecordFromUrl('https://example.com/member', {
+      interactive: true,
+    });
+    const assertion = expect(pending).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_CANCELED',
+    });
+    await vi.waitFor(() => expect(browserWindowMocks.captureResolvers).toHaveLength(1));
+
+    cancelAllArticleImports();
+
+    await assertion;
+    expect(browserWindowMocks.instances[0].destroyed).toBe(true);
+
+    await clearArticleImportBrowserSession();
+    const persistentSession = browserWindowMocks.sessions.get('persist:yomitomo-article-import');
+    expect(persistentSession?.clearStorageData).toHaveBeenCalledOnce();
+    expect(persistentSession?.clearCache).toHaveBeenCalledOnce();
+  });
+
+  it('keeps onBeforeRequest guard installed on the persistent session while another interactive capture is open', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    const first = articleRecordFromUrl('https://example.com/first', {
+      interactive: true,
+      requestId: 'interactive-1',
+    });
+    const second = articleRecordFromUrl('https://example.com/second', {
+      interactive: true,
+      requestId: 'interactive-2',
+    });
+    const firstAssertion = expect(first).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_CANCELED',
+    });
+    const secondAssertion = expect(second).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_CANCELED',
+    });
+    await vi.waitFor(() => expect(browserWindowMocks.captureResolvers).toHaveLength(2));
+
+    const persistentSession = browserWindowMocks.sessions.get('persist:yomitomo-article-import')!;
+    browserWindowMocks.instances[0].close();
+    await firstAssertion;
+    expect(persistentSession.webRequest.onBeforeRequest).not.toHaveBeenLastCalledWith(null);
+
+    browserWindowMocks.instances[1].close();
+    await secondAssertion;
+    expect(persistentSession.webRequest.onBeforeRequest).toHaveBeenLastCalledWith(null);
   });
 });
 

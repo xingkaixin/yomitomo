@@ -1191,7 +1191,7 @@ export const enResources = {
           pasteText: 'Paste text',
           interactiveCapturing: 'Waiting for browser capture',
           interactiveHint:
-            'Complete sign-in or verification in the browser window. The article will be imported automatically once the page loads.',
+            'Complete sign-in or verification in the browser window, then click "Import this page" at the top once the article is visible.',
         },
         ebook: {
           title: 'Add ebook',
@@ -1952,6 +1952,15 @@ export const enResources = {
           'This clears the contents of the current local log file. It does not delete the database, articles, or settings, but cleared logs cannot be restored from inside the app.',
         clearLogConfirm: 'Clear log file',
         logCleared: 'Log file cleared.',
+        browserCaptureGroup: 'Browser capture sign-in',
+        browserCaptureTitle: 'Browser capture session',
+        browserCaptureDescription:
+          'Cookies and cache from signing into sites via "Open in browser" stay in a local isolated session and are excluded from backups.',
+        clearBrowserCapture: 'Clear sign-in state',
+        clearBrowserCaptureConfirmTitle: 'Clear browser capture sign-in state?',
+        clearBrowserCaptureConfirmDescription:
+          'This clears all site cookies and cache saved by the built-in capture window. Articles already in your library are not affected.',
+        clearBrowserCaptureConfirm: 'Clear sign-in state',
         fullBackupGroup: 'Complete backup and migration',
         fullBackupNote:
           'Includes articles, annotations, discussions, settings, ebooks, and original PDFs. Choose a destination and copy the entire generated folder to your new device. Set up model keys, WeRead credentials, and your app lock again; download local models again.',
@@ -1992,6 +2001,10 @@ export const enResources = {
           logClearedTitle: 'Log file cleared',
           logClearedDescription: 'The current log file is now empty.',
           clearLogFailedTitle: 'Log file was not cleared',
+          browserCaptureClearedTitle: 'Browser capture sign-in cleared',
+          browserCaptureClearedDescription:
+            'Saved site sign-in cookies and cache from the capture window have been cleared.',
+          clearBrowserCaptureFailedTitle: 'Browser capture sign-in was not cleared',
           backupDoneTitle: 'Database backup complete',
           backupDoneDescription: 'Saved to {{path}}',
           backupCanceledTitle: 'Database backup canceled',

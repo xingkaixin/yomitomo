@@ -24,10 +24,10 @@ web → shared
 
 ## 进程、窗口与 IPC 边界
 
-- renderer 窗口启用 `sandbox`、`contextIsolation`、关闭 `nodeIntegration`。窗口分主窗口、批注窗口（讨论/沉淀复用）和独立 session 隐藏导入窗口（拒绝权限与新窗口）。
+- renderer 窗口启用 `sandbox`、`contextIsolation`、关闭 `nodeIntegration`。窗口分主窗口、批注窗口（讨论/沉淀复用）、临时独立 session 隐藏导入窗口，以及用户显式触发的可见浏览器抓取窗口（`persist:yomitomo-article-import`，无 preload，拒绝权限与新窗口，通过 isolated world 操作栏由用户确认抓取，可在设置中清除登录态）。
 - 微信读书网页版以全局唯一 `WebContentsView` 挂载在主窗口，使用 `persist:weread-reader` 无 preload，仅全屏时放行 `POST /web/book/read`，顶层导航限定 `https://weread.qq.com`；顶层模态弹窗打开时通过 `weread:set-reader-bounds(null)` 临时隐藏。
 - invoke channel 由 descriptor 声明路由、允许窗口角色和 Zod 校验；角色表按类型穷尽，默认拒绝。main 执行顺序固定为：**发送方检查 → 应用锁检查 → 参数校验 → handler**。
-- 应用锁定时 main 关闭全部批注窗口；窗口销毁取消其流式请求。写入 patch 广播给其他窗口，不回发发起窗口。
+- 应用锁定时 main 关闭全部批注窗口、关闭微信读书内嵌视图并取消活跃网页导入（含关闭可见浏览器抓取窗口）；窗口销毁取消其流式请求。写入 patch 广播给其他窗口，不回发发起窗口。
 
 ## 数据、事实来源与密钥
 
