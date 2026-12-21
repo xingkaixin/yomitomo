@@ -157,7 +157,7 @@ export type UseReaderAnnotationRailOptions = {
   boxes: HighlightBox[];
   canvasRef?: React.RefObject<HTMLElement | null>;
   filteredAnnotations: Annotation[];
-  noteRefs: React.MutableRefObject<Map<string, HTMLElement>>;
+  noteRefs: React.RefObject<Map<string, HTMLElement>>;
   onAnnotationLayoutChange?: () => void;
   surfaceRef?: React.RefObject<HTMLElement | null>;
 };

@@ -80,7 +80,7 @@ export type UseReaderShellStateOptions = {
   composer: PendingComposer | null;
   filteredAnnotations: Annotation[];
   highlightChoice: HighlightChoice | null;
-  noteRefs: React.MutableRefObject<Map<string, HTMLElement>>;
+  noteRefs: React.RefObject<Map<string, HTMLElement>>;
   readerContentWidth?: number;
   selectionAction: SelectionAction | null;
   selectionActionShortcuts?: Partial<SelectionActionShortcuts>;
