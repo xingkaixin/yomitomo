@@ -56,8 +56,11 @@ export function SlideToUnlock({
     if (unlockedRef.current) return;
     unlockedRef.current = true;
 
-    const trackWidth = trackRef.current?.offsetWidth ?? 0;
-    const maxX = Math.max(0, trackWidth - handleWidth);
+    const track = trackRef.current;
+    const handle = handleRef.current;
+    const trackInnerWidth = track ? track.clientWidth || track.offsetWidth : 0;
+    const handleInset = handle?.offsetLeft ?? 0;
+    const maxX = Math.max(0, trackInnerWidth - handleWidth - handleInset * 2);
 
     if (maxX > 0 && !shouldReduceMotion) {
       void animate(x, maxX, { bounce: 0, duration: 0.16, type: 'spring' }).then(() => onUnlock?.());
@@ -174,6 +177,14 @@ export function SlideToUnlockHandle({
   const { handleRef, handleWidth, onActivate, onDragEnd, onDragStart, trackRef, x } =
     useSlideToUnlock();
   const didDragRef = React.useRef(false);
+  const dragResetTimerRef = React.useRef<number | null>(null);
+
+  const clearDragResetTimer = () => {
+    if (dragResetTimerRef.current !== null) {
+      window.clearTimeout(dragResetTimerRef.current);
+      dragResetTimerRef.current = null;
+    }
+  };
 
   return (
     <motion.button
@@ -185,6 +196,7 @@ export function SlideToUnlockHandle({
       dragElastic={0}
       dragMomentum={false}
       onClick={(event) => {
+        clearDragResetTimer();
         onClick?.(event);
         if (event.defaultPrevented) {
           didDragRef.current = false;
@@ -197,10 +209,18 @@ export function SlideToUnlockHandle({
         onActivate();
       }}
       onDragEnd={(event, info) => {
+        clearDragResetTimer();
+        // Reset on the next macrotask so a canceled drag released outside the handle
+        // does not swallow a later programmatic or assistive-tech click.
+        dragResetTimerRef.current = window.setTimeout(() => {
+          dragResetTimerRef.current = null;
+          didDragRef.current = false;
+        }, 0);
         onDragEnd();
         onHandleDragEnd?.(event, info);
       }}
       onDragStart={(event, info) => {
+        clearDragResetTimer();
         didDragRef.current = true;
         onDragStart();
         onHandleDragStart?.(event, info);
@@ -208,13 +228,24 @@ export function SlideToUnlockHandle({
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (event.defaultPrevented) return;
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.nativeEvent.isComposing
+        ) {
+          return;
+        }
         if (event.key === 'Enter' || event.key === ' ') {
+          clearDragResetTimer();
           didDragRef.current = false;
           event.preventDefault();
           onActivate();
         }
       }}
       onPointerDown={(event) => {
+        clearDragResetTimer();
         didDragRef.current = false;
         onPointerDown?.(event);
       }}

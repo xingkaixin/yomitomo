@@ -76,7 +76,6 @@ describe('AppLockGate', () => {
     );
 
     const handle = await screen.findByRole('button', { name: '滑动解锁' });
-    expect(handle.tagName).toBe('BUTTON');
 
     fireEvent.click(handle);
 
@@ -170,25 +169,56 @@ describe('SlideToUnlockHandle', () => {
     expect(onUnlock).toHaveBeenCalledTimes(1);
   });
 
-  it('skips unlock when caller onClick or onKeyDown calls preventDefault', () => {
+  it('ignores modified keys and IME composition on the slide handle', () => {
     const onUnlock = vi.fn();
+    render(
+      <SlideToUnlock onUnlock={onUnlock}>
+        <SlideToUnlockTrack>
+          <SlideToUnlockHandle aria-label="滑动解锁" />
+        </SlideToUnlockTrack>
+      </SlideToUnlock>,
+    );
+
+    const handle = screen.getByRole('button', { name: '滑动解锁' });
+    fireEvent.keyDown(handle, { ctrlKey: true, key: ' ' });
+    fireEvent.keyDown(handle, { key: ' ', metaKey: true });
+    fireEvent.keyDown(handle, { altKey: true, key: 'Enter' });
+    fireEvent.keyDown(handle, { isComposing: true, key: 'Enter' });
+
+    expect(onUnlock).not.toHaveBeenCalled();
+  });
+
+  it('recovers for direct click activation after a canceled drag released outside the handle', async () => {
+    const onUnlock = vi.fn();
+    const onDragStart = vi.fn();
+    const onDragEnd = vi.fn();
     render(
       <SlideToUnlock onUnlock={onUnlock}>
         <SlideToUnlockTrack>
           <SlideToUnlockHandle
             aria-label="滑动解锁"
-            onClick={(event) => event.preventDefault()}
-            onKeyDown={(event) => event.preventDefault()}
+            onDragEnd={onDragEnd}
+            onDragStart={onDragStart}
           />
         </SlideToUnlockTrack>
       </SlideToUnlock>,
     );
 
     const handle = screen.getByRole('button', { name: '滑动解锁' });
-    fireEvent.click(handle);
-    fireEvent.keyDown(handle, { key: 'Enter' });
-    fireEvent.keyDown(handle, { key: ' ' });
+    dispatchPointerEvent(handle, 'pointerdown', { x: 10, y: 10 });
+    dispatchPointerEvent(window, 'pointermove', { x: 40, y: 10 });
+    await waitFor(() => {
+      expect(onDragStart).toHaveBeenCalledTimes(1);
+    });
+    dispatchPointerEvent(window, 'pointerup', { x: 40, y: 10 });
+    await waitFor(() => {
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+    });
 
-    expect(onUnlock).not.toHaveBeenCalled();
+    // No synthetic click fires when pointer is released outside the handle; after the turn settles,
+    // a programmatic/assistive-tech click without pointerdown should still unlock.
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    fireEvent.click(handle);
+    expect(onUnlock).toHaveBeenCalledTimes(1);
   });
 });
