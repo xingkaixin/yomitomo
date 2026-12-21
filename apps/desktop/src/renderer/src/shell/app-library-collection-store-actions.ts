@@ -81,11 +81,13 @@ export function useAppCollectionStoreActions({
   );
 
   const removeCollectionMember = useCallback(
-    async (collectionId: string, member: ContentRef) => {
+    async (collectionId: string, member: ContentRef, options?: { silent?: boolean }) => {
       applyCollectionPatch(
         await getDesktopApi().library.collections.removeMember({ collectionId, member }),
       );
-      appToast.success(i18next.t('library.collection.memberRemovedToast'));
+      if (!options?.silent) {
+        appToast.success(i18next.t('library.collection.memberRemovedToast'));
+      }
     },
     [applyCollectionPatch],
   );

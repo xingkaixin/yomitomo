@@ -112,7 +112,11 @@ export function ReadingLibrary({
   onCreateCollection: (name: string) => Promise<Collection>;
   onDeleteCollection: (collectionId: string) => Promise<void>;
   onReadingModeChange?: (open: boolean) => void;
-  onRemoveCollectionMember: (collectionId: string, member: ContentRef) => Promise<void>;
+  onRemoveCollectionMember: (
+    collectionId: string,
+    member: ContentRef,
+    options?: { silent?: boolean },
+  ) => Promise<void>;
   onRenameCollection: (collectionId: string, name: string) => Promise<void>;
   onSaveSettings?: (settings: AppSettingsPatch) => Promise<void> | void;
   onSetLibraryPin: (input: SetLibraryPinInput) => Promise<void>;
@@ -349,14 +353,18 @@ export function ReadingLibrary({
     };
   });
 
-  async function deleteLibraryArticle(articleId: string) {
+  async function deleteLibraryArticle(articleId: string, options?: { silent?: boolean }) {
     try {
       await deleteArticle(articleId);
-      playAppSoundEffect('library.delete_item', settings);
+      if (!options?.silent) {
+        playAppSoundEffect('library.delete_item', settings);
+      }
       return true;
     } catch (error) {
-      const fallback = t('library.actions.deleteArticleFailed');
-      appToast.error(fallback, { description: errorMessageOrFallback(error, fallback) });
+      if (!options?.silent) {
+        const fallback = t('library.actions.deleteArticleFailed');
+        appToast.error(fallback, { description: errorMessageOrFallback(error, fallback) });
+      }
       return false;
     }
   }
@@ -381,12 +389,16 @@ export function ReadingLibrary({
     startReaderCloseTransition(ref && contentRefKey(ref), navigation.actions.returnToLibrary);
   }
 
-  async function setLibraryPin(input: SetLibraryPinInput) {
+  async function setLibraryPin(input: SetLibraryPinInput, options?: { silent?: boolean }) {
     try {
       await onSetLibraryPin(input);
+      return true;
     } catch (error) {
-      const fallback = t('library.collection.pinSaveFailed');
-      appToast.error(fallback, { description: errorMessageOrFallback(error, fallback) });
+      if (!options?.silent) {
+        const fallback = t('library.collection.pinSaveFailed');
+        appToast.error(fallback, { description: errorMessageOrFallback(error, fallback) });
+      }
+      return false;
     }
   }
 

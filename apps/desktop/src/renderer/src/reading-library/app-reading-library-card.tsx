@@ -5,6 +5,7 @@ import {
   PencilEdit01Icon,
   PinIcon,
   PinOffIcon,
+  Tick01Icon,
 } from '@hugeicons/core-free-icons';
 import { useReducer, useRef, type CSSProperties, type ReactNode, type Ref } from 'react';
 import i18next from 'i18next';
@@ -39,7 +40,10 @@ export function ArticleLibraryCard({
   onOpen,
   onRemoveFromCollection,
   onSetPinned,
+  onToggleSelect,
   pinned = false,
+  selectMode = false,
+  selected = false,
 }: {
   article: ArticleSummaryRecord;
   onDelete: () => Promise<boolean>;
@@ -48,7 +52,10 @@ export function ArticleLibraryCard({
   onOpen: () => void;
   onRemoveFromCollection?: () => Promise<void> | void;
   onSetPinned?: (pinned: boolean) => Promise<void> | void;
+  onToggleSelect?: () => void;
   pinned?: boolean;
+  selectMode?: boolean;
+  selected?: boolean;
 }) {
   const { t } = useTranslation();
   const annotations = articleAnnotationCount(article);
@@ -161,7 +168,11 @@ export function ArticleLibraryCard({
       progress={
         <LibraryCoverProgress progress={initialPdfPage ? 0 : readingProgressRatio(progress)} />
       }
+      selectLabel={t(selected ? 'library.bulk.deselectItem' : 'library.bulk.selectItem', { title })}
+      selectMode={selectMode}
+      selected={selected}
       onOpen={onOpen}
+      onToggleSelect={onToggleSelect}
     >
       <p className="library-card-author" aria-hidden={authorLabel ? undefined : true}>
         {authorLabel ? (
@@ -301,9 +312,13 @@ export function LibraryShelfItem({
   itemRef,
   label,
   onOpen,
+  onToggleSelect,
   openLabel,
   pin,
   progress,
+  selectLabel,
+  selectMode = false,
+  selected = false,
 }: {
   actions: ReactNode;
   children: ReactNode;
@@ -311,25 +326,68 @@ export function LibraryShelfItem({
   itemRef?: Ref<HTMLElement>;
   label?: string;
   onOpen: () => void;
+  onToggleSelect?: () => void;
   openLabel: string;
   pin?: ReactNode;
   progress?: ReactNode;
+  selectLabel?: string;
+  selectMode?: boolean;
+  selected?: boolean;
 }) {
+  const selectable = Boolean(onToggleSelect);
+  const disabledInSelectMode = selectMode && !selectable;
+  const handleCardActivate = disabledInSelectMode
+    ? undefined
+    : selectMode && onToggleSelect
+      ? onToggleSelect
+      : onOpen;
+  const className = [
+    'library-shelf-item',
+    selectable ? 'is-selectable' : '',
+    selectMode ? 'is-select-mode' : '',
+    selected ? 'is-selected' : '',
+    disabledInSelectMode ? 'is-unselectable' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <article className="library-shelf-item" aria-label={label} ref={itemRef}>
+    <article className={className} aria-label={label} ref={itemRef}>
       <button
         className="library-shelf-item-open"
         type="button"
-        aria-label={openLabel}
-        onClick={onOpen}
+        disabled={disabledInSelectMode}
+        tabIndex={selectMode && selectable ? -1 : undefined}
+        aria-label={selectMode && selectable && selectLabel ? selectLabel : openLabel}
+        aria-pressed={selectMode && selectable ? selected : undefined}
+        onClick={handleCardActivate}
       />
+      {onToggleSelect ? (
+        <div className={selected ? 'library-item-select is-selected' : 'library-item-select'}>
+          <button
+            className={
+              selected ? 'library-card-select-checkbox is-checked' : 'library-card-select-checkbox'
+            }
+            type="button"
+            role="checkbox"
+            aria-checked={selected}
+            aria-label={selectLabel || openLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleSelect();
+            }}
+          >
+            {selected ? <HugeiconsIcon icon={Tick01Icon} size={13} /> : null}
+          </button>
+        </div>
+      ) : null}
       {pin ? <div className="library-item-pin">{pin}</div> : null}
-      {actions}
+      {selectMode ? null : actions}
       <div className="library-shelf-item-cover" aria-hidden="true">
         {cover}
       </div>
       {progress}
-      <div className="library-shelf-item-copy" onClick={onOpen}>
+      <div className="library-shelf-item-copy" onClick={handleCardActivate}>
         {children}
       </div>
     </article>

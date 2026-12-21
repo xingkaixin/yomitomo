@@ -47,7 +47,8 @@
   outline-offset: -2px;
 }
 
-.library-shelf-item > :not(.library-shelf-item-open, .library-item-actions, .library-item-pin) {
+.library-shelf-item
+  > :not(.library-shelf-item-open, .library-item-actions, .library-item-pin, .library-item-select) {
   position: relative;
   z-index: 2;
   pointer-events: none;
@@ -67,6 +68,84 @@
   z-index: 3;
   display: inline-flex;
   pointer-events: auto;
+  transition: left 140ms ease;
+}
+
+.library-shelf-item .library-item-select {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  z-index: 4;
+  display: inline-flex;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 140ms ease;
+}
+
+.library-shelf-item:is(:hover, :has(:focus-visible)):not([data-leaving]) .library-item-select,
+.library-shelf-item.is-select-mode .library-item-select,
+.library-shelf-item .library-item-select.is-selected {
+  opacity: 1;
+}
+
+.library-shelf-item.is-selectable:is(:hover, :has(:focus-visible), .is-select-mode, .is-selected)
+  .library-item-pin {
+  left: 40px;
+}
+
+.library-card-select-checkbox {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--app-edge);
+  border-radius: 7px;
+  background: var(--app-raised);
+  box-shadow: var(--app-raised-shadow);
+  color: transparent;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+
+.library-card-select-checkbox:hover {
+  border-color: var(--app-interactive-link);
+}
+
+.library-card-select-checkbox.is-checked {
+  border-color: var(--app-ink-edge);
+  background: var(--app-ink);
+  box-shadow: var(--app-ink-shadow);
+  color: var(--app-ink-fg);
+}
+
+.library-card-select-checkbox:focus-visible {
+  outline: 2px solid var(--app-interactive-focus-ring);
+  outline-offset: 2px;
+}
+
+.library-shelf-item.is-selected .library-shelf-item-open {
+  background: var(--app-interactive-badge-bg);
+  box-shadow: inset 0 0 0 2px var(--app-interactive-focus-ring);
+}
+
+.library-shelf-item.is-select-mode .library-item-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library-shelf-item.is-unselectable {
+  opacity: 0.6;
+}
+
+.library-shelf-item.is-unselectable .library-shelf-item-open,
+.library-shelf-item.is-unselectable .library-shelf-item-copy {
+  cursor: default;
 }
 
 .library-shelf-item .library-item-actions {
@@ -292,7 +371,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .library-shelf-item .library-item-actions {
+  .library-shelf-item .library-item-actions,
+  .library-shelf-item .library-item-select,
+  .library-shelf-item .library-item-pin,
+  .library-card-select-checkbox {
     transition: none;
   }
 }

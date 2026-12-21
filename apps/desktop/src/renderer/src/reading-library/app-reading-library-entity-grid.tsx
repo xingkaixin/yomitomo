@@ -26,16 +26,24 @@ import { WeReadCover } from './app-reading-library-covers';
 import { CollectionAddIcon, CollectionIcon, CollectionRemoveIcon } from './collection-icon';
 import { contentRefKey } from './app-reading-library-entities';
 import { formatLibraryShortDate, weReadBookLibraryDate } from './app-reading-library-utils';
+export type LibraryEntitySelection = {
+  active: boolean;
+  selectedKeys: ReadonlySet<string>;
+  onToggleItem: (item: LibraryCatalogItem) => void;
+};
+
 export function LibraryEntityGrid({
   activeCollectionId,
   actions,
   entities,
   header,
+  selection,
 }: {
   header?: React.ReactNode;
   activeCollectionId: string | null;
   actions: LibraryEntityActions;
   entities: LibraryCatalogEntity[];
+  selection?: LibraryEntitySelection;
 }) {
   return (
     <div className="library-entity-scroll">
@@ -49,6 +57,7 @@ export function LibraryEntityGrid({
                 activeCollectionId={activeCollectionId}
                 actions={actions}
                 entity={entity}
+                selection={selection}
               />
             </div>
           );
@@ -77,16 +86,21 @@ function LibraryEntityCard({
   activeCollectionId,
   actions,
   entity,
+  selection,
 }: {
   activeCollectionId: string | null;
   actions: LibraryEntityActions;
   entity: LibraryCatalogEntity;
+  selection?: LibraryEntitySelection;
 }) {
+  const selectMode = Boolean(selection?.active);
+
   if (entity.kind === 'col') {
     return (
       <LibraryCollectionCard
         entity={entity}
         pinned={entity.pinned}
+        selectMode={selectMode}
         onDelete={() => actions.deleteCollection(entity.collection)}
         onOpen={() => actions.openCollection(entity.collection)}
         onOpenPicker={() => actions.openCollectionPicker(entity.collection)}
@@ -95,6 +109,10 @@ function LibraryEntityCard({
       />
     );
   }
+
+  const itemKey = contentRefKey(libraryCatalogItemRef(entity));
+  const selected = Boolean(selection?.selectedKeys.has(itemKey));
+  const onToggleSelect = selection ? () => selection.onToggleItem(entity) : undefined;
 
   if (entity.source === 'article') {
     const article = entity.article;
@@ -109,7 +127,10 @@ function LibraryEntityCard({
           activeCollectionId ? () => actions.removeCollectionMember?.(entity) : undefined
         }
         onSetPinned={(pinned) => actions.setPinned(entity, pinned)}
+        onToggleSelect={onToggleSelect}
         pinned={entity.pinned}
+        selectMode={selectMode}
+        selected={selected}
       />
     );
   }
@@ -119,6 +140,8 @@ function LibraryEntityCard({
     <WeReadLibraryCard
       book={book}
       pinned={entity.pinned}
+      selectMode={selectMode}
+      selected={selected}
       onManageCollections={() => actions.manageItemCollections(entity)}
       onOpen={() => actions.openWeReadBook(book)}
       onOpenExternal={() => actions.openWeReadExternal(book)}
@@ -126,6 +149,7 @@ function LibraryEntityCard({
         activeCollectionId ? () => actions.removeCollectionMember?.(entity) : undefined
       }
       onSetPinned={(pinned) => actions.setPinned(entity, pinned)}
+      onToggleSelect={onToggleSelect}
     />
   );
 }
@@ -137,7 +161,10 @@ function WeReadLibraryCard({
   onOpenExternal,
   onRemoveFromCollection,
   onSetPinned,
+  onToggleSelect,
   pinned,
+  selectMode = false,
+  selected = false,
 }: {
   book: WeReadBook;
   onManageCollections?: () => void;
@@ -145,7 +172,10 @@ function WeReadLibraryCard({
   onOpenExternal: () => void;
   onRemoveFromCollection?: () => Promise<void> | void;
   onSetPinned: (pinned: boolean) => void;
+  onToggleSelect?: () => void;
   pinned: boolean;
+  selectMode?: boolean;
+  selected?: boolean;
 }) {
   const { t } = useTranslation();
   const libraryDate = weReadBookLibraryDate(book);
@@ -211,7 +241,13 @@ function WeReadLibraryCard({
       openLabel={t('library.actions.openWeRead', { title: book.title })}
       pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       progress={<LibraryCoverProgress progress={book.readingProgress / 100} />}
+      selectLabel={t(selected ? 'library.bulk.deselectItem' : 'library.bulk.selectItem', {
+        title: book.title,
+      })}
+      selectMode={selectMode}
+      selected={selected}
       onOpen={onOpen}
+      onToggleSelect={onToggleSelect}
     >
       <p className="library-card-author">
         <ReaderTooltip
@@ -244,6 +280,7 @@ function LibraryCollectionCard({
   onRename,
   onSetPinned,
   pinned,
+  selectMode = false,
 }: {
   entity: LibraryCatalogCollection;
   onDelete: () => void;
@@ -252,6 +289,7 @@ function LibraryCollectionCard({
   onRename: () => void;
   onSetPinned: (pinned: boolean) => void;
   pinned: boolean;
+  selectMode?: boolean;
 }) {
   const { t } = useTranslation();
   const [deleteConfirmOpen, dispatchDeleteConfirm] = useReducer(deleteConfirmReducer, false);
@@ -358,6 +396,7 @@ function LibraryCollectionCard({
       label={title}
       openLabel={t('library.collection.open', { name: title })}
       pin={pinned ? <LibraryPinnedIndicator /> : undefined}
+      selectMode={selectMode}
       onOpen={onOpen}
     >
       <p className="library-shelf-item-kicker">{t('library.collection.coverKicker')}</p>
