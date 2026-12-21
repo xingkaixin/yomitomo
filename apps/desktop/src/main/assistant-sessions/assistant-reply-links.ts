@@ -2,6 +2,9 @@ import {
   anchorTextRange,
   createArticleTextIndex,
   isTextRangeWithinVisibleRanges,
+  mergeReadingContextTextRanges,
+  type ArticleTextBlock,
+  type ArticleTextIndex,
   type ReadingContextTextRange,
 } from '@yomitomo/core';
 import {
@@ -68,21 +71,27 @@ export async function resolveReplyLinksAsync(
 }
 
 export function resolveArticleReplyLinks(article: ArticleRecord, snapshot: ArticleTextSnapshot) {
-  const findDiscussion = (id: string) => {
-    const annotation = article.annotations.find(
-      (item) => item.id === id || item.comments.some((comment) => comment.id === id),
-    );
-    return (
-      annotation && {
-        annotationId: annotation.id,
-        quote: annotation.anchor.exact,
-        anchor: annotation.anchor,
-      }
-    );
-  };
+  const discussions = new Map<string, ReplyDiscussion>();
+  for (const annotation of article.annotations) {
+    const discussion: ReplyDiscussion = {
+      annotationId: annotation.id,
+      quote: annotation.anchor.exact,
+      anchor: annotation.anchor,
+    };
+    if (!discussions.has(annotation.id)) discussions.set(annotation.id, discussion);
+    for (const comment of annotation.comments) {
+      if (!discussions.has(comment.id)) discussions.set(comment.id, discussion);
+    }
+  }
+  const findDiscussion = (id: string) => discussions.get(id);
+  let sharedIndex: ArticleTextIndex | undefined;
+  const getTextIndex = () => (sharedIndex ??= createArticleTextIndex(snapshot));
   return {
     ...article,
     annotations: article.annotations.map((annotation) => {
+      if (!annotation.comments.some((comment) => comment.author.kind === 'agent')) {
+        return annotation;
+      }
       const resolveLinks = replyLinkResolver(
         snapshot,
         findDiscussion,
@@ -90,6 +99,7 @@ export function resolveArticleReplyLinks(article: ArticleRecord, snapshot: Artic
           ebookIndex: article.ebook?.index,
           readingProgress: article.readingProgress,
         }),
+        getTextIndex,
       );
       return {
         ...annotation,
@@ -107,8 +117,14 @@ function replyLinkResolver(
   snapshot: ArticleTextSnapshot | undefined,
   findDiscussion: (id: string) => ReplyDiscussion | undefined,
   visibleRanges?: ReadingContextTextRange[] | null,
+  getSharedTextIndex?: () => ArticleTextIndex,
 ) {
-  let index: ReturnType<typeof createArticleTextIndex> | undefined;
+  let localIndex: ArticleTextIndex | undefined;
+  let mergedVisibleRanges: ReadingContextTextRange[] | undefined;
+  const getTextIndex = (currentSnapshot: ArticleTextSnapshot) =>
+    getSharedTextIndex
+      ? getSharedTextIndex()
+      : (localIndex ??= createArticleTextIndex(currentSnapshot));
   const resolve = (id: string): { reference: AssistantReference; label: string } | undefined => {
     const reference = parseAssistantReference(`#${id}`);
     if (reference?.kind === 'passage') {
@@ -124,9 +140,25 @@ function replyLinkResolver(
     if (reference?.kind === 'discussion') id = reference.annotationId;
     const range = id.match(/^b(\d+)(?:\s*[-–—]\s*b?(\d+))?$/i);
     if (range) {
-      index ??= snapshot ? createArticleTextIndex(snapshot, visibleRanges ?? undefined) : undefined;
-      const first = index?.readBlocks(`b${range[1]}`, 1)?.blocks[0];
-      const last = range[2] ? index?.readBlocks(`b${range[2]}`, 1)?.blocks[0] : first;
+      if (!snapshot) return undefined;
+      const mergedRanges =
+        visibleRanges == null
+          ? undefined
+          : (mergedVisibleRanges ??= mergeReadingContextTextRanges(visibleRanges));
+      if (mergedRanges && mergedRanges.length === 0) return undefined;
+      const index = getTextIndex(snapshot);
+      const first = clipBlockToVisibleRanges(
+        snapshot.text,
+        index.readBlocks(`b${range[1]}`, 1)?.blocks[0],
+        mergedRanges,
+      );
+      const last = range[2]
+        ? clipBlockToVisibleRanges(
+            snapshot.text,
+            index.readBlocks(`b${range[2]}`, 1)?.blocks[0],
+            mergedRanges,
+          )
+        : first;
       return first && last && first.start <= last.start
         ? {
             reference: { kind: 'passage', start: first.start, end: last.end },
@@ -168,6 +200,37 @@ function replyLinkResolver(
         return `[${shown}](${assistantReferenceHref(resolved.reference)})`;
       },
     );
+}
+
+function clipBlockToVisibleRanges(
+  text: string,
+  block: ArticleTextBlock | undefined,
+  mergedVisibleRanges: ReadingContextTextRange[] | undefined,
+): ArticleTextBlock | undefined {
+  if (!block || !mergedVisibleRanges) return block;
+  let clippedStart: number | undefined;
+  let clippedEnd: number | undefined;
+  for (const range of mergedVisibleRanges) {
+    if (range.textEnd <= block.start) continue;
+    if (range.textStart >= block.end) break;
+    const textStart = Math.max(range.textStart, block.start);
+    const textEnd = Math.min(range.textEnd, block.end);
+    if (textEnd <= textStart) continue;
+    clippedStart ??= textStart;
+    clippedEnd = textEnd;
+  }
+  if (clippedStart === undefined || clippedEnd === undefined) return undefined;
+  if (clippedStart === block.start && clippedEnd === block.end) return block;
+  const raw = text.slice(clippedStart, clippedEnd);
+  const leading = raw.length - raw.trimStart().length;
+  const content = raw.trim();
+  if (!content) return undefined;
+  return {
+    id: block.id,
+    start: clippedStart + leading,
+    end: clippedStart + leading + content.length,
+    text: content,
+  };
 }
 
 function excerpt(text: string) {
