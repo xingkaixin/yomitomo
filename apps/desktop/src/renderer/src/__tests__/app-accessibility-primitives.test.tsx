@@ -304,6 +304,7 @@ function createResolvedAppSettings(
       copy: 'c',
       annotate: 'n',
       ask: 'a',
+      readerChat: 'q',
     },
     saveArticleImages: true,
     readingMemoryRemoteConsent: false,

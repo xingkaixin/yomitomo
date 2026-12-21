@@ -110,53 +110,58 @@ export function useReaderShellInteractions({
   );
 
   const selectionHotkeys = selectionActionHotkeys(selectionActionShortcuts);
-  const singleKeyHotkeys: UseHotkeyDefinition[] =
-    selectionAction && !composer
-      ? [
-          {
-            hotkey: selectionHotkeys.copy,
-            callback: (event) => {
-              if (event.repeat) return;
-              void onCopySelection(selectionAction);
-            },
-          },
-          {
-            hotkey: selectionHotkeys.annotate,
-            callback: (event) => {
-              if (event.repeat) return;
-              onOpenComposer(selectionAction);
-            },
-          },
-          ...(onAskSelection
-            ? [
-                {
-                  hotkey: selectionHotkeys.ask,
-                  callback: (event: KeyboardEvent) => {
-                    if (event.repeat) return;
-                    onAskSelection(selectionAction, 'keyboard');
-                  },
-                },
-              ]
-            : []),
-        ]
-      : onOpenReaderChat && onCloseReaderChat && !selectionAction && !composer
-        ? [
-            {
-              hotkey: 'Q',
-              callback: (event) => {
-                if (event.repeat) return;
-                if (readerChatOpen) {
-                  onCloseReaderChat('keyboard');
-                  return;
-                }
-                onOpenReaderChat('keyboard');
-              },
-            },
-          ]
-        : [];
+  const singleKeyHotkeys: UseHotkeyDefinition[] = [];
+  if (selectionAction && !composer) {
+    if (selectionHotkeys.copy) {
+      singleKeyHotkeys.push({
+        hotkey: selectionHotkeys.copy,
+        callback: (event) => {
+          if (event.repeat) return;
+          void onCopySelection(selectionAction);
+        },
+      });
+    }
+    if (selectionHotkeys.annotate) {
+      singleKeyHotkeys.push({
+        hotkey: selectionHotkeys.annotate,
+        callback: (event) => {
+          if (event.repeat) return;
+          onOpenComposer(selectionAction);
+        },
+      });
+    }
+    if (onAskSelection && selectionHotkeys.ask) {
+      singleKeyHotkeys.push({
+        hotkey: selectionHotkeys.ask,
+        callback: (event: KeyboardEvent) => {
+          if (event.repeat) return;
+          onAskSelection(selectionAction, 'keyboard');
+        },
+      });
+    }
+  } else if (
+    onOpenReaderChat &&
+    onCloseReaderChat &&
+    !selectionAction &&
+    !composer &&
+    selectionHotkeys.readerChat
+  ) {
+    singleKeyHotkeys.push({
+      hotkey: selectionHotkeys.readerChat,
+      callback: (event) => {
+        if (event.repeat) return;
+        if (readerChatOpen) {
+          onCloseReaderChat('keyboard');
+          return;
+        }
+        onOpenReaderChat('keyboard');
+      },
+    });
+  }
 
   useHotkeys(singleKeyHotkeys, {
     ignoreDefaultPrevented: true,
+    ignoreInputs: true,
   });
 
   const toggleSettings = React.useCallback(() => {

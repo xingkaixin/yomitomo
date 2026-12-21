@@ -11,6 +11,7 @@ import { useImperativeHandle, useReducer, useRef, type Ref } from 'react';
 import type { SelectionActionShortcuts } from '@yomitomo/shared';
 import { normalizeSelectionActionShortcuts } from '@yomitomo/shared';
 import { Kbd } from '../components/ui/kbd';
+import { formatReaderShortcutForDisplay } from '../reader-shortcuts';
 import type { SelectionMenuAction } from '../reader-types';
 import type { ReaderUiLabels } from './reader-app-view-types';
 import { defaultReaderUiLabels } from './reader-app-view-types';
@@ -76,6 +77,9 @@ export function SelectionMenu({
   onHighlight?: () => void | Promise<void>;
 }) {
   const shortcutKeys = normalizeSelectionActionShortcuts(shortcuts);
+  const copyShortcut = formatReaderShortcutForDisplay(shortcutKeys.copy);
+  const annotateShortcut = formatReaderShortcutForDisplay(shortcutKeys.annotate);
+  const askShortcut = formatReaderShortcutForDisplay(shortcutKeys.ask);
   const [{ copyState, highlighting }, dispatch] = useReducer(menuActionReducer, {
     copyState: 'idle',
     highlighting: false,
@@ -139,7 +143,7 @@ export function SelectionMenu({
           </span>
         </span>
         <span>{labels.copySelection}</span>
-        <Kbd className="reader-kbd">{shortcutKeys.copy}</Kbd>
+        {copyShortcut ? <Kbd className="reader-kbd">{copyShortcut}</Kbd> : null}
       </button>
       {onHighlight ? (
         <button
@@ -155,13 +159,13 @@ export function SelectionMenu({
       <button className="reader-selection-primary" type="button" onClick={onAnnotate}>
         <HugeiconsIcon icon={MessageAdd01Icon} size={15} strokeWidth={2.2} />
         {labels.recordThought}
-        <Kbd className="reader-kbd">{shortcutKeys.annotate}</Kbd>
+        {annotateShortcut ? <Kbd className="reader-kbd">{annotateShortcut}</Kbd> : null}
       </button>
       {onAsk ? (
         <button className="reader-selection-primary" type="button" onClick={onAsk}>
           <HugeiconsIcon icon={MessageQuestionIcon} size={15} strokeWidth={2.2} />
           {labels.askSelection}
-          <Kbd className="reader-kbd">{shortcutKeys.ask}</Kbd>
+          {askShortcut ? <Kbd className="reader-kbd">{askShortcut}</Kbd> : null}
         </button>
       ) : null}
       {onFindRelated ? (

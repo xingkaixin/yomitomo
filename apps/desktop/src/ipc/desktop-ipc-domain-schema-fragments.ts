@@ -272,6 +272,7 @@ const settingsSchema = checkedSchema<AppSettingsPatch>(
         copy: z.string().max(80).optional(),
         annotate: z.string().max(80).optional(),
         ask: z.string().max(80).optional(),
+        readerChat: z.string().max(80).optional(),
       })
       .optional(),
     saveArticleImages: z.boolean().optional(),

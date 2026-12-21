@@ -46,6 +46,8 @@ describe('desktop IPC argument schemas', () => {
         soundEffectsEnabled: true,
         selectionActionShortcuts: {
           copy: 'mod+c',
+          readerChat: 'Alt+Q',
+          annotate: '',
           injected: 'nested',
         },
         injected: 'root',
@@ -55,7 +57,7 @@ describe('desktop IPC argument schemas', () => {
     expect(validateDesktopIpcInvokeArgs('settings:save', args)).toEqual([
       {
         soundEffectsEnabled: true,
-        selectionActionShortcuts: { copy: 'mod+c' },
+        selectionActionShortcuts: { copy: 'mod+c', readerChat: 'Alt+Q', annotate: '' },
       },
     ]);
   });

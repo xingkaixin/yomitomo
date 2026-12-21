@@ -12,6 +12,8 @@ import type {
 } from './reader-app-view-types';
 import { defaultReaderUiLabels } from './reader-app-view-types';
 import { readerBackgroundTone, readerPaperCssVariables } from '../reader-settings';
+import { normalizeSelectionActionShortcuts } from '@yomitomo/shared';
+import { formatReaderShortcutForDisplay } from '../reader-shortcuts';
 import { ReaderTooltipProvider } from '../shared/reader-component-primitives';
 import { useReaderShellState } from './use-reader-shell-state';
 
@@ -88,6 +90,9 @@ export function ReaderAppView({
     shortcutModifier,
     showSettings = true,
   } = settings;
+  const readerChatShortcut = formatReaderShortcutForDisplay(
+    normalizeSelectionActionShortcuts(selectionActionShortcuts).readerChat,
+  );
   const { composer, highlightChoice, selectionAction } = selection;
   const articleRef = React.useRef<HTMLElement | null>(null);
   const canvasRef = React.useRef<HTMLDivElement | null>(null);
@@ -325,6 +330,7 @@ export function ReaderAppView({
             sending={chat.sending}
             shortcutModifier={shortcutModifier}
             state={chat.state}
+            toggleShortcut={readerChatShortcut}
             onClearDraftContext={chatActions.onClearDraftContext}
             onClearSession={chatActions.onClearSession}
             onClose={closeReaderChat}
