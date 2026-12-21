@@ -30,7 +30,9 @@ import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 const IMPORT_TIMEOUT_MS = 15_000;
 export const MAX_ARTICLE_IMPORT_HTML_BYTES = 5_000_000;
 const RENDERED_IMPORT_TIMEOUT_MS = 20_000;
+const INTERACTIVE_IMPORT_TIMEOUT_MS = 120_000;
 const RENDERED_IMPORT_SETTLE_MS = 1_500;
+const PERSISTENT_ARTICLE_IMPORT_PARTITION = 'persist:yomitomo-article-import';
 const WORKER_IMPORT_TIMEOUT_MS = 60_000;
 const SPA_FALLBACK_MAX_TEXT_CHARS = 120;
 const MAX_ARTICLE_IMPORT_REDIRECTS = 5;
@@ -42,6 +44,7 @@ const EMPTY_SPA_MOUNT_PATTERN =
 
 type ArticleImportOptions = {
   inlineImages?: boolean;
+  interactive?: boolean;
   requestId?: string;
 };
 
@@ -87,7 +90,9 @@ function articleRecordFromUrlEffect(input: string, options: ArticleImportOptions
       catch: (error) => error,
     });
     yield* throwIfArticleImportCanceledEffect(controller.signal);
-    const page = yield* fetchArticleHtmlEffect(url, controller.signal);
+    const page = options.interactive
+      ? yield* loadRenderedArticleHtmlEffect(url, importUserAgent(url), controller.signal, true)
+      : yield* fetchArticleHtmlEffect(url, controller.signal);
     yield* throwIfArticleImportCanceledEffect(controller.signal);
     let extracted = yield* extractArticleRecordInWorkerEffect({
       html: page.html,
@@ -290,10 +295,11 @@ function loadRenderedArticleHtmlEffect(
   url: string,
   userAgent: string | undefined,
   signal: AbortSignal,
+  interactive = false,
 ) {
   return Effect.tryPromise({
     try: (effectSignal) =>
-      loadRenderedArticleHtml(url, userAgent, AbortSignal.any([signal, effectSignal])),
+      loadRenderedArticleHtml(url, userAgent, AbortSignal.any([signal, effectSignal]), interactive),
     catch: (error) => error,
   });
 }
@@ -302,6 +308,7 @@ async function loadRenderedArticleHtml(
   url: string,
   userAgent: string | undefined,
   signal: AbortSignal,
+  interactive = false,
 ): Promise<ArticleHtml> {
   throwIfArticleImportCanceled(signal);
   if (!isAllowedRenderedImportUrl(url)) {
@@ -309,9 +316,9 @@ async function loadRenderedArticleHtml(
   }
 
   const importId = createArticleImportId();
-  const webPreferences = createArticleImportWebPreferences(importId);
+  const webPreferences = createArticleImportWebPreferences(importId, interactive);
   const browserWindow = new BrowserWindow({
-    show: false,
+    show: interactive,
     width: 1280,
     height: 900,
     webPreferences,
@@ -320,14 +327,27 @@ async function loadRenderedArticleHtml(
   denyArticleImportPageCapabilities(browserWindow.webContents);
   logArticleImportSession(url, importId, webPreferences.partition);
 
-  const deadline = Date.now() + RENDERED_IMPORT_TIMEOUT_MS;
+  const timeoutMs = interactive ? INTERACTIVE_IMPORT_TIMEOUT_MS : RENDERED_IMPORT_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   const timeoutController = new AbortController();
-  const renderSignal = AbortSignal.any([signal, timeoutController.signal]);
+  const closeController = new AbortController();
+  let closingInternally = false;
+  let closedByUser = false;
+  const handleClosed = () => {
+    if (closingInternally) return;
+    closedByUser = true;
+    closeController.abort();
+  };
+  browserWindow.once?.('closed', handleClosed);
+
+  const renderSignal = AbortSignal.any([signal, timeoutController.signal, closeController.signal]);
   const timeout = setTimeout(() => {
     timeoutController.abort();
+    closingInternally = true;
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
-  }, RENDERED_IMPORT_TIMEOUT_MS);
+  }, timeoutMs);
   const abort = () => {
+    closingInternally = true;
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
   };
   signal.addEventListener('abort', abort, { once: true });
@@ -337,6 +357,7 @@ async function loadRenderedArticleHtml(
     await browserWindow.loadURL(url, userAgent ? { userAgent } : undefined);
     const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
+    if (closedByUser) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE);
     const finalUrl = typeof page.url === 'string' && page.url ? page.url : url;
     if (!isAllowedRenderedImportUrl(finalUrl)) {
       throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
@@ -351,7 +372,9 @@ async function loadRenderedArticleHtml(
       url: finalUrl,
     };
   } catch (error) {
-    if (signal.aborted) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
+    if (signal.aborted || closedByUser) {
+      throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
+    }
     if (timeoutController.signal.aborted) {
       if (isSourceImportError(error) && error.importCode !== ARTICLE_IMPORT_CANCELED_CODE) {
         throw error;
@@ -365,9 +388,15 @@ async function loadRenderedArticleHtml(
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timeout);
+    closingInternally = true;
+    if (!browserWindow.isDestroyed()) {
+      browserWindow.removeListener?.('closed', handleClosed);
+    }
     importSession.webRequest.onBeforeRequest(null);
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
-    await clearArticleImportSession(importSession, importId);
+    if (!interactive) {
+      await clearArticleImportSession(importSession, importId);
+    }
   }
 }
 
@@ -377,11 +406,12 @@ function createArticleImportId() {
 
 function createArticleImportWebPreferences(
   importId: string,
+  interactive = false,
 ): NonNullable<BrowserWindowConstructorOptions['webPreferences']> {
   return {
     contextIsolation: true,
     nodeIntegration: false,
-    partition: `yomitomo-import-${importId}`,
+    partition: interactive ? PERSISTENT_ARTICLE_IMPORT_PARTITION : `yomitomo-import-${importId}`,
     sandbox: true,
   };
 }

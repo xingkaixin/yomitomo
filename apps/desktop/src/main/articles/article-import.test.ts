@@ -80,22 +80,49 @@ vi.mock('electron', () => ({
       setWindowOpenHandler: vi.fn(),
     };
     readonly options: {
+      show?: boolean;
       webPreferences?: {
+        contextIsolation?: boolean;
+        nodeIntegration?: boolean;
         partition?: string;
         sandbox?: boolean;
       };
     };
 
+    readonly handlers = new Map<string, Array<(...args: unknown[]) => void>>();
     destroyed = false;
 
     constructor(options: {
+      show?: boolean;
       webPreferences?: {
+        contextIsolation?: boolean;
+        nodeIntegration?: boolean;
         partition?: string;
         sandbox?: boolean;
       };
     }) {
       this.options = options;
       browserWindowMocks.instances.push(this);
+    }
+
+    once(event: string, handler: (...args: unknown[]) => void) {
+      this.handlers.set(event, [...(this.handlers.get(event) || []), handler]);
+      return this;
+    }
+
+    removeListener(event: string, handler: (...args: unknown[]) => void) {
+      const existing = this.handlers.get(event) || [];
+      this.handlers.set(
+        event,
+        existing.filter((item) => item !== handler),
+      );
+      return this;
+    }
+
+    emit(event: string, ...args: unknown[]) {
+      const handlers = this.handlers.get(event) || [];
+      this.handlers.delete(event);
+      handlers.forEach((handler) => handler(...args));
     }
 
     async loadURL() {
@@ -109,6 +136,11 @@ vi.mock('electron', () => ({
       return this.destroyed;
     }
 
+    close() {
+      this.destroyed = true;
+      this.emit('closed');
+    }
+
     destroy() {
       this.destroyed = true;
     }
@@ -117,14 +149,19 @@ vi.mock('electron', () => ({
 
 const browserWindowMocks = vi.hoisted(() => ({
   instances: [] as Array<{
+    close: () => void;
     destroyed: boolean;
     options: {
+      show?: boolean;
       webPreferences?: {
+        contextIsolation?: boolean;
+        nodeIntegration?: boolean;
         partition?: string;
         sandbox?: boolean;
       };
     };
     webContents: {
+      executeJavaScript: ReturnType<typeof vi.fn>;
       on: ReturnType<typeof vi.fn>;
       session: {
         clearCache: ReturnType<typeof vi.fn>;
@@ -571,6 +608,74 @@ describe('article import', () => {
     await expect(articleRecordFromUrl('https://example.com/short')).resolves.toEqual(shortArticle);
     expect(browserWindowMocks.instances).toHaveLength(0);
     expect(workerMocks.instances).toHaveLength(1);
+  });
+
+  it('uses a visible persistent browser partition and skips storage cleanup in interactive mode', async () => {
+    vi.useFakeTimers();
+    const article = articleRecord();
+    workerMocks.MockWorker.nextMessage = { ok: true, article };
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const pending = articleRecordFromUrl('https://example.com/paywalled', {
+      interactive: true,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    await expect(pending).resolves.toEqual(article);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(browserWindowMocks.instances).toHaveLength(1);
+    const browserWindow = browserWindowMocks.instances[0];
+    expect(browserWindow.options.show).toBe(true);
+    expect(browserWindow.options.webPreferences).toEqual({
+      contextIsolation: true,
+      nodeIntegration: false,
+      partition: 'persist:yomitomo-article-import',
+      sandbox: true,
+    });
+    expect(browserWindow.webContents.session.setPermissionRequestHandler).toHaveBeenCalledOnce();
+    expect(browserWindow.webContents.session.setPermissionCheckHandler).toHaveBeenCalledOnce();
+    expect(browserWindow.webContents.setWindowOpenHandler).toHaveBeenCalledOnce();
+    expect(browserWindow.webContents.session.clearStorageData).not.toHaveBeenCalled();
+    expect(browserWindow.webContents.session.clearCache).not.toHaveBeenCalled();
+    expect(browserWindow.destroyed).toBe(true);
+    expect(console.info).toHaveBeenCalledWith(
+      '[article-import] rendered import session',
+      expect.objectContaining({
+        host: 'example.com',
+        persistent: true,
+      }),
+    );
+  });
+
+  it('treats closing the interactive capture window before capture as canceled', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    browserWindowMocks.nextRenderedPage = {
+      html: '<html><title>Just a moment</title><body>cf-browser-verification</body></html>',
+      htmlByteLength: 77,
+      text: 'cf-browser-verification',
+      title: 'Just a moment',
+      url: 'https://example.com/challenge',
+    };
+
+    const pending = articleRecordFromUrl('https://example.com/challenge', {
+      interactive: true,
+    });
+    const assertion = expect(pending).rejects.toMatchObject({
+      importCode: 'ARTICLE_IMPORT_CANCELED',
+    });
+
+    await vi.waitFor(() => expect(browserWindowMocks.instances).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(1_600);
+    browserWindowMocks.instances[0].close();
+
+    await assertion;
+    expect(
+      browserWindowMocks.instances[0].webContents.session.clearStorageData,
+    ).not.toHaveBeenCalled();
+    expect(browserWindowMocks.instances[0].webContents.session.clearCache).not.toHaveBeenCalled();
+    expect(workerMocks.instances).toHaveLength(0);
   });
 });
 

@@ -1102,6 +1102,7 @@ export const enResources = {
           modeUpload: 'Upload files',
           pasteLabel: 'Text content',
           pastePlaceholder: 'Paste text content here…',
+          sourceUrlLabel: 'Source URL:',
           asMarkdown: 'Parse as Markdown',
           dropTitle: 'Click to choose or drop files',
           dropHint: '.txt and .md supported, multiple allowed',
@@ -1185,6 +1186,12 @@ export const enResources = {
           duplicateDescription: 'No need to import it again. Open the existing article instead.',
           openDuplicate: 'Open existing article',
           openArticle: 'Open article',
+          retry: 'Retry',
+          openInBrowser: 'Open in browser',
+          pasteText: 'Paste text',
+          interactiveCapturing: 'Waiting for browser capture',
+          interactiveHint:
+            'Complete sign-in or verification in the browser window. The article will be imported automatically once the page loads.',
         },
         ebook: {
           title: 'Add ebook',

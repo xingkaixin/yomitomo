@@ -1111,6 +1111,7 @@ export const jaResources = {
           modeUpload: 'ファイルをアップロードする',
           pasteLabel: 'テキスト内容',
           pastePlaceholder: 'テキスト コンテンツをここに貼り付けます…',
+          sourceUrlLabel: 'ソース URL：',
           asMarkdown: 'マークダウンとして解析する',
           dropTitle: 'クリックしてファイルを選択またはドロップします',
           dropHint: '.txt と .md をサポート、複数使用可能',
@@ -1197,6 +1198,12 @@ export const jaResources = {
             '再度インポートする必要はありません。代わりに既存の記事を開いてください。',
           openDuplicate: '既存の記事を開く',
           openArticle: '記事を開く',
+          retry: '再試行',
+          openInBrowser: 'ブラウザで開く',
+          pasteText: 'テキストを貼り付け',
+          interactiveCapturing: 'ブラウザでの取得を待機中',
+          interactiveHint:
+            '開いたブラウザウィンドウでログインまたは認証を完了してください。ページが読み込まれると自動的にインポートされます。',
         },
         ebook: {
           title: '電子書籍を追加',

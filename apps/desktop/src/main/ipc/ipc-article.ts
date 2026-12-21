@@ -210,6 +210,7 @@ export function registerArticleIpc(context: ArticleIpcContext) {
       const record = await canceledArticleSourceImport(
         articleRecordFromUrl(input.url, {
           inlineImages: importSettings.saveArticleImages,
+          interactive: input.interactive,
           requestId: input.requestId,
         }),
         isArticleImportCanceledError,

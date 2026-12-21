@@ -3,6 +3,7 @@ import {
   Cancel01Icon,
   ClipboardTypeIcon,
   FileUploadIcon,
+  Globe02Icon,
   Upload01Icon,
 } from '@hugeicons/core-free-icons';
 import { useReducer } from 'react';
@@ -120,10 +121,12 @@ function textImportDialogReducer(
 }
 
 export function TextImportDialog({
+  initialSourceUrl,
   onBusyChange,
   onClose,
   onCommit,
 }: {
+  initialSourceUrl?: string;
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
   onCommit: (input: { items: TextImportCommitItem[] }) => Promise<unknown>;
@@ -131,6 +134,7 @@ export function TextImportDialog({
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(textImportDialogReducer, initialTextImportDialogState);
   const { mode, pasteContent, pasteAsMarkdown, files, dragging, rows, errors, busy } = state;
+  const preservedSourceUrl = initialSourceUrl?.trim() || '';
 
   useMountEffect(() => () => onBusyChange(false));
 
@@ -140,18 +144,23 @@ export function TextImportDialog({
 
   function preparedEvent(
     items: TextImportPreparedItem[],
+    attachSourceUrl: boolean,
   ): Extract<TextImportDialogEvent, { type: 'prepared' }> {
     const prepared: ConfirmRow[] = [];
     const failures: string[] = [];
     for (const item of items) {
       if (item.ok) {
+        const frontMatter =
+          attachSourceUrl && preservedSourceUrl
+            ? { source: preservedSourceUrl.slice(0, 2000), ...item.frontMatter }
+            : item.frontMatter;
         prepared.push({
           title: item.suggestedTitle,
           author: item.suggestedAuthor || '',
           format: item.format,
           body: item.body,
           fileName: item.fileName,
-          frontMatter: item.frontMatter,
+          frontMatter,
         });
       } else {
         failures.push(reasonLabel(item));
@@ -170,13 +179,13 @@ export function TextImportDialog({
           content: pasteContent,
           format: pasteAsMarkdown ? 'markdown' : 'plain',
         });
-        dispatch(preparedEvent(result.items));
+        dispatch(preparedEvent(result.items, true));
       } else {
         const result = await getDesktopApi().article.text.prepareImport({
           kind: 'files',
           files: await readTextImportFiles(files),
         });
-        dispatch(preparedEvent(result.items));
+        dispatch(preparedEvent(result.items, false));
       }
     } catch {
       dispatch({ type: 'prepareFailed', message: t('library.import.text.prepareFailed') });
@@ -330,6 +339,13 @@ export function TextImportDialog({
                 </Tabs.List>
 
                 <Tabs.Panel className="library-text-import-panel" value="paste">
+                  {preservedSourceUrl ? (
+                    <div className="library-text-import-source-url">
+                      <HugeiconsIcon icon={Globe02Icon} size={14} />
+                      <span>{t('library.import.text.sourceUrlLabel')}</span>
+                      <code title={preservedSourceUrl}>{preservedSourceUrl}</code>
+                    </div>
+                  ) : null}
                   <Field label={t('library.import.text.pasteLabel')} labelHidden>
                     <textarea
                       className="library-text-import-textarea"
