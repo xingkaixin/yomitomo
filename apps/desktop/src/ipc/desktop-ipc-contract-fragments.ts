@@ -38,6 +38,7 @@ import type {
   AppLockStatus,
   CapturedRegion,
   AppLockVerifyPinResult,
+  ArticleBatchImportProgressEvent,
   ArticleImportResult,
   ArticleLibraryListResult,
   ArticleRelinkSourceResult,
@@ -354,6 +355,33 @@ export const articleIpcInvokeDescriptors = {
     boolean
   >()({
     route: ['article', 'cancelUrlImport'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'article:import-batch-start': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'article:import-batch-start'>,
+    ArticleBatchImportProgressEvent
+  >()({
+    route: ['article', 'startBatchUrlImport'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'article:import-batch-cancel': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'article:import-batch-cancel'>,
+    boolean
+  >()({
+    route: ['article', 'cancelBatchUrlImport'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'article:import-batch-retry': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'article:import-batch-retry'>,
+    ArticleBatchImportProgressEvent | null
+  >()({
+    route: ['article', 'retryBatchUrlImport'],
     roles: mainOnly,
     validation: 'schema',
     databaseIndependent: true,

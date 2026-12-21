@@ -69,6 +69,46 @@ export type AppLockSetShortcutInput = DesktopIpcSchemaArgs<'appLock:setShortcut'
 
 export type ArticleImportUrlInput = DesktopIpcSchemaArgs<'article:import-url'>[0];
 
+export type ArticleBatchImportItemStatus =
+  | 'queued'
+  | 'importing'
+  | 'imported'
+  | 'duplicate'
+  | 'failed'
+  | 'canceled';
+
+export type ArticleBatchImportItemProgress = {
+  id: string;
+  url: string;
+  title?: string;
+  status: ArticleBatchImportItemStatus;
+  articleId?: string;
+  articleTitle?: string;
+  errorCode?: string;
+};
+
+export type ArticleBatchImportProgressEvent = {
+  batchId: string;
+  status: 'running' | 'completed' | 'canceled';
+  total: number;
+  completed: number;
+  imported: number;
+  duplicate: number;
+  failed: number;
+  canceled: number;
+  items: ArticleBatchImportItemProgress[];
+};
+
+export type ArticleBatchImportStartInput = DesktopIpcSchemaArgs<'article:import-batch-start'>[0];
+
+export type ArticleProtocolImportStatusEvent = {
+  url: string;
+  status: 'started' | 'imported' | 'duplicate' | 'failed';
+  articleId?: string;
+  articleTitle?: string;
+  errorCode?: string;
+};
+
 export type ArticleAnnotationDeleteInput = {
   articleId: string;
   annotationId: string;

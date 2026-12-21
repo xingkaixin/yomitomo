@@ -18,6 +18,8 @@ import {
   type AnnotationDiscussionWindowStateEvent,
   type AnnotationDiscussionWindowTransition,
   type AnnotationDistillationCommittedEvent,
+  type ArticleBatchImportProgressEvent,
+  type ArticleProtocolImportStatusEvent,
   type DesktopIpcInvokeApi,
   type DesktopIpcInvokeChannel,
   type DesktopIpcStreamProgressEvent,
@@ -91,6 +93,10 @@ export function createYomitomoDesktopApi(input: DesktopPreloadApiInput) {
       ...invokeApi.article,
       onPatched: (callback: (patch: ArticleStorePatch) => void) =>
         onDesktopIpcRendererEvent('article:patched', callback),
+      onBatchImportProgress: (callback: (event: ArticleBatchImportProgressEvent) => void) =>
+        onDesktopIpcRendererEvent('article:batch-import-progress', callback),
+      onProtocolImportStatus: (callback: (event: ArticleProtocolImportStatusEvent) => void) =>
+        onDesktopIpcRendererEvent('article:protocol-import-status', callback),
       translation: {
         ...invokeApi.article.translation,
         onUpdated: (callback: (event: ArticleTranslationUpdateEvent) => void) =>

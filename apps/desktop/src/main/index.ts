@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { app, BrowserWindow, shell, type IpcMainInvokeEvent } from 'electron';
 import type {
@@ -13,6 +13,7 @@ import { getLogPath, logError, logInfo, pruneLogFile } from './app/logger';
 import { configureDesktopAppStorage } from './app/app-environment';
 import { normalizeExternalUrlForOpen } from './app/external-url';
 import { claimDesktopAppInstance } from './app/desktop-app-instance';
+import { createProtocolImportCoordinator, YOMITOMO_PROTOCOL_SCHEME } from './app/protocol-import';
 import { installDevProcessLifecycle } from './app/dev-process-lifecycle';
 import { installElectronSmokeProbe } from './app/electron-smoke-probe';
 import { initializeStartupStore, type StartupStoreInitializationResult } from './app/startup-store';
@@ -103,6 +104,8 @@ let readingRelationsRuntime: ReadingRelationsRuntime | null = null;
 let readingLibraryRuntime: ReadingLibraryRuntime | null = null;
 let readingReviewRuntime: ReadingReviewRuntime | null = null;
 let sensitiveRendererEventsLocked = false;
+let startupProtocolImportReady = false;
+let cancelActiveBatchImports: (() => void) | null = null;
 const rendererRoleRegistry = createRendererRoleRegistry();
 const rendererStateEventDispatcher = createRendererStateEventDispatcher(rendererRoleRegistry);
 
@@ -111,14 +114,32 @@ configureDesktopIpcRendererRoles(rendererRoleRegistry);
 const HOMEPAGE_URL = 'https://yomitomo.app';
 const FEEDBACK_URL = 'https://github.com/xingkaixin/yomitomo/issues';
 
+const protocolImportCoordinator = createProtocolImportCoordinator({
+  isReady: () => startupProtocolImportReady && !quitting,
+  isLocked: () => sensitiveRendererEventsLocked,
+  focusWindow: focusMainWindow,
+  onImportUrl: importProtocolArticleUrl,
+  logInfo,
+  logError,
+});
+
 configureDesktopAppStorage();
 const ownsDesktopAppInstance = claimDesktopAppInstance({
   requestLock: () => app.requestSingleInstanceLock(),
   quit: () => app.quit(),
   onSecondInstance: (listener) => app.on('second-instance', listener),
   getWindow: () => mainWindow,
+  onDeepLink: (argv) => {
+    protocolImportCoordinator.handleArgv(argv);
+  },
 });
 if (ownsDesktopAppInstance) {
+  registerProtocolClient();
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    protocolImportCoordinator.handleProtocolUrl(url);
+  });
+  protocolImportCoordinator.handleArgv(process.argv);
   installDevProcessLifecycle(logInfo);
   recordStartupTiming('main.module_loaded', {
     pid: process.pid,
@@ -394,6 +415,8 @@ void app.whenReady().then(async () => {
   await runStartupChromiumCacheCleanup();
   const windowLoadPromise = createWindow();
   await Promise.all([windowLoadPromise, startupStoreInitialization]);
+  startupProtocolImportReady = true;
+  protocolImportCoordinator.flushPending();
   // Defer menu installation, log pruning, and background runtimes until library.catalog_ready
   // (with a fallback for onboarding/locked/error boots) so nothing competes with first paint.
   backgroundRuntimeInitTimer = setTimeout(() => {
@@ -494,6 +517,7 @@ const beforeQuit = createBeforeQuitHandler({
     readingLibraryRuntime = null;
     readingReviewRuntime?.cancelAll();
     readingReviewRuntime = null;
+    cancelActiveBatchImports?.();
     const runtime = mainProcessRuntime;
     mainProcessRuntime = null;
     const results = await Promise.allSettled([runtime?.dispose(), disposeAssistantSessions()]);
@@ -575,7 +599,11 @@ function registerIpc(
   });
   registerAppIpc(context);
   registerStoreDataIpc(context);
-  registerArticleIpc(context);
+  const articleIpcHandle = registerArticleIpc({
+    ...context,
+    isSensitiveRendererEventsLocked: () => sensitiveRendererEventsLocked,
+  });
+  cancelActiveBatchImports = articleIpcHandle.cancelAllBatchImports;
   registerLibraryCollectionIpc({
     sendCollectionPatched,
     sendLibraryPinPatched,
@@ -622,11 +650,94 @@ function sendWeReadStateUpdated(state: WeReadState) {
 function setSensitiveRendererEventsLocked(locked: boolean) {
   sensitiveRendererEventsLocked = locked;
   if (locked) {
+    cancelActiveBatchImports?.();
     readingRelationsRuntime?.cancelAll();
     readingLibraryRuntime?.cancelAll();
     readingReviewRuntime?.cancelAll();
     closeAllAnnotationWindows();
     closeWeReadReader();
+  } else {
+    protocolImportCoordinator.flushPending();
+  }
+}
+
+function registerProtocolClient() {
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(YOMITOMO_PROTOCOL_SCHEME, process.execPath, [
+        resolve(process.argv[1]),
+      ]);
+    } else {
+      app.setAsDefaultProtocolClient(YOMITOMO_PROTOCOL_SCHEME);
+    }
+  } catch (error) {
+    logError('protocol.register_failed', error);
+  }
+}
+
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+async function importProtocolArticleUrl(url: string) {
+  if (sensitiveRendererEventsLocked || quitting) return;
+  if (!sensitiveRendererEventsLocked) {
+    sendToRenderer('article:protocol-import-status', { url, status: 'started' });
+  }
+  try {
+    const [{ storeArticles }, { importSingleWebArticleUrl }, { isSourceImportError }] =
+      await Promise.all([
+        getPersistenceModules(),
+        import('./articles/article-batch-import'),
+        import('../ipc/article-import-boundary'),
+      ]);
+    try {
+      const result = await importSingleWebArticleUrl({
+        url,
+        readInlineImages: async () =>
+          (await withDatabaseLease(async () => storeArticles.readImportSettings()))
+            .saveArticleImages,
+        withLease: (operation) => withDatabaseLease(operation),
+        repository: {
+          findArticleByIdentity: storeArticles.findArticleByIdentity,
+          readArticle: storeArticles.readArticle,
+          saveArticle: storeArticles.saveArticle,
+        },
+      });
+      if (sensitiveRendererEventsLocked || quitting) return;
+      if (result.status === 'imported') {
+        rendererStateEventDispatcher.dispatch(null, 'article:patched', result.patch);
+        sendToRenderer('article:protocol-import-status', {
+          url,
+          status: 'imported',
+          articleId: result.article.id,
+          articleTitle: result.article.title,
+        });
+      } else if (result.status === 'duplicate') {
+        sendToRenderer('article:protocol-import-status', {
+          url,
+          status: 'duplicate',
+          articleId: result.article.id,
+          articleTitle: result.article.title,
+        });
+      }
+    } catch (error) {
+      logError('protocol_import.failed', error, { url });
+      if (!sensitiveRendererEventsLocked && !quitting) {
+        sendToRenderer('article:protocol-import-status', {
+          url,
+          status: 'failed',
+          errorCode: isSourceImportError(error)
+            ? error.importCode
+            : 'ARTICLE_IMPORT_REQUEST_FAILED',
+        });
+      }
+    }
+  } catch (error) {
+    logError('protocol_import.init_failed', error, { url });
   }
 }
 

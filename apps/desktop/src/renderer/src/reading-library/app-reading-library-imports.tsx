@@ -48,6 +48,8 @@ import {
   type ImportShelfState,
 } from './app-reading-library-import-scenes';
 import { CollectionAddIcon } from './collection-icon';
+import { ArticleBulkImportPanel } from './article-bulk-import-panel';
+import { BrowserClipperBookmarklet } from './browser-clipper-bookmarklet';
 import { libraryMenuReducer } from './library-menu-state';
 import rabbitWalkSprite from '../assets/reading-library/rabbit-walk.webp';
 import {
@@ -88,9 +90,14 @@ type ArticleImportDialogState = {
   importUrl: string;
   importState: ArticleImportState;
   inputFocused: boolean;
+  mode: 'single' | 'bulk';
+  bulkInitialText: string;
+  bulkBusy: boolean;
 };
 
 type ArticleImportDialogEvent =
+  | { type: 'modeChanged'; mode: 'single' | 'bulk'; bulkInitialText?: string }
+  | { type: 'bulkBusyChanged'; busy: boolean }
   | { type: 'urlEdited'; url: string }
   | { type: 'inputFocused' }
   | { type: 'inputBlurred' }
@@ -189,6 +196,14 @@ function articleImportDialogReducer(
 ): ArticleImportDialogState {
   const { importState } = state;
   switch (event.type) {
+    case 'modeChanged':
+      return {
+        ...state,
+        mode: event.mode,
+        bulkInitialText: event.bulkInitialText ?? state.bulkInitialText,
+      };
+    case 'bulkBusyChanged':
+      return { ...state, bulkBusy: event.busy };
     case 'urlEdited':
       return {
         ...state,
@@ -492,6 +507,7 @@ function playImportSuccessSound(importedCount: number, settings: ResolvedAppSett
 export type LibraryImportDialogs = {
   active: boolean;
   openArticleImport: () => void;
+  openBulkArticleImport: () => void;
   openEbookImport: () => void;
   openPdfImport: () => void;
   openTextImport: () => void;
@@ -530,8 +546,9 @@ export function useLibraryImportDialogs({
 
   const dialogs = (
     <>
-      {activeDialog === 'article' ? (
+      {activeDialog === 'article' || activeDialog === 'article-bulk' ? (
         <ArticleImportDialog
+          initialMode={activeDialog === 'article-bulk' ? 'bulk' : 'single'}
           settings={settings}
           onBusyChange={setImportBusy}
           onClose={closeDialog}
@@ -573,6 +590,7 @@ export function useLibraryImportDialogs({
   return {
     active: activeDialog !== null,
     openArticleImport: () => openDialog('article'),
+    openBulkArticleImport: () => openDialog('article-bulk'),
     openEbookImport: () => openDialog('ebook'),
     openPdfImport: () => openDialog('pdf'),
     openTextImport: () => openDialog('text'),
@@ -750,6 +768,7 @@ export function LibraryImportControls({
 }
 
 function ArticleImportDialog({
+  initialMode = 'single',
   settings,
   onBusyChange,
   onClose,
@@ -757,6 +776,7 @@ function ArticleImportDialog({
   onCancelArticleImport,
   onOpenArticle,
 }: {
+  initialMode?: 'single' | 'bulk';
   settings: ResolvedAppSettings;
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
@@ -765,10 +785,15 @@ function ArticleImportDialog({
   onOpenArticle: (article: ArticleRecord) => void;
 }) {
   const { t } = useTranslation();
-  const [{ importUrl, importState, inputFocused }, dispatch] = useReducer(
-    articleImportDialogReducer,
-    { importUrl: '', importState: { type: 'idle', message: '' }, inputFocused: false },
-  );
+  const [{ importUrl, importState, inputFocused, mode, bulkInitialText, bulkBusy }, dispatch] =
+    useReducer(articleImportDialogReducer, {
+      importUrl: '',
+      importState: { type: 'idle', message: '' },
+      inputFocused: false,
+      mode: initialMode,
+      bulkInitialText: '',
+      bulkBusy: false,
+    });
   const cancelDelayTimerRef = useRef<number | null>(null);
   const importCloseTimerRef = useRef<number | null>(null);
   const importRequestIdRef = useRef(0);
@@ -873,10 +898,15 @@ function ArticleImportDialog({
   }
 
   function closeImportDialog() {
-    if (importState.type === 'submitting') return;
+    if (importState.type === 'submitting' || bulkBusy) return;
     clearImportCloseTimer();
     clearCancelDelayTimer();
     onClose();
+  }
+
+  function handleBulkBusyChange(busy: boolean) {
+    dispatch({ type: 'bulkBusyChanged', busy });
+    onBusyChange(busy);
   }
 
   const importArticle =
@@ -930,9 +960,13 @@ function ArticleImportDialog({
             <header>
               <div>
                 <strong id="library-article-import-title">
-                  {t('library.import.article.title')}
+                  {mode === 'bulk'
+                    ? t('library.import.bulk.title')
+                    : t('library.import.article.title')}
                 </strong>
-                <span>{importHeaderMessage}</span>
+                <span>
+                  {mode === 'bulk' ? t('library.import.bulk.header') : importHeaderMessage}
+                </span>
               </div>
               <button
                 type="button"
@@ -942,106 +976,153 @@ function ArticleImportDialog({
                 <HugeiconsIcon icon={Cancel01Icon} size={17} />
               </button>
             </header>
-            <div
-              className={[
-                'library-article-import-box',
-                importState.type === 'submitting' ? 'is-submitting' : '',
-                importState.type === 'imported' ? 'is-imported' : '',
-                importState.type === 'duplicate' ? 'is-duplicate' : '',
-                importState.type === 'error' ? 'is-error' : '',
-                showParsedTitle ? 'has-parsed-title' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            >
-              <label className="library-article-import-url">
-                <span>{t('library.import.article.urlLabel')}</span>
-                <span className="library-article-import-input">
-                  {showParsedTitle && importState.type === 'imported' ? (
-                    <span className="library-article-import-result-check" aria-hidden="true">
-                      <LibraryImportSuccessCheck
-                        className="library-article-import-result-icon"
-                        size={16}
-                      />
-                    </span>
-                  ) : (
-                    <HugeiconsIcon icon={Globe02Icon} size={16} />
-                  )}
-                  <input
-                    aria-label={t('library.import.article.urlLabel')}
-                    disabled={importState.type === 'submitting' || importState.type === 'imported'}
-                    inputMode="url"
-                    placeholder={t('library.import.article.placeholder')}
-                    title={articleInputTitle}
-                    type="text"
-                    value={articleInputValue}
-                    onBlur={() => dispatch({ type: 'inputBlurred' })}
-                    onChange={(event) => {
-                      if (importState.type !== 'submitting') {
-                        clearImportCloseTimer();
-                        clearCancelDelayTimer();
-                      }
-                      dispatch({ type: 'urlEdited', url: event.target.value });
-                    }}
-                    onFocus={() => dispatch({ type: 'inputFocused' })}
-                  />
-                </span>
-              </label>
-              <span className="library-article-import-actions">
-                <Button
-                  className="library-article-import-submit"
-                  busy={importState.type === 'submitting'}
-                  busyLabel={t('library.import.article.parsingButton')}
-                  disabled={importState.type === 'submitting'}
-                  type="submit"
-                >
-                  <HugeiconsIcon icon={Globe02Icon} size={16} />
-                  {t('library.import.article.parse')}
-                </Button>
-                {importState.type === 'submitting' && importState.cancelAvailable ? (
-                  <Button
-                    className="library-article-import-cancel"
-                    type="button"
-                    variant="secondary"
-                    onClick={cancelImport}
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} size={16} />
-                    {t('library.import.article.cancel')}
-                  </Button>
-                ) : null}
-              </span>
-              {importState.type === 'idle' ? null : (
-                <LibraryImportProgressBar
-                  percent={importProgressPercent}
-                  ariaLabel={t('library.import.article.progress')}
-                />
-              )}
-              {importState.type === 'duplicate' ? (
-                <span className="library-article-duplicate-callout" role="status">
-                  <HugeiconsIcon icon={AlertCircleIcon} size={16} />
-                  <span>
-                    <strong>{t('library.import.article.duplicateTitle')}</strong>
-                    <em>{t('library.import.article.duplicateDescription')}</em>
-                  </span>
-                </span>
-              ) : null}
+            <div className="library-article-import-tabs" role="tablist">
+              <button
+                aria-selected={mode === 'single'}
+                className={mode === 'single' ? 'is-active' : ''}
+                disabled={importState.type === 'submitting' || bulkBusy}
+                role="tab"
+                type="button"
+                onClick={() => dispatch({ type: 'modeChanged', mode: 'single' })}
+              >
+                {t('library.import.article.modeSingle')}
+              </button>
+              <button
+                aria-selected={mode === 'bulk'}
+                className={mode === 'bulk' ? 'is-active' : ''}
+                disabled={importState.type === 'submitting' || bulkBusy}
+                role="tab"
+                type="button"
+                onClick={() => dispatch({ type: 'modeChanged', mode: 'bulk' })}
+              >
+                {t('library.import.article.modeBulk')}
+              </button>
             </div>
-            <footer>
-              <span>{importFooterMessage}</span>
-              {importArticle && importState.type === 'duplicate' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearImportCloseTimer();
-                    onClose();
-                    onOpenArticle(importArticle);
-                  }}
-                >
-                  <HugeiconsIcon icon={LinkSquare01Icon} size={14} />
-                  {t('library.import.article.openDuplicate')}
-                </button>
-              ) : null}
-            </footer>
+            {mode === 'bulk' ? (
+              <ArticleBulkImportPanel
+                initialText={bulkInitialText}
+                settings={settings}
+                onBusyChange={handleBulkBusyChange}
+                onClose={closeImportDialog}
+              />
+            ) : (
+              <div
+                className={[
+                  'library-article-import-box',
+                  importState.type === 'submitting' ? 'is-submitting' : '',
+                  importState.type === 'imported' ? 'is-imported' : '',
+                  importState.type === 'duplicate' ? 'is-duplicate' : '',
+                  importState.type === 'error' ? 'is-error' : '',
+                  showParsedTitle ? 'has-parsed-title' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <label className="library-article-import-url">
+                  <span>{t('library.import.article.urlLabel')}</span>
+                  <span className="library-article-import-input">
+                    {showParsedTitle && importState.type === 'imported' ? (
+                      <span className="library-article-import-result-check" aria-hidden="true">
+                        <LibraryImportSuccessCheck
+                          className="library-article-import-result-icon"
+                          size={16}
+                        />
+                      </span>
+                    ) : (
+                      <HugeiconsIcon icon={Globe02Icon} size={16} />
+                    )}
+                    <input
+                      aria-label={t('library.import.article.urlLabel')}
+                      disabled={
+                        importState.type === 'submitting' || importState.type === 'imported'
+                      }
+                      inputMode="url"
+                      placeholder={t('library.import.article.placeholder')}
+                      title={articleInputTitle}
+                      type="text"
+                      value={articleInputValue}
+                      onBlur={() => dispatch({ type: 'inputBlurred' })}
+                      onChange={(event) => {
+                        if (importState.type !== 'submitting') {
+                          clearImportCloseTimer();
+                          clearCancelDelayTimer();
+                        }
+                        dispatch({ type: 'urlEdited', url: event.target.value });
+                      }}
+                      onFocus={() => dispatch({ type: 'inputFocused' })}
+                      onPaste={(event) => {
+                        const pasted = event.clipboardData.getData('text');
+                        if (pasted && /\r?\n/.test(pasted.trim())) {
+                          event.preventDefault();
+                          dispatch({
+                            type: 'modeChanged',
+                            mode: 'bulk',
+                            bulkInitialText: pasted,
+                          });
+                        }
+                      }}
+                    />
+                  </span>
+                </label>
+                <span className="library-article-import-actions">
+                  <Button
+                    className="library-article-import-submit"
+                    busy={importState.type === 'submitting'}
+                    busyLabel={t('library.import.article.parsingButton')}
+                    disabled={importState.type === 'submitting'}
+                    type="submit"
+                  >
+                    <HugeiconsIcon icon={Globe02Icon} size={16} />
+                    {t('library.import.article.parse')}
+                  </Button>
+                  {importState.type === 'submitting' && importState.cancelAvailable ? (
+                    <Button
+                      className="library-article-import-cancel"
+                      type="button"
+                      variant="secondary"
+                      onClick={cancelImport}
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} size={16} />
+                      {t('library.import.article.cancel')}
+                    </Button>
+                  ) : null}
+                </span>
+                {importState.type === 'idle' ? null : (
+                  <LibraryImportProgressBar
+                    percent={importProgressPercent}
+                    ariaLabel={t('library.import.article.progress')}
+                  />
+                )}
+                {importState.type === 'duplicate' ? (
+                  <span className="library-article-duplicate-callout" role="status">
+                    <HugeiconsIcon icon={AlertCircleIcon} size={16} />
+                    <span>
+                      <strong>{t('library.import.article.duplicateTitle')}</strong>
+                      <em>{t('library.import.article.duplicateDescription')}</em>
+                    </span>
+                  </span>
+                ) : null}
+              </div>
+            )}
+            <BrowserClipperBookmarklet compact />
+            {mode === 'single' ? (
+              <footer>
+                <span>{importFooterMessage}</span>
+                {importArticle && importState.type === 'duplicate' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearImportCloseTimer();
+                      onClose();
+                      onOpenArticle(importArticle);
+                    }}
+                  >
+                    <HugeiconsIcon icon={LinkSquare01Icon} size={14} />
+                    {t('library.import.article.openDuplicate')}
+                  </button>
+                ) : null}
+              </footer>
+            ) : null}
           </DialogContent>
         </DialogOverlay>
       </DialogPortal>

@@ -18,9 +18,15 @@ import type {
   AnnotationDiscussionWindowStateEvent,
   AnnotationDiscussionWindowTransition,
   AnnotationDistillationCommittedEvent,
+  ArticleBatchImportProgressEvent,
+  ArticleProtocolImportStatusEvent,
   WeReadState,
 } from './ipc/desktop-ipc-domain';
 export {
+  MAX_BULK_URL_IMPORT_BATCH_BYTES,
+  MAX_BULK_URL_IMPORT_COUNT,
+  MAX_BULK_URL_IMPORT_FILE_BYTES,
+  MAX_BULK_URL_IMPORT_FILES,
   MAX_EBOOK_IMPORT_BYTES,
   MAX_PDF_IMPORT_BYTES,
   MAX_TEXT_IMPORT_BYTES,
@@ -105,6 +111,8 @@ export type DesktopIpcToRendererEventMap = {
   'annotation-window:closing': undefined;
   'updates:status': AppUpdateState;
   'article:patched': ArticleStorePatch;
+  'article:batch-import-progress': ArticleBatchImportProgressEvent;
+  'article:protocol-import-status': ArticleProtocolImportStatusEvent;
   'article-translation:updated': ArticleTranslationUpdateEvent;
   'assistant:run': AssistantRunEvent;
   'assistant:reveal-passage': AssistantPassageRevealRequest;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  MAX_BULK_URL_IMPORT_COUNT,
   MAX_EBOOK_IMPORT_BYTES,
   MAX_PDF_IMPORT_BYTES,
   MAX_TEXT_IMPORT_BATCH_BYTES,
@@ -143,6 +144,21 @@ export const articleIpcInvokeSchemas = {
     }),
   ]),
   'article:import-url-cancel': z.tuple([requestIdSchema]),
+  'article:import-batch-start': z.tuple([
+    z.object({
+      items: z
+        .array(
+          z.object({
+            url: httpUrlSchema,
+            title: z.string().trim().max(500).optional(),
+          }),
+        )
+        .min(1)
+        .max(MAX_BULK_URL_IMPORT_COUNT),
+    }),
+  ]),
+  'article:import-batch-cancel': z.tuple([requestIdSchema]),
+  'article:import-batch-retry': z.tuple([requestIdSchema]),
   'ebook:import-file': z.tuple([
     z.object({
       data: arrayBufferSchema.refine((value) => value.byteLength <= MAX_EBOOK_IMPORT_BYTES),

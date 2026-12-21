@@ -734,6 +734,7 @@ export function LibraryHome({
                 weReadConfigured={wereadSettings.configured}
                 weReadSyncing={wereadSyncing}
                 onAddWebArticle={importDialogs.openArticleImport}
+                onAddBulkUrls={importDialogs.openBulkArticleImport}
                 onAddEbook={importDialogs.openEbookImport}
                 onAddPdf={importDialogs.openPdfImport}
                 onSyncWeRead={onSyncWeRead}
@@ -755,6 +756,7 @@ export function LibraryHome({
                   }
                   onAddMember={(member) => addCollectionMembers(activeCollection.id, [member])}
                   onAddWebArticle={importDialogs.openArticleImport}
+                  onAddBulkUrls={importDialogs.openBulkArticleImport}
                   onAddEbook={importDialogs.openEbookImport}
                   onAddPdf={importDialogs.openPdfImport}
                   onSyncWeRead={onSyncWeRead}

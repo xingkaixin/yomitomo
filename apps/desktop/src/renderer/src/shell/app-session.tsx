@@ -32,7 +32,7 @@ import { syncWeReadLibraryState } from '../reading-library/use-weread-library-se
 
 export type AppSurfaceKey = 'agents' | 'reading-memory' | 'library' | 'settings' | 'stats';
 
-export type LibraryImportDialogKind = 'article' | 'ebook' | 'pdf' | 'text';
+export type LibraryImportDialogKind = 'article' | 'article-bulk' | 'ebook' | 'pdf' | 'text';
 
 export type WeReadNoteTarget = { kind: 'highlight' | 'thought'; id: string };
 export type LibrarySourceTarget =

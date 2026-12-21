@@ -1587,3 +1587,337 @@ button.library-import-shelf-slot.is-book:hover {
 .library-article-duplicate-callout strong {
   color: hsl(var(--foreground));
 }
+
+.library-article-import-tabs {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--app-edge);
+  border-radius: 10px;
+  background: var(--app-card-surface);
+}
+
+.library-article-import-tabs button {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 12px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.library-article-import-tabs button.is-active {
+  background: var(--app-interactive-selected-bg);
+  color: hsl(var(--foreground));
+}
+
+.library-article-import-tabs button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.browser-clipper-bookmarklet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.browser-clipper-bookmarklet.is-compact {
+  padding: 12px 14px;
+  border: 1px solid var(--app-edge);
+  border-radius: 12px;
+  background: var(--app-card-surface);
+}
+
+.browser-clipper-bookmarklet-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.browser-clipper-bookmarklet-copy strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.browser-clipper-bookmarklet-copy span {
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+
+.browser-clipper-bookmarklet-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.browser-clipper-bookmarklet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px dashed var(--app-interactive-selected-border);
+  border-radius: 8px;
+  background: var(--app-brand-surface);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: grab;
+}
+
+.browser-clipper-bookmarklet-pill:active {
+  cursor: grabbing;
+}
+
+.library-bulk-import-panel {
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+
+.library-bulk-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--app-edge);
+  border-radius: 12px;
+  background: var(--app-card-surface);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.library-bulk-dropzone.is-dragging {
+  border-color: var(--app-interactive-focus-ring);
+  background: var(--app-interactive-selected-bg);
+}
+
+.library-bulk-dropzone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library-bulk-dropzone-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.library-bulk-dropzone-copy strong {
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.library-bulk-dropzone-copy em {
+  font-size: 11px;
+  font-style: normal;
+  color: hsl(var(--muted-foreground));
+}
+
+.library-bulk-files-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.library-bulk-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--app-edge);
+  border-radius: 8px;
+  background: var(--app-card-surface);
+  font-size: 12px;
+  color: hsl(var(--foreground));
+}
+
+.library-bulk-file-chip button {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 2px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.library-bulk-textarea-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: hsl(var(--foreground));
+}
+
+.library-bulk-textarea-field textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-edge);
+  border-radius: 10px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.library-bulk-textarea-field textarea:focus {
+  border-color: var(--app-interactive-focus-ring);
+  outline: none;
+}
+
+.library-bulk-invalid-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-danger-line);
+  border-radius: 10px;
+  background: var(--app-danger-surface);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+}
+
+.library-bulk-invalid-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-bulk-invalid-box ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  color: hsl(var(--muted-foreground));
+}
+
+.library-bulk-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--app-danger-fg, hsl(var(--destructive)));
+  font-size: 12px;
+}
+
+.library-bulk-preview-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+.library-bulk-progress-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.library-bulk-progress-header strong {
+  font-size: 13px;
+  color: hsl(var(--foreground));
+}
+
+.library-bulk-progress-counts {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+}
+
+.library-bulk-progress-track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--app-edge);
+}
+
+.library-bulk-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--app-interactive-focus-ring);
+  transition: width 160ms ease;
+}
+
+.library-bulk-item-list {
+  display: grid;
+  max-height: 220px;
+  overflow-y: auto;
+  gap: 6px;
+}
+
+.library-bulk-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-edge);
+  border-radius: 10px;
+  background: var(--app-card-surface);
+}
+
+.library-bulk-item-row.is-failed {
+  border-color: var(--app-danger-line);
+  background: var(--app-danger-surface);
+}
+
+.library-bulk-item-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.library-bulk-item-copy strong {
+  font-size: 12px;
+  color: hsl(var(--foreground));
+}
+
+.library-bulk-item-copy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-style: normal;
+  color: hsl(var(--muted-foreground));
+}
+
+.library-bulk-item-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--app-interactive-selected-bg);
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.library-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

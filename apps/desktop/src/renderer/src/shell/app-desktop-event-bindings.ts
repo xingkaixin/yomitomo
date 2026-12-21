@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { partialMatchKey, type QueryClient } from '@tanstack/react-query';
 import { normalizeUiLanguage, type DesktopStore } from '@yomitomo/shared';
 import { isAppLockSettingsLocked } from '../../../app-store';
@@ -26,6 +27,7 @@ import type { ReaderThemeStoreApi } from '../theme/use-reader-theme-controller';
 import type { DesktopStoreApi } from './app-desktop-store';
 import type { AppSessionStoreApi } from './app-session';
 import { getDesktopApi, getOptionalDesktopApi } from './app-desktop-api';
+import { appToast } from './app-toast';
 import { appUpdateStateQuery } from './use-app-update-state';
 
 export function bindDesktopStoreEvents(desktopStore: DesktopStoreApi) {
@@ -74,6 +76,26 @@ export function bindMainWindowEvents(stores: {
       isStoreLocked(desktopStore.getState().store),
     );
   });
+  const unsubscribeProtocolImport = getDesktopApi().article?.onProtocolImportStatus?.((event) => {
+    if (isStoreLocked(desktopStore.getState().store)) return;
+    if (event.status === 'started') {
+      appToast.info(i18next.t('library.import.clipper.toastImporting'), {
+        description: event.url,
+      });
+    } else if (event.status === 'imported') {
+      appToast.success(i18next.t('library.import.clipper.toastImported'), {
+        description: event.articleTitle || event.url,
+      });
+    } else if (event.status === 'duplicate') {
+      appToast.info(i18next.t('library.import.clipper.toastDuplicate'), {
+        description: event.articleTitle || event.url,
+      });
+    } else if (event.status === 'failed') {
+      appToast.error(i18next.t('library.import.clipper.toastFailed'), {
+        description: event.url,
+      });
+    }
+  });
   const unbindLibraryQueryEvents = bindLibraryQueryEvents({
     desktopStore,
     queryClient,
@@ -111,6 +133,7 @@ export function bindMainWindowEvents(stores: {
     unsubscribeRevealPassage?.();
     unsubscribeUpdateStatus();
     unsubscribeWeReadState?.();
+    unsubscribeProtocolImport?.();
     unbindLibraryQueryEvents();
     unbindUpdateDialogEvents();
   };

@@ -143,7 +143,7 @@ export function isArticleImportChallengeRecord(article: ArticleRecord) {
   );
 }
 
-function normalizeImportUrl(input: string) {
+export function normalizeImportUrl(input: string) {
   const raw = input.trim();
   const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
   let url: URL;

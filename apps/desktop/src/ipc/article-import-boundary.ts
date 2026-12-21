@@ -18,6 +18,9 @@ export const sourceImportErrorCodes = [
   'ARTICLE_IMPORT_UNSUPPORTED_CONTENT_TYPE',
   'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL',
   'ARTICLE_IMPORT_WORKER_EXITED',
+  'BULK_IMPORT_EMPTY',
+  'BULK_IMPORT_FILE_TOO_LARGE',
+  'BULK_IMPORT_TOO_MANY_URLS',
   'EBOOK_IMPORT_DRM_PROTECTED',
   'EBOOK_IMPORT_ENTRY_TOO_LARGE',
   'EBOOK_IMPORT_FILE_TOO_LARGE',
@@ -69,6 +72,10 @@ export const MAX_TEXT_IMPORT_FILES = 50;
 export const MAX_TEXT_IMPORT_BATCH_BYTES = 64 * 1024 * 1024;
 export const MAX_TEXT_IMPORT_BODY_CHARS = 20_000_000;
 export const MAX_TEXT_IMPORT_BATCH_CHARS = 64_000_000;
+export const MAX_BULK_URL_IMPORT_COUNT = 500;
+export const MAX_BULK_URL_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_BULK_URL_IMPORT_FILES = 10;
+export const MAX_BULK_URL_IMPORT_BATCH_BYTES = 20 * 1024 * 1024;
 
 /** Sums without ever holding an unsafe total, so a hostile payload cannot overflow past the budget. */
 export function withinImportBudget(sizes: Iterable<number>, budget: number) {

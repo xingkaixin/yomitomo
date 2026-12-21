@@ -88,6 +88,12 @@ const appFiles = [
 module.exports = {
   appId: 'app.yomitomo.desktop',
   productName: 'Yomitomo',
+  protocols: [
+    {
+      name: 'Yomitomo',
+      schemes: ['yomitomo'],
+    },
+  ],
   forceCodeSigning: process.env.YOMITOMO_FORCE_CODE_SIGNING === '1',
   directories: {
     buildResources: 'resources',

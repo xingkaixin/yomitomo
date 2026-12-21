@@ -51,6 +51,7 @@ type ArticleIpcContext = Pick<
   'elapsedMs' | 'getMainWindow' | 'logError' | 'logInfo' | 'sendArticlePatched'
 > &
   Pick<ArticleTranslationRuntimeContext, 'getAiModule'> & {
+    isSensitiveRendererEventsLocked?: () => boolean;
     getPersistenceModules: () => Promise<{
       providerRepository: ArticleTranslationPersistenceModules['providerRepository'];
       storeAgents: ArticleTranslationPersistenceModules['storeAgents'];
@@ -64,11 +65,65 @@ export function registerArticleIpc(context: ArticleIpcContext) {
       typeof import('../articles/article-translation-runtime').createArticleTranslationRuntime
     >
   > | null = null;
+  let batchImportManagerPromise: Promise<
+    import('../articles/article-batch-import').ArticleBatchImportManager
+  > | null = null;
+  let activeBatchImportManager:
+    | import('../articles/article-batch-import').ArticleBatchImportManager
+    | null = null;
+  let latestBatchSender: Electron.WebContents | null = null;
+  let latestBatchEvent: Electron.IpcMainInvokeEvent | null = null;
+
   const getTranslationRuntime = () => {
     translationRuntimePromise ||= import('../articles/article-translation-runtime').then(
       ({ createArticleTranslationRuntime }) => createArticleTranslationRuntime(context),
     );
     return translationRuntimePromise;
+  };
+  const getBatchImportManager = () => {
+    batchImportManagerPromise ||= Promise.all([
+      import('../articles/article-batch-import'),
+      import('../articles/article-source-import'),
+    ]).then(([{ createArticleBatchImportManager }, { importArticleSource }]) => {
+      const manager = createArticleBatchImportManager({
+        readInlineImages: async () => {
+          const { storeArticles } = await context.getPersistenceModules();
+          const settings = await withDatabaseLease(async () => storeArticles.readImportSettings());
+          return settings.saveArticleImages;
+        },
+        persistArticle: async (record, options) => {
+          const { storeArticles } = await context.getPersistenceModules();
+          return withDatabaseLease(() =>
+            importArticleSource({
+              record,
+              repository: articleImportRepository(storeArticles),
+              isDuplicate: options.isDuplicate,
+              mergeExistingArticle: options.mergeExistingArticle,
+            }),
+          );
+        },
+        onArticlePatched: (patch) => {
+          if (context.isSensitiveRendererEventsLocked?.()) return;
+          if (latestBatchEvent) {
+            context.sendArticlePatched(latestBatchEvent, patch);
+          }
+        },
+        onProgress: (progress) => {
+          if (context.isSensitiveRendererEventsLocked?.()) return;
+          const target =
+            latestBatchSender && !latestBatchSender.isDestroyed()
+              ? latestBatchSender
+              : context.getMainWindow()?.webContents;
+          if (target && !target.isDestroyed()) {
+            sendDesktopIpcRendererEvent(target, 'article:batch-import-progress', progress);
+          }
+        },
+        logError: context.logError,
+      });
+      activeBatchImportManager = manager;
+      return manager;
+    });
+    return batchImportManagerPromise;
   };
   handleDesktopIpc('article:get', async (_event, id) => {
     const { storeArticles: articlePersistence } = await context.getPersistenceModules();
@@ -236,6 +291,26 @@ export function registerArticleIpc(context: ArticleIpcContext) {
     const { cancelArticleImport } = await import('../articles/article-import');
     return cancelArticleImport(requestId);
   });
+  handleDesktopIpc('article:import-batch-start', (event, input) =>
+    withSourceImportIpcErrors(async () => {
+      latestBatchEvent = event;
+      latestBatchSender = event.sender;
+      const manager = await getBatchImportManager();
+      return manager.startBatch(input.items);
+    }),
+  );
+  handleDesktopIpc('article:import-batch-cancel', async (_event, batchId) => {
+    if (!activeBatchImportManager) return false;
+    return activeBatchImportManager.cancelBatch(batchId);
+  });
+  handleDesktopIpc('article:import-batch-retry', (event, batchId) =>
+    withSourceImportIpcErrors(async () => {
+      if (!activeBatchImportManager) return null;
+      latestBatchEvent = event;
+      latestBatchSender = event.sender;
+      return activeBatchImportManager.retryFailed(batchId);
+    }),
+  );
   handleDesktopIpc('ebook:import-file', (event, input: EbookImportFileInput) =>
     withSourceImportIpcErrors(async () => {
       const { storeArticles: articlePersistence } = await context.getPersistenceModules();
@@ -343,6 +418,12 @@ export function registerArticleIpc(context: ArticleIpcContext) {
     );
     return patch;
   });
+
+  return {
+    cancelAllBatchImports: () => {
+      activeBatchImportManager?.cancelAll();
+    },
+  };
 }
 
 export function pdfSourceArrayBufferForIpc(file: Buffer) {

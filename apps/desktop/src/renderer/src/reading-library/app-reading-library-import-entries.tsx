@@ -1,10 +1,17 @@
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Book02Icon, Globe02Icon, Pdf01Icon, SmartPhone01Icon } from '@hugeicons/core-free-icons';
+import {
+  Book02Icon,
+  FileImportIcon,
+  Globe02Icon,
+  Pdf01Icon,
+  SmartPhone01Icon,
+} from '@hugeicons/core-free-icons';
 import { useTranslation } from 'react-i18next';
 
 type LibraryLocalImportEntryHandlers = {
   disabled?: boolean;
   onAddWebArticle: () => void;
+  onAddBulkUrls?: () => void;
   onAddEbook: () => void;
   onAddPdf: () => void;
 };
@@ -19,6 +26,7 @@ export type LibraryImportEntryHandlers = Omit<LibraryLocalImportEntryHandlers, '
 function LocalImportEntries({
   disabled = false,
   onAddWebArticle,
+  onAddBulkUrls,
   onAddEbook,
   onAddPdf,
 }: LibraryLocalImportEntryHandlers) {
@@ -39,6 +47,22 @@ function LocalImportEntries({
           <em>{t('library.empty.entry.webHint')}</em>
         </span>
       </button>
+      {onAddBulkUrls ? (
+        <button
+          className="library-empty-entry"
+          disabled={disabled}
+          type="button"
+          onClick={onAddBulkUrls}
+        >
+          <span className="library-empty-entry-icon">
+            <HugeiconsIcon icon={FileImportIcon} size={18} />
+          </span>
+          <span className="library-empty-entry-copy">
+            <strong>{t('library.empty.entry.bulkUrlsTitle')}</strong>
+            <em>{t('library.empty.entry.bulkUrlsHint')}</em>
+          </span>
+        </button>
+      ) : null}
       <button
         className="library-empty-entry"
         disabled={disabled}
@@ -70,6 +94,7 @@ export function LibraryImportEntryGrid({
   weReadConfigured,
   weReadSyncing,
   onAddWebArticle,
+  onAddBulkUrls,
   onAddEbook,
   onAddPdf,
   onSyncWeRead,
@@ -79,6 +104,7 @@ export function LibraryImportEntryGrid({
   return (
     <div className="library-empty-entries">
       <LocalImportEntries
+        onAddBulkUrls={onAddBulkUrls}
         onAddEbook={onAddEbook}
         onAddPdf={onAddPdf}
         onAddWebArticle={onAddWebArticle}

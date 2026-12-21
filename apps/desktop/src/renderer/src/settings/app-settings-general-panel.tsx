@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   ArrowDown01Icon,
+  Bookmark02Icon,
   GlobeIcon,
   Image01Icon,
   InternetAntenna01Icon,
@@ -41,6 +42,7 @@ import {
 } from '../components/ui/dialog';
 import type { SaveableDraft } from './settings-draft-saver';
 import { useAppLockSettingsWorkflow } from './use-app-lock-settings-workflow';
+import { BrowserClipperBookmarklet } from '../reading-library/browser-clipper-bookmarklet';
 
 const appLockShortcutKeys = [getShortcutModifier(), 'L'];
 
@@ -241,6 +243,13 @@ export function GeneralSettings({ draft }: { draft: SaveableDraft<ResolvedAppSet
             label={t('settings.general.saveImagesTitle')}
             onChange={(checked) => saveCollectionSettings({ saveArticleImages: checked })}
           />
+        </SettingsRow>
+        <SettingsRow
+          leading={<HugeiconsIcon icon={Bookmark02Icon} size={20} />}
+          title={t('settings.general.browserClipperTitle')}
+          description={t('settings.general.browserClipperDescription')}
+        >
+          <BrowserClipperBookmarklet />
         </SettingsRow>
         <SettingsRow
           leading={<HugeiconsIcon icon={InternetAntenna01Icon} size={20} />}
