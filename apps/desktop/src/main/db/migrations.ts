@@ -1433,6 +1433,60 @@ CREATE TABLE IF NOT EXISTS chatgpt_oauth_accounts (
 ALTER TABLE chatgpt_oauth_accounts ADD COLUMN model_capabilities_json TEXT;
 `,
   },
+  {
+    id: '0079_feed_subscriptions_and_entries',
+    sql: `
+CREATE TABLE IF NOT EXISTS feed_subscriptions (
+  id TEXT PRIMARY KEY NOT NULL,
+  feed_url TEXT NOT NULL,
+  site_url TEXT,
+  title TEXT NOT NULL,
+  folder TEXT,
+  description TEXT,
+  icon_url TEXT,
+  etag TEXT,
+  last_modified TEXT,
+  poll_interval_minutes INTEGER NOT NULL DEFAULT 30,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_fetched_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS feed_subscriptions_feed_url_uidx
+  ON feed_subscriptions(feed_url);
+CREATE INDEX IF NOT EXISTS feed_subscriptions_folder_idx
+  ON feed_subscriptions(folder);
+CREATE INDEX IF NOT EXISTS feed_subscriptions_enabled_idx
+  ON feed_subscriptions(enabled, updated_at);
+
+CREATE TABLE IF NOT EXISTS feed_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  subscription_id TEXT NOT NULL REFERENCES feed_subscriptions(id) ON DELETE cascade,
+  entry_key TEXT NOT NULL,
+  url TEXT,
+  title TEXT NOT NULL,
+  author TEXT,
+  summary TEXT,
+  content_html TEXT,
+  published_at TEXT,
+  status TEXT NOT NULL DEFAULT 'unread',
+  saved_article_id TEXT REFERENCES articles(id) ON DELETE set null,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS feed_entries_sub_key_uidx
+  ON feed_entries(subscription_id, entry_key);
+CREATE INDEX IF NOT EXISTS feed_entries_status_published_idx
+  ON feed_entries(status, published_at);
+CREATE INDEX IF NOT EXISTS feed_entries_sub_status_idx
+  ON feed_entries(subscription_id, status, published_at);
+CREATE INDEX IF NOT EXISTS feed_entries_saved_article_idx
+  ON feed_entries(saved_article_id);
+`,
+  },
 ];
 
 type MigrationDatabase = {

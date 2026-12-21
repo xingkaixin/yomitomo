@@ -111,6 +111,7 @@ export type DesktopIpcToRendererEventMap = {
   'collection:patched': CollectionStorePatch;
   'library-pin:patched': LibraryPinPatch;
   'weread:state-updated': WeReadState;
+  'feed:state-updated': import('@yomitomo/shared').FeedStateChangedEvent;
 };
 export type DesktopIpcToMainEventChannel = keyof DesktopIpcToMainEventMap;
 export type DesktopIpcToRendererEventChannel = keyof DesktopIpcToRendererEventMap;

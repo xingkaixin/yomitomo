@@ -840,3 +840,58 @@ export const chatgptOAuthAccounts = sqliteTable('chatgpt_oauth_accounts', {
   status: text('status').notNull().default('disconnected'),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const feedSubscriptions = sqliteTable(
+  'feed_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    feedUrl: text('feed_url').notNull(),
+    siteUrl: text('site_url'),
+    title: text('title').notNull(),
+    folder: text('folder'),
+    description: text('description'),
+    iconUrl: text('icon_url'),
+    etag: text('etag'),
+    lastModified: text('last_modified'),
+    pollIntervalMinutes: integer('poll_interval_minutes').notNull().default(30),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    lastFetchedAt: text('last_fetched_at'),
+    lastError: text('last_error'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('feed_subscriptions_feed_url_uidx').on(table.feedUrl),
+    index('feed_subscriptions_folder_idx').on(table.folder),
+    index('feed_subscriptions_enabled_idx').on(table.enabled, table.updatedAt),
+  ],
+);
+
+export const feedEntries = sqliteTable(
+  'feed_entries',
+  {
+    id: text('id').primaryKey(),
+    subscriptionId: text('subscription_id')
+      .notNull()
+      .references(() => feedSubscriptions.id, { onDelete: 'cascade' }),
+    entryKey: text('entry_key').notNull(),
+    url: text('url'),
+    title: text('title').notNull(),
+    author: text('author'),
+    summary: text('summary'),
+    contentHtml: text('content_html'),
+    publishedAt: text('published_at'),
+    status: text('status').notNull().default('unread'),
+    savedArticleId: text('saved_article_id').references(() => articles.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('feed_entries_sub_key_uidx').on(table.subscriptionId, table.entryKey),
+    index('feed_entries_status_published_idx').on(table.status, table.publishedAt),
+    index('feed_entries_sub_status_idx').on(table.subscriptionId, table.status, table.publishedAt),
+    index('feed_entries_saved_article_idx').on(table.savedArticleId),
+  ],
+);

@@ -6,6 +6,7 @@ import type {
   ArticleStorePatch,
   CollectionStorePatch,
   DesktopStore,
+  FeedStateChangedEvent,
   LibraryPinPatch,
 } from '@yomitomo/shared';
 import { isRecord } from '@yomitomo/shared';
@@ -36,6 +37,7 @@ import { registerAssistantIpc } from './ipc/ipc-assistant';
 import { registerAppLockIpc } from './ipc/ipc-app-lock';
 import { registerAppIpc } from './ipc/ipc-app';
 import { registerArticleIpc } from './ipc/ipc-article';
+import { registerFeedIpc } from './ipc/ipc-feed';
 import {
   assertDesktopIpcRegistrationComplete,
   configureDesktopIpcAppLockGuardContext,
@@ -170,6 +172,7 @@ function getPersistenceModules() {
     getStartupPersistenceModules(),
     getStoreCollectionsModule(),
     import('./providers/chatgpt-oauth-repository'),
+    import('./feeds/feed-repository'),
     import('./providers/provider-repository'),
     import('./store/store-agents'),
     import('./store/store-articles'),
@@ -182,6 +185,7 @@ function getPersistenceModules() {
       { storeSettings, storeSnapshot },
       storeCollections,
       chatGptOAuthRepository,
+      feedRepository,
       providerRepository,
       storeAgents,
       storeArticles,
@@ -191,6 +195,7 @@ function getPersistenceModules() {
       weReadRepository,
     ]) => ({
       chatGptOAuthRepository,
+      feedRepository,
       providerRepository,
       storeAgents,
       storeArticles,
@@ -443,14 +448,16 @@ function startDeferredStartupWork() {
         if (quitting) return;
         mainProcessRuntime = startMainProcessRuntime({
           getPersistenceModules: async () => {
-            const [storeModelPricing, weReadRepository] = await Promise.all([
+            const [feedRepository, storeModelPricing, weReadRepository] = await Promise.all([
+              import('./feeds/feed-repository'),
               import('./store/store-model-pricing'),
               import('./weread/weread-repository'),
             ]);
-            return { storeModelPricing, weReadRepository };
+            return { feedRepository, storeModelPricing, weReadRepository };
           },
           getAppUpdaterModule,
           getAppVersion: () => app.getVersion(),
+          sendFeedStateUpdated,
           sendWeReadStateUpdated,
           elapsedMs,
           logInfo,
@@ -576,6 +583,14 @@ function registerIpc(
   registerAppIpc(context);
   registerStoreDataIpc(context);
   registerArticleIpc(context);
+  registerFeedIpc({
+    getMainWindow: context.getMainWindow,
+    getPersistenceModules,
+    logError: context.logError,
+    logInfo: context.logInfo,
+    sendArticlePatched: context.sendArticlePatched,
+    sendFeedStateUpdated,
+  });
   registerLibraryCollectionIpc({
     sendCollectionPatched,
     sendLibraryPinPatched,
@@ -617,6 +632,11 @@ function sendLibraryPinPatched(event: IpcMainInvokeEvent, patch: LibraryPinPatch
 function sendWeReadStateUpdated(state: WeReadState) {
   if (sensitiveRendererEventsLocked) return;
   sendToRenderer('weread:state-updated', state);
+}
+
+function sendFeedStateUpdated(event: FeedStateChangedEvent) {
+  if (sensitiveRendererEventsLocked) return;
+  sendToRenderer('feed:state-updated', event);
 }
 
 function setSensitiveRendererEventsLocked(locked: boolean) {

@@ -122,6 +122,12 @@ export function createYomitomoDesktopApi(input: DesktopPreloadApiInput) {
       onStateUpdated: (callback: (state: WeReadState) => void) =>
         onDesktopIpcRendererEvent('weread:state-updated', callback),
     },
+    feed: {
+      ...invokeApi.feed,
+      onStateUpdated: (
+        callback: (event: import('@yomitomo/shared').FeedStateChangedEvent) => void,
+      ) => onDesktopIpcRendererEvent('feed:state-updated', callback),
+    },
     agent: {
       ...invokeApi.agent,
       requestDistillationReviewStream: (

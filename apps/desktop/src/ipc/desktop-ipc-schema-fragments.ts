@@ -253,6 +253,84 @@ export const wereadIpcInvokeSchemas = {
   'weread:test': z.tuple([z.string().max(4096).optional()]),
 };
 
+const feedEntryStatusSchema = z.enum(['unread', 'saved', 'dismissed']);
+
+export const feedIpcInvokeSchemas = {
+  'feed:list-entries': z.tuple([
+    z.object({
+      status: feedEntryStatusSchema,
+      subscriptionId: idSchema.optional(),
+      folder: z.string().trim().min(1).max(200).optional(),
+      search: z.string().max(400).optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+      offset: z.number().int().min(0).optional(),
+    }),
+  ]),
+  'feed:discover': z.tuple([
+    z.object({
+      url: z.string().trim().min(1).max(4096),
+    }),
+  ]),
+  'feed:subscribe': z.tuple([
+    z.object({
+      url: z.string().trim().min(1).max(4096),
+      title: z.string().trim().max(500).optional(),
+      folder: z.string().trim().max(200).optional(),
+      pollIntervalMinutes: z.number().int().min(5).max(1440).optional(),
+    }),
+  ]),
+  'feed:update-subscription': z.tuple([
+    z.object({
+      id: idSchema,
+      title: z.string().trim().min(1).max(500).optional(),
+      folder: z.string().trim().max(200).nullable().optional(),
+      enabled: z.boolean().optional(),
+      pollIntervalMinutes: z.number().int().min(5).max(1440).optional(),
+    }),
+  ]),
+  'feed:delete-subscription': z.tuple([idSchema]),
+  'feed:refresh': z.tuple([
+    z
+      .object({
+        subscriptionId: idSchema.optional(),
+      })
+      .optional(),
+  ]),
+  'feed:update-entry-status': z.tuple([
+    z.object({
+      entryId: idSchema,
+      status: feedEntryStatusSchema,
+    }),
+  ]),
+  'feed:mark-all-read': z.tuple([
+    z
+      .object({
+        subscriptionId: idSchema.optional(),
+        folder: z.string().trim().min(1).max(200).optional(),
+      })
+      .optional(),
+  ]),
+  'feed:save-to-library': z.tuple([
+    z.object({
+      entryId: idSchema,
+    }),
+  ]),
+  'feed:import-opml': z.tuple([
+    z
+      .object({
+        xml: z.string().max(5_000_000).optional(),
+      })
+      .optional(),
+  ]),
+  'feed:export-opml': z.tuple([
+    z
+      .object({
+        saveToFile: z.boolean().optional(),
+      })
+      .optional(),
+  ]),
+};
+
 export const desktopIpcRawInvokeSchemas = {
   ...agentDomainIpcInvokeSchemas,
   ...annotationWindowDomainIpcInvokeSchemas,
@@ -262,6 +340,7 @@ export const desktopIpcRawInvokeSchemas = {
   ...articleIpcInvokeSchemas,
   ...assistantDomainIpcInvokeSchemas,
   ...dataIpcInvokeSchemas,
+  ...feedIpcInvokeSchemas,
   ...libraryDomainIpcInvokeSchemas,
   ...libraryCollectionIpcInvokeSchemas,
   ...providerDomainIpcInvokeSchemas,

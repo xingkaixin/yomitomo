@@ -95,6 +95,7 @@ export function ReadingLibrary({
   onSaveSettings,
   onSetLibraryPin,
   onOpenDataSources,
+  onOpenFeed,
 }: {
   agents: Agent[];
   articleActions: ArticleActions;
@@ -117,6 +118,7 @@ export function ReadingLibrary({
   onSaveSettings?: (settings: AppSettingsPatch) => Promise<void> | void;
   onSetLibraryPin: (input: SetLibraryPinInput) => Promise<void>;
   onOpenDataSources?: () => void;
+  onOpenFeed?: () => void;
 }) {
   const {
     cancelArticleUrlImport,
@@ -460,6 +462,7 @@ export function ReadingLibrary({
     },
     weRead: {
       onOpenDataSources,
+      onOpenFeed,
       onSync: () => void librarySession.actions.syncWeReadLibrary(),
       openMessage: weRead.openMessage,
       settings: weRead.settings,

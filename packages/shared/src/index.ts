@@ -15,6 +15,21 @@ export {
 export { ARTICLE_SOURCE_TYPES, normalizeArticleSourceType } from './sources/article-types';
 export { normalizeArticleTranslationTargetLanguage } from './sources/article-translation';
 export type {
+  FeedDiscoveryResult,
+  FeedEntry,
+  FeedEntryListQuery,
+  FeedEntryListResult,
+  FeedEntryStatus,
+  FeedFormat,
+  FeedOpmlExportResult,
+  FeedOpmlImportResult,
+  FeedRefreshError,
+  FeedRefreshResult,
+  FeedStateChangedEvent,
+  FeedSubscription,
+  FeedSummaryCounts,
+} from './feed-types';
+export type {
   ReadingReviewAssetRef,
   ReadingReviewBase,
   ReadingReviewDecision,

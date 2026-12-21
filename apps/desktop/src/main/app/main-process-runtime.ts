@@ -1,9 +1,10 @@
 import { performance } from 'node:perf_hooks';
 import { Effect, Exit, Fiber, Scope } from 'effect';
 import { recurringTaskEffect } from './recurring-task';
-import type { ReadingMemoryUsageKey } from '@yomitomo/shared';
+import type { FeedStateChangedEvent, ReadingMemoryUsageKey } from '@yomitomo/shared';
 import type { WeReadState } from '../../ipc-contract';
 import { readingMemoryEnabled } from '../../reading-memory-release';
+import { refreshFeedSubscriptions } from '../feeds/feed-sync';
 import { modelPriceRefreshIntervalMs } from '../providers/model-pricing-repository';
 import {
   createDesktopTelemetryControllerForEnvironment,
@@ -26,11 +27,21 @@ const defaultTiming = {
   appUpdateIntervalMs: appUpdateCheckIntervalMs(),
   weReadStartupDelayMs: 5_000,
   weReadIntervalMs: 30 * 60 * 1000,
+  feedPollStartupDelayMs: 12_000,
+  feedPollIntervalMs: 5 * 60 * 1000,
 };
 
 type MainProcessRuntimeTiming = typeof defaultTiming;
 
 type RuntimePersistenceModules = {
+  feedRepository?: Pick<
+    typeof import('../feeds/feed-repository'),
+    | 'getFeedSummaryCounts'
+    | 'listFeedSubscriptionsForRefresh'
+    | 'recordFeedFetchError'
+    | 'recordFeedFetchNotModified'
+    | 'recordFeedFetchSuccess'
+  >;
   storeModelPricing: Pick<typeof import('../store/store-model-pricing'), 'refreshModelPrices'>;
   weReadRepository: Pick<
     typeof import('../weread/weread-repository'),
@@ -45,6 +56,7 @@ type MainProcessRuntimeDependencies = {
   getPersistenceModules: () => Promise<RuntimePersistenceModules>;
   getAppUpdaterModule: () => Promise<Pick<typeof import('./app-updater'), 'checkForAppUpdates'>>;
   getAppVersion: () => string;
+  sendFeedStateUpdated?: (event: FeedStateChangedEvent) => void;
   sendWeReadStateUpdated: (state: WeReadState) => void;
   elapsedMs: (startedAt: number) => number;
   logInfo: (event: string, data?: Record<string, unknown>) => void;
@@ -231,6 +243,37 @@ export function startMainProcessRuntime(
     });
   };
 
+  const pollDueFeeds = async (reason: string, signal: AbortSignal) => {
+    if (disposePromise || signal.aborted) return;
+    try {
+      const modules = await dependencies.getPersistenceModules();
+      if (!modules.feedRepository || disposePromise || signal.aborted) return;
+      const result = await refreshFeedSubscriptions({
+        persistence: modules.feedRepository,
+        onlyDue: true,
+        signal,
+      });
+      if (disposePromise || signal.aborted) return;
+      if (result.newEntryCount > 0 || result.refreshedCount > 0) {
+        const counts = await withDatabaseLease(async () =>
+          modules.feedRepository!.getFeedSummaryCounts(),
+        );
+        dependencies.sendFeedStateUpdated?.({ counts });
+        dependencies.logInfo('feed.background_poll', {
+          reason,
+          refreshedCount: result.refreshedCount,
+          newEntryCount: result.newEntryCount,
+          skippedCount: result.skippedCount,
+          errorCount: result.errors.length,
+        });
+      }
+    } catch (error) {
+      if (!disposePromise && !signal.aborted) {
+        dependencies.logError('feed.background_poll_failed', error, { reason });
+      }
+    }
+  };
+
   scheduleRecurringTask(scope, {
     startupDelayMs: timing.modelPriceStartupDelayMs,
     intervalMs: timing.modelPriceIntervalMs,
@@ -240,6 +283,11 @@ export function startMainProcessRuntime(
     startupDelayMs: timing.appUpdateStartupDelayMs,
     intervalMs: timing.appUpdateIntervalMs,
     run: checkForAppUpdates,
+  });
+  scheduleRecurringTask(scope, {
+    startupDelayMs: timing.feedPollStartupDelayMs,
+    intervalMs: timing.feedPollIntervalMs,
+    run: pollDueFeeds,
   });
   reconcileReadingMemorySemanticIndex('startup');
   configureWeReadAutoSync('startup');

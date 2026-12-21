@@ -1,5 +1,11 @@
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Book02Icon, Globe02Icon, Pdf01Icon, SmartPhone01Icon } from '@hugeicons/core-free-icons';
+import {
+  Book02Icon,
+  Globe02Icon,
+  Pdf01Icon,
+  RssConnected01Icon,
+  SmartPhone01Icon,
+} from '@hugeicons/core-free-icons';
 import { useTranslation } from 'react-i18next';
 
 type LibraryLocalImportEntryHandlers = {
@@ -14,6 +20,7 @@ export type LibraryImportEntryHandlers = Omit<LibraryLocalImportEntryHandlers, '
   weReadSyncing: boolean;
   onSyncWeRead: () => void;
   onConnectWeRead?: () => void;
+  onSubscribeFeed?: () => void;
 };
 
 function LocalImportEntries({
@@ -74,6 +81,7 @@ export function LibraryImportEntryGrid({
   onAddPdf,
   onSyncWeRead,
   onConnectWeRead,
+  onSubscribeFeed,
 }: LibraryImportEntryHandlers) {
   const { t } = useTranslation();
   return (
@@ -83,6 +91,17 @@ export function LibraryImportEntryGrid({
         onAddPdf={onAddPdf}
         onAddWebArticle={onAddWebArticle}
       />
+      {onSubscribeFeed ? (
+        <button className="library-empty-entry" type="button" onClick={onSubscribeFeed}>
+          <span className="library-empty-entry-icon">
+            <HugeiconsIcon icon={RssConnected01Icon} size={18} />
+          </span>
+          <span className="library-empty-entry-copy">
+            <strong>{t('library.empty.entry.feedTitle')}</strong>
+            <em>{t('library.empty.entry.feedHint')}</em>
+          </span>
+        </button>
+      ) : null}
       <button
         className="library-empty-entry"
         type="button"

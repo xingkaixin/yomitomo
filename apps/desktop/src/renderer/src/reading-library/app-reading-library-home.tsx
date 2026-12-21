@@ -168,6 +168,7 @@ type LibraryHomeWeReadControl = {
   settings: WeReadSettings;
   syncing: boolean;
   onOpenDataSources?: () => void;
+  onOpenFeed?: () => void;
   onSync: () => void;
 };
 
@@ -219,6 +220,7 @@ export function LibraryHome({
   const { settings } = settingsControl;
   const {
     onOpenDataSources,
+    onOpenFeed,
     onSync: onSyncWeRead,
     openMessage: wereadOpenMessage,
     settings: wereadSettings,
@@ -738,6 +740,7 @@ export function LibraryHome({
                 onAddPdf={importDialogs.openPdfImport}
                 onSyncWeRead={onSyncWeRead}
                 onConnectWeRead={onOpenDataSources}
+                onSubscribeFeed={onOpenFeed}
               />
             ) : emptyReason.variant === 'collection' && activeCollection ? (
               <Suspense fallback={null}>
@@ -759,6 +762,7 @@ export function LibraryHome({
                   onAddPdf={importDialogs.openPdfImport}
                   onSyncWeRead={onSyncWeRead}
                   onConnectWeRead={onOpenDataSources}
+                  onSubscribeFeed={onOpenFeed}
                 />
               </Suspense>
             ) : emptyReason.variant === 'message' ? (

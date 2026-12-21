@@ -25,6 +25,7 @@ import type { SettingsDraftStoreApi } from '../settings/app-settings-drafts';
 import type { ReaderThemeStoreApi } from '../theme/use-reader-theme-controller';
 import type { DesktopStoreApi } from './app-desktop-store';
 import type { AppSessionStoreApi } from './app-session';
+import { applyFeedCountsEvent } from '../feed/use-feed-queries';
 import { getDesktopApi, getOptionalDesktopApi } from './app-desktop-api';
 import { appUpdateStateQuery } from './use-app-update-state';
 
@@ -74,6 +75,10 @@ export function bindMainWindowEvents(stores: {
       isStoreLocked(desktopStore.getState().store),
     );
   });
+  const unsubscribeFeedState = getDesktopApi().feed?.onStateUpdated?.((event) => {
+    if (isStoreLocked(desktopStore.getState().store)) return;
+    applyFeedCountsEvent(queryClient, event.counts);
+  });
   const unbindLibraryQueryEvents = bindLibraryQueryEvents({
     desktopStore,
     queryClient,
@@ -111,6 +116,7 @@ export function bindMainWindowEvents(stores: {
     unsubscribeRevealPassage?.();
     unsubscribeUpdateStatus();
     unsubscribeWeReadState?.();
+    unsubscribeFeedState?.();
     unbindLibraryQueryEvents();
     unbindUpdateDialogEvents();
   };

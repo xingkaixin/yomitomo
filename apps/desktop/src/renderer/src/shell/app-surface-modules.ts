@@ -25,6 +25,12 @@ export const ReadingMemory = lazy(() =>
   })),
 );
 
+export const FeedSurface = lazy(() =>
+  import('../feed/app-feed-surface').then((module) => ({
+    default: module.FeedSurface,
+  })),
+);
+
 export const OnboardingFlow = lazy(() =>
   import('./app-onboarding').then((module) => ({ default: module.OnboardingFlow })),
 );

@@ -21,7 +21,9 @@ import type {
 } from '@yomitomo/shared';
 import type { DesktopIpcSchemaArgs } from './desktop-ipc-schema-fragments';
 
-export type { ArticleImportResult } from './article-import-boundary';
+import type { ArticleImportResult } from './article-import-boundary';
+
+export type { ArticleImportResult };
 
 export type AppInfo = {
   desktopVersion: string;
@@ -531,3 +533,25 @@ export type RemoveCollectionMemberInput =
   DesktopIpcSchemaArgs<'library-collection:remove-member'>[0];
 
 export type SetLibraryPinInput = DesktopIpcSchemaArgs<'library-pin:set'>[0];
+
+export type FeedSubscribeResult = {
+  subscription: import('@yomitomo/shared').FeedSubscription;
+  newEntryCount: number;
+  alreadySubscribed: boolean;
+};
+
+export type FeedUpdateEntryStatusResult = {
+  entry: import('@yomitomo/shared').FeedEntry;
+  counts: import('@yomitomo/shared').FeedSummaryCounts;
+};
+
+export type FeedMarkAllReadResult = {
+  updatedCount: number;
+  counts: import('@yomitomo/shared').FeedSummaryCounts;
+};
+
+export type FeedSaveToLibraryResult = {
+  entry: import('@yomitomo/shared').FeedEntry;
+  importResult: ArticleImportResult;
+  counts: import('@yomitomo/shared').FeedSummaryCounts;
+};

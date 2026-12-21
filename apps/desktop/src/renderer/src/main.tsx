@@ -44,11 +44,13 @@ import { recordStartupTiming } from './shell/app-renderer-performance';
 import { AppSessionStoreProvider, createAppSessionStore, useAppSession } from './shell/app-session';
 import {
   activeSurfaceComponents,
+  FeedSurface,
   preloadReadingLibrary,
   ReadingMemory,
   OnboardingFlow,
   ReadingLibrary,
 } from './shell/app-surface-modules';
+import { useFeedSummaryCounts } from './feed/use-feed-queries';
 import {
   AppMasthead,
   desktopPlatform,
@@ -159,6 +161,8 @@ function ReadyApp({
   const libraryCatalogRevision = useDesktopStore((state) => state.libraryCatalogRevision);
   const appLockEnabled = store.settings.appLockEnabled;
   const appLocked = appLockEnabled && store.settings.appLockLocked;
+  const feedCountsQuery = useFeedSummaryCounts(!appLocked);
+  const feedUnreadCount = feedCountsQuery.data?.unread ?? 0;
   const sidebar = useAppSidebar();
 
   useMountEffect(() => recordStoreReadyForUi(true));
@@ -242,6 +246,12 @@ function ReadyApp({
                   active={session.surface === 'library'}
                   label={t('nav.library')}
                   onClick={session.actions.openLibrary}
+                />
+                <SettingsNavButton
+                  active={session.surface === 'feed'}
+                  badge={feedUnreadCount > 0 ? feedUnreadCount : undefined}
+                  label={t('nav.feed')}
+                  onClick={session.actions.openFeed}
                 />
                 <SettingsNavButton
                   active={session.surface === 'reading-memory'}
@@ -335,6 +345,14 @@ function ReadyApp({
                   }}
                   onSetLibraryPin={setLibraryPin}
                   onOpenDataSources={() => session.actions.openSettingsSection('dataSources')}
+                  onOpenFeed={session.actions.openFeed}
+                />
+              ) : null}
+              {session.surface === 'feed' ? (
+                <FeedSurface
+                  onOpenLibraryArticle={(articleId) =>
+                    session.actions.openEvidenceSource({ articleId, view: 'source' })
+                  }
                 />
               ) : null}
               {session.surface === 'reading-memory' ? (

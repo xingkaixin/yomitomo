@@ -927,3 +927,110 @@ export const weReadIpcInvokeDescriptors = {
     databaseIndependent: true,
   }),
 } as const;
+
+export const feedIpcInvokeDescriptors = {
+  'feed:list-subscriptions': desktopIpcInvoke<[], import('@yomitomo/shared').FeedSubscription[]>()({
+    route: ['feed', 'listSubscriptions'],
+    roles: mainOnly,
+    validation: { exempt: 'no-args' },
+  }),
+  'feed:counts': desktopIpcInvoke<[], import('@yomitomo/shared').FeedSummaryCounts>()({
+    route: ['feed', 'getCounts'],
+    roles: mainOnly,
+    validation: { exempt: 'no-args' },
+  }),
+  'feed:list-entries': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:list-entries'>,
+    import('@yomitomo/shared').FeedEntryListResult
+  >()({
+    route: ['feed', 'listEntries'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'feed:discover': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:discover'>,
+    import('@yomitomo/shared').FeedDiscoveryResult
+  >()({
+    route: ['feed', 'discover'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'feed:subscribe': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:subscribe'>,
+    import('./desktop-ipc-domain').FeedSubscribeResult
+  >()({
+    route: ['feed', 'subscribe'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'feed:update-subscription': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:update-subscription'>,
+    import('@yomitomo/shared').FeedSubscription
+  >()({
+    route: ['feed', 'updateSubscription'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'feed:delete-subscription': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:delete-subscription'>,
+    { id: string }
+  >()({
+    route: ['feed', 'deleteSubscription'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'feed:refresh': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:refresh'>,
+    import('@yomitomo/shared').FeedRefreshResult
+  >()({
+    route: ['feed', 'refresh'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'feed:update-entry-status': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:update-entry-status'>,
+    import('./desktop-ipc-domain').FeedUpdateEntryStatusResult
+  >()({
+    route: ['feed', 'updateEntryStatus'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'feed:mark-all-read': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:mark-all-read'>,
+    import('./desktop-ipc-domain').FeedMarkAllReadResult
+  >()({
+    route: ['feed', 'markAllRead'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
+  'feed:save-to-library': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:save-to-library'>,
+    import('./desktop-ipc-domain').FeedSaveToLibraryResult
+  >()({
+    route: ['feed', 'saveToLibrary'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'feed:import-opml': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:import-opml'>,
+    import('@yomitomo/shared').FeedOpmlImportResult
+  >()({
+    route: ['feed', 'importOpml'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+  'feed:export-opml': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'feed:export-opml'>,
+    import('@yomitomo/shared').FeedOpmlExportResult
+  >()({
+    route: ['feed', 'exportOpml'],
+    roles: mainOnly,
+    validation: 'schema',
+    databaseIndependent: true,
+  }),
+} as const;

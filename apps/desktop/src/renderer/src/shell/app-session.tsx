@@ -30,7 +30,7 @@ import {
 } from '../reading-library/library-query-session';
 import { syncWeReadLibraryState } from '../reading-library/use-weread-library-session';
 
-export type AppSurfaceKey = 'agents' | 'reading-memory' | 'library' | 'settings' | 'stats';
+export type AppSurfaceKey = 'agents' | 'feed' | 'reading-memory' | 'library' | 'settings' | 'stats';
 
 export type LibraryImportDialogKind = 'article' | 'ebook' | 'pdf' | 'text';
 
@@ -146,6 +146,7 @@ export type AppSessionActions = {
   dispatchUpdateDialog: (event: UpdateDialogEvent) => void;
   openAgents: () => void;
   openEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
+  openFeed: () => void;
   openLibrary: () => void;
   openLibraryImport: (kind: LibraryImportDialogKind) => void;
   openProfileDialog: (sourceElement?: Element) => void;
@@ -425,6 +426,7 @@ export function createAppSessionStore(
           navigate({ type: 'open-surface', surface: 'agents' });
         },
         openEvidenceSource: openSource,
+        openFeed: () => navigate({ type: 'open-surface', surface: 'feed' }),
         openLibrary: () => navigate({ type: 'open-surface', surface: 'library' }),
         openLibraryImport,
         openProfileDialog: (sourceElement) => {
