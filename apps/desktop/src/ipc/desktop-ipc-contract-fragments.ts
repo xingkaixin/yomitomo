@@ -358,6 +358,12 @@ export const articleIpcInvokeDescriptors = {
     validation: 'schema',
     databaseIndependent: true,
   }),
+  'article:clear-import-browser-session': desktopIpcInvoke<[], void>()({
+    route: ['article', 'clearImportBrowserSession'],
+    roles: mainOnly,
+    validation: { exempt: 'no-args' },
+    databaseIndependent: true,
+  }),
   'article:list-library': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'article:list-library'>,
     ArticleLibraryListResult

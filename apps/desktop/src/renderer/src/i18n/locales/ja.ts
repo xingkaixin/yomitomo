@@ -1111,6 +1111,7 @@ export const jaResources = {
           modeUpload: 'ファイルをアップロードする',
           pasteLabel: 'テキスト内容',
           pastePlaceholder: 'テキスト コンテンツをここに貼り付けます…',
+          sourceUrlLabel: 'ソース URL：',
           asMarkdown: 'マークダウンとして解析する',
           dropTitle: 'クリックしてファイルを選択またはドロップします',
           dropHint: '.txt と .md をサポート、複数使用可能',
@@ -1197,6 +1198,12 @@ export const jaResources = {
             '再度インポートする必要はありません。代わりに既存の記事を開いてください。',
           openDuplicate: '既存の記事を開く',
           openArticle: '記事を開く',
+          retry: '再試行',
+          openInBrowser: 'ブラウザで開く',
+          pasteText: 'テキストを貼り付け',
+          interactiveCapturing: 'ブラウザでの取得を待機中',
+          interactiveHint:
+            '開いたブラウザウィンドウでログインまたは認証を完了し、本文が表示されたら上部の「このページを取り込む」をクリックしてください。',
         },
         ebook: {
           title: '電子書籍を追加',
@@ -1965,6 +1972,15 @@ export const jaResources = {
           'これにより、現在のローカル ログ ファイルの内容がクリアされます。データベース、記事、設定は削除されませんが、消去されたログをアプリ内から復元することはできません。',
         clearLogConfirm: 'ログファイルをクリアする',
         logCleared: 'ログファイルがクリアされました。',
+        browserCaptureGroup: 'ブラウザ取得のログイン状態',
+        browserCaptureTitle: 'ブラウザ取得セッション',
+        browserCaptureDescription:
+          '「ブラウザで開く」でログインしたサイトの Cookie とキャッシュはこの端末の独立セッションにのみ保存され、バックアップには含まれません。',
+        clearBrowserCapture: 'ログイン状態をクリア',
+        clearBrowserCaptureConfirmTitle: 'ブラウザ取得のログイン状態をクリアしますか？',
+        clearBrowserCaptureConfirmDescription:
+          '内蔵の取得ウィンドウで保存されたすべてのサイト Cookie とキャッシュを消去します。すでにライブラリに取り込んだ記事には影響しません。',
+        clearBrowserCaptureConfirm: 'ログイン状態をクリア',
         fullBackupGroup: '完全バックアップと移行',
         fullBackupNote:
           '記事、注釈、議論、設定、電子書籍と PDF の原本を含みます。保存先を選び、作成されたフォルダ全体を新しい端末にコピーしてください。モデルキー、WeRead の認証情報、アプリロックは再設定が必要です。ローカルモデルは再ダウンロードしてください。',
@@ -2006,6 +2022,10 @@ export const jaResources = {
           logClearedTitle: 'ログファイルがクリアされました',
           logClearedDescription: '現在のログ ファイルは空になりました。',
           clearLogFailedTitle: 'ログファイルはクリアされませんでした',
+          browserCaptureClearedTitle: 'ブラウザ取得のログイン状態をクリアしました',
+          browserCaptureClearedDescription:
+            '取得ウィンドウで保存されたサイトのログイン状態とキャッシュを消去しました。',
+          clearBrowserCaptureFailedTitle: 'ブラウザ取得のログイン状態をクリアできませんでした',
           backupDoneTitle: 'データベースのバックアップが完了しました',
           backupDoneDescription: '{{path}} に保存しました',
           backupCanceledTitle: 'データベースのバックアップがキャンセルされました',

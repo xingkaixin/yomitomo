@@ -138,6 +138,7 @@ export const articleIpcInvokeSchemas = {
   ]),
   'article:import-url': z.tuple([
     z.object({
+      interactive: z.boolean().optional(),
       requestId: requestIdSchema.optional(),
       url: httpUrlSchema,
     }),

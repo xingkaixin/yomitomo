@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import {
+  app,
   BrowserWindow,
+  session,
   type BrowserWindowConstructorOptions,
   type Session,
   type WebContents,
@@ -30,7 +32,13 @@ import { withTimeoutAbortSignalEffect } from '../effect-abort-signal';
 const IMPORT_TIMEOUT_MS = 15_000;
 export const MAX_ARTICLE_IMPORT_HTML_BYTES = 5_000_000;
 const RENDERED_IMPORT_TIMEOUT_MS = 20_000;
+const INTERACTIVE_IMPORT_TIMEOUT_MS = 120_000;
 const RENDERED_IMPORT_SETTLE_MS = 1_500;
+// 不能以 yomitomo-import 开头：缓存清理会删除那个前缀下的临时 partition。
+const PERSISTENT_ARTICLE_IMPORT_PARTITION = 'persist:yomitomo-article-import';
+// 抓取工具条跑在独立的 isolated world 里，目标网页脚本无法访问其回调或触发伪造抓取。
+const INTERACTIVE_CAPTURE_WORLD_ID = 1038;
+const INTERACTIVE_CAPTURE_BAR_ID = 'yomitomo-import-capture-bar';
 const WORKER_IMPORT_TIMEOUT_MS = 60_000;
 const SPA_FALLBACK_MAX_TEXT_CHARS = 120;
 const MAX_ARTICLE_IMPORT_REDIRECTS = 5;
@@ -42,6 +50,7 @@ const EMPTY_SPA_MOUNT_PATTERN =
 
 type ArticleImportOptions = {
   inlineImages?: boolean;
+  interactive?: boolean;
   requestId?: string;
 };
 
@@ -68,7 +77,17 @@ type ArticleImportWorkerMessage =
   | { ok: true; article: ArticleRecord }
   | { ok: false; error?: { code?: string } };
 
+type RenderedPage = {
+  html?: unknown;
+  htmlByteLength?: unknown;
+  text?: unknown;
+  title?: unknown;
+  url?: unknown;
+};
+
+const activeArticleImportControllers = new Set<AbortController>();
 const articleImportTasks = new Map<string, ArticleImportTask>();
+let activePersistentImportCount = 0;
 
 export async function articleRecordFromUrl(
   input: string,
@@ -87,7 +106,9 @@ function articleRecordFromUrlEffect(input: string, options: ArticleImportOptions
       catch: (error) => error,
     });
     yield* throwIfArticleImportCanceledEffect(controller.signal);
-    const page = yield* fetchArticleHtmlEffect(url, controller.signal);
+    const page = options.interactive
+      ? yield* loadRenderedArticleHtmlEffect(url, importUserAgent(url), controller.signal, true)
+      : yield* fetchArticleHtmlEffect(url, controller.signal);
     yield* throwIfArticleImportCanceledEffect(controller.signal);
     let extracted = yield* extractArticleRecordInWorkerEffect({
       html: page.html,
@@ -127,9 +148,25 @@ function articleRecordFromUrlEffect(input: string, options: ArticleImportOptions
 export function cancelArticleImport(requestId: string) {
   const task = articleImportTasks.get(requestId);
   if (!task) return false;
-  task.controller.abort();
+  activeArticleImportControllers.delete(task.controller);
   articleImportTasks.delete(requestId);
+  task.controller.abort();
   return true;
+}
+
+export function cancelAllArticleImports() {
+  const controllers = Array.from(activeArticleImportControllers);
+  activeArticleImportControllers.clear();
+  articleImportTasks.clear();
+  for (const controller of controllers) {
+    controller.abort();
+  }
+}
+
+export async function clearArticleImportBrowserSession() {
+  cancelAllArticleImports();
+  const importSession = session.fromPartition(PERSISTENT_ARTICLE_IMPORT_PARTITION);
+  await Promise.all([importSession.clearStorageData(), importSession.clearCache()]);
 }
 
 export function isArticleImportCanceledError(error: unknown) {
@@ -290,10 +327,11 @@ function loadRenderedArticleHtmlEffect(
   url: string,
   userAgent: string | undefined,
   signal: AbortSignal,
+  interactive = false,
 ) {
   return Effect.tryPromise({
     try: (effectSignal) =>
-      loadRenderedArticleHtml(url, userAgent, AbortSignal.any([signal, effectSignal])),
+      loadRenderedArticleHtml(url, userAgent, AbortSignal.any([signal, effectSignal]), interactive),
     catch: (error) => error,
   });
 }
@@ -302,6 +340,7 @@ async function loadRenderedArticleHtml(
   url: string,
   userAgent: string | undefined,
   signal: AbortSignal,
+  interactive = false,
 ): Promise<ArticleHtml> {
   throwIfArticleImportCanceled(signal);
   if (!isAllowedRenderedImportUrl(url)) {
@@ -309,25 +348,39 @@ async function loadRenderedArticleHtml(
   }
 
   const importId = createArticleImportId();
-  const webPreferences = createArticleImportWebPreferences(importId);
+  const webPreferences = createArticleImportWebPreferences(importId, interactive);
   const browserWindow = new BrowserWindow({
-    show: false,
+    show: interactive,
     width: 1280,
     height: 900,
     webPreferences,
   });
   const importSession = browserWindow.webContents.session;
+  if (interactive) activePersistentImportCount += 1;
   denyArticleImportPageCapabilities(browserWindow.webContents);
   logArticleImportSession(url, importId, webPreferences.partition);
 
-  const deadline = Date.now() + RENDERED_IMPORT_TIMEOUT_MS;
+  const timeoutMs = interactive ? INTERACTIVE_IMPORT_TIMEOUT_MS : RENDERED_IMPORT_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   const timeoutController = new AbortController();
-  const renderSignal = AbortSignal.any([signal, timeoutController.signal]);
+  const closeController = new AbortController();
+  let closingInternally = false;
+  let closedByUser = false;
+  const handleClosed = () => {
+    if (closingInternally) return;
+    closedByUser = true;
+    closeController.abort();
+  };
+  browserWindow.once?.('closed', handleClosed);
+
+  const renderSignal = AbortSignal.any([signal, timeoutController.signal, closeController.signal]);
   const timeout = setTimeout(() => {
     timeoutController.abort();
+    closingInternally = true;
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
-  }, RENDERED_IMPORT_TIMEOUT_MS);
+  }, timeoutMs);
   const abort = () => {
+    closingInternally = true;
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
   };
   signal.addEventListener('abort', abort, { once: true });
@@ -335,11 +388,17 @@ async function loadRenderedArticleHtml(
   try {
     throwIfArticleImportCanceled(signal);
     await browserWindow.loadURL(url, userAgent ? { userAgent } : undefined);
-    const page = await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
+    const page = interactive
+      ? await waitForInteractiveCapture(browserWindow.webContents, renderSignal)
+      : await waitForRenderedPage(browserWindow.webContents, deadline, renderSignal);
     throwIfArticleImportCanceled(signal);
+    if (closedByUser) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE);
     const finalUrl = typeof page.url === 'string' && page.url ? page.url : url;
     if (!isAllowedRenderedImportUrl(finalUrl)) {
       throw new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED');
+    }
+    if (isChallengePage(page)) {
+      throw new SourceImportError('ARTICLE_IMPORT_CHALLENGE_BLOCKED');
     }
     if (typeof page.html !== 'string' || !page.html.trim()) {
       throw new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY');
@@ -351,7 +410,9 @@ async function loadRenderedArticleHtml(
       url: finalUrl,
     };
   } catch (error) {
-    if (signal.aborted) throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
+    if (signal.aborted || closedByUser) {
+      throw new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE, { cause: error });
+    }
     if (timeoutController.signal.aborted) {
       if (isSourceImportError(error) && error.importCode !== ARTICLE_IMPORT_CANCELED_CODE) {
         throw error;
@@ -365,9 +426,20 @@ async function loadRenderedArticleHtml(
   } finally {
     signal.removeEventListener('abort', abort);
     clearTimeout(timeout);
-    importSession.webRequest.onBeforeRequest(null);
+    closingInternally = true;
+    if (!browserWindow.isDestroyed()) {
+      browserWindow.removeListener?.('closed', handleClosed);
+    }
+    if (interactive) {
+      activePersistentImportCount = Math.max(0, activePersistentImportCount - 1);
+    }
+    if (!interactive || activePersistentImportCount === 0) {
+      importSession.webRequest.onBeforeRequest(null);
+    }
     if (!browserWindow.isDestroyed()) browserWindow.destroy();
-    await clearArticleImportSession(importSession, importId);
+    if (!interactive) {
+      await clearArticleImportSession(importSession, importId);
+    }
   }
 }
 
@@ -377,11 +449,12 @@ function createArticleImportId() {
 
 function createArticleImportWebPreferences(
   importId: string,
+  interactive = false,
 ): NonNullable<BrowserWindowConstructorOptions['webPreferences']> {
   return {
     contextIsolation: true,
     nodeIntegration: false,
-    partition: `yomitomo-import-${importId}`,
+    partition: interactive ? PERSISTENT_ARTICLE_IMPORT_PARTITION : `yomitomo-import-${importId}`,
     sandbox: true,
   };
 }
@@ -445,18 +518,200 @@ function importUrlHost(url: string) {
   }
 }
 
+async function waitForInteractiveCapture(
+  webContents: WebContents,
+  signal: AbortSignal,
+): Promise<RenderedPage> {
+  throwIfArticleImportCanceled(signal);
+  const script = interactiveCaptureBarScript(interactiveCaptureLabels());
+
+  return new Promise<RenderedPage>((resolve, reject) => {
+    let settled = false;
+
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort);
+      webContents.off?.('dom-ready', mountCaptureBar);
+      webContents.off?.('did-finish-load', mountCaptureBar);
+      webContents.off?.('did-navigate-in-page', mountCaptureBar);
+    };
+
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+
+    const onAbort = () => {
+      settle(() => reject(new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE)));
+    };
+
+    const mountCaptureBar = () => {
+      if (settled || webContents.isDestroyed?.()) return;
+      void webContents
+        .executeJavaScriptInIsolatedWorld(INTERACTIVE_CAPTURE_WORLD_ID, [{ code: script }])
+        .then((result) => {
+          if (settled || !isRecord(result)) return;
+          if (result.action === 'cancel') {
+            settle(() => reject(new SourceImportError(ARTICLE_IMPORT_CANCELED_CODE)));
+            return;
+          }
+          if (result.action === 'capture') {
+            const page = renderedPageValue(result);
+            if (renderedPageTooLarge(page)) {
+              settle(() => reject(new SourceImportError('ARTICLE_IMPORT_RESPONSE_TOO_LARGE')));
+              return;
+            }
+            settle(() => resolve(page));
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    webContents.on('dom-ready', mountCaptureBar);
+    webContents.on('did-finish-load', mountCaptureBar);
+    webContents.on('did-navigate-in-page', mountCaptureBar);
+    mountCaptureBar();
+  });
+}
+
+function interactiveCaptureLabels() {
+  const locale = app?.getLocale?.().toLowerCase() ?? 'en';
+  if (locale.startsWith('zh')) {
+    return {
+      barLabel: 'Yomitomo 网页抓取操作栏',
+      capture: '导入当前页',
+      cancel: '取消',
+    };
+  }
+  if (locale.startsWith('ja')) {
+    return {
+      barLabel: 'Yomitomo ページ取り込みバー',
+      capture: 'このページを取り込む',
+      cancel: 'キャンセル',
+    };
+  }
+  return {
+    barLabel: 'Yomitomo page capture bar',
+    capture: 'Import this page',
+    cancel: 'Cancel',
+  };
+}
+
+function interactiveCaptureBarScript(labels: {
+  barLabel: string;
+  capture: string;
+  cancel: string;
+}) {
+  return `(() => {
+  if (!document.documentElement) return null;
+  const id = ${JSON.stringify(INTERACTIVE_CAPTURE_BAR_ID)};
+  if (document.getElementById(id)) {
+    globalThis.__yomitomoCaptureUpdateHost?.();
+    return null;
+  }
+  const labels = ${JSON.stringify(labels)};
+  const host = document.createElement('div');
+  host.id = id;
+  const root = host.attachShadow({ mode: 'closed' });
+  const style = document.createElement('style');
+  style.textContent = ${JSON.stringify(INTERACTIVE_CAPTURE_BAR_CSS)};
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', labels.barLabel);
+  const originEl = document.createElement('span');
+  originEl.className = 'origin';
+  const updateHost = () => {
+    originEl.textContent = location.host || location.href;
+    originEl.title = location.href;
+  };
+  updateHost();
+  globalThis.__yomitomoCaptureUpdateHost = updateHost;
+  const captureBtn = document.createElement('button');
+  captureBtn.type = 'button';
+  captureBtn.className = 'primary';
+  captureBtn.textContent = labels.capture;
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'secondary';
+  cancelBtn.textContent = labels.cancel;
+  bar.append(originEl, captureBtn, cancelBtn);
+  root.append(style, bar);
+  document.documentElement.append(host);
+  return new Promise((resolve) => {
+    captureBtn.addEventListener('click', () => {
+      captureBtn.disabled = true;
+      cancelBtn.disabled = true;
+      host.remove();
+      const html = document.documentElement.outerHTML;
+      const htmlByteLength = new Blob([html]).size;
+      resolve({
+        action: 'capture',
+        html: htmlByteLength <= ${MAX_ARTICLE_IMPORT_HTML_BYTES} ? html : '',
+        htmlByteLength,
+        text: document.body?.innerText || '',
+        title: document.title || '',
+        url: location.href,
+      });
+    }, { once: true });
+    cancelBtn.addEventListener('click', () => {
+      captureBtn.disabled = true;
+      cancelBtn.disabled = true;
+      host.remove();
+      resolve({ action: 'cancel' });
+    }, { once: true });
+  });
+})()`;
+}
+
+// 浮层画在第三方页面里，读不到应用主题变量；颜色对齐 Yomitomo 亮暗中性色板。
+const INTERACTIVE_CAPTURE_BAR_CSS = `
+:host { all: initial; }
+.bar {
+  position: fixed; top: 14px; left: 50%; z-index: 2147483647; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; max-width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box; padding: 6px 6px 6px 14px;
+  border: 1px solid rgba(28, 26, 23, 0.14); border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff, #fbfaf7); color: #1c1a17;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(28, 26, 23, 0.08), 0 12px 28px -8px rgba(28, 26, 23, 0.22);
+  font: 13px/20px 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+}
+.origin {
+  min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #68635b; font-size: 12px;
+}
+button {
+  flex-shrink: 0; height: 28px; padding: 0 12px; border: 0; border-radius: 9999px;
+  font-family: inherit; font-size: 12px; line-height: 16px; font-weight: 500; cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button:focus-visible { outline: 2px solid #b23223; outline-offset: 2px; }
+.primary { background: #1c1a17; color: #fbfaf7; }
+.primary:hover:not(:disabled) { background: #34302b; }
+.secondary { background: transparent; color: #68635b; padding: 0 10px; }
+.secondary:hover:not(:disabled) { background: #efede8; color: #1c1a17; }
+@media (prefers-color-scheme: dark) {
+  .bar {
+    border-color: rgba(0, 0, 0, 0.55); background: linear-gradient(180deg, #272522, #211f1c); color: #ece8e1;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.4), 0 14px 32px -8px rgba(0, 0, 0, 0.65);
+  }
+  .origin { color: #a29c92; }
+  button:focus-visible { outline-color: #e8735f; }
+  .primary { background: #ece8e1; color: #1c1a17; }
+  .primary:hover:not(:disabled) { background: #ffffff; }
+  .secondary { color: #a29c92; }
+  .secondary:hover:not(:disabled) { background: #2a2825; color: #ece8e1; }
+}
+`;
+
 async function waitForRenderedPage(
   webContents: WebContents,
   deadline: number,
   signal: AbortSignal,
 ) {
-  let lastPage: {
-    html?: unknown;
-    htmlByteLength?: unknown;
-    text?: unknown;
-    title?: unknown;
-    url?: unknown;
-  } = {};
+  let lastPage: RenderedPage = {};
 
   try {
     while (Date.now() < deadline) {
@@ -495,7 +750,7 @@ async function waitForRenderedPage(
   return lastPage;
 }
 
-function isChallengePage(page: { text?: unknown; title?: unknown }) {
+function isChallengePage(page: { html?: unknown; text?: unknown; title?: unknown }) {
   const text = typeof page.text === 'string' ? page.text : '';
   const title = typeof page.title === 'string' ? page.title : '';
   const html = stringField(recordField(page, 'html'));
@@ -509,7 +764,8 @@ function isChallengePage(page: { text?: unknown; title?: unknown }) {
     text.includes('安全检测能力由') ||
     text.includes('访问已被拦截') ||
     text.includes('雷池') ||
-    html.includes('SafeLineChallenge')
+    text.includes('当前环境异常，完成验证后即可继续访问') ||
+    isChallengeHtml(html)
   );
 }
 
@@ -688,12 +944,18 @@ function articleImportWorkerUrl() {
 }
 
 function registerArticleImportTask(requestId: string | undefined, controller: AbortController) {
+  activeArticleImportControllers.add(controller);
   if (!requestId) return;
-  articleImportTasks.get(requestId)?.controller.abort();
+  const previous = articleImportTasks.get(requestId);
+  if (previous) {
+    activeArticleImportControllers.delete(previous.controller);
+    previous.controller.abort();
+  }
   articleImportTasks.set(requestId, { controller });
 }
 
 function unregisterArticleImportTask(requestId: string | undefined, controller: AbortController) {
+  activeArticleImportControllers.delete(controller);
   if (!requestId) return;
   if (articleImportTasks.get(requestId)?.controller === controller) {
     articleImportTasks.delete(requestId);

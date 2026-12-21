@@ -35,7 +35,7 @@ import { registerAgentIpc } from './ipc/ipc-agent';
 import { registerAssistantIpc } from './ipc/ipc-assistant';
 import { registerAppLockIpc } from './ipc/ipc-app-lock';
 import { registerAppIpc } from './ipc/ipc-app';
-import { registerArticleIpc } from './ipc/ipc-article';
+import { cancelActiveArticleImports, registerArticleIpc } from './ipc/ipc-article';
 import {
   assertDesktopIpcRegistrationComplete,
   configureDesktopIpcAppLockGuardContext,
@@ -627,6 +627,7 @@ function setSensitiveRendererEventsLocked(locked: boolean) {
     readingReviewRuntime?.cancelAll();
     closeAllAnnotationWindows();
     closeWeReadReader();
+    cancelActiveArticleImports();
   }
 }
 

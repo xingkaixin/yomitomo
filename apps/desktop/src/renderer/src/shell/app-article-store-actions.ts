@@ -305,9 +305,14 @@ export function useAppArticleStoreActions({ articleStore }: UseAppArticleStoreAc
   );
 
   const importArticleUrl = useCallback(
-    async (url: string, requestId?: string) => {
+    async (url: string, requestId?: string, options?: { interactive?: boolean }) => {
       return articleStore.runMutation({
-        invoke: () => getDesktopApi().article.importUrl({ url, requestId }),
+        invoke: () =>
+          getDesktopApi().article.importUrl({
+            url,
+            requestId,
+            ...(options?.interactive ? { interactive: true } : {}),
+          }),
         reconcile: (result) => ({
           patches: result.status === 'imported' ? [result.patch] : [],
         }),

@@ -56,7 +56,10 @@ import {
   type ArticleImportResult,
   type TextImportCommitItem,
 } from '../../../ipc-contract';
-import { isSourceImportErrorCode } from '../../../ipc/article-import-boundary';
+import {
+  isSourceImportErrorCode,
+  type SourceImportErrorCode,
+} from '../../../ipc/article-import-boundary';
 import { isDesktopIpcErrorLike } from '../../../ipc-errors';
 
 const MAX_BATCH_IMPORT_FILES = 10;
@@ -75,6 +78,7 @@ type ArticleImportState =
       progress: number;
       cancelAvailable: boolean;
       submittedUrl: string;
+      interactive?: boolean;
     }
   | {
       type: 'imported' | 'duplicate';
@@ -82,7 +86,12 @@ type ArticleImportState =
       article: ArticleRecord;
       submittedUrl: string;
     }
-  | { type: 'error'; message: string; submittedUrl: string };
+  | {
+      type: 'error';
+      message: string;
+      submittedUrl: string;
+      errorCode: SourceImportErrorCode | '';
+    };
 
 type ArticleImportDialogState = {
   importUrl: string;
@@ -94,8 +103,13 @@ type ArticleImportDialogEvent =
   | { type: 'urlEdited'; url: string }
   | { type: 'inputFocused' }
   | { type: 'inputBlurred' }
-  | { type: 'invalidUrlSubmitted'; message: string; url: string }
-  | { type: 'submitted'; message: string; url: string }
+  | {
+      type: 'invalidUrlSubmitted';
+      message: string;
+      url: string;
+      errorCode: SourceImportErrorCode;
+    }
+  | { type: 'submitted'; message: string; url: string; interactive?: boolean }
   | { type: 'cancelBecameAvailable' }
   | { type: 'progressTicked' }
   | { type: 'canceled'; message: string }
@@ -106,7 +120,7 @@ type ArticleImportDialogEvent =
       article: ArticleRecord;
       url: string;
     }
-  | { type: 'failed'; message: string; url: string };
+  | { type: 'failed'; message: string; url: string; errorCode: SourceImportErrorCode | '' };
 
 export type { ArticleImportResult } from '../../../ipc-contract';
 
@@ -203,7 +217,12 @@ function articleImportDialogReducer(
     case 'invalidUrlSubmitted':
       return {
         ...state,
-        importState: { type: 'error', message: event.message, submittedUrl: event.url },
+        importState: {
+          type: 'error',
+          message: event.message,
+          submittedUrl: event.url,
+          errorCode: event.errorCode,
+        },
       };
     case 'submitted':
       return {
@@ -214,6 +233,7 @@ function articleImportDialogReducer(
           progress: 8,
           cancelAvailable: false,
           submittedUrl: event.url,
+          interactive: event.interactive,
         },
       };
     case 'cancelBecameAvailable':
@@ -243,7 +263,12 @@ function articleImportDialogReducer(
     case 'failed':
       return {
         ...state,
-        importState: { type: 'error', message: event.message, submittedUrl: event.url },
+        importState: {
+          type: 'error',
+          message: event.message,
+          submittedUrl: event.url,
+          errorCode: event.errorCode,
+        },
       };
   }
 }
@@ -385,6 +410,26 @@ function isValidArticleImportUrl(value: string) {
   }
 }
 
+function validateArticleImportUrl(value: string): SourceImportErrorCode | null {
+  if (!value) return 'ARTICLE_IMPORT_INVALID_URL';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? null
+      : 'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL';
+  } catch {
+    return 'ARTICLE_IMPORT_INVALID_URL';
+  }
+}
+
+export function canRecoverArticleImportInBrowser(errorCode: string, submittedUrl: string) {
+  if (!submittedUrl || !isValidArticleImportUrl(submittedUrl)) return false;
+  return (
+    errorCode !== 'ARTICLE_IMPORT_INVALID_URL' &&
+    errorCode !== 'ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL'
+  );
+}
+
 function fileImportItemId(file: File, index: number) {
   return `${file.name}-${file.size}-${file.lastModified || 0}-${index}`;
 }
@@ -453,7 +498,7 @@ export function fileImportErrorKey(code: string) {
   return '';
 }
 
-function sourceImportErrorCode(error: unknown) {
+function sourceImportErrorCode(error: unknown): SourceImportErrorCode | '' {
   if (!isDesktopIpcErrorLike(error) || !isSourceImportErrorCode(error.code)) return '';
   return error.code;
 }
@@ -508,7 +553,11 @@ export function useLibraryImportDialogs({
   onOpenArticle,
 }: {
   settings: ResolvedAppSettings;
-  onImportArticleUrl: (url: string, requestId?: string) => Promise<ArticleImportResult>;
+  onImportArticleUrl: (
+    url: string,
+    requestId?: string,
+    options?: { interactive?: boolean },
+  ) => Promise<ArticleImportResult>;
   onImportEbookFile: (
     file: File,
     onProgress?: EbookImportProgressCallback,
@@ -521,12 +570,23 @@ export function useLibraryImportDialogs({
   onCommitTextImport: (input: { items: TextImportCommitItem[] }) => Promise<unknown>;
   onOpenArticle: (article: ArticleRecord) => void;
 }): LibraryImportDialogs {
-  const { actions, importDialog: activeDialog } = useLibrarySession();
+  const { actions, importDialog: activeDialog, importSourceUrl } = useLibrarySession();
   const {
     closeLibraryImport: closeDialog,
     openLibraryImport: openDialog,
     setLibraryImportBusy: setImportBusy,
   } = actions;
+
+  function openFreshDialog(kind: 'article' | 'ebook' | 'pdf' | 'text') {
+    openDialog(kind);
+  }
+
+  function switchToTextImport(sourceUrl: string) {
+    const trimmed = sourceUrl.trim();
+    openDialog('text', {
+      sourceUrl: isValidArticleImportUrl(trimmed) ? trimmed : undefined,
+    });
+  }
 
   const dialogs = (
     <>
@@ -538,6 +598,7 @@ export function useLibraryImportDialogs({
           onImportArticleUrl={onImportArticleUrl}
           onCancelArticleImport={onCancelArticleImport}
           onOpenArticle={onOpenArticle}
+          onSwitchToTextImport={switchToTextImport}
         />
       ) : null}
       {activeDialog === 'ebook' ? (
@@ -561,6 +622,7 @@ export function useLibraryImportDialogs({
       {activeDialog === 'text' ? (
         <Suspense fallback={null}>
           <TextImportDialog
+            initialSourceUrl={importSourceUrl}
             onBusyChange={setImportBusy}
             onClose={closeDialog}
             onCommit={onCommitTextImport}
@@ -572,10 +634,10 @@ export function useLibraryImportDialogs({
 
   return {
     active: activeDialog !== null,
-    openArticleImport: () => openDialog('article'),
-    openEbookImport: () => openDialog('ebook'),
-    openPdfImport: () => openDialog('pdf'),
-    openTextImport: () => openDialog('text'),
+    openArticleImport: () => openFreshDialog('article'),
+    openEbookImport: () => openFreshDialog('ebook'),
+    openPdfImport: () => openFreshDialog('pdf'),
+    openTextImport: () => openFreshDialog('text'),
     dialogs,
   };
 }
@@ -749,20 +811,26 @@ export function LibraryImportControls({
   );
 }
 
-function ArticleImportDialog({
+export function ArticleImportDialog({
   settings,
   onBusyChange,
   onClose,
   onImportArticleUrl,
   onCancelArticleImport,
   onOpenArticle,
+  onSwitchToTextImport,
 }: {
   settings: ResolvedAppSettings;
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
-  onImportArticleUrl: (url: string, requestId?: string) => Promise<ArticleImportResult>;
+  onImportArticleUrl: (
+    url: string,
+    requestId?: string,
+    options?: { interactive?: boolean },
+  ) => Promise<ArticleImportResult>;
   onCancelArticleImport?: (requestId: string) => Promise<boolean> | boolean;
   onOpenArticle: (article: ArticleRecord) => void;
+  onSwitchToTextImport?: (sourceUrl: string) => void;
 }) {
   const { t } = useTranslation();
   const [{ importUrl, importState, inputFocused }, dispatch] = useReducer(
@@ -784,16 +852,17 @@ function ArticleImportDialog({
     importState.type === 'submitting' ? 180 : null,
   );
 
-  async function submitImport(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function startImport(rawUrl: string, interactive = false) {
     clearImportCloseTimer();
     clearCancelDelayTimer();
-    const url = importUrl.trim();
-    if (!isValidArticleImportUrl(url)) {
+    const url = rawUrl.trim();
+    const invalidErrorCode = validateArticleImportUrl(url);
+    if (invalidErrorCode) {
       dispatch({
         type: 'invalidUrlSubmitted',
-        message: t('library.import.article.invalidUrl'),
+        message: t(articleImportErrorKey(invalidErrorCode) || 'library.import.article.invalidUrl'),
         url,
+        errorCode: invalidErrorCode,
       });
       return;
     }
@@ -801,14 +870,23 @@ function ArticleImportDialog({
     const requestId = importRequestIdRef.current + 1;
     importRequestIdRef.current = requestId;
     try {
-      dispatch({ type: 'submitted', message: t('library.import.article.parsing'), url });
+      dispatch({
+        type: 'submitted',
+        message: interactive
+          ? t('library.import.article.interactiveCapturing')
+          : t('library.import.article.parsing'),
+        url,
+        interactive,
+      });
       onBusyChange(true);
       cancelDelayTimerRef.current = window.setTimeout(() => {
         cancelDelayTimerRef.current = null;
         if (importRequestIdRef.current !== requestId) return;
         dispatch({ type: 'cancelBecameAvailable' });
       }, ARTICLE_IMPORT_CANCEL_DELAY_MS);
-      const result = await onImportArticleUrl(url, articleImportRequestId(requestId));
+      const result = interactive
+        ? await onImportArticleUrl(url, articleImportRequestId(requestId), { interactive: true })
+        : await onImportArticleUrl(url, articleImportRequestId(requestId));
       if (importRequestIdRef.current !== requestId) return;
       clearCancelDelayTimer();
       onBusyChange(false);
@@ -843,8 +921,18 @@ function ArticleImportDialog({
       if (importRequestIdRef.current !== requestId) return;
       clearCancelDelayTimer();
       onBusyChange(false);
-      dispatch({ type: 'failed', message: articleImportErrorMessage(error, t), url });
+      dispatch({
+        type: 'failed',
+        message: articleImportErrorMessage(error, t),
+        url,
+        errorCode: sourceImportErrorCode(error),
+      });
     }
+  }
+
+  function submitImport(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void startImport(importUrl, false);
   }
 
   function clearCancelDelayTimer() {
@@ -905,7 +993,13 @@ function ArticleImportDialog({
     importState.type === 'error'
       ? t('library.import.article.errorTitle')
       : importState.message || t('library.import.article.idleHeader');
-  const importFooterMessage = importState.message || t('library.import.article.idleFooter');
+  const importFooterMessage =
+    importState.type === 'submitting' && importState.interactive
+      ? t('library.import.article.interactiveHint')
+      : importState.message || t('library.import.article.idleFooter');
+  const showBrowserRecovery =
+    importState.type === 'error' &&
+    canRecoverArticleImportInBrowser(importState.errorCode, importState.submittedUrl);
 
   return (
     <Dialog open onOpenChange={(nextOpen) => !nextOpen && closeImportDialog()}>
@@ -1024,6 +1118,52 @@ function ArticleImportDialog({
                     <em>{t('library.import.article.duplicateDescription')}</em>
                   </span>
                 </span>
+              ) : null}
+              {importState.type === 'error' ? (
+                <div className="library-article-import-recovery" role="group">
+                  {showBrowserRecovery ? (
+                    <>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          void startImport(importState.submittedUrl, false);
+                        }}
+                      >
+                        <HugeiconsIcon icon={Refresh01Icon} size={14} />
+                        {t('library.import.article.retry')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          void startImport(importState.submittedUrl, true);
+                        }}
+                      >
+                        <HugeiconsIcon icon={Globe02Icon} size={14} />
+                        {t('library.import.article.openInBrowser')}
+                      </Button>
+                    </>
+                  ) : null}
+                  {onSwitchToTextImport ? (
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        clearImportCloseTimer();
+                        clearCancelDelayTimer();
+                        const candidate = importState.submittedUrl || importUrl.trim();
+                        onSwitchToTextImport(isValidArticleImportUrl(candidate) ? candidate : '');
+                      }}
+                    >
+                      <HugeiconsIcon icon={TextIcon} size={14} />
+                      {t('library.import.article.pasteText')}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             <footer>

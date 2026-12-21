@@ -55,6 +55,7 @@ export type PendingPassageReveal = AssistantPassageRevealRequest & {
 type AppNavigationState =
   | {
       importDialog: LibraryImportDialogKind | null;
+      importSourceUrl?: string;
       pendingOpenSource: LibrarySourceTarget | null;
       readerOpen: boolean;
       surface: 'library';
@@ -70,7 +71,7 @@ type AppNavigationState =
 type AppNavigationEvent =
   | { type: 'source-opened' }
   | { type: 'import-dialog-closed' }
-  | { type: 'import-dialog-opened'; kind: LibraryImportDialogKind }
+  | { type: 'import-dialog-opened'; kind: LibraryImportDialogKind; sourceUrl?: string }
   | { type: 'open-source'; target: LibrarySourceTarget }
   | { type: 'open-review'; item: ReadingReviewQueueItem }
   | { type: 'open-surface'; surface: AppSurfaceKey }
@@ -98,15 +99,23 @@ export function appNavigationReducer(
       return { surface: event.surface };
     case 'set-reader-open':
       if (state.surface !== 'library' || state.readerOpen === event.open) return state;
-      return event.open
-        ? { ...state, importDialog: null, readerOpen: true }
-        : { ...state, readerOpen: false };
-    case 'import-dialog-opened':
-      return state.surface === 'library' ? { ...state, importDialog: event.kind } : state;
-    case 'import-dialog-closed':
-      return state.surface === 'library' && state.importDialog
-        ? { ...state, importDialog: null }
-        : state;
+      if (event.open) {
+        const { importSourceUrl: _clearedSourceUrl, ...rest } = state;
+        return { ...rest, importDialog: null, readerOpen: true };
+      }
+      return { ...state, readerOpen: false };
+    case 'import-dialog-opened': {
+      if (state.surface !== 'library') return state;
+      const { importSourceUrl: _clearedSourceUrl, ...rest } = state;
+      return event.sourceUrl
+        ? { ...rest, importDialog: event.kind, importSourceUrl: event.sourceUrl }
+        : { ...rest, importDialog: event.kind };
+    }
+    case 'import-dialog-closed': {
+      if (state.surface !== 'library' || !state.importDialog) return state;
+      const { importSourceUrl: _clearedSourceUrl, ...rest } = state;
+      return { ...rest, importDialog: null };
+    }
     case 'open-source':
       return {
         importDialog: null,
@@ -147,7 +156,7 @@ export type AppSessionActions = {
   openAgents: () => void;
   openEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
   openLibrary: () => void;
-  openLibraryImport: (kind: LibraryImportDialogKind) => void;
+  openLibraryImport: (kind: LibraryImportDialogKind, options?: { sourceUrl?: string }) => void;
   openProfileDialog: (sourceElement?: Element) => void;
   openReadingMemory: () => void;
   openReadingReview: (item: ReadingReviewQueueItem) => void;
@@ -270,9 +279,12 @@ export function createAppSessionStore(
       await refreshStatsSnapshot();
     }
 
-    function openLibraryImport(kind: LibraryImportDialogKind) {
+    function openLibraryImport(
+      kind: LibraryImportDialogKind,
+      importOptions?: { sourceUrl?: string },
+    ) {
       if (libraryImportBusy) return;
-      navigate({ type: 'import-dialog-opened', kind });
+      navigate({ type: 'import-dialog-opened', kind, sourceUrl: importOptions?.sourceUrl });
     }
 
     async function syncWeReadLibrary() {
@@ -583,6 +595,7 @@ export function useLibrarySession() {
     sessionStore,
     useShallow(({ navigation, weReadLibrarySyncing }: AppSessionState) => ({
       importDialog: navigation.surface === 'library' ? navigation.importDialog : null,
+      importSourceUrl: navigation.surface === 'library' ? navigation.importSourceUrl : undefined,
       weReadSyncing: weReadLibrarySyncing,
     })),
   );

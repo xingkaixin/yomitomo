@@ -156,7 +156,7 @@ export function assertAppLockSettingsUnlocked(
   throw new DesktopIpcError(desktopIpcErrorCodes.appLockRequired);
 }
 
-async function assertDesktopIpcChannelAllowedByAppLock(channel: DesktopIpcInvokeChannel) {
+export async function assertDesktopIpcChannelAllowedByAppLock(channel: DesktopIpcInvokeChannel) {
   if (!appLockGuardContext || appLockGuardBypassChannels.has(channel)) return;
   await assertDesktopIpcAppLockUnlocked(appLockGuardContext);
 }

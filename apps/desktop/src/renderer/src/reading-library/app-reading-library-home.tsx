@@ -149,7 +149,11 @@ type LibraryHomeImports = {
     file: File,
     onProgress?: PdfImportProgressCallback,
   ) => Promise<ArticleImportResult>;
-  onImportArticleUrl: (url: string, requestId?: string) => Promise<ArticleImportResult>;
+  onImportArticleUrl: (
+    url: string,
+    requestId?: string,
+    options?: { interactive?: boolean },
+  ) => Promise<ArticleImportResult>;
   onCancelArticleImport?: (requestId: string) => Promise<boolean> | boolean;
   onCommitTextImport: (input: TextImportCommitInput) => Promise<unknown>;
 };
@@ -410,8 +414,11 @@ export function LibraryHome({
           wereadConfigured: wereadSettings.configured,
         },
   );
-  const importArticleUrl = async (url: string, requestId?: string) =>
-    onImportArticleUrl(url, requestId);
+  const importArticleUrl = async (
+    url: string,
+    requestId?: string,
+    options?: { interactive?: boolean },
+  ) => onImportArticleUrl(url, requestId, options);
   const importEbookFile = async (file: File, onProgress?: EbookImportProgressCallback) =>
     onImportEbookFile(file, onProgress);
   const importPdfFile = async (file: File, onProgress?: PdfImportProgressCallback) =>

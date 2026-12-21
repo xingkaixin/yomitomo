@@ -44,6 +44,9 @@ vi.mock('../articles/article-source-cleanup', () => ({
 
 vi.mock('../articles/article-import', () => ({
   articleRecordFromUrl: storageMocks.articleRecordFromUrl,
+  cancelAllArticleImports: vi.fn(),
+  cancelArticleImport: vi.fn(),
+  clearArticleImportBrowserSession: vi.fn(),
   isArticleImportCanceledError: () => false,
   isArticleImportChallengeRecord: () => false,
 }));

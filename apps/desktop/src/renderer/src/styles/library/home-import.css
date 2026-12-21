@@ -443,6 +443,15 @@
   line-height: 1.35;
 }
 
+.library-article-import-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .library-ebook-dropzone {
   display: grid;
   min-height: 220px;
@@ -1283,6 +1292,33 @@ button.library-import-shelf-slot.is-book:hover {
 .library-text-import-panel {
   display: grid;
   gap: 12px;
+}
+
+.library-text-import-source-url {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--app-edge);
+  border-radius: 10px;
+  background: var(--app-well);
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+
+.library-text-import-source-url > svg,
+.library-text-import-source-url > span {
+  flex: 0 0 auto;
+}
+
+.library-text-import-source-url > code {
+  min-width: 0;
+  overflow: hidden;
+  color: hsl(var(--foreground));
+  font-family: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .library-text-import-textarea {

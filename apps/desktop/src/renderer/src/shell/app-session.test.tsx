@@ -172,6 +172,35 @@ describe('app session store', () => {
     expect(hasTopLevelModalOpen(sessionStore.getState())).toBe(false);
     expect(hasTopLevelModalOpen(sessionStore.getState(), true)).toBe(true);
   });
+
+  it('stores text import sourceUrl in navigation state and clears it on close or lock', () => {
+    const { desktopStore, sessionStore } = startMainWindow();
+    const { actions } = sessionStore.getState();
+
+    actions.openLibraryImport('text', { sourceUrl: 'https://example.com/member-post' });
+    expect(sessionStore.getState().navigation).toMatchObject({
+      surface: 'library',
+      importDialog: 'text',
+      importSourceUrl: 'https://example.com/member-post',
+    });
+
+    actions.closeLibraryImport();
+    expect(sessionStore.getState().navigation).toEqual({
+      importDialog: null,
+      pendingOpenSource: null,
+      readerOpen: false,
+      surface: 'library',
+    });
+
+    actions.openLibraryImport('text', { sourceUrl: 'https://example.com/member-post' });
+    desktopStore.getState().applyStore(makeStore({ appLockEnabled: true, appLockLocked: true }));
+    expect(sessionStore.getState().navigation).toEqual({
+      importDialog: null,
+      pendingOpenSource: null,
+      readerOpen: false,
+      surface: 'library',
+    });
+  });
 });
 
 function startMainWindow(store: DesktopStore = emptyStore) {
