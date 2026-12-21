@@ -1,8 +1,6 @@
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { getDesktopAppProfile } from '../app/app-environment';
-
-type KeyringModule = typeof import('@napi-rs/keyring');
+import { deleteKeyringSecret, readKeyringSecret, saveKeyringSecret } from '../native/keyring';
 
 type AppLockPinRecord = {
   hash: string;
@@ -10,8 +8,6 @@ type AppLockPinRecord = {
   salt: string;
   version: 1;
 };
-
-let keyringModule: Promise<KeyringModule> | undefined;
 
 const scrypt = promisify(scryptCallback);
 const appLockPinKeyLength = 32;
@@ -39,8 +35,7 @@ export async function saveAppLockPin(pin: string, accountId = 'default') {
     keyLength: appLockPinKeyLength,
   };
   const ref = appLockPinRef(accountId);
-  const entry = await createEntry(ref);
-  await entry.setPassword(JSON.stringify(record));
+  await saveKeyringSecret(ref, JSON.stringify(record));
   return ref;
 }
 
@@ -54,22 +49,11 @@ export async function verifyAppLockPin(pin: string, accountId = 'default') {
 }
 
 export async function deleteAppLockPin(accountId = 'default') {
-  const entry = await createEntry(appLockPinRef(accountId));
-  try {
-    await entry.deletePassword();
-  } catch (error) {
-    if (!isNoEntryError(error)) throw error;
-  }
+  await deleteKeyringSecret(appLockPinRef(accountId));
 }
 
 async function readAppLockPinRecord(accountId: string) {
-  const entry = await createEntry(appLockPinRef(accountId));
-  try {
-    return parseAppLockPinRecord(await entry.getPassword());
-  } catch (error) {
-    if (isNoEntryError(error)) return null;
-    throw error;
-  }
+  return parseAppLockPinRecord(await readKeyringSecret(appLockPinRef(accountId)));
 }
 
 async function hashAppLockPin(pin: string, salt: string, keyLength: number) {
@@ -92,18 +76,4 @@ function parseAppLockPinRecord(value: string | null | undefined) {
   } catch {
     return null;
   }
-}
-
-async function createEntry(account: string) {
-  const { AsyncEntry } = await loadKeyring();
-  return new AsyncEntry(getDesktopAppProfile().keychainService, account);
-}
-
-function loadKeyring() {
-  keyringModule ||= import('@napi-rs/keyring');
-  return keyringModule;
-}
-
-function isNoEntryError(error: unknown) {
-  return error instanceof Error && error.message.toLowerCase().includes('noentry');
 }
