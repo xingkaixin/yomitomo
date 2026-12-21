@@ -162,7 +162,7 @@ const agentShapeSchema = z.object({
   avatar: avatarSchema,
   annotationColor: z.string().max(128),
   annotationDensity: z.enum(['low', 'medium', 'high']),
-  temperature: z.number().finite(),
+  temperature: z.number(),
   soul: boundedStringSchema,
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
@@ -172,10 +172,10 @@ const annotationSchema = checkedSchema<Annotation>(annotationShapeSchema);
 const commentSchema = checkedSchema<Comment>(commentShapeSchema);
 
 const sourceRectSchema = z.object({
-  x: z.number().finite(),
-  y: z.number().finite(),
-  width: z.number().finite().nonnegative(),
-  height: z.number().finite().nonnegative(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
 });
 
 const annotationWindowOpenSchema = z.object({
@@ -597,10 +597,12 @@ export const articleDomainIpcInvokeSchemas = {
   ]),
   'article:reader-chat-state': z.tuple([
     z.union([
-      z
-        .object({ articleId: idSchema, selectedAssistantId: idSchema, initialSessionId: idSchema })
-        .strict(),
-      z.object({ articleId: idSchema, readerChatState: readerChatStateSchema.optional() }).strict(),
+      z.strictObject({
+        articleId: idSchema,
+        selectedAssistantId: idSchema,
+        initialSessionId: idSchema,
+      }),
+      z.strictObject({ articleId: idSchema, readerChatState: readerChatStateSchema.optional() }),
     ]),
   ]),
   'article:update-metadata': z.tuple([
