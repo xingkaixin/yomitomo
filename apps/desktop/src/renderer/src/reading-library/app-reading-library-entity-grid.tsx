@@ -209,7 +209,7 @@ function WeReadLibraryCard({
       }
       cover={<WeReadCover book={book} />}
       openLabel={t('library.actions.openWeRead', { title: book.title })}
-      pin={<LibraryPinnedIndicator pinned={pinned} />}
+      pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       progress={<LibraryCoverProgress progress={book.readingProgress / 100} />}
       onOpen={onOpen}
     >
@@ -254,10 +254,7 @@ function LibraryCollectionCard({
   pinned: boolean;
 }) {
   const { t } = useTranslation();
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useReducer(
-    (_open: boolean, next: boolean) => next,
-    false,
-  );
+  const [deleteConfirmOpen, dispatchDeleteConfirm] = useReducer(deleteConfirmReducer, false);
   const title = entity.collection.name;
   const memberCount = entity.memberCount;
   const statsLabel = t('library.collection.memberCount', { count: memberCount });
@@ -306,7 +303,7 @@ function LibraryCollectionCard({
                     type="button"
                     onClick={() => {
                       closeMenu();
-                      setDeleteConfirmOpen(true);
+                      dispatchDeleteConfirm({ type: 'deleteRequested' });
                     }}
                   >
                     <HugeiconsIcon icon={Delete02Icon} size={14} />
@@ -322,9 +319,9 @@ function LibraryCollectionCard({
             description={t('library.collection.deleteConfirmDescription')}
             open={deleteConfirmOpen}
             title={t('library.collection.deleteConfirmTitle', { name: title })}
-            onCancel={() => setDeleteConfirmOpen(false)}
+            onCancel={() => dispatchDeleteConfirm({ type: 'deleteDismissed' })}
             onConfirm={() => {
-              setDeleteConfirmOpen(false);
+              dispatchDeleteConfirm({ type: 'deleteDismissed' });
               onDelete();
             }}
           />
@@ -360,7 +357,7 @@ function LibraryCollectionCard({
       }
       label={title}
       openLabel={t('library.collection.open', { name: title })}
-      pin={<LibraryPinnedIndicator pinned={pinned} />}
+      pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       onOpen={onOpen}
     >
       <p className="library-shelf-item-kicker">{t('library.collection.coverKicker')}</p>
@@ -377,6 +374,12 @@ function LibraryCollectionCard({
       </div>
     </LibraryShelfItem>
   );
+}
+
+type DeleteConfirmEvent = { type: 'deleteRequested' } | { type: 'deleteDismissed' };
+
+function deleteConfirmReducer(_open: boolean, event: DeleteConfirmEvent) {
+  return event.type === 'deleteRequested';
 }
 
 function libraryEntityKey(entity: LibraryCatalogEntity) {

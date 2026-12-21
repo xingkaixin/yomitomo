@@ -157,7 +157,7 @@ export function ArticleLibraryCard({
       cover={<ArticleBook article={article} />}
       itemRef={itemRef}
       openLabel={openLabel}
-      pin={pinned ? <LibraryPinnedIndicator pinned /> : undefined}
+      pin={pinned ? <LibraryPinnedIndicator /> : undefined}
       progress={
         <LibraryCoverProgress progress={initialPdfPage ? 0 : readingProgressRatio(progress)} />
       }
@@ -248,9 +248,8 @@ export function LibraryPinMenuItem({
   );
 }
 
-export function LibraryPinnedIndicator({ pinned }: { pinned: boolean }) {
+export function LibraryPinnedIndicator() {
   const { t } = useTranslation();
-  if (!pinned) return null;
   return (
     <ReaderTooltip content={t('library.actions.pinned')}>
       <span className="library-card-pin-indicator" aria-label={t('library.actions.pinned')}>
