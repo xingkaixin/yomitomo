@@ -358,3 +358,165 @@ export function ItemCollectionsDialog({
     </Dialog>
   );
 }
+
+export function BulkAddToCollectionsDialog({
+  collections,
+  collectionMembers,
+  memberRefs,
+  onAddMembers,
+  onClose,
+  onCreateCollection,
+}: {
+  collections: Collection[];
+  collectionMembers: CollectionMember[];
+  memberRefs: ContentRef[];
+  onAddMembers: (collectionId: string, members: ContentRef[]) => Promise<void>;
+  onClose: () => void;
+  onCreateCollection: (name: string) => Promise<Collection>;
+}) {
+  const { t } = useTranslation();
+  const quickCreateInputId = useId();
+  const [{ pendingIds, newCollectionName, creating, error }, dispatch] = useReducer(
+    itemCollectionsReducer,
+    {
+      pendingIds: new Set<string>(),
+      newCollectionName: '',
+      creating: false,
+      error: '',
+    },
+  );
+
+  const memberKeySet = useMemo(
+    () => new Set(memberRefs.map((ref) => `${ref.kind}:${ref.id}`)),
+    [memberRefs],
+  );
+  const fullCollectionIds = useMemo(() => {
+    if (memberKeySet.size === 0) return new Set<string>();
+    const counts = new Map<string, number>();
+    for (const entry of collectionMembers) {
+      const key = `${entry.member.kind}:${entry.member.id}`;
+      if (!memberKeySet.has(key)) continue;
+      counts.set(entry.collectionId, (counts.get(entry.collectionId) ?? 0) + 1);
+    }
+    const full = new Set<string>();
+    for (const [collectionId, count] of counts) {
+      if (count >= memberKeySet.size) full.add(collectionId);
+    }
+    return full;
+  }, [collectionMembers, memberKeySet]);
+
+  async function addToCollection(collectionId: string) {
+    if (pendingIds.has(collectionId) || memberRefs.length === 0) return;
+    dispatch({ type: 'toggleStarted', collectionId });
+    try {
+      await onAddMembers(collectionId, memberRefs);
+      dispatch({ type: 'toggleFinished', collectionId });
+      onClose();
+    } catch (cause) {
+      dispatch({
+        type: 'toggleFinished',
+        collectionId,
+        error: cause instanceof Error ? cause.message : t('library.collection.saveFailed'),
+      });
+    }
+  }
+
+  async function createAndAdd(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newCollectionName.trim();
+    if (!name || creating || memberRefs.length === 0) return;
+    dispatch({ type: 'createStarted' });
+    try {
+      const created = await onCreateCollection(name);
+      await onAddMembers(created.id, memberRefs);
+      dispatch({ type: 'createSucceeded' });
+      onClose();
+    } catch (cause) {
+      dispatch({
+        type: 'createFailed',
+        message: cause instanceof Error ? cause.message : t('library.collection.saveFailed'),
+      });
+    }
+  }
+
+  if (typeof document === 'undefined') return null;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogPortal>
+        <DialogOverlay className="library-collection-dialog-overlay">
+          <DialogContent className="library-collection-dialog library-item-collections-dialog">
+            <header>
+              <DialogTitle>{t('library.bulk.addToCollectionTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('library.bulk.addToCollectionDescription', { count: memberRefs.length })}
+              </DialogDescription>
+            </header>
+            <div className="library-item-collections-list" role="group">
+              {collections.length > 0 ? (
+                collections.map((collection) => {
+                  const checked = fullCollectionIds.has(collection.id);
+                  const pending = pendingIds.has(collection.id);
+                  return (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      disabled={pending || creating}
+                      className={
+                        checked
+                          ? 'library-item-collection-option is-checked'
+                          : 'library-item-collection-option'
+                      }
+                      onClick={() => void addToCollection(collection.id)}
+                    >
+                      <span className="library-type-filter-check">
+                        {checked ? <HugeiconsIcon icon={Tick01Icon} size={13} /> : null}
+                      </span>
+                      <HugeiconsIcon icon={CollectionIcon} size={15} />
+                      <span className="library-item-collection-option-name">{collection.name}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="library-item-collections-empty">
+                  {t('library.collection.manageEmpty')}
+                </p>
+              )}
+            </div>
+            <form className="library-item-collection-create" onSubmit={createAndAdd}>
+              <Label className="sr-only" htmlFor={quickCreateInputId}>
+                {t('library.collection.quickCreateLabel')}
+              </Label>
+              <Input
+                id={quickCreateInputId}
+                value={newCollectionName}
+                placeholder={t('library.collection.quickCreatePlaceholder')}
+                onChange={(event) => dispatch({ type: 'newNameEdited', name: event.target.value })}
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={creating || !newCollectionName.trim()}
+              >
+                <HugeiconsIcon icon={Add01Icon} size={14} />
+                <span>{t('library.collection.create')}</span>
+              </Button>
+            </form>
+            <p
+              className="library-collection-dialog-error ui-field-feedback"
+              role={error ? 'alert' : undefined}
+              aria-live="polite"
+            >
+              {error || '\u00A0'}
+            </p>
+            <footer>
+              <Button type="button" variant="secondary" onClick={onClose}>
+                {t('common.cancel')}
+              </Button>
+            </footer>
+          </DialogContent>
+        </DialogOverlay>
+      </DialogPortal>
+    </Dialog>
+  );
+}

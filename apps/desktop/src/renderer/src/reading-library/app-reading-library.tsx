@@ -384,9 +384,11 @@ export function ReadingLibrary({
   async function setLibraryPin(input: SetLibraryPinInput) {
     try {
       await onSetLibraryPin(input);
+      return true;
     } catch (error) {
       const fallback = t('library.collection.pinSaveFailed');
       appToast.error(fallback, { description: errorMessageOrFallback(error, fallback) });
+      return false;
     }
   }
 
