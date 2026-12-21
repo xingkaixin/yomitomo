@@ -161,6 +161,7 @@ export function useReaderShellInteractions({
 
   useHotkeys(singleKeyHotkeys, {
     ignoreDefaultPrevented: true,
+    ignoreInputs: true,
   });
 
   const toggleSettings = React.useCallback(() => {

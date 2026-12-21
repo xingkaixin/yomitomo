@@ -28,7 +28,56 @@ const shortcutModifierAliases: Record<string, string> = {
 
 const shortcutModifierOrder = ['Mod', 'Ctrl', 'Alt', 'Shift', 'Meta'] as const;
 
-const reservedSelectionActionShortcuts = new Set(['Mod+Q', 'Mod+W', 'Mod+F']);
+const reservedSelectionActionShortcuts = new Set([
+  'Mod+A',
+  'Mod+Alt+N',
+  'Mod+C',
+  'Mod+F',
+  'Mod+H',
+  'Mod+K',
+  'Mod+L',
+  'Mod+M',
+  'Mod+N',
+  'Mod+Q',
+  'Mod+Shift+N',
+  'Mod+Shift+Z',
+  'Mod+V',
+  'Mod+W',
+  'Mod+X',
+  'Mod+Z',
+]);
+
+function isMacShortcutPlatform(platform?: string) {
+  if (platform) return /mac|darwin/i.test(platform);
+  const navigatorLike = (globalThis as { navigator?: { platform?: string; userAgent?: string } })
+    .navigator;
+  if (navigatorLike?.platform) return /mac/i.test(navigatorLike.platform);
+  if (navigatorLike?.userAgent) return /mac os x|macintosh/i.test(navigatorLike.userAgent);
+  const processLike = (globalThis as { process?: { platform?: string } }).process;
+  return processLike?.platform === 'darwin';
+}
+
+function remapShortcutModifiers(
+  normalized: string,
+  mapModifier: (modifier: string) => string,
+): string {
+  if (!normalized) return '';
+  const parts = normalized.split('+');
+  if (parts.length === 1) return normalized;
+  const key = parts[parts.length - 1];
+  const modifiers = new Set(parts.slice(0, -1).map(mapModifier));
+  const orderedModifiers = shortcutModifierOrder.filter((modifier) => modifiers.has(modifier));
+  return [...orderedModifiers, key].join('+');
+}
+
+export function canonicalizeSelectionActionShortcut(value: unknown, platform?: string) {
+  const normalized = normalizeSelectionActionShortcutKey(value, '');
+  if (!normalized) return '';
+  const modTarget = isMacShortcutPlatform(platform) ? 'Meta' : 'Ctrl';
+  return remapShortcutModifiers(normalized, (modifier) =>
+    modifier === 'Mod' ? modTarget : modifier,
+  );
+}
 
 export function normalizeSelectionActionShortcutKey(value: unknown, fallback: string) {
   if (typeof value !== 'string') return fallback;
@@ -49,14 +98,21 @@ export function normalizeSelectionActionShortcutKey(value: unknown, fallback: st
     if (!modifier || modifiers.has(modifier)) return fallback;
     modifiers.add(modifier);
   }
+  if (modifiers.has('Mod') && (modifiers.has('Ctrl') || modifiers.has('Meta'))) return fallback;
 
   const orderedModifiers = shortcutModifierOrder.filter((modifier) => modifiers.has(modifier));
   return [...orderedModifiers, key].join('+');
 }
 
-export function isReservedSelectionActionShortcut(value: unknown) {
+export function isReservedSelectionActionShortcut(value: unknown, platform?: string) {
   const normalized = normalizeSelectionActionShortcutKey(value, '');
-  return Boolean(normalized) && reservedSelectionActionShortcuts.has(normalized);
+  if (!normalized) return false;
+  if (reservedSelectionActionShortcuts.has(normalized)) return true;
+  const primaryModifier = isMacShortcutPlatform(platform) ? 'Meta' : 'Ctrl';
+  const asMod = remapShortcutModifiers(normalized, (modifier) =>
+    modifier === primaryModifier ? 'Mod' : modifier,
+  );
+  return reservedSelectionActionShortcuts.has(asMod);
 }
 
 export function normalizeSelectionActionShortcutDraft(value: unknown): SelectionActionShortcuts {
@@ -79,12 +135,36 @@ export function normalizeSelectionActionShortcutDraft(value: unknown): Selection
   };
 }
 
-export function selectionActionShortcutsConflict(shortcuts: SelectionActionShortcuts) {
-  const keys = [shortcuts.copy, shortcuts.annotate, shortcuts.ask].filter(Boolean);
+export function selectionActionShortcutsConflict(
+  shortcuts: SelectionActionShortcuts,
+  platform?: string,
+) {
+  const keys = [shortcuts.copy, shortcuts.annotate, shortcuts.ask]
+    .filter(Boolean)
+    .map((key) => canonicalizeSelectionActionShortcut(key, platform));
   return new Set(keys).size !== keys.length;
 }
 
-export function normalizeSelectionActionShortcuts(value: unknown): SelectionActionShortcuts {
-  const shortcuts = normalizeSelectionActionShortcutDraft(value);
-  return selectionActionShortcutsConflict(shortcuts) ? defaultSelectionActionShortcuts : shortcuts;
+export function normalizeSelectionActionShortcuts(
+  value: unknown,
+  platform?: string,
+): SelectionActionShortcuts {
+  const draft = normalizeSelectionActionShortcutDraft(value);
+  const sanitized: SelectionActionShortcuts = {
+    copy: isReservedSelectionActionShortcut(draft.copy, platform)
+      ? defaultSelectionActionShortcuts.copy
+      : draft.copy,
+    annotate: isReservedSelectionActionShortcut(draft.annotate, platform)
+      ? defaultSelectionActionShortcuts.annotate
+      : draft.annotate,
+    ask: isReservedSelectionActionShortcut(draft.ask, platform)
+      ? defaultSelectionActionShortcuts.ask
+      : draft.ask,
+    readerChat: isReservedSelectionActionShortcut(draft.readerChat, platform)
+      ? defaultSelectionActionShortcuts.readerChat
+      : draft.readerChat,
+  };
+  return selectionActionShortcutsConflict(sanitized, platform)
+    ? defaultSelectionActionShortcuts
+    : sanitized;
 }

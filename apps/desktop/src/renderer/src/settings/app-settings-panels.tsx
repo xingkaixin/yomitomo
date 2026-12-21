@@ -27,6 +27,7 @@ import type {
   SelectionActionShortcuts,
 } from '@yomitomo/shared';
 import {
+  canonicalizeSelectionActionShortcut,
   defaultSelectionActionShortcuts,
   isReservedSelectionActionShortcut,
   normalizeMessageSendShortcut,
@@ -332,6 +333,8 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
           action: recordingAction,
           message: recordedRejection.message,
         });
+      } else {
+        dispatch({ type: 'rejectionCleared' });
       }
     },
     onCancel: finishRecording,
@@ -472,13 +475,15 @@ export function ShortcutSettings({ draft }: { draft: SaveableDraft<ResolvedAppSe
           const recording = recordingAction === row.action;
           const rowRejection = rejection?.action === row.action ? rejection.message : null;
           const isSelectionContextAction = row.action !== 'readerChat';
+          const canonicalKey = key ? canonicalizeSelectionActionShortcut(key) : '';
           const conflictingRow =
-            isSelectionContextAction && key
+            isSelectionContextAction && canonicalKey
               ? selectionShortcutRows.find(
                   (item) =>
                     item.action !== 'readerChat' &&
                     item.action !== row.action &&
-                    selectionShortcuts[item.action] === key,
+                    canonicalizeSelectionActionShortcut(selectionShortcuts[item.action]) ===
+                      canonicalKey,
                 )
               : undefined;
           const conflictingLabel = conflictingRow

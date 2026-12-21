@@ -29,18 +29,52 @@ describe('selection action shortcut normalization', () => {
     expect(normalizeSelectionActionShortcutKey('Alt+Space', 'Q')).toBe('Q');
     expect(normalizeSelectionActionShortcutKey('Alt+Alt+Q', 'Q')).toBe('Q');
     expect(normalizeSelectionActionShortcutKey('Ctrl+Control+Q', 'Q')).toBe('Q');
+    expect(normalizeSelectionActionShortcutKey('Mod+Ctrl+C', 'Q')).toBe('Q');
+    expect(normalizeSelectionActionShortcutKey('Mod+Meta+C', 'Q')).toBe('Q');
     expect(normalizeSelectionActionShortcutKey('Super+Q', 'Q')).toBe('Q');
     expect(normalizeSelectionActionShortcutKey('Alt+', 'Q')).toBe('Q');
   });
 
-  it('identifies reserved OS and app chords', () => {
+  it('identifies reserved OS and app chords across platforms', () => {
     expect(isReservedSelectionActionShortcut('Mod+Q')).toBe(true);
     expect(isReservedSelectionActionShortcut('mod+w')).toBe(true);
     expect(isReservedSelectionActionShortcut('CommandOrControl+f')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Mod+L')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Mod+K')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Mod+C')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Meta+Q', 'mac')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Ctrl+Q', 'windows')).toBe(true);
+    expect(isReservedSelectionActionShortcut('Ctrl+Q', 'mac')).toBe(false);
     expect(isReservedSelectionActionShortcut('Alt+Q')).toBe(false);
     expect(isReservedSelectionActionShortcut('Ctrl+Shift+Q')).toBe(false);
     expect(isReservedSelectionActionShortcut('Q')).toBe(false);
     expect(isReservedSelectionActionShortcut('')).toBe(false);
+  });
+
+  it('detects platform-equivalent conflicts and sanitizes reserved bindings on normalize', () => {
+    expect(
+      selectionActionShortcutsConflict(
+        { copy: 'Mod+E', annotate: 'Meta+E', ask: 'Q', readerChat: 'Q' },
+        'mac',
+      ),
+    ).toBe(true);
+    expect(
+      selectionActionShortcutsConflict(
+        { copy: 'Mod+E', annotate: 'Ctrl+E', ask: 'Q', readerChat: 'Q' },
+        'windows',
+      ),
+    ).toBe(true);
+    expect(
+      normalizeSelectionActionShortcuts(
+        { copy: 'Mod+Q', annotate: 'Alt+A', ask: 'Q', readerChat: 'Meta+L' },
+        'mac',
+      ),
+    ).toEqual({
+      copy: 'C',
+      annotate: 'Alt+A',
+      ask: 'Q',
+      readerChat: 'Q',
+    });
   });
 
   it('allows multiple disabled bindings and shared ask/readerChat keys without conflict', () => {

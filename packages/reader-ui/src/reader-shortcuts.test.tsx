@@ -9,6 +9,8 @@ import {
   selectionActionShortcut,
 } from './reader-shortcuts';
 import { SelectionMenu } from './shell/reader-selection-menu';
+import { ReaderChatPanel } from './shell/reader-chat-panel';
+import { ReaderTooltipProvider } from './shared/reader-component-primitives';
 import { useReaderShellInteractions } from './shell/use-reader-shell-interactions';
 
 afterEach(() => {
@@ -130,8 +132,31 @@ describe('useReaderShellInteractions reader shortcuts', () => {
       onOpenReaderChat,
       onToggleSettings: vi.fn(),
     });
-    return <div data-testid="reader" />;
+    return (
+      <div data-testid="reader">
+        <textarea aria-label="editor" />
+      </div>
+    );
   }
+
+  it('ignores modifier chords when focus is inside a text input', () => {
+    const onOpenReaderChat = vi.fn();
+    const { getByLabelText } = render(
+      <Harness
+        shortcuts={{ copy: 'C', annotate: 'A', ask: 'Q', readerChat: 'Ctrl+Shift+Q' }}
+        onOpenReaderChat={onOpenReaderChat}
+      />,
+    );
+
+    const textarea = getByLabelText('editor');
+    textarea.focus();
+    fireEvent.keyDown(textarea, { key: 'q', code: 'KeyQ', ctrlKey: true, shiftKey: true });
+    expect(onOpenReaderChat).not.toHaveBeenCalled();
+
+    textarea.blur();
+    fireEvent.keyDown(document, { key: 'q', code: 'KeyQ', ctrlKey: true, shiftKey: true });
+    expect(onOpenReaderChat).toHaveBeenCalledTimes(1);
+  });
 
   it('uses configured readerChat modifier chord and ignores bare Q', () => {
     const onOpenReaderChat = vi.fn();
@@ -188,5 +213,58 @@ describe('useReaderShellInteractions reader shortcuts', () => {
 
     fireEvent.keyDown(document, { key: 'a', code: 'KeyA', altKey: true });
     expect(onOpenComposer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReaderChatPanel toggle shortcut badge', () => {
+  it('shows single-letter remapped shortcuts and hides the corner badge when disabled or chorded', () => {
+    const { container, rerender } = render(
+      <ReaderTooltipProvider>
+        <ReaderChatPanel
+          agents={[]}
+          messageSendShortcut="enter"
+          open={false}
+          shortcutModifier="⌘"
+          toggleShortcut="R"
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </ReaderTooltipProvider>,
+    );
+
+    expect(container.querySelector('.reader-chat-fab-shortcut')?.textContent).toBe('R');
+
+    rerender(
+      <ReaderTooltipProvider>
+        <ReaderChatPanel
+          agents={[]}
+          messageSendShortcut="enter"
+          open={false}
+          shortcutModifier="⌘"
+          toggleShortcut="⌥ Q"
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </ReaderTooltipProvider>,
+    );
+    expect(container.querySelector('.reader-chat-fab-shortcut')).toBeNull();
+
+    rerender(
+      <ReaderTooltipProvider>
+        <ReaderChatPanel
+          agents={[]}
+          messageSendShortcut="enter"
+          open={false}
+          shortcutModifier="⌘"
+          toggleShortcut=""
+          onClose={vi.fn()}
+          onOpen={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </ReaderTooltipProvider>,
+    );
+    expect(container.querySelector('.reader-chat-fab-shortcut')).toBeNull();
   });
 });

@@ -48,6 +48,7 @@ import { getDesktopApi, getOptionalDesktopApi } from '../../shell/app-desktop-ap
 import { appToast } from '../../shell/app-toast';
 import { Button } from '../../components/ui/button';
 import {
+  isEditableKeyboardTarget,
   useReaderPageTurnKeys,
   type ReaderPageTurnDirection,
 } from '../../shell/use-reader-page-turn-keys';
@@ -678,7 +679,7 @@ function PdfiumDocument({ actions, document, source, toc, viewportOverlay }: Pdf
   });
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLElement>) {
-    if (!selectionAction || composer) return;
+    if (!selectionAction || composer || isEditableKeyboardTarget(event.target)) return;
     const shortcut = selectionActionShortcut(event, actionShortcuts);
     if (!shortcut) return;
     event.preventDefault();

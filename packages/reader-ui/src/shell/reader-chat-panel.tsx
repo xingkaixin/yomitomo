@@ -237,6 +237,7 @@ export type ReaderChatPanelProps = {
   sending?: boolean;
   shortcutModifier: string;
   state?: ReaderChatState;
+  toggleShortcut?: string;
   onClearDraftContext?: () => void;
   onClearSession?: () => void | Promise<void>;
   onClose: (source: ReaderChatActivationSource) => void;
@@ -266,6 +267,7 @@ export function ReaderChatPanel({
   sending = false,
   shortcutModifier,
   state,
+  toggleShortcut = 'Q',
   onClearDraftContext,
   onClearSession,
   onClose,
@@ -437,7 +439,13 @@ export function ReaderChatPanel({
     .join(' ');
   const minimizedButton = !open ? (
     <ReaderTooltip
-      content={<ShortcutTooltipContent keys={['Q']} label={labels.openReaderChat} />}
+      content={
+        toggleShortcut ? (
+          <ShortcutTooltipContent keys={[toggleShortcut]} label={labels.openReaderChat} />
+        ) : (
+          labels.openReaderChat
+        )
+      }
       side="top"
     >
       <button
@@ -448,9 +456,11 @@ export function ReaderChatPanel({
         onClick={() => onOpen('pointer')}
       >
         <HugeiconsIcon icon={MessageQuestionIcon} size={20} strokeWidth={2.15} />
-        <span className="reader-chat-fab-shortcut" aria-hidden="true">
-          Q
-        </span>
+        {toggleShortcut.length === 1 ? (
+          <span className="reader-chat-fab-shortcut" aria-hidden="true">
+            {toggleShortcut}
+          </span>
+        ) : null}
       </button>
     </ReaderTooltip>
   ) : null;
@@ -571,7 +581,16 @@ export function ReaderChatPanel({
               </ReaderTooltip>
             ) : null}
             <ReaderTooltip
-              content={<ShortcutTooltipContent keys={['Q']} label={labels.collapseReaderChat} />}
+              content={
+                toggleShortcut ? (
+                  <ShortcutTooltipContent
+                    keys={[toggleShortcut]}
+                    label={labels.collapseReaderChat}
+                  />
+                ) : (
+                  labels.collapseReaderChat
+                )
+              }
               side="left"
             >
               <button

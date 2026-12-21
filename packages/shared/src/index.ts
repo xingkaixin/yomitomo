@@ -217,6 +217,7 @@ export { alphaColor, defaultUserAnnotationColor } from './color';
 export { defaultUserProfile, normalizeUserProfile } from './user-profile';
 
 export {
+  canonicalizeSelectionActionShortcut,
   defaultMessageSendShortcut,
   defaultSelectionActionShortcuts,
   isReservedSelectionActionShortcut,

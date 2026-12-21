@@ -46,10 +46,10 @@ afterEach(() => {
 });
 
 describe('ShortcutSettings', () => {
-  it('records a modifier chord for Reader chat and persists it', () => {
+  it('records a modifier chord for Reader Q&A and persists it', () => {
     const { onSave } = renderShortcutSettings();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Set Reader chat shortcut' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set Reader Q&A shortcut' }));
     fireEvent.keyDown(window, { key: 'q', code: 'KeyQ', altKey: true });
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -87,13 +87,16 @@ describe('ShortcutSettings', () => {
     expect(onSave.mock.calls[2]?.[0]?.selectionActionShortcuts.copy).toBe('C');
   });
 
-  it('blocks reserved OS chords and announces an alert without saving', () => {
+  it('blocks reserved OS chords and clears stale alerts on subsequent unsupported keys', () => {
     const { onSave } = renderShortcutSettings();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Set Reader chat shortcut' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set Reader Q&A shortcut' }));
     fireEvent.keyDown(window, { key: 'q', code: 'KeyQ', ctrlKey: true });
 
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toContain('reserved by the system');
+
+    fireEvent.keyDown(window, { key: '1', code: 'Digit1' });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
