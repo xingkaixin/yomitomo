@@ -1,73 +1,72 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type ProviderSecretsModule = typeof import('./provider-secrets');
+const passwords = new Map<string, string>();
+let nextReadError: Error | null = null;
 
-type EntryCall = {
-  service: string;
-  account: string;
-};
+vi.mock('../native/keyring', () => ({
+  saveKeyringSecret: async (account: string, secret: string) => {
+    passwords.set(account, secret);
+  },
+  readKeyringSecret: async (account: string) => {
+    if (nextReadError) {
+      const error = nextReadError;
+      nextReadError = null;
+      throw error;
+    }
+    return passwords.get(account) ?? null;
+  },
+  deleteKeyringSecret: async (account: string) => {
+    passwords.delete(account);
+  },
+}));
 
-type KeyringState = {
-  entryCalls: EntryCall[];
-  keychainService: string;
-  passwords: Map<string, string>;
-};
+import {
+  deleteStoredSecret,
+  readProviderApiKey,
+  readStoredSecret,
+  readWeReadApiKey,
+  saveProviderApiKey,
+  saveWeReadApiKey,
+} from './provider-secrets';
 
-const state: KeyringState = {
-  entryCalls: [],
-  keychainService: 'app.yomitomo.desktop.test',
-  passwords: new Map(),
-};
-
-describe('provider secrets keyring', () => {
+describe('provider secrets', () => {
   beforeEach(() => {
-    state.entryCalls = [];
-    state.keychainService = 'app.yomitomo.desktop.test';
-    state.passwords = new Map();
-    vi.resetModules();
-    vi.doMock('../app/app-environment', () => ({
-      getDesktopAppProfile: () => ({
-        environment: 'development',
-        keychainService: state.keychainService,
-        userDataDirectory: '@yomitomo/desktop-test',
-      }),
-    }));
-    vi.doMock('@napi-rs/keyring', () => ({ AsyncEntry: FakeAsyncEntry }));
+    passwords.clear();
+    nextReadError = null;
   });
 
-  it('saves provider and WeRead api keys with the current profile keychain service', async () => {
-    const secrets = await loadProviderSecrets();
-    state.keychainService = 'app.yomitomo.desktop.custom';
-
-    await expect(secrets.saveProviderApiKey('anthropic', 'provider-secret')).resolves.toBe(
+  it('saves and reads provider and WeRead api keys under their expected account refs', async () => {
+    await expect(saveProviderApiKey('anthropic', 'provider-secret')).resolves.toBe(
       'provider:anthropic:apiKey',
     );
-    await expect(secrets.saveWeReadApiKey('weread-secret', 'weread_1')).resolves.toBe(
+    await expect(saveWeReadApiKey('weread-secret', 'weread_1')).resolves.toBe(
       'weread:weread_1:apiKey',
     );
 
-    expect(state.entryCalls).toEqual([
-      { service: 'app.yomitomo.desktop.custom', account: 'provider:anthropic:apiKey' },
-      { service: 'app.yomitomo.desktop.custom', account: 'weread:weread_1:apiKey' },
-    ]);
-    expect(state.passwords.get('provider:anthropic:apiKey')).toBe('provider-secret');
-    expect(state.passwords.get('weread:weread_1:apiKey')).toBe('weread-secret');
+    expect(passwords.get('provider:anthropic:apiKey')).toBe('provider-secret');
+    expect(passwords.get('weread:weread_1:apiKey')).toBe('weread-secret');
+    await expect(readProviderApiKey('provider:anthropic:apiKey')).resolves.toBe('provider-secret');
+    await expect(readWeReadApiKey('weread:weread_1:apiKey')).resolves.toBe('weread-secret');
+  });
+
+  it('returns an empty string when the ref is empty or the secret is missing', async () => {
+    await expect(readStoredSecret()).resolves.toBe('');
+    await expect(readStoredSecret(null)).resolves.toBe('');
+    await expect(readStoredSecret('')).resolves.toBe('');
+    await expect(readStoredSecret('provider:missing:apiKey')).resolves.toBe('');
+  });
+
+  it('deletes stored secrets', async () => {
+    const ref = await saveProviderApiKey('openai', 'openai-secret');
+    await deleteStoredSecret(ref);
+
+    await expect(readStoredSecret(ref)).resolves.toBe('');
+  });
+
+  it('rethrows unexpected keyring read errors', async () => {
+    nextReadError = new Error('Keychain unavailable');
+    await expect(readStoredSecret('provider:anthropic:apiKey')).rejects.toThrow(
+      'Keychain unavailable',
+    );
   });
 });
-
-class FakeAsyncEntry {
-  private readonly account: string;
-
-  constructor(service: string, account: string) {
-    this.account = account;
-    state.entryCalls.push({ service, account });
-  }
-
-  async setPassword(password: string) {
-    state.passwords.set(this.account, password);
-  }
-}
-
-async function loadProviderSecrets(): Promise<ProviderSecretsModule> {
-  return import('./provider-secrets');
-}
