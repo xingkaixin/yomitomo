@@ -81,4 +81,27 @@ describe('landing page rendering', () => {
     expect(jaGuides).toContain('/ja/blog/scenarios/pdf-annotation/');
     expect(jaGuides.some((href) => href?.includes('weread'))).toBe(false);
   });
+
+  it.each(['zh-CN', 'en', 'ja'] as const)(
+    'aligns the %s cover button accessible name with its visible text',
+    async (lang) => {
+      const page = await renderLandingPage(lang);
+      const button = page.querySelector<HTMLButtonElement>('button#openCover');
+
+      expect(button).not.toBeNull();
+      const visibleParts: string[] = [];
+      const walker = page.createTreeWalker(button!, 4);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (text) visibleParts.push(text);
+      }
+      const visibleText = visibleParts.join(' ');
+      const accessibleName = (button!.getAttribute('aria-label') ?? visibleText)
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      expect(visibleText.length).toBeGreaterThan(0);
+      expect(accessibleName.toLowerCase().startsWith(visibleText.toLowerCase())).toBe(true);
+    },
+  );
 });
