@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './styles/fonts.css';
 @import './styles/base.css';
+@import './styles/scrollbars.css';
 @import './styles/shell.css';
 @import './styles/shell/masthead-lock.css';
 @import './styles/shell/island.css';

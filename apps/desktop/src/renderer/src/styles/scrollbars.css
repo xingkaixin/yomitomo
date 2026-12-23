@@ -1,0 +1,536 @@
+/* Shared overlay scrollbar system (Vibe Design Tips 032).
+   Native scrolling stays intact; forced-colors & touch devices fall back to native bars. */
+
+html[data-ym-scrollbars='overlay']
+  :is(
+    .ui-select-scroll-area,
+    .distillation-filter-menu,
+    .provider-model-scroll,
+    .quick-search-results,
+    .annotation-discussion-capsule-list,
+    .settings-side-nav,
+    .reader-chat-session-menu,
+    .reader-agent-menu,
+    .annotation-discussion-mention-menu,
+    .annotation-discussion-ideas-mention-menu,
+    .library-item-collections-list,
+    .library-file-import-results,
+    .library-text-import-confirm,
+    .update-dialog-list,
+    .annotation-discussion-quote p,
+    .annotation-sedimentation-quote p,
+    .reader-chat-context blockquote,
+    .reading-relations-selection,
+    .onboarding-saved,
+    .library-entity-scroll,
+    .distillation-library,
+    .reading-review,
+    .reading-library-question,
+    .reading-library-thought-dialog,
+    .reading-relations-body,
+    .settings-shell-content,
+    .settings-panel,
+    .weread-toc,
+    .weread-note-list,
+    .license-list,
+    .library-collection-picker-list,
+    .library-collection-picker-selection,
+    .provider-editor-dialog,
+    .agent-detail-body,
+    .user-profile-dialog,
+    .onboarding-screen,
+    .reader-surface,
+    .reader-toc,
+    .reader-chat-messages,
+    .pdfium-spike-viewport,
+    .reader-note-body,
+    .annotation-discussion-thread-scroll,
+    .annotation-discussion-ideas,
+    .annotation-discussion-idea-list,
+    .annotation-sedimentation-organize-body,
+    .annotation-sedimentation-review-list,
+    .annotation-sedimentation-draft-preview-text,
+    .annotation-sedimentation-draft-document,
+    [data-ym-scrollbar]
+  ) {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+
+html[data-ym-scrollbars='overlay']
+  :is(
+    .ui-select-scroll-area,
+    .distillation-filter-menu,
+    .provider-model-scroll,
+    .quick-search-results,
+    .annotation-discussion-capsule-list,
+    .settings-side-nav,
+    .reader-chat-session-menu,
+    .reader-agent-menu,
+    .annotation-discussion-mention-menu,
+    .annotation-discussion-ideas-mention-menu,
+    .library-item-collections-list,
+    .library-file-import-results,
+    .library-text-import-confirm,
+    .update-dialog-list,
+    .annotation-discussion-quote p,
+    .annotation-sedimentation-quote p,
+    .reader-chat-context blockquote,
+    .reading-relations-selection,
+    .onboarding-saved,
+    .library-entity-scroll,
+    .distillation-library,
+    .reading-review,
+    .reading-library-question,
+    .reading-library-thought-dialog,
+    .reading-relations-body,
+    .settings-shell-content,
+    .settings-panel,
+    .weread-toc,
+    .weread-note-list,
+    .license-list,
+    .library-collection-picker-list,
+    .library-collection-picker-selection,
+    .provider-editor-dialog,
+    .agent-detail-body,
+    .user-profile-dialog,
+    .onboarding-screen,
+    .reader-surface,
+    .reader-toc,
+    .reader-chat-messages,
+    .pdfium-spike-viewport,
+    .reader-note-body,
+    .annotation-discussion-thread-scroll,
+    .annotation-discussion-ideas,
+    .annotation-discussion-idea-list,
+    .annotation-sedimentation-organize-body,
+    .annotation-sedimentation-review-list,
+    .annotation-sedimentation-draft-preview-text,
+    .annotation-sedimentation-draft-document,
+    [data-ym-scrollbar]
+  )::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dedicated 10px channel for compact menus so the thumb never overlaps hover/selected highlights. */
+html[data-ym-scrollbars='overlay']
+  :is(
+    .ui-select-scroll-area,
+    .distillation-filter-menu,
+    .reader-chat-session-menu,
+    .reader-agent-menu,
+    .annotation-discussion-mention-menu,
+    .annotation-discussion-ideas-mention-menu,
+    .library-item-collections-list,
+    .annotation-discussion-capsule-list
+  ) {
+  padding-inline-end: 14px;
+}
+
+.ym-overlay-scrollbar-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ym-overlay-vbar {
+  position: fixed;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.ym-overlay-vtrack {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  width: 8px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 150ms ease;
+}
+
+.ym-overlay-vbar.is-menu .ym-overlay-vtrack {
+  right: 2px;
+  width: 6px;
+}
+
+.ym-overlay-vbar:hover .ym-overlay-vtrack,
+.ym-overlay-vbar.is-dragging .ym-overlay-vtrack {
+  background: var(--app-scrollbar-track-hover);
+}
+
+.ym-overlay-vthumb {
+  position: absolute;
+  top: 0;
+  right: 5px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--app-scrollbar-thumb);
+  opacity: 1;
+  cursor: grab;
+  will-change: transform;
+  transition:
+    width 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    opacity 220ms ease;
+}
+
+.ym-overlay-vbar.is-menu .ym-overlay-vthumb {
+  right: 3px;
+  width: 4px;
+}
+
+html[data-ym-scrollbar-mode='scrolling'] .ym-overlay-vthumb {
+  background: var(--app-scrollbar-thumb-scrolling);
+  opacity: 0;
+}
+
+html[data-ym-scrollbar-mode='scrolling'] .ym-overlay-vbar.is-scrolling .ym-overlay-vthumb,
+html[data-ym-scrollbar-mode='scrolling'] .ym-overlay-vbar:hover .ym-overlay-vthumb,
+html[data-ym-scrollbar-mode='scrolling'] .ym-overlay-vbar.is-dragging .ym-overlay-vthumb {
+  opacity: 1;
+}
+
+.ym-overlay-vbar:hover .ym-overlay-vthumb,
+.ym-overlay-vbar.is-dragging .ym-overlay-vthumb {
+  width: 8px;
+  right: 4px;
+  background: var(--app-scrollbar-thumb-hover);
+}
+
+.ym-overlay-vbar.is-menu:hover .ym-overlay-vthumb,
+.ym-overlay-vbar.is-menu.is-dragging .ym-overlay-vthumb {
+  width: 6px;
+  right: 2px;
+}
+
+.ym-overlay-vbar.is-dragging .ym-overlay-vthumb {
+  background: var(--app-scrollbar-thumb-drag);
+  cursor: grabbing;
+}
+
+/* Subtle horizontal scrollbar for code blocks and heatmaps */
+.reader-article pre,
+.reader-markdown pre,
+.reader-chat-markdown pre,
+.annotation-discussion-markdown pre,
+.activity-heatmap {
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-scrollbar-thumb) transparent;
+}
+
+/* Sticky horizontal table scrollbar + overflow edge fades (Desktop & Reader) */
+.ym-table-wrap {
+  position: relative;
+  margin: 1em 0;
+}
+
+.ym-table-frame {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ym-table-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.ym-table-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ym-table-scroll > table {
+  display: table;
+  margin: 0;
+}
+
+.ym-x-fade-left,
+.ym-x-fade-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.ym-x-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--reader-paper, hsl(var(--card))), transparent);
+}
+
+.ym-x-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--reader-paper, hsl(var(--card))), transparent);
+}
+
+.ym-table-frame.can-scroll-left .ym-x-fade-left,
+.ym-table-frame.can-scroll-right .ym-x-fade-right {
+  opacity: 1;
+}
+
+.ym-hbar-slot {
+  position: relative;
+  height: 16px;
+  margin-top: 2px;
+  padding: 0 4px;
+  pointer-events: none;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+}
+
+.ym-hbar {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.ym-htrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  height: 8px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 150ms ease;
+}
+
+.ym-hbar:hover .ym-htrack,
+.ym-hbar.is-dragging .ym-htrack {
+  background: var(--app-reader-scrollbar-track-hover, var(--app-scrollbar-track-hover));
+}
+
+.ym-hthumb {
+  position: absolute;
+  bottom: 5px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--app-reader-scrollbar-thumb, var(--app-scrollbar-thumb));
+  cursor: grab;
+  transition:
+    height 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.ym-hbar.is-floating .ym-hthumb {
+  background: var(--app-reader-scrollbar-sticky-solid, var(--app-scrollbar-sticky-solid));
+  box-shadow: 0 0 0 2px var(--app-reader-scrollbar-sticky-ring, var(--app-scrollbar-sticky-ring));
+  height: 5px;
+  bottom: 4px;
+}
+
+.ym-hbar:hover .ym-hthumb,
+.ym-hbar.is-dragging .ym-hthumb {
+  height: 8px;
+  bottom: 3px;
+  background: var(--app-reader-scrollbar-thumb-hover, var(--app-scrollbar-thumb-hover));
+  box-shadow: none;
+}
+
+.ym-hbar.is-dragging .ym-hthumb {
+  background: var(--app-reader-scrollbar-thumb-drag, var(--app-scrollbar-thumb-drag));
+  cursor: grabbing;
+}
+
+/* Search result markers on vertical scrollbar track */
+.ym-search-track {
+  position: absolute;
+  top: 48px;
+  right: 2px;
+  bottom: 42px;
+  width: 22px;
+  z-index: 125;
+  pointer-events: none;
+}
+
+.ym-search-tick {
+  position: absolute;
+  right: 4px;
+  width: 8px;
+  height: 4px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--app-reader-accent-strong-a32, var(--app-brand-a24));
+  transform: translateY(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
+}
+
+.ym-search-tick.is-current {
+  width: 11px;
+  background: var(--app-reader-accent-strong, var(--app-interactive-link));
+}
+
+.ym-search-tick:hover {
+  width: 14px;
+  background: var(--app-reader-accent-strong, var(--app-interactive-link));
+}
+
+.ym-track-preview {
+  position: absolute;
+  right: 26px;
+  width: min(260px, 60vw);
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--app-edge);
+  background: var(--app-raised);
+  box-shadow: var(--app-float-shadow);
+  color: hsl(var(--foreground));
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  z-index: 130;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%) translateX(4px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ym-track-preview.is-open {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.ym-track-preview mark {
+  background: var(--app-interactive-selected-bg);
+  color: var(--app-interactive-selected-fg);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+.ym-track-preview-badge {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--app-interactive-badge-bg);
+  color: var(--app-interactive-badge-fg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ym-track-preview-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.ym-track-preview-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Conversation turn dock ticks */
+.ym-turn-rail-host {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+}
+
+.ym-turn-rail {
+  position: absolute;
+  top: 10px;
+  right: 2px;
+  bottom: 10px;
+  width: 26px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  align-items: flex-end;
+  padding-right: 12px;
+  pointer-events: auto;
+}
+
+.ym-turn-tick {
+  height: 3px;
+  width: 8px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground));
+  opacity: 0;
+  cursor: pointer;
+  transform-origin: right center;
+  transition:
+    opacity 180ms ease,
+    width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
+}
+
+.ym-turn-rail:hover .ym-turn-tick,
+.ym-turn-rail.is-revealed .ym-turn-tick {
+  opacity: 0.42;
+}
+
+.ym-turn-tick.is-active {
+  width: 12px;
+  background: hsl(var(--foreground));
+}
+
+.ym-turn-rail:hover .ym-turn-tick.is-active,
+.ym-turn-rail.is-revealed .ym-turn-tick.is-active {
+  opacity: 0.88;
+}
+
+.ym-turn-tick:hover {
+  opacity: 1 !important;
+  background: var(--app-interactive-link);
+}
+
+@media (pointer: coarse) and (hover: none) {
+  .ym-search-track,
+  .ym-turn-rail {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ym-overlay-scrollbar-layer,
+  .ym-hbar-slot,
+  .ym-search-track,
+  .ym-turn-rail {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ym-overlay-vtrack,
+  .ym-overlay-vthumb,
+  .ym-htrack,
+  .ym-hthumb,
+  .ym-x-fade-left,
+  .ym-x-fade-right,
+  .ym-search-tick,
+  .ym-track-preview,
+  .ym-turn-tick {
+    transition-duration: 0ms;
+  }
+}
