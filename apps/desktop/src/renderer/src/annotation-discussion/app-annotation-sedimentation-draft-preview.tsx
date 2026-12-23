@@ -7,6 +7,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import type { Ref } from 'react';
 import i18next from 'i18next';
+import { renderLocalizedCount, SlideNumber } from '@yomitomo/reader-ui/animated-number';
 import { renderSafeMarkdown } from '@yomitomo/core/safe-markdown';
 import { AssistantReferenceText } from '../shell/app-assistant-references';
 import {
@@ -63,7 +64,14 @@ export function DraftChangePreviewLayer({
         aria-label={i18next.t('sedimentation.changeNavigation')}
       >
         <span role="status">
-          {i18next.t('sedimentation.pendingChanges', { count: pendingCount })}
+          {renderLocalizedCount(
+            i18next.t('sedimentation.pendingChanges', { count: pendingCount }),
+            pendingCount,
+            () => (
+              <SlideNumber value={pendingCount} />
+            ),
+            i18next.language,
+          )}
         </span>
         <div>
           <button

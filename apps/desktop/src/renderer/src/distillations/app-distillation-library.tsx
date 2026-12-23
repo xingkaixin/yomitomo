@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistillationMarkdown } from '@yomitomo/core';
 import { ReadingEvidenceCard } from '@yomitomo/reader-ui/reading-evidence-card';
+import { CountUpNumber } from '@yomitomo/reader-ui/animated-number';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import type { Collection } from '@yomitomo/shared';
 import type { DistillationLibraryListInput } from '../../../ipc-contract';
@@ -147,7 +148,11 @@ export function DistillationLibrary({
           </div>
           {result?.unfilteredCount ? (
             <p className="distillation-library-total">
-              <span className="distillation-library-total-number">{result.totalCount}</span>
+              <CountUpNumber
+                className="distillation-library-total-number"
+                smoothWidth
+                value={result.totalCount}
+              />
               <span className="distillation-library-total-label">
                 {t('distillationLibrary.totalLabel')}
               </span>

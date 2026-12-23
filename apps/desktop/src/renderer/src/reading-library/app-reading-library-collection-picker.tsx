@@ -12,6 +12,7 @@ import {
   ReaderTooltip,
   ReaderTooltipProvider,
 } from '@yomitomo/reader-ui/reader-component-primitives';
+import { renderLocalizedCount, SlideNumber } from '@yomitomo/reader-ui/animated-number';
 import type { Collection, ContentRef } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../components/ui/input';
@@ -283,7 +284,7 @@ function CollectionPickerDialogContent({
                       >
                         <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
                       </button>
-                      <span>{`${page} / ${pageCount}`}</span>
+                      <span className="tabular-nums">{`${page} / ${pageCount}`}</span>
                       <button
                         type="button"
                         aria-label={t('library.pagination.next')}
@@ -303,7 +304,15 @@ function CollectionPickerDialogContent({
                       : 'library-collection-picker-selection'
                   }
                 >
-                  <h3>{t('library.collection.pendingMembers', { count: selectedItems.length })}</h3>
+                  <h3 className="tabular-nums">
+                    {renderLocalizedCount(
+                      t('library.collection.pendingMembers', { count: selectedItems.length }),
+                      selectedItems.length,
+                      () => (
+                        <SlideNumber value={selectedItems.length} />
+                      ),
+                    )}
+                  </h3>
                   {selectedItems.length > 0 ? (
                     <div className="library-collection-picker-selected-grid">
                       {selectedItems.map((item) => {
@@ -356,6 +365,7 @@ function CollectionPickerDialogContent({
                 </Button>
                 <Button
                   type="button"
+                  className="tabular-nums"
                   disabled={submitting || selectedItems.length === 0}
                   onClick={confirm}
                 >
