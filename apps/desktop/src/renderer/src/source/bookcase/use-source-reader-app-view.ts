@@ -9,6 +9,7 @@ type SourceReaderApp = ReturnType<typeof useSourceReaderApp>;
 type UseSourceReaderAppViewInput = Omit<SourceReaderAppSurface, 'annotations'> & {
   annotations: SourceReaderAppSurface['annotations'];
   app: SourceReaderApp;
+  showSearchTrackMarkers?: boolean;
 };
 
 type SearchReveal = () => ReturnType<SourceReaderAdapter['search']['revealSearchMatch']>;
@@ -18,6 +19,7 @@ export function useSourceReaderAppView({
   annotations,
   app,
   article,
+  showSearchTrackMarkers = true,
   toolbar,
   userProfile,
   ...surface
@@ -50,7 +52,10 @@ export function useSourceReaderAppView({
         adapter,
         annotations: { ...annotations, searchBoxes },
         article,
-        toolbar: { ...toolbar, search: searchNavigation.search },
+        toolbar: {
+          ...toolbar,
+          search: { ...searchNavigation.search, showTrackMarkers: showSearchTrackMarkers },
+        },
         userProfile,
       },
       adapter.onAnnotationLayoutChange,

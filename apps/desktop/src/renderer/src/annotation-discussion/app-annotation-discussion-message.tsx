@@ -95,6 +95,7 @@ export function DiscussionMessage({
   return (
     <article
       className={className}
+      data-turn-id={isUser ? message.id : undefined}
       style={streaming ? wordRevealAccent(author.color) : undefined}
       onAnimationEnd={(event) => {
         if (!leaving || event.target !== event.currentTarget) return;

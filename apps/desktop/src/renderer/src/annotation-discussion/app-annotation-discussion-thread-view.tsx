@@ -20,6 +20,10 @@ import {
   SubmitShortcutTooltipContent,
 } from '@yomitomo/reader-ui/reader-component-primitives';
 import { getShortcutModifier } from '@yomitomo/reader-ui/reader-shortcuts';
+import {
+  ConversationTurnRail,
+  type ConversationTurnMarker,
+} from '@yomitomo/reader-ui/scroll-enhancements';
 import { useCompositionSubmit } from '@yomitomo/reader-ui/use-composition-submit';
 import type { AnnotationMessageLayoutMode } from './app-annotation-layout-control';
 import { openAssistantReferenceFromClick } from '../shell/app-assistant-references';
@@ -242,41 +246,66 @@ export function DiscussionThreadView({
     textareaRef,
   });
 
+  const discussionTurns = useMemo<ConversationTurnMarker[]>(() => {
+    const turns: ConversationTurnMarker[] = [];
+    for (let index = 0; index < threadMessages.length; index += 1) {
+      const message = threadMessages[index];
+      if (!message || message.author.kind !== 'user') continue;
+      const nextReply =
+        threadMessages[index + 1]?.author.kind !== 'user' ? threadMessages[index + 1] : undefined;
+      const hasCode = Boolean(nextReply?.content.includes('```'));
+      turns.push({
+        id: message.id,
+        question: message.content.replace(/\s+/g, ' ').trim().slice(0, 100),
+        answerSnippet: nextReply?.content
+          .replace(/```[\s\S]*?```/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 90),
+        badge: hasCode ? '</>' : undefined,
+      });
+    }
+    return turns;
+  }, [threadMessages]);
+
   return (
     <ReaderTooltipProvider>
       <div className="annotation-discussion-thread-body">
-        <div
-          ref={threadScrollRef}
-          className="annotation-discussion-thread-scroll"
-          onClick={(event) => openAssistantReferenceFromClick(event, articleId)}
-          onScroll={updateScrollBottomVisibility}
-        >
-          <div className={className}>
-            {threadMessages.map((message, index) => (
-              <DiscussionMessage
-                agents={personaAgents}
-                groupPosition={discussionGroupPosition(threadMessages, index)}
-                isDeleting={deletingCommentId === message.id}
-                key={message.id}
-                message={message}
-                showIdentity={layoutMode === 'left' || message.author.kind !== 'user'}
-                userProfile={userProfile}
-                onDelete={index === 0 ? undefined : () => onDelete(message.id)}
-                onEdit={
-                  isEditableUserComment(message, userProfile)
-                    ? (content) => onEdit(message.id, content)
-                    : undefined
-                }
-              />
-            ))}
-          </div>
-          {hasReplies ? null : (
-            <div className="annotation-discussion-reply-empty">
-              <HugeiconsIcon icon={BubbleChatIcon} size={24} />
-              <strong>{t('discussion.threadView.noDiscussionTitle')}</strong>
-              <p>{t('discussion.threadView.noDiscussionDescription')}</p>
+        <div className="ym-turn-rail-host">
+          <div
+            ref={threadScrollRef}
+            className="annotation-discussion-thread-scroll"
+            onClick={(event) => openAssistantReferenceFromClick(event, articleId)}
+            onScroll={updateScrollBottomVisibility}
+          >
+            <div className={className}>
+              {threadMessages.map((message, index) => (
+                <DiscussionMessage
+                  agents={personaAgents}
+                  groupPosition={discussionGroupPosition(threadMessages, index)}
+                  isDeleting={deletingCommentId === message.id}
+                  key={message.id}
+                  message={message}
+                  showIdentity={layoutMode === 'left' || message.author.kind !== 'user'}
+                  userProfile={userProfile}
+                  onDelete={index === 0 ? undefined : () => onDelete(message.id)}
+                  onEdit={
+                    isEditableUserComment(message, userProfile)
+                      ? (content) => onEdit(message.id, content)
+                      : undefined
+                  }
+                />
+              ))}
             </div>
-          )}
+            {hasReplies ? null : (
+              <div className="annotation-discussion-reply-empty">
+                <HugeiconsIcon icon={BubbleChatIcon} size={24} />
+                <strong>{t('discussion.threadView.noDiscussionTitle')}</strong>
+                <p>{t('discussion.threadView.noDiscussionDescription')}</p>
+              </div>
+            )}
+          </div>
+          <ConversationTurnRail scrollContainerRef={threadScrollRef} turns={discussionTurns} />
         </div>
         <footer
           className="annotation-discussion-composer"

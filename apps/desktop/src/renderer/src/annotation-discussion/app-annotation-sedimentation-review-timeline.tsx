@@ -5,7 +5,11 @@ import {
   RotateLeft01Icon,
   ViewIcon,
 } from '@hugeicons/core-free-icons';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import {
+  ConversationTurnRail,
+  type ConversationTurnMarker,
+} from '@yomitomo/reader-ui/scroll-enhancements';
 import type {
   AnnotationDistillationProposal,
   AnnotationDistillationReviewItem,
@@ -52,7 +56,27 @@ export function SedimentationReviewTimeline({
   userProfile: UserProfile;
 }) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLElement | null>(null);
   const messages = reviewTimelineMessages(sessions, agents);
+  const reviewTurns = useMemo<ConversationTurnMarker[]>(() => {
+    const turns: ConversationTurnMarker[] = [];
+    for (let index = 0; index < messages.length; index += 1) {
+      const entry = messages[index];
+      if (!entry || entry.message.author.kind !== 'user') continue;
+      const nextReply =
+        messages[index + 1]?.message.author.kind !== 'user'
+          ? messages[index + 1]?.message
+          : undefined;
+      const proposalCount = nextReply?.proposals?.length ?? 0;
+      turns.push({
+        id: entry.key,
+        question: entry.message.content.replace(/\s+/g, ' ').trim().slice(0, 100),
+        answerSnippet: nextReply?.content.replace(/\s+/g, ' ').trim().slice(0, 90),
+        badge: proposalCount > 0 ? `${t('sedimentation.proposals')} · ${proposalCount}` : undefined,
+      });
+    }
+    return turns;
+  }, [messages]);
   const scrollSignal = messages
     .map(
       (item) =>
@@ -73,30 +97,34 @@ export function SedimentationReviewTimeline({
   }
 
   return (
-    <section
-      className={[
-        'annotation-sedimentation-review-list',
-        'annotation-discussion-messages',
-        'is-left-aligned',
-      ].join(' ')}
-      aria-label={t('sedimentation.reviewSessions')}
-    >
-      {messages.map((message) => (
-        <ReviewTimelineMessage
-          item={message}
-          key={message.key}
-          agents={agents}
-          userProfile={userProfile}
-          onProposalAnchorEnter={onProposalAnchorEnter}
-          onProposalAnchorLeave={onProposalAnchorLeave}
-          onProposalIgnore={onProposalIgnore}
-          onProposalPreview={onProposalPreview}
-          onProposalRestore={onProposalRestore}
-          pendingProposalIds={pendingProposalIds}
-        />
-      ))}
-      <span hidden key={scrollSignal} ref={scrollListToEnd} />
-    </section>
+    <div className="ym-turn-rail-host">
+      <section
+        ref={listRef}
+        className={[
+          'annotation-sedimentation-review-list',
+          'annotation-discussion-messages',
+          'is-left-aligned',
+        ].join(' ')}
+        aria-label={t('sedimentation.reviewSessions')}
+      >
+        {messages.map((message) => (
+          <ReviewTimelineMessage
+            item={message}
+            key={message.key}
+            agents={agents}
+            userProfile={userProfile}
+            onProposalAnchorEnter={onProposalAnchorEnter}
+            onProposalAnchorLeave={onProposalAnchorLeave}
+            onProposalIgnore={onProposalIgnore}
+            onProposalPreview={onProposalPreview}
+            onProposalRestore={onProposalRestore}
+            pendingProposalIds={pendingProposalIds}
+          />
+        ))}
+        <span hidden key={scrollSignal} ref={scrollListToEnd} />
+      </section>
+      <ConversationTurnRail scrollContainerRef={listRef} turns={reviewTurns} />
+    </div>
   );
 }
 
@@ -160,7 +188,7 @@ function ReviewTimelineMessage({
   );
 
   return (
-    <article className={className}>
+    <article className={className} data-turn-id={isUser ? item.key : undefined}>
       <AvatarBadge avatar={avatar} fallback={fallback} />
       <div className="annotation-discussion-message-bubble">
         <header>

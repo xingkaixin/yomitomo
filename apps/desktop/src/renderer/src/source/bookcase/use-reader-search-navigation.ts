@@ -25,6 +25,7 @@ type ReaderSearchState = {
 
 type ReaderSearchEvent =
   | { type: 'matchNavigated'; direction: 'previous' | 'next'; total: number }
+  | { type: 'matchSelected'; index: number; total: number }
   | { type: 'queryChanged'; query: string }
   | { type: 'queryMatched'; query: string; scopeKey: string | undefined }
   | { type: 'scopeChanged'; scopeKey: string | undefined }
@@ -52,6 +53,10 @@ function readerSearchReducer(state: ReaderSearchState, event: ReaderSearchEvent)
         activeMatchIndex:
           event.direction === 'next' ? (index + 1) % total : (index - 1 + total) % total,
       };
+    }
+    case 'matchSelected': {
+      const clamped = Math.min(Math.max(0, event.index), Math.max(0, event.total - 1));
+      return state.activeMatchIndex === clamped ? state : { ...state, activeMatchIndex: clamped };
     }
     case 'queryChanged': {
       const next = { ...state, query: event.query };
@@ -143,6 +148,15 @@ export function useReaderSearchNavigation(
     [matches.length],
   );
 
+  const selectSearchMatch = useCallback(
+    (index: number) => {
+      const total = matches.length;
+      if (total === 0) return;
+      dispatch({ type: 'matchSelected', index, total });
+    },
+    [matches.length],
+  );
+
   const search = useMemo(
     () => ({
       activeMatchIndex,
@@ -151,11 +165,13 @@ export function useReaderSearchNavigation(
       open,
       preparing,
       query,
+      textLength: text.length,
       onClose: closeSearch,
       onNextMatch: () => navigateSearchMatch('next'),
       onOpen: openSearch,
       onPreviousMatch: () => navigateSearchMatch('previous'),
       onQueryChange: setQuery,
+      onSelectMatch: selectSearchMatch,
     }),
     [
       activeMatchIndex,
@@ -167,7 +183,9 @@ export function useReaderSearchNavigation(
       openSearch,
       preparing,
       query,
+      selectSearchMatch,
       setQuery,
+      text.length,
     ],
   );
 
