@@ -301,7 +301,12 @@ const books: [string, string, number, string, string][][] = [
         <div class="libfoot">
           <span aria-live="polite">
             <span id="amount">
-              {sources[0].name}　·　{books[0].length}
+              <span id="amount-source">{sources[0].name}</span>　·　
+              <span class="libfoot-count-slot">
+                <span id="amount-count" class="libfoot-count">
+                  {books[0].length}
+                </span>
+              </span>
             </span>
             {t(' 项', '', ' 件')}
           </span>
@@ -338,6 +343,9 @@ const books: [string, string, number, string, string][][] = [
   const peek = document.getElementById('peek')!;
   const back = document.getElementById('closebook')!;
   let category = 0;
+  let lastCount = books.length
+    ? Number(document.getElementById('amount-count')?.textContent || 0)
+    : 0;
   let selected: HTMLButtonElement | undefined;
   function closeBook(playSound = false) {
     if (playSound && !peek.hidden) playLandingSound('web.book_close');
@@ -378,8 +386,20 @@ const books: [string, string, number, string, string][][] = [
       if (!book.hidden) count++;
     });
     catalog.querySelector('p')!.hidden = count > 0;
-    document.getElementById('amount')!.textContent =
-      sources[category].textContent + '　·　' + count;
+    const sourceEl = document.getElementById('amount-source');
+    const countEl = document.getElementById('amount-count');
+    if (sourceEl) sourceEl.textContent = sources[category].textContent;
+    if (countEl) {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const delta = count - lastCount;
+      countEl.textContent = String(count);
+      countEl.classList.remove('is-up', 'is-down');
+      if (!reduced && delta !== 0) {
+        void countEl.offsetWidth;
+        countEl.classList.add(delta > 0 ? 'is-up' : 'is-down');
+      }
+    }
+    lastCount = count;
   }
   view.addEventListener('click', () => {
     view.setAttribute('aria-pressed', String(catalog.classList.toggle('list')));

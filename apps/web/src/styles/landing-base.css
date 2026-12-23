@@ -10,6 +10,10 @@
   --out: cubic-bezier(0.22, 1, 0.36, 1);
   --paper: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
   --glass: #fffefaed;
+  --sb-thumb: #11274338;
+  --sb-thumb-hover: #11274361;
+  --sb-solid: #b7c2d0;
+  --sb-track-hover: #1127430f;
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -21,6 +25,10 @@
   --muted: #bac8dc;
   --link: #ffab89;
   --glass: #101929ee;
+  --sb-thumb: #eef3ff42;
+  --sb-thumb-hover: #eef3ff6e;
+  --sb-solid: #475d7a;
+  --sb-track-hover: #eef3ff12;
   color-scheme: dark;
 }
 * {
@@ -230,6 +238,9 @@ h3 {
   width: 168px;
   max-height: calc(100svh - 86px);
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
   padding: 8px;
   background: var(--card);
   border-radius: 16px;
