@@ -24,20 +24,22 @@ const index = pages.map((page) =>
     <Icon name="search" />
     <input id="search" type="search" placeholder={search} aria-label={search} />
   </label>
-  <div id="doclinks">
-    {pages.map((page) => (
-      <a
-        href={page.href}
-        class:list={[page.isCurrent && 'current']}
-        aria-current={page.isCurrent ? 'page' : undefined}
-      >
-        <span>
-          {page.href.endsWith('/weread-api-key/')
-            ? t('微信读书 API Key', 'WeRead API key', 'WeRead API キー')
-            : page.label}
-        </span>
-      </a>
-    ))}
+  <div class="doclinks-wrap">
+    <div id="doclinks">
+      {pages.map((page) => (
+        <a
+          href={page.href}
+          class:list={[page.isCurrent && 'current']}
+          aria-current={page.isCurrent ? 'page' : undefined}
+        >
+          <span>
+            {page.href.endsWith('/weread-api-key/')
+              ? t('微信读书 API Key', 'WeRead API key', 'WeRead API キー')
+              : page.label}
+          </span>
+        </a>
+      ))}
+    </div>
   </div>
   <small id="empty" hidden>
     {t('没有匹配的文档', 'No matching documents', '該当するガイドがありません')}

@@ -79,11 +79,14 @@ export type ReaderSearchToolbarState = {
   open: boolean;
   preparing?: boolean;
   query: string;
+  showTrackMarkers?: boolean;
+  textLength?: number;
   onClose: () => void;
   onNextMatch: () => void;
   onOpen: () => void;
   onPreviousMatch: () => void;
   onQueryChange: (query: string) => void;
+  onSelectMatch?: (index: number) => void;
 };
 
 export type ReaderArticleModel = {

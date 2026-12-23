@@ -7,7 +7,8 @@ import {
   PaintBoardIcon,
 } from '@hugeicons/core-free-icons';
 import type React from 'react';
-import { useId, useReducer } from 'react';
+import { useId, useReducer, useRef } from 'react';
+import { SlideNumber } from '../components/ui/animated-number';
 import {
   readerBackgroundOptions,
   readerBackgroundTone,
@@ -235,14 +236,18 @@ export function ReaderToolbarSliderPopover({
   onChange: (value: number) => void;
 }) {
   const [open, dispatch] = useReducer(sliderPopoverReducer, false);
+  const draggingRef = useRef(false);
   const popoverId = useId();
   const percent = ((value - min) / Math.max(1, max - min)) * 100;
-  const formattedValue = `${Math.round(value)}${unit}`;
+  const roundedValue = Math.round(value);
 
   return (
     <Popover
       open={open}
-      onOpenChange={(nextOpen) => dispatch({ type: 'openChanged', open: nextOpen })}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) draggingRef.current = false;
+        dispatch({ type: 'openChanged', open: nextOpen });
+      }}
     >
       <ReaderTooltip content={label} side="bottom">
         <PopoverTrigger asChild>
@@ -263,7 +268,10 @@ export function ReaderToolbarSliderPopover({
             aria-label={`减少${label}`}
             className="reader-toolbar-popover-step"
             type="button"
-            onClick={() => onChange(Math.max(min, value - step))}
+            onClick={() => {
+              draggingRef.current = false;
+              onChange(Math.max(min, value - step));
+            }}
           >
             <HugeiconsIcon icon={MinusSignIcon} size={16} />
           </button>
@@ -276,17 +284,35 @@ export function ReaderToolbarSliderPopover({
             style={{ '--reader-toolbar-slider-percent': `${percent}%` } as React.CSSProperties}
             type="range"
             value={value}
-            onChange={(event) => onChange(Number(event.currentTarget.value))}
+            onPointerDown={() => {
+              draggingRef.current = true;
+            }}
+            onPointerUp={() => {
+              draggingRef.current = false;
+            }}
+            onBlur={() => {
+              draggingRef.current = false;
+            }}
+            onChange={(event) => {
+              draggingRef.current = true;
+              onChange(Number(event.currentTarget.value));
+            }}
           />
           <button
             aria-label={`增加${label}`}
             className="reader-toolbar-popover-step"
             type="button"
-            onClick={() => onChange(Math.min(max, value + step))}
+            onClick={() => {
+              draggingRef.current = false;
+              onChange(Math.min(max, value + step));
+            }}
           >
             <HugeiconsIcon icon={Add01Icon} size={16} />
           </button>
-          <strong>{formattedValue}</strong>
+          <strong>
+            <SlideNumber instant={draggingRef.current} value={roundedValue} />
+            {unit}
+          </strong>
         </div>
         {footer}
       </PopoverContent>

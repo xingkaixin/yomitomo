@@ -11,6 +11,7 @@ import type { AppSettingsPatch, DesktopStore } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
 import { HotkeysProvider, useHotkey } from '@tanstack/react-hotkeys';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
+import { installOverlayScrollbars } from '@yomitomo/reader-ui/overlay-scrollbars';
 
 import {
   Dialog,
@@ -581,6 +582,10 @@ function createMainWindow() {
 }
 
 function mountRoot() {
+  const overlayScrollbars = installOverlayScrollbars();
+  import.meta.hot?.dispose(() => {
+    overlayScrollbars.dispose();
+  });
   const rendererWindowKind = new URLSearchParams(window.location.search).get('window');
   const rootApp =
     rendererWindowKind === 'annotation-discussion' ? (

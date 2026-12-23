@@ -519,6 +519,24 @@ export const chatAgentStyles = `.reader-chat-fab {
   margin:0 0 .65em;
   white-space:normal
 }
+.reader-chat-markdown pre {
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:8px 10px;
+  border-radius:10px;
+  background:var(--app-reader-code-bg);
+  color:var(--app-reader-code-fg);
+  font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-size:12px;
+  line-height:1.5;
+  white-space:pre
+}
+.reader-chat-markdown pre code {
+  white-space:pre;
+  word-break:normal;
+  overflow-wrap:normal
+}
 .reader-chat-markdown a {
   color:inherit;
   cursor:pointer;

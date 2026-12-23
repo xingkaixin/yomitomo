@@ -503,6 +503,7 @@ function EbookReader({
 
   const { viewProps: readerAppViewProps } = useSourceReaderAppView({
     app: sourceReaderApp,
+    showSearchTrackMarkers: false,
     adapter: {
       lifecycle: {
         onClearSelection: clearFoliateSelection,

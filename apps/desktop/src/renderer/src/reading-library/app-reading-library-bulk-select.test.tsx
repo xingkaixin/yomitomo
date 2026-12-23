@@ -249,6 +249,11 @@ function renderLibraryHome(options: {
   };
 }
 
+function expectSelectedCount(count: number) {
+  const toolbar = screen.getByRole('toolbar', { name: 'Bulk actions' });
+  expect(toolbar.querySelector('.library-bulk-bar-count')?.textContent).toBe(`${count} selected`);
+}
+
 describe('LibraryHome multi-select and bulk actions', () => {
   beforeAll(async () => {
     if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -305,7 +310,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
     fireEvent.click(articleCheckbox);
     expect(mocks.onOpenArticle).not.toHaveBeenCalled();
     expect(screen.getByRole('toolbar', { name: 'Bulk actions' })).toBeTruthy();
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    expectSelectedCount(1);
     expect(screen.queryByRole('button', { name: /More actions/i })).toBeNull();
 
     // Clicking a dimmed collection card in select mode does not open the collection.
@@ -315,7 +320,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
     // Clicking another card body in select mode toggles selection instead of opening the reader.
     fireEvent.click(screen.getByRole('heading', { name: 'WeRead Book One' }));
     expect(mocks.onOpenWeReadBook).not.toHaveBeenCalled();
-    expect(screen.getByText('2 selected')).toBeTruthy();
+    expectSelectedCount(2);
 
     // Pressing Escape exits select mode cleanly.
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -324,7 +329,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
     // Re-entering via toolbar Select toggle and exiting via Cancel button.
     fireEvent.click(screen.getByRole('button', { name: 'Select' }));
     fireEvent.click(screen.getByRole('heading', { name: 'Article One' }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    expectSelectedCount(1);
     fireEvent.click(screen.getByRole('toolbar').querySelector('.is-cancel')!);
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
   });
@@ -340,10 +345,10 @@ describe('LibraryHome multi-select and bulk actions', () => {
     const { mocks } = renderLibraryHome({ entities, collections: [col] });
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select “Article One”' }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    expectSelectedCount(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Select all on page' }));
-    expect(screen.getByText('3 selected')).toBeTruthy();
+    expectSelectedCount(3);
 
     fireEvent.click(screen.getByRole('button', { name: 'Deselect all' }));
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
@@ -537,13 +542,13 @@ describe('LibraryHome multi-select and bulk actions', () => {
     const { rerenderWithQuery } = renderLibraryHome({ entities, collections: [col] });
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select “Article One”' }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    expectSelectedCount(1);
 
     rerenderWithQuery({ searchQuery: 'article' });
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select “Article One”' }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
+    expectSelectedCount(1);
 
     rerenderWithQuery({ scope: { kind: 'collection', collectionId: 'col_1' } });
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();

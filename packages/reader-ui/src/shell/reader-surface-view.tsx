@@ -22,10 +22,12 @@ import type {
   ReaderAnnotationModel,
   ReaderAppViewActions,
   ReaderArticleModel,
+  ReaderSearchToolbarState,
   ReaderSelectionModel,
   ReaderSettingsModel,
   ReaderUiLabels,
 } from './reader-app-view-types';
+import { enhanceArticleTables, ReaderSearchTrackMarkers } from '../scrollbars/scroll-enhancements';
 import { defaultReaderUiLabels } from './reader-app-view-types';
 import { createReaderTimeFormatter } from '../reader-date-utils';
 
@@ -107,6 +109,7 @@ export type ReaderSurfaceViewProps = {
   chatAvailable: boolean;
   labels?: ReaderSurfaceViewLabels;
   refs: ReaderSurfaceRefs;
+  search?: ReaderSearchToolbarState;
   selection: ReaderSelectionModel;
   settings: ReaderSettingsModel;
   userProfile: UserProfile;
@@ -370,6 +373,7 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
   chatAvailable,
   labels = defaultReaderUiLabels,
   refs: { articleRef, canvasRef, notesRef, selectionMenuRef, surfaceRef },
+  search,
   selection: { composer, highlightChoice, selectionAction },
   settings: { readerSettings, messageSendShortcut, selectionActionShortcuts, shortcutModifier },
   userProfile,
@@ -505,11 +509,29 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
           '--reader-note-width': `${annotationRailLayout.railWidth}px`,
         };
 
+  const attachArticle = React.useCallback(
+    (element: HTMLElement | null) => {
+      articleRef.current = element;
+      if (!element || articleContent !== undefined || !surfaceRef.current) return;
+      return enhanceArticleTables(element, surfaceRef.current);
+    },
+    [articleContent, articleRef, extracted.content, surfaceRef],
+  );
+
+  const showSearchTrack = Boolean(
+    search?.open &&
+    !search.preparing &&
+    search.showTrackMarkers !== false &&
+    search.onSelectMatch &&
+    search.textLength &&
+    search.matches.length > 0,
+  );
+
   return (
     <div className="reader-surface-frame" ref={layoutChangeRef}>
       <section className="reader-surface" ref={surfaceRef} onMouseUp={selectionActions.onMouseUp}>
         <div className="reader-canvas" ref={canvasRef} tabIndex={-1}>
-          <article className="reader-article" ref={articleRef}>
+          <article className="reader-article" ref={attachArticle}>
             <ReaderArticleBody articleContent={articleContent} contentHtml={extracted.content} />
           </article>
           <div className="reader-highlight-layer">
@@ -667,6 +689,15 @@ export const ReaderSurfaceView = React.memo(function ReaderSurfaceView({
           />
         </div>
       </section>
+      {showSearchTrack && search?.onSelectMatch && search.textLength ? (
+        <ReaderSearchTrackMarkers
+          activeMatchIndex={search.activeMatchIndex}
+          matches={search.matches}
+          query={search.query}
+          textLength={search.textLength}
+          onSelectMatch={search.onSelectMatch}
+        />
+      ) : null}
       <ReaderEdgeBlur position="top" />
       <ReaderEdgeBlur position="bottom" />
     </div>

@@ -67,4 +67,19 @@ describe('focus ring theme token contract', () => {
       ).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it('emits desktop and reader scrollbar tokens for both light and dark themes', () => {
+    for (const theme of [lightTheme, darkTheme]) {
+      const appVars = themeToCssVariables(theme);
+      expect(appVars['--app-scrollbar-thumb']).toBe(theme.scrollbar.thumb);
+      expect(appVars['--app-scrollbar-sticky-solid']).toBe(theme.scrollbar.stickySolid);
+      expect(appVars['--app-scrollbar-sticky-ring']).toBe(theme.scrollbar.stickyRing);
+
+      const readerVars = readerThemeToCssVariables(theme.reader);
+      expect(readerVars['--app-reader-scrollbar-thumb']).toBe(theme.reader.scrollbar.thumb);
+      expect(readerVars['--app-reader-scrollbar-sticky-solid']).toBe(
+        theme.reader.scrollbar.stickySolid,
+      );
+    }
+  });
 });

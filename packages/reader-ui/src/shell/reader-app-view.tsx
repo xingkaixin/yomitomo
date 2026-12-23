@@ -307,6 +307,7 @@ export function ReaderAppView({
             chatAvailable={Boolean(chat)}
             labels={labels}
             refs={surfaceRefs}
+            search={toolbar?.search}
             selection={selection}
             settings={settings}
             userProfile={userProfile}

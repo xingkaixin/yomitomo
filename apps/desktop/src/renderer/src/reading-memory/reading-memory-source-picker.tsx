@@ -8,6 +8,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { ARTICLE_SOURCE_TYPES, type ContentRef } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
+import { renderLocalizedCount, SlideNumber } from '@yomitomo/reader-ui/animated-number';
 import {
   libraryCatalogItemRef,
   readingLibrarySourceLimit,
@@ -198,8 +199,16 @@ export function ReadingMemorySourcePicker({
                   count: selection.size,
                 })}
               >
-                <h3 className="m-0 text-sm font-semibold" aria-live="polite">
-                  {t('readingMemory.library.sourcePicker.selectedCount', { count: selection.size })}
+                <h3 className="m-0 text-sm font-semibold tabular-nums" aria-live="polite">
+                  {renderLocalizedCount(
+                    t('readingMemory.library.sourcePicker.selectedCount', {
+                      count: selection.size,
+                    }),
+                    selection.size,
+                    () => (
+                      <SlideNumber value={selection.size} />
+                    ),
+                  )}
                 </h3>
                 <p>{t('readingMemory.library.sourcePicker.emptySelection')}</p>
                 <ul className="m-0 mt-3 list-none space-y-1 p-0">

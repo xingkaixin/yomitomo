@@ -4,6 +4,7 @@ import React from 'react';
 import type { TocItem } from '@yomitomo/core';
 import type { buildTocAnnotationStats } from '../annotations/annotation-toc-stats';
 import { ReaderTooltip } from '../shared/reader-component-primitives';
+import { PopNumber } from '../components/ui/animated-number';
 import type { ReaderUiLabels } from './reader-app-view-types';
 import { defaultReaderUiLabels } from './reader-app-view-types';
 
@@ -171,7 +172,9 @@ export function ReaderTocPanel({
       >
         <ReaderTooltip content={labels.annotations} side="top">
           <span className="reader-toc-summary-stat">
-            <span className="reader-toc-summary-value">{annotationTotals.annotations}</span>
+            <span className="reader-toc-summary-value">
+              <PopNumber value={annotationTotals.annotations} />
+            </span>
             <HugeiconsIcon icon={HighlighterIcon} size={14} aria-hidden="true" />
           </span>
         </ReaderTooltip>
@@ -180,7 +183,9 @@ export function ReaderTocPanel({
         </span>
         <ReaderTooltip content={labels.distillations} side="top">
           <span className="reader-toc-summary-stat">
-            <span className="reader-toc-summary-value">{annotationTotals.distillations}</span>
+            <span className="reader-toc-summary-value">
+              <PopNumber value={annotationTotals.distillations} />
+            </span>
             <HugeiconsIcon icon={Layers02Icon} size={14} aria-hidden="true" />
           </span>
         </ReaderTooltip>

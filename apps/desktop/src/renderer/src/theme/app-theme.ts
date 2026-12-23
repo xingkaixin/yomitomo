@@ -92,6 +92,15 @@ export type AppTheme = {
     chart2: string;
     chart3: string;
   };
+  scrollbar: {
+    thumb: string;
+    thumbScrolling: string;
+    thumbHover: string;
+    thumbDrag: string;
+    trackHover: string;
+    stickySolid: string;
+    stickyRing: string;
+  };
   reader: ReaderTheme;
 };
 
@@ -218,6 +227,15 @@ const lightReaderTheme: ReaderTheme = {
     scrim: 'rgba(47,39,32,.14)',
     edgeBlurTop: 'linear-gradient(to bottom,rgba(246,242,234,.84),rgba(246,242,234,0))',
     edgeBlurBottom: 'linear-gradient(to top,rgba(246,242,234,.84),rgba(246,242,234,0))',
+  },
+  scrollbar: {
+    thumb: 'rgba(47, 39, 32, 0.2)',
+    thumbScrolling: 'rgba(47, 39, 32, 0.15)',
+    thumbHover: 'rgba(47, 39, 32, 0.36)',
+    thumbDrag: 'rgba(47, 39, 32, 0.54)',
+    trackHover: 'rgba(47, 39, 32, 0.055)',
+    stickySolid: mixColors(lightReader.ink, 0.24, lightReader.paper),
+    stickyRing: lightReader.paper,
   },
 };
 
@@ -381,6 +399,15 @@ export const lightTheme: AppTheme = {
     chart2: 'hsl(8 45% 46%)',
     chart3: 'hsl(205 30% 38%)',
   },
+  scrollbar: {
+    thumb: 'rgba(28, 26, 23, 0.18)',
+    thumbScrolling: 'rgba(28, 26, 23, 0.14)',
+    thumbHover: 'rgba(28, 26, 23, 0.34)',
+    thumbDrag: 'rgba(28, 26, 23, 0.52)',
+    trackHover: 'rgba(28, 26, 23, 0.055)',
+    stickySolid: mixColors('#1c1a17', 0.22, '#fbfaf8'),
+    stickyRing: '#fbfaf8',
+  },
   reader: lightReaderTheme,
 };
 
@@ -457,6 +484,15 @@ const darkReaderTheme: ReaderTheme = {
     scrim: 'rgba(0,0,0,.42)',
     edgeBlurTop: 'linear-gradient(to bottom,rgba(26,24,21,.9),rgba(26,24,21,0))',
     edgeBlurBottom: 'linear-gradient(to top,rgba(26,24,21,.9),rgba(26,24,21,0))',
+  },
+  scrollbar: {
+    thumb: 'rgba(224, 217, 204, 0.22)',
+    thumbScrolling: 'rgba(224, 217, 204, 0.16)',
+    thumbHover: 'rgba(224, 217, 204, 0.38)',
+    thumbDrag: 'rgba(224, 217, 204, 0.58)',
+    trackHover: 'rgba(224, 217, 204, 0.07)',
+    stickySolid: mixColors(darkReader.ink, 0.26, darkReader.paper),
+    stickyRing: darkReader.paper,
   },
 };
 
@@ -612,6 +648,15 @@ export const darkTheme: AppTheme = {
     chart2: 'hsl(8 56% 60%)',
     chart3: 'hsl(205 46% 60%)',
   },
+  scrollbar: {
+    thumb: 'rgba(240, 235, 226, 0.22)',
+    thumbScrolling: 'rgba(240, 235, 226, 0.16)',
+    thumbHover: 'rgba(240, 235, 226, 0.38)',
+    thumbDrag: 'rgba(240, 235, 226, 0.58)',
+    trackHover: 'rgba(240, 235, 226, 0.07)',
+    stickySolid: mixColors('#f0ebe2', 0.24, '#1e1d1b'),
+    stickyRing: '#1e1d1b',
+  },
   reader: darkReaderTheme,
 };
 
@@ -730,6 +775,13 @@ export function themeToCssVariables(theme: AppTheme): CssVariableMap {
     '--chart-1': theme.dataColor.chart1,
     '--chart-2': theme.dataColor.chart2,
     '--chart-3': theme.dataColor.chart3,
+    '--app-scrollbar-thumb': theme.scrollbar.thumb,
+    '--app-scrollbar-thumb-scrolling': theme.scrollbar.thumbScrolling,
+    '--app-scrollbar-thumb-hover': theme.scrollbar.thumbHover,
+    '--app-scrollbar-thumb-drag': theme.scrollbar.thumbDrag,
+    '--app-scrollbar-track-hover': theme.scrollbar.trackHover,
+    '--app-scrollbar-sticky-solid': theme.scrollbar.stickySolid,
+    '--app-scrollbar-sticky-ring': theme.scrollbar.stickyRing,
     ...readerThemeToCssVariables(theme.reader),
     '--focus-ring': 'var(--app-interactive-focus-ring)',
     '--focus-ring-offset-bg': 'hsl(var(--background))',

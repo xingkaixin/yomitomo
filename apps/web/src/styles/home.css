@@ -1162,6 +1162,7 @@
 }
 .mock small {
   font-size: clamp(11px, 1.95cqw, 14px);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .meter {
@@ -1185,7 +1186,50 @@
   height: 48px;
   padding: 0 5%;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+.libfoot-count-slot {
+  display: inline-flex;
+  align-items: baseline;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.libfoot-count {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.libfoot-count.is-up {
+  animation: libfoot-count-up 180ms var(--out) both;
+}
+.libfoot-count.is-down {
+  animation: libfoot-count-down 180ms var(--out) both;
+}
+@keyframes libfoot-count-up {
+  from {
+    opacity: 0;
+    transform: translateY(55%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes libfoot-count-down {
+  from {
+    opacity: 0;
+    transform: translateY(-55%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .libfoot-count.is-up,
+  .libfoot-count.is-down {
+    animation: none;
+  }
 }
 .catalog.list {
   display: block;
@@ -1211,6 +1255,11 @@
 .list .meter {
   width: 16%;
   margin: 0;
+  flex: none;
+}
+.catalog.list button > small {
+  min-width: 3.6ch;
+  text-align: right;
   flex: none;
 }
 #peek {
@@ -1917,6 +1966,9 @@
 }
 #peek {
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
 }
 #answer {
   --point: 27.2%;

@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon, Delete02Icon, PinIcon, PinOffIcon } from '@hugeicons/core-free-icons';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
+import { renderLocalizedCount, SlideNumber } from '@yomitomo/reader-ui/animated-number';
 import { useTranslation } from 'react-i18next';
 import { CollectionAddIcon, CollectionRemoveIcon } from './collection-icon';
 
@@ -31,7 +32,7 @@ export function LibraryBulkActionBar({
   onTogglePin: () => void;
   onToggleSelectAllOnPage: () => void;
 }) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const deleteDisabled = busy || deletableCount === 0;
   const deleteButton = (
     <button
@@ -53,7 +54,14 @@ export function LibraryBulkActionBar({
     >
       <div className="library-bulk-bar-group">
         <span className="library-bulk-bar-count" aria-live="polite">
-          {t('library.bulk.selectedCount', { count: selectedCount })}
+          {renderLocalizedCount(
+            t('library.bulk.selectedCount', { count: selectedCount }),
+            selectedCount,
+            () => (
+              <SlideNumber value={selectedCount} />
+            ),
+            i18n.language,
+          )}
         </span>
         <button
           className="library-bulk-bar-button is-subtle"

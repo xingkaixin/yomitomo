@@ -3,6 +3,7 @@ import { InformationCircleIcon } from '@hugeicons/core-free-icons';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
+import { PopNumber, renderLocalizedCount } from '@yomitomo/reader-ui/animated-number';
 import type { ReadingReviewDecision } from '@yomitomo/shared';
 import { readingReviewAnswerLimit, type ReadingReviewQueueItem } from '../../../ipc-contract';
 import { Button } from '../components/ui/button';
@@ -25,7 +26,7 @@ export function ReadingReview({
   initialItem?: ReadingReviewQueueItem;
   onOpenEvidenceSource: (target: ReadingEvidenceSourceTarget) => void;
 }) {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const review = useReadingReview(catalogRevision, initialItem);
   const { state, queue } = review;
   const queueRegion = useRef<HTMLElement>(null);
@@ -58,7 +59,14 @@ export function ReadingReview({
           <h1>{t('readingMemory.review.title')}</h1>
           <p>{t('readingMemory.review.description')}</p>
           <p className="reading-review-progress" role="status">
-            {t('readingMemory.review.completedCount', { count: review.completedCount })}
+            {renderLocalizedCount(
+              t('readingMemory.review.completedCount', { count: review.completedCount }),
+              review.completedCount,
+              () => (
+                <PopNumber value={review.completedCount} />
+              ),
+              i18n.language,
+            )}
           </p>
         </header>
 

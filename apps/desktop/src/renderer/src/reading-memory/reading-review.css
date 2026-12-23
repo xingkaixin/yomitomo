@@ -89,6 +89,10 @@
   gap: 6px;
 }
 
+.reading-review-queue-title h2 {
+  font-variant-numeric: tabular-nums;
+}
+
 .reading-review-queue-info {
   display: inline-flex;
   width: 22px;

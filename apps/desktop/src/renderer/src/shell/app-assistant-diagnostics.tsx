@@ -28,6 +28,7 @@ import type {
   AssistantExecutionSummary,
 } from '../../../preload';
 import { AvatarImage, PanelHeader } from './app-ui';
+import { MorphText } from '@yomitomo/reader-ui/animated-number';
 import { resolveAgentPersonaAssets } from '../settings/agent-persona-assets';
 import { providerLogoMap } from '../settings/app-settings-provider-assets';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
@@ -562,7 +563,9 @@ function SummaryCard({ label, value, hint }: { label: string; value: string; hin
   return (
     <section className="diagnostics-summary-card">
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong>
+        <MorphText value={value} />
+      </strong>
       {hint ? <em>{hint}</em> : null}
     </section>
   );

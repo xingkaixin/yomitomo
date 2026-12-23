@@ -64,6 +64,15 @@ export type ReaderTheme = {
     edgeBlurTop: string;
     edgeBlurBottom: string;
   };
+  scrollbar: {
+    thumb: string;
+    thumbScrolling: string;
+    thumbHover: string;
+    thumbDrag: string;
+    trackHover: string;
+    stickySolid: string;
+    stickyRing: string;
+  };
 };
 
 export function readerThemeToCssVariables(theme: ReaderTheme): CssVariableMap {
@@ -126,6 +135,13 @@ export function readerThemeToCssVariables(theme: ReaderTheme): CssVariableMap {
     '--app-reader-scrim': theme.overlay.scrim,
     '--app-reader-edge-blur-top': theme.overlay.edgeBlurTop,
     '--app-reader-edge-blur-bottom': theme.overlay.edgeBlurBottom,
+    '--app-reader-scrollbar-thumb': theme.scrollbar.thumb,
+    '--app-reader-scrollbar-thumb-scrolling': theme.scrollbar.thumbScrolling,
+    '--app-reader-scrollbar-thumb-hover': theme.scrollbar.thumbHover,
+    '--app-reader-scrollbar-thumb-drag': theme.scrollbar.thumbDrag,
+    '--app-reader-scrollbar-track-hover': theme.scrollbar.trackHover,
+    '--app-reader-scrollbar-sticky-solid': theme.scrollbar.stickySolid,
+    '--app-reader-scrollbar-sticky-ring': theme.scrollbar.stickyRing,
   };
 }
 

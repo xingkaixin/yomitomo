@@ -16,6 +16,11 @@ import type {
 } from '@yomitomo/shared';
 import { errorMessageOrFallback, formatDateTimeValue } from '@yomitomo/shared';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
+import {
+  CountUpNumber,
+  MorphText,
+  renderLocalizedCount,
+} from '@yomitomo/reader-ui/animated-number';
 import { Button } from '../components/ui/button';
 import { SegmentedControl } from '../components/ui/segmented-control';
 import { appToast } from '../shell/app-toast';
@@ -221,15 +226,28 @@ function WeReadStatsSnapshotView({ snapshot }: { snapshot: WeReadReadingStatsSna
       <div className="weread-stats-summary">
         <section className="stats-status-card">
           <span>{periodLabel(snapshot.mode, snapshot.periodStart)}</span>
-          <strong>{formatDuration(data.totalReadTime)}</strong>
+          <strong>
+            <MorphText value={formatDuration(data.totalReadTime)} />
+          </strong>
         </section>
         <section className="stats-status-card">
           <span>{t('readingStats.weread.readDays')}</span>
-          <strong>{t('readingStats.weread.days', { count: data.readDays ?? 0 })}</strong>
+          <strong>
+            {renderLocalizedCount(
+              t('readingStats.weread.days', { count: data.readDays ?? 0 }),
+              data.readDays ?? 0,
+              () => (
+                <CountUpNumber value={data.readDays ?? 0} />
+              ),
+              i18next.language,
+            )}
+          </strong>
         </section>
         <section className="stats-status-card">
           <span>{t('readingStats.weread.dailyAverage')}</span>
-          <strong>{formatDuration(data.dayAverageReadTime || 0)}</strong>
+          <strong>
+            <MorphText value={formatDuration(data.dayAverageReadTime || 0)} />
+          </strong>
         </section>
       </div>
       <div className="weread-stats-meta">
@@ -246,15 +264,27 @@ function WeReadStatsSnapshotView({ snapshot }: { snapshot: WeReadReadingStatsSna
             <p>{t('readingStats.weread.overviewDescription')}</p>
           </div>
           <div className="weread-stats-kpis">
-            {data.readStat.map((item) => (
-              <span key={`${item.stat}:${item.counts}`}>
-                <strong>{item.counts}</strong>
-                {wereadStatLabel(item.stat)}
-              </span>
-            ))}
+            {data.readStat.map((item) => {
+              const rawCount = item.counts.trim();
+              const numericCount = /^\d+$/.test(rawCount) ? Number(rawCount) : null;
+              return (
+                <span key={item.stat}>
+                  <strong>
+                    {numericCount !== null ? (
+                      <CountUpNumber value={numericCount} />
+                    ) : (
+                      <MorphText value={rawCount} />
+                    )}
+                  </strong>
+                  {wereadStatLabel(item.stat)}
+                </span>
+              );
+            })}
             {data.authorCount !== undefined ? (
               <span>
-                <strong>{data.authorCount}</strong>
+                <strong>
+                  <CountUpNumber value={data.authorCount} />
+                </strong>
                 {t('readingStats.weread.authors')}
               </span>
             ) : null}
