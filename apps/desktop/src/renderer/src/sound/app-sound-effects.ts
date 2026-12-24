@@ -13,7 +13,7 @@ import distillationCommitStampUrl from '../assets/audio/distillation-commit-stam
 import appLockLockedSoundUrl from '../assets/audio/app-lock-locked.mp3';
 import appLockUnlockedSoundUrl from '../assets/audio/app-lock-unlocked.mp3';
 import pagesScatterSoundUrl from '../assets/audio/pages-scatter.mp3';
-import pencilWritingLoopSoundUrl from '../assets/audio/pencil-writing-loop.mp3';
+import pencilWritingSoundUrl from '../assets/audio/pencil-writing.mp3';
 
 export type DesktopSynthesizedSoundEffectId = Exclude<InteractionSoundId, `web.${string}`>;
 
@@ -35,7 +35,6 @@ export type AppSoundEffectSettings = Partial<
 
 type SoundEffectDefinition = {
   baseVolume: number;
-  loop?: boolean;
   replayBehavior?: 'restart' | 'skip_while_playing';
   urls: string[];
 };
@@ -48,9 +47,8 @@ const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefiniti
   },
   'discussion.assistant_thought_writing': {
     baseVolume: 0.9,
-    loop: true,
     replayBehavior: 'skip_while_playing',
-    urls: [pencilWritingLoopSoundUrl],
+    urls: [pencilWritingSoundUrl],
   },
   'library.delete_item': {
     baseVolume: 0.74,
@@ -155,7 +153,6 @@ export function playAppSoundEffect(
   if (definition.replayBehavior === 'skip_while_playing' && playingUrls.has(url)) return;
 
   audio.volume = volume;
-  audio.loop = definition.loop === true;
   audio.currentTime = 0;
   if (definition.replayBehavior === 'skip_while_playing') markAudioPlaying(url, audio);
   try {
