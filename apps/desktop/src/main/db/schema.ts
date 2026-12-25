@@ -420,6 +420,9 @@ export const readingMemoryEntries = sqliteTable(
     index('reading_memory_source_idx').on(table.articleId, table.sourceType, table.sourceId),
     index('reading_memory_annotation_source_idx').on(table.articleId, table.sourceAnnotationId),
     index('reading_memory_comment_source_idx').on(table.articleId, table.sourceCommentId),
+    index('reading_memory_supersedes_idx')
+      .on(table.supersedesEntryId)
+      .where(sql`${table.supersedesEntryId} IS NOT NULL`),
     index('reading_memory_active_kind_idx').on(
       table.articleId,
       table.kind,

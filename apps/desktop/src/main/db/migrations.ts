@@ -1491,6 +1491,15 @@ AFTER DELETE ON reading_memory_evidence_fts_rows BEGIN
 END;
 `,
   },
+  // ON DELETE SET NULL otherwise scans all memories for each entry removed with an article.
+  {
+    id: '0081_reading_memory_supersedes_idx',
+    sql: `
+CREATE INDEX IF NOT EXISTS reading_memory_supersedes_idx
+ON reading_memory_entries(supersedes_entry_id)
+WHERE supersedes_entry_id IS NOT NULL;
+`,
+  },
 ];
 
 type MigrationDatabase = {

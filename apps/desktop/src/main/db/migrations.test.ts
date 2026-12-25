@@ -186,6 +186,45 @@ VALUES (
     expect(querySummaries()).toEqual(beforeRows);
   });
 
+  it('clears only links to removed memories when deleting an article after upgrade', () => {
+    const database = new DatabaseSync(':memory:');
+    database.exec('PRAGMA foreign_keys = ON');
+    const migration = migrations.find((item) => item.id === '0081_reading_memory_supersedes_idx');
+    if (!migration) throw new Error('missing migration 0081_reading_memory_supersedes_idx');
+    for (const previous of migrations) {
+      if (previous.id === migration.id) break;
+      database.exec(previous.sql);
+      previous.apply?.(database);
+    }
+    insertArticle(database, 'removed');
+    insertArticle(database, 'kept');
+    const insert = database.prepare(`
+      INSERT INTO reading_memory_entries (
+        id, article_id, supersedes_entry_id, kind, scope, source_type, payload, created_at, updated_at
+      ) VALUES (?, ?, ?, 'summary', 'segment', 'ai_task', '{}', '2026-10-12', '2026-10-12')
+    `);
+    insert.run('old', 'removed', null);
+    insert.run('first', 'kept', 'old');
+    insert.run('second', 'kept', 'old');
+    insert.run('plain', 'kept', null);
+    insert.run('other', 'kept', 'plain');
+
+    database.exec(migration.sql);
+    database.exec("DELETE FROM articles WHERE id = 'removed'");
+
+    expect(
+      database
+        .prepare('SELECT id, supersedes_entry_id FROM reading_memory_entries ORDER BY id')
+        .all(),
+    ).toEqual([
+      { id: 'first', supersedes_entry_id: null },
+      { id: 'other', supersedes_entry_id: 'plain' },
+      { id: 'plain', supersedes_entry_id: null },
+      { id: 'second', supersedes_entry_id: null },
+    ]);
+    expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+
   it('scopes persisted translations by article or ebook chapter', () => {
     const database = new DatabaseSync(':memory:');
     for (const id of [
