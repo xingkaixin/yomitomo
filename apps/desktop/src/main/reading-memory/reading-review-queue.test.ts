@@ -97,7 +97,11 @@ describe('reading review queue', () => {
     fixture.vector(oldest, 1);
     fixture.vector(related, 0);
     fixture.vector(recent, 0);
+    const pending = fixture.readQueue();
     fixture.semanticAvailable = true;
+    const switched = await pending;
+    expect(switched.mode).toBe('time');
+    expect(switched.semantic.queryModelVersion).toBe(model.modelVersion);
     const semantic = await fixture.readQueue();
     expect(semantic.items[0]?.asset.assetId).toBe('related');
     expect(semantic.mode).toBe('semantic');
@@ -254,12 +258,14 @@ describe('reviewed evidence projection', () => {
 function createFixture() {
   const database = getDatabase();
   const executor = getSqliteExecutor();
+  const queryModelVersion = (): string | null =>
+    fixture.semanticAvailable ? model.modelVersion : null;
   const getStatus = vi.fn(async () => {
     const currentExecutor = getSqliteExecutor();
     const semantic: ReadingMemorySemanticStatus = {
       state: fixture.semanticAvailable ? 'available' : 'not_installed',
       modelVersion: model.modelVersion,
-      queryModelVersion: fixture.semanticAvailable ? model.modelVersion : null,
+      queryModelVersion: queryModelVersion(),
       coverage: { indexedEntryCount: 0, eligibleEntryCount: 0 },
       indexingPaused: false,
     };
@@ -274,7 +280,9 @@ function createFixture() {
   const fixture = {
     executor,
     semanticAvailable: false,
-    readQueue: createReadingReviewQueue({ semanticIndex: { getStatus } }),
+    readQueue: createReadingReviewQueue({
+      semanticIndex: { getStatus, getQueryModelVersion: async () => queryModelVersion() },
+    }),
     add: (id: string, daysAgo = 10): ReadingReviewAssetRef => {
       const createdAt = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
       const articleId = `article-${id}`;

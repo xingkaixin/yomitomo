@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { mergeReadingEvidenceCandidates } from '@yomitomo/core';
 import type {
+  ReadingEvidenceProjectionStatus,
   ReadingEvidenceScope,
   ReadingMemoryEvidenceSearchResult,
   ReadingMemorySemanticStatus,
@@ -45,6 +46,7 @@ type SearchReadingMemoryEvidenceOptions = {
   readSemanticStatus: (
     executor: ReadingMemorySqliteExecutor,
     scope: ReadingEvidenceScope,
+    projection: ReadingEvidenceProjectionStatus,
   ) => ReadingMemorySemanticStatus;
   signal: AbortSignal;
   logError?: (event: string, error: unknown, data?: Record<string, unknown>) => void;
@@ -116,15 +118,16 @@ export async function searchReadingMemoryEvidence(
 
   const result = await withDatabase((executor, generation): ReadingMemoryEvidenceSearchResult => {
     signal.throwIfAborted();
-    const semantic = options.readSemanticStatus(executor, scope);
     const current = isCurrent(executor, generation);
     const semanticEvidence =
       current && semanticCandidates
         ? materializeReadingEvidenceCandidates(executor, semanticCandidates, scope)
         : [];
     if (semanticEvidence.length === 0) {
+      const keyword = searchReadingEvidence({ executor, query, scope, limit });
+      const semantic = options.readSemanticStatus(executor, scope, keyword.projection);
       return {
-        ...searchReadingEvidence({ executor, query, scope, limit }),
+        ...keyword,
         semantic: semanticFailed && current ? { ...semantic, state: 'failed' } : semantic,
         mode: 'keyword',
       };
@@ -135,10 +138,11 @@ export async function searchReadingMemoryEvidence(
       scope,
       query,
     );
+    const projection = readReadingEvidenceProjectionStatus({ executor, scope });
     return {
       evidence: mergeReadingEvidenceCandidates(keywordEvidence, semanticEvidence, limit),
-      projection: readReadingEvidenceProjectionStatus({ executor, scope }),
-      semantic,
+      projection,
+      semantic: options.readSemanticStatus(executor, scope, projection),
       mode: 'hybrid',
     };
   });

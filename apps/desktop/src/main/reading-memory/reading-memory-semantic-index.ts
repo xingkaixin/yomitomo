@@ -57,6 +57,7 @@ export type ReadingMemorySemanticIndex = {
     input: { query: string; scope: ReadingEvidenceScope; limit?: number },
     options?: { signal?: AbortSignal },
   ): Promise<ReadingMemoryEvidenceSearchResult>;
+  getQueryModelVersion(): Promise<string | null>;
   getStatus(scope?: ReadingEvidenceScope): Promise<{
     projection: ReadingEvidenceProjectionStatus;
     semantic: ReadingMemorySemanticStatus;
@@ -99,6 +100,7 @@ export function createReadingMemorySemanticIndex(
   const readSemanticStatus = (
     executor: ReadingMemorySqliteExecutor,
     scope: ReadingEvidenceScope,
+    projection: ReadingEvidenceProjectionStatus,
   ): ReadingMemorySemanticStatus => {
     const model = options.modelLifecycle.getState();
     const queryModel = selectModel(executor);
@@ -110,7 +112,6 @@ export function createReadingMemorySemanticIndex(
           : readingMemoryModelVectorDimension,
       scope,
     });
-    const projection = readReadingEvidenceProjectionStatus({ executor, scope });
     const state = semanticState({
       modelStatus: model.status,
       rebuilding: Boolean(queryModel && queryModel.internalId !== model.internalId),
@@ -362,11 +363,13 @@ export function createReadingMemorySemanticIndex(
       indexCursor = { generation: -1, afterId: '' };
       schedule();
     },
+    getQueryModelVersion: () =>
+      options.withDatabase((executor) => selectModel(executor)?.internalId ?? null),
     getStatus: (scope = libraryScope) =>
-      options.withDatabase((executor) => ({
-        projection: readReadingEvidenceProjectionStatus({ executor, scope }),
-        semantic: readSemanticStatus(executor, scope),
-      })),
+      options.withDatabase((executor) => {
+        const projection = readReadingEvidenceProjectionStatus({ executor, scope });
+        return { projection, semantic: readSemanticStatus(executor, scope, projection) };
+      }),
     search: (input, callOptions = {}) => {
       const controller = new AbortController();
       const signal = callOptions.signal
