@@ -299,7 +299,6 @@ export function ReaderChatPanel({
   const renderPanel = open || (activationSource === 'pointer' && panelVisible);
   const viewport = useReaderChatViewport(renderPanel);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
-  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessions = state?.sessions ?? [];
   const activeSession = useMemo(
@@ -319,14 +318,6 @@ export function ReaderChatPanel({
   );
 
   useMountEffect(() => () => resizeCleanupRef.current?.());
-
-  const messageScrollKey = activeSession
-    ? activeSession.messages.map((message) => `${message.id}:${message.content.length}`).join('|')
-    : '';
-  const streamingAssistantMessageId =
-    sending && activeSession?.messages.at(-1)?.role === 'assistant'
-      ? activeSession.messages.at(-1)?.id
-      : undefined;
 
   // Recreated when the draft, open state or quote changes, so the textarea is resized after that commit.
   const attachTextarea = useCallback(
@@ -349,43 +340,6 @@ export function ReaderChatPanel({
     if (open) textareaRef.current?.focus({ preventScroll: true });
     return () => window.cancelAnimationFrame(frame);
   }, [panelPhase, open, draftContext]);
-
-  // Recreated when messages, errors or the open state change, so the list scrolls to the end after that commit.
-  const attachMessages = useCallback(
-    (element: HTMLDivElement | null) => {
-      messagesContainerRef.current = element;
-      if (!element || !open) return;
-      if (typeof element.scrollTo === 'function') {
-        element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-      } else {
-        element.scrollTop = element.scrollHeight;
-      }
-    },
-    [error, messageScrollKey, open],
-  );
-
-  const chatTurnMarkers = useMemo<ConversationTurnMarker[]>(() => {
-    const messages = activeSession?.messages ?? [];
-    const turns: ConversationTurnMarker[] = [];
-    for (let index = 0; index < messages.length; index += 1) {
-      const message = messages[index];
-      if (!message || message.role !== 'user') continue;
-      const nextAssistant =
-        messages[index + 1]?.role === 'assistant' ? messages[index + 1] : undefined;
-      const hasCode = Boolean(nextAssistant?.content.includes('```'));
-      turns.push({
-        id: message.id,
-        question: message.content.replace(/\s+/g, ' ').trim().slice(0, 100),
-        answerSnippet: nextAssistant?.content
-          .replace(/```[\s\S]*?```/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 90),
-        badge: hasCode ? '</>' : undefined,
-      });
-    }
-    return turns;
-  }, [activeSession?.messages]);
 
   async function submit() {
     const content = draft.trim();
@@ -633,47 +587,18 @@ export function ReaderChatPanel({
           </div>
         </header>
 
-        <div className="ym-turn-rail-host">
-          <div className="reader-chat-messages" ref={attachMessages}>
-            {activeSession?.messages.length ? (
-              activeSession.messages.map((message) => (
-                <ReaderChatMessageView
-                  agents={agents}
-                  key={message.id}
-                  labels={labels}
-                  message={message}
-                  streaming={message.id === streamingAssistantMessageId}
-                  onOpenReference={onOpenReference}
-                  onRevealContext={onRevealContext}
-                />
-              ))
-            ) : (
-              <div className="reader-chat-empty">{labels.readerChatEmpty}</div>
-            )}
-            {error ? (
-              <div className="reader-chat-error" role="alert">
-                <span>{error}</span>
-                {(errorOpenSettings && onOpenSettings) || (errorCanRetry && onRetry) ? (
-                  <div className="reader-chat-error-actions">
-                    {errorOpenSettings && onOpenSettings ? (
-                      <button type="button" onClick={onOpenSettings}>
-                        <HugeiconsIcon icon={Settings02Icon} size={12} />
-                        <span>{labels.readerChatOpenSettings}</span>
-                      </button>
-                    ) : null}
-                    {errorCanRetry && onRetry ? (
-                      <button type="button" disabled={sending} onClick={() => void onRetry()}>
-                        <HugeiconsIcon icon={Refresh01Icon} size={12} />
-                        <span>{labels.readerChatRetry}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-          <ConversationTurnRail scrollContainerRef={messagesContainerRef} turns={chatTurnMarkers} />
-        </div>
+        <ReaderChatHistory
+          agents={agents}
+          error={error}
+          labels={labels}
+          messages={activeSession?.messages}
+          open={open}
+          sending={sending}
+          onOpenReference={onOpenReference}
+          onOpenSettings={errorOpenSettings ? onOpenSettings : undefined}
+          onRetry={errorCanRetry ? onRetry : undefined}
+          onRevealContext={onRevealContext}
+        />
 
         <FloatingComposer
           ref={attachTextarea}
@@ -789,6 +714,122 @@ export function ReaderChatPanel({
     </>
   );
 }
+
+type ReaderChatHistoryProps = Pick<
+  ReaderChatPanelProps,
+  | 'agents'
+  | 'error'
+  | 'open'
+  | 'sending'
+  | 'onOpenReference'
+  | 'onOpenSettings'
+  | 'onRetry'
+  | 'onRevealContext'
+> & {
+  labels: ReaderChatPanelLabels;
+  messages?: ReaderChatMessage[];
+};
+
+const ReaderChatHistory = React.memo(function ReaderChatHistory({
+  agents,
+  error,
+  labels,
+  messages = [],
+  open,
+  sending,
+  onOpenReference,
+  onOpenSettings,
+  onRetry,
+  onRevealContext,
+}: ReaderChatHistoryProps) {
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const messageScrollKey = messages
+    .map((message) => `${message.id}:${message.content.length}`)
+    .join('|');
+  const lastMessage = messages.at(-1);
+  const streamingAssistantMessageId =
+    sending && lastMessage?.role === 'assistant' ? lastMessage.id : undefined;
+
+  // Recreated when messages, errors or the open state change, so the list scrolls to the end after that commit.
+  const attachMessages = useCallback(
+    (element: HTMLDivElement | null) => {
+      messagesContainerRef.current = element;
+      if (!element || !open) return;
+      if (typeof element.scrollTo === 'function') {
+        element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+      } else {
+        element.scrollTop = element.scrollHeight;
+      }
+    },
+    [error, messageScrollKey, open],
+  );
+
+  const chatTurnMarkers = useMemo<ConversationTurnMarker[]>(() => {
+    const turns: ConversationTurnMarker[] = [];
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index];
+      if (!message || message.role !== 'user') continue;
+      const nextAssistant =
+        messages[index + 1]?.role === 'assistant' ? messages[index + 1] : undefined;
+      const hasCode = Boolean(nextAssistant?.content.includes('```'));
+      turns.push({
+        id: message.id,
+        question: message.content.replace(/\s+/g, ' ').trim().slice(0, 100),
+        answerSnippet: nextAssistant?.content
+          .replace(/```[\s\S]*?```/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 90),
+        badge: hasCode ? '</>' : undefined,
+      });
+    }
+    return turns;
+  }, [messages]);
+
+  return (
+    <div className="ym-turn-rail-host">
+      <div className="reader-chat-messages" ref={attachMessages}>
+        {messages.length ? (
+          messages.map((message) => (
+            <ReaderChatMessageView
+              agents={agents}
+              key={message.id}
+              labels={labels}
+              message={message}
+              streaming={message.id === streamingAssistantMessageId}
+              onOpenReference={onOpenReference}
+              onRevealContext={onRevealContext}
+            />
+          ))
+        ) : (
+          <div className="reader-chat-empty">{labels.readerChatEmpty}</div>
+        )}
+        {error ? (
+          <div className="reader-chat-error" role="alert">
+            <span>{error}</span>
+            {onOpenSettings || onRetry ? (
+              <div className="reader-chat-error-actions">
+                {onOpenSettings ? (
+                  <button type="button" onClick={onOpenSettings}>
+                    <HugeiconsIcon icon={Settings02Icon} size={12} />
+                    <span>{labels.readerChatOpenSettings}</span>
+                  </button>
+                ) : null}
+                {onRetry ? (
+                  <button type="button" disabled={sending} onClick={() => void onRetry()}>
+                    <HugeiconsIcon icon={Refresh01Icon} size={12} />
+                    <span>{labels.readerChatRetry}</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <ConversationTurnRail scrollContainerRef={messagesContainerRef} turns={chatTurnMarkers} />
+    </div>
+  );
+});
 
 type CopyStateEvent = { type: 'copied' } | { type: 'reset' };
 
