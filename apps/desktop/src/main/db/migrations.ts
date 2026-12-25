@@ -1464,7 +1464,23 @@ CREATE TABLE reading_memory_evidence_fts_rows (
 );
 
 INSERT INTO reading_memory_evidence_fts_rows (fts_rowid, entry_id)
-SELECT rowid, entry_id FROM reading_memory_evidence_fts;
+SELECT rowid, entry_id FROM reading_memory_evidence_fts
+WHERE entry_id IN (SELECT id FROM reading_memory_evidence_entries)
+ON CONFLICT(entry_id) DO NOTHING;
+
+DELETE FROM reading_memory_evidence_fts
+WHERE rowid NOT IN (SELECT fts_rowid FROM reading_memory_evidence_fts_rows);
+
+-- Each mapped ID is unique and valid, so LIMIT 0 skips the evidence scan on healthy upgrades.
+INSERT INTO reading_memory_evidence_fts (entry_id, article_id, asset_type, search_text)
+SELECT id, article_id, asset_type, search_text FROM reading_memory_evidence_entries
+WHERE id NOT IN (SELECT entry_id FROM reading_memory_evidence_fts_rows)
+LIMIT (SELECT count(*) FROM reading_memory_evidence_entries)
+    - (SELECT count(*) FROM reading_memory_evidence_fts_rows);
+
+INSERT INTO reading_memory_evidence_fts_rows (fts_rowid, entry_id)
+SELECT rowid, entry_id FROM reading_memory_evidence_fts
+WHERE rowid > (SELECT coalesce(max(fts_rowid), 0) FROM reading_memory_evidence_fts_rows);
 
 DROP TRIGGER reading_memory_evidence_entries_insert;
 DROP TRIGGER reading_memory_evidence_entries_update;
