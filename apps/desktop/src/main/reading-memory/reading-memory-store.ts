@@ -318,12 +318,36 @@ export function deleteReadingMemoryForArticle(
 ) {
   const database = executor || defaultExecutor();
   const run = () => {
-    database.prepare('DELETE FROM reading_memory_entry_fts WHERE article_id = ?').run(articleId);
+    deleteArticleFtsRows(database, articleId);
     database.prepare('DELETE FROM reading_memory_projections WHERE article_id = ?').run(articleId);
     database.prepare('DELETE FROM reading_memory_entries WHERE article_id = ?').run(articleId);
   };
   if (options.useTransaction === false) run();
   else withReadingMemoryTransaction(database, run);
+}
+
+function deleteArticleFtsRows(database: ReadingMemorySqliteExecutor, articleId: string) {
+  // The entry lookup cascades with the article and misses orphaned text from older clients.
+  // Scan FTS5's stored article IDs directly only when its second column maps to c1.
+  const hasStoredArticleId = database
+    .prepare(`
+SELECT 1 FROM pragma_table_info('reading_memory_entry_fts')
+WHERE name = 'article_id' AND cid = 1 AND EXISTS (
+  SELECT 1 FROM pragma_table_info('reading_memory_entry_fts_content') WHERE name = 'c1'
+)
+`)
+    .get();
+  if (!hasStoredArticleId) {
+    database.prepare('DELETE FROM reading_memory_entry_fts WHERE article_id = ?').run(articleId);
+    return;
+  }
+  database
+    .prepare(`
+DELETE FROM reading_memory_entry_fts
+WHERE rowid IN (SELECT rowid FROM reading_memory_entry_fts_content WHERE c1 = ?)
+  AND article_id = ?
+`)
+    .run(articleId, articleId);
 }
 
 function defaultExecutor(): ReadingMemorySqliteExecutor {
