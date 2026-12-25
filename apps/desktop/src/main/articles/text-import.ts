@@ -156,8 +156,6 @@ function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// plain 转义后分段、md 经 renderMarkdown；front matter 渲染为正文顶部元数据块。
-// 三者都过 DOMPurify 净化防注入（class 与 dl/dt/dd 在默认白名单内）。
 export function renderTextBodyHtml(
   body: string,
   format: TextSourceFormat,
@@ -166,6 +164,9 @@ export function renderTextBodyHtml(
   frontMatter?: FrontMatter,
 ) {
   const bodyHtml = format === 'markdown' ? renderMarkdown(body) : plainTextToHtml(body);
+  // 纯文本只生成固定的 p/br 和已转义的文本。DOM 会丢弃 NUL、将孤立的 CR 转为 LF，并把 NBSP 写成 &nbsp;。
+  if (format === 'plain' && !frontMatter && !/[\0\r\u00a0]/.test(bodyHtml)) return bodyHtml;
+
   const rawHtml = `${frontMatterBlockHtml(frontMatter)}${bodyHtml}`;
   return sanitizeArticleContent(articleDocument, rawHtml, baseUrl).html;
 }
