@@ -3,6 +3,51 @@ import { describe, expect, it } from 'vitest';
 import { ensureAdditiveSchemaColumns, migrations } from './migrations';
 
 describe('reading memory migrations', () => {
+  it('keeps upgraded evidence searchable through vacuum, edits and article deletion', () => {
+    const database = new DatabaseSync(':memory:');
+    database.exec('PRAGMA foreign_keys = ON');
+    const migration = migrations.find(
+      (item) => item.id === '0080_reading_memory_evidence_fts_rows',
+    );
+    if (!migration) throw new Error('missing migration 0080');
+    for (const previous of migrations) {
+      if (previous === migration) break;
+      database.exec(previous.sql);
+    }
+    insertArticle(database, 'first');
+    insertArticle(database, 'second');
+    database.exec(`
+INSERT INTO reading_memory_evidence_receipts
+SELECT 'annotation_thread', id, id, 'source', 'projector', created_at FROM articles;
+INSERT INTO reading_memory_evidence_entries
+SELECT id, id, 'annotation_thread', id, 'annotation', NULL, 'source', 'projector',
+       0, 1, id, created_at, updated_at FROM articles ORDER BY id;
+INSERT INTO reading_memory_evidence_vectors
+SELECT id, 'model', 'source', 'projector', 1, zeroblob(4) FROM articles;
+-- A legacy edit reallocates the FTS row without moving its evidence entry.
+UPDATE reading_memory_evidence_entries SET search_text = 'original' WHERE id = 'first';
+`);
+
+    database.exec(migration.sql);
+    database.exec('VACUUM');
+    const matches = database.prepare(`
+SELECT entry_id FROM reading_memory_evidence_fts WHERE reading_memory_evidence_fts MATCH ?
+`);
+    expect(matches.all('original')).toEqual([{ entry_id: 'first' }]);
+    database.exec(
+      "UPDATE reading_memory_evidence_entries SET search_text = 'edited' WHERE id = 'first'",
+    );
+    expect(matches.all('original')).toEqual([]);
+    expect(matches.all('edited')).toEqual([{ entry_id: 'first' }]);
+
+    database.exec("DELETE FROM articles WHERE id = 'first'");
+    expect(matches.all('edited')).toEqual([]);
+    expect(matches.all('second')).toEqual([{ entry_id: 'second' }]);
+    expect(
+      database.prepare('SELECT evidence_id FROM reading_memory_evidence_vectors').all(),
+    ).toEqual([{ evidence_id: 'second' }]);
+  });
+
   it('defaults remote reading consent to false without changing existing privacy settings', () => {
     const database = new DatabaseSync(':memory:');
     for (const id of [

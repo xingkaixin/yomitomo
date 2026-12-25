@@ -580,6 +580,17 @@ export const readingMemoryEvidenceEntries = sqliteTable(
   ],
 );
 
+export const readingMemoryEvidenceFtsRows = sqliteTable('reading_memory_evidence_fts_rows', {
+  ftsRowId: integer('fts_rowid').primaryKey(),
+  entryId: text('entry_id')
+    .notNull()
+    .unique()
+    .references(() => readingMemoryEvidenceEntries.id, {
+      onUpdate: 'cascade',
+      onDelete: 'cascade',
+    }),
+});
+
 export const readingMemoryEvidenceVectors = sqliteTable(
   'reading_memory_evidence_vectors',
   {
