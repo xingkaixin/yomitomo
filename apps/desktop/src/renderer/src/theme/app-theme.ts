@@ -181,7 +181,6 @@ const lightReaderTheme: ReaderTheme = {
   codeForeground: lightReader.paper,
   focusRing: '#b23223',
   selection: 'rgba(77, 155, 114, 0.18)',
-  ribbon: 'linear-gradient(90deg, #8f2519, #b23223 45%, #c64636)',
   toolbar: {
     background: 'rgba(255,250,243,.92)',
     border: 'rgba(47,39,32,.12)',
@@ -438,7 +437,6 @@ const darkReaderTheme: ReaderTheme = {
   codeForeground: darkReader.ink,
   focusRing: mixColors(darkReader.paper, 0.18, darkReader.ink),
   selection: 'rgba(77, 155, 114, 0.18)',
-  ribbon: 'linear-gradient(90deg, #c9584a, #e8735f 45%, #f08b79)',
   toolbar: {
     background: 'rgba(26,24,21,.88)',
     border: 'rgba(224,217,204,.1)',

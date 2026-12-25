@@ -17,7 +17,6 @@ export type ReaderTheme = {
   codeForeground: string;
   focusRing: string;
   selection: string;
-  ribbon: string;
   toolbar: {
     background: string;
     border: string;
@@ -102,7 +101,6 @@ export function readerThemeToCssVariables(theme: ReaderTheme): CssVariableMap {
     '--focus-ring': 'var(--app-reader-focus-ring)',
     '--focus-ring-offset-bg': 'var(--app-reader-paper)',
     '--app-reader-selection': theme.selection,
-    '--app-reader-ribbon': theme.ribbon,
     '--app-reader-toolbar-bg': theme.toolbar.background,
     '--app-reader-toolbar-border': theme.toolbar.border,
     '--app-reader-toolbar-control-bg': theme.toolbar.controlBackground,

@@ -748,28 +748,9 @@
   color: var(--reader-ink);
 }
 
-.source-ebook-reader-shell .ebook-foliate-frame {
-  position: relative;
-}
-
-/* Starts the paper below the fixed floating toolbar so the toolbar rests on the desk and leaves the ribbon visible. */
+/* Starts the paper below the fixed floating toolbar so the toolbar rests on the desk. */
 .source-reader-shell .reader-app .reader-main .reader-surface-frame > .reader-surface {
   padding-top: 70px;
-}
-
-.source-reader-shell .reader-article::after,
-.source-ebook-reader-shell .ebook-foliate-frame::after,
-.source-pdf-reader-shell [data-pdfium-page-index='0'] .pdfium-spike-page::after {
-  content: '';
-  position: absolute;
-  top: -1px;
-  right: 52px;
-  z-index: 2;
-  width: 14px;
-  height: 52px;
-  background: var(--app-reader-ribbon);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
-  pointer-events: none;
 }
 
 /* 文本/Markdown 的 front matter 元数据块：正文最前、小字号、属性信息样式 */
