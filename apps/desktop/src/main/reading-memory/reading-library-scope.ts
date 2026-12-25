@@ -11,7 +11,8 @@ import {
 } from '@yomitomo/shared';
 import type { ReadingMemorySqliteExecutor } from './reading-memory-store-types';
 
-const scopeReadBatchSize = 64;
+export const collectionArticleIdsSql = `SELECT member_id FROM collection_members
+WHERE collection_id = ? AND member_kind = 'article'`;
 
 export function readReadingLibraryScopeIdentity(
   executor: ReadingMemorySqliteExecutor,
@@ -49,9 +50,9 @@ export function readReadingLibraryScope(
 
   const annotations = readScopeRows(
     executor,
-    `SELECT source.id, source.distillation_status, source.distillation_content
-FROM annotations AS source
-WHERE EXISTS (SELECT 1 FROM (${articles.sql}) AS allowed WHERE allowed.id = source.article_id)`,
+    `SELECT distillation_status, distillation_content
+FROM annotations
+WHERE article_id IN (${articles.sql}) AND distillation_content IS NOT NULL`,
     articles.values,
   );
   for (const row of annotations) {
@@ -68,12 +69,10 @@ WHERE EXISTS (SELECT 1 FROM (${articles.sql}) AS allowed WHERE allowed.id = sour
 
   const commentRows = readScopeRows(
     executor,
-    `SELECT source.id, source.annotation_id, source.author, source.content, source.pending
-FROM comments AS source
-WHERE EXISTS (
-  SELECT 1 FROM annotations AS annotation
-  WHERE annotation.id = source.annotation_id AND annotation.article_id IN (${articles.sql})
-)`,
+    `SELECT comment.annotation_id, comment.author, comment.content, comment.pending
+FROM annotations AS annotation
+INNER JOIN comments AS comment ON comment.annotation_id = annotation.id
+WHERE annotation.article_id IN (${articles.sql})`,
     articles.values,
   );
   const commentsByAnnotation = new Map<string, { count: number; hasUser: boolean }>();
@@ -92,18 +91,12 @@ WHERE EXISTS (
   return result;
 }
 
-function* readScopeRows(executor: ReadingMemorySqliteExecutor, query: string, values: string[]) {
-  const first = executor.prepare(`${query} ORDER BY source.id LIMIT ${scopeReadBatchSize}`);
-  const next = executor.prepare(
-    `${query} AND source.id > ? ORDER BY source.id LIMIT ${scopeReadBatchSize}`,
-  );
-  let rows = first.all(...values);
-  while (rows.length > 0) {
-    const lastId = stringField(recordField(rows[rows.length - 1], 'id'));
-    yield* rows;
-    if (rows.length < scopeReadBatchSize) return;
-    rows = next.all(...values, lastId);
-  }
+function readScopeRows(executor: ReadingMemorySqliteExecutor, query: string, values: string[]) {
+  // Counts can stream in index order. Paging by id would re-sort the matches for every batch.
+  const statement: ReturnType<typeof executor.prepare> & {
+    iterate?(...values: string[]): Iterable<unknown>;
+  } = executor.prepare(query);
+  return statement.iterate?.(...values) ?? statement.all(...values);
 }
 
 function normalizeScope(scope: ReadingEvidenceScope): ReadingEvidenceScope {
@@ -123,13 +116,7 @@ function scopedArticles(scope: ReadingEvidenceScope) {
   if (scope.kind === 'library') return { sql: 'SELECT id FROM articles', values: [] };
   if (scope.kind === 'collection') {
     return {
-      sql: `SELECT article.id FROM articles AS article
-WHERE EXISTS (
-  SELECT 1 FROM collection_members AS member
-  WHERE member.collection_id = ?
-    AND member.member_kind = 'article'
-    AND member.member_id = article.id
-)`,
+      sql: `SELECT id FROM articles WHERE id IN (${collectionArticleIdsSql})`,
       values: [scope.collectionId],
     };
   }
