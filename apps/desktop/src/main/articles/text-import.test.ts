@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it } from 'vitest';
-import { decodeTextContent, plainTextToHtml, splitFrontMatter } from './text-import';
+import { decodeTextContent, renderTextBodyHtml, splitFrontMatter } from './text-import';
 
 describe('decodeTextContent', () => {
   it('falls back to GB18030 when UTF-8 decoding is invalid', () => {
@@ -28,10 +30,23 @@ describe('splitFrontMatter', () => {
   });
 });
 
-describe('rendering', () => {
-  it('escapes plain text and splits paragraphs', () => {
-    expect(plainTextToHtml('a <b>\n续行\n\n第二段')).toBe(
-      '<p>a &lt;b&gt;<br>续行</p><p>第二段</p>',
+describe('renderTextBodyHtml', () => {
+  it.each([
+    [
+      '  <img src=x> & &lt;b&gt;\r\n续行\r\n \t\r\n第二段 😀  ',
+      '<p>&lt;img src=x&gt; &amp; &amp;lt;b&amp;gt;<br>续行</p><p>第二段 😀</p>',
+    ],
+    ['a\u00a0b', '<p>a&nbsp;b</p>'],
+    ['a\rb', '<p>a\nb</p>'],
+    ['a\0b', '<p>ab</p>'],
+  ])('preserves the saved plain text representation of %j', (body, expected) => {
+    expect(renderTextBodyHtml(body, 'plain', document, 'text:test')).toBe(expected);
+  });
+
+  it('keeps source metadata when importing pasted plain text', () => {
+    const html = renderTextBodyHtml('正文', 'plain', document, 'text:test', { source: '<a>' });
+    expect(html).toBe(
+      '<dl class="text-frontmatter"><dt>source</dt><dd>&lt;a&gt;</dd></dl><p>正文</p>',
     );
   });
 });
