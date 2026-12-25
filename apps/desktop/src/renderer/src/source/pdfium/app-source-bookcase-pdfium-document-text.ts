@@ -136,7 +136,9 @@ export function usePdfiumDocumentText({
       const cached = pageTextCacheRef.current.get(pageIndex);
       if (cached) return cached.promise;
       const entry: { promise: Promise<string>; text?: string } = {
-        promise: engine.extractText(document, [pageIndex]).toPromise(),
+        // EmbedPDF 2.15 looks up pages by document ID and index. Sending the page table
+        // would make the worker clone every page's metadata for each page we extract.
+        promise: engine.extractText({ ...document, pages: [] }, [pageIndex]).toPromise(),
       };
       entry.promise = entry.promise.then(
         (text) => {
