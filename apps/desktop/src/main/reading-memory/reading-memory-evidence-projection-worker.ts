@@ -1,4 +1,4 @@
-import { Effect, Exit, Option, Queue, Schedule, Scope } from 'effect';
+import { Effect, Exit, Fiber, Option, Queue, Schedule, Scope } from 'effect';
 import { logError, logInfo } from '../app/logger';
 import { getSqliteExecutor, withDatabaseLease } from '../store/store-db';
 import {
@@ -101,12 +101,12 @@ export function startReadingMemoryEvidenceProjectionWorker(
     nextDelayMs = result.hasImmediateWork ? 0 : wakeDelay(result.nextJobAvailableAt, retryDelayMs);
     nextReason = result.hasImmediateWork ? 'continued' : 'retry';
   });
-  Effect.runSync(
-    Effect.forkIn(
-      pass.pipe(Effect.repeat(Schedule.spaced(0)), Effect.ensuring(Queue.shutdown(requests))),
-      scope,
-      { startImmediately: true },
-    ),
+  // A fiber forked under runSync repeats on microtasks, blocking Electron IPC until the queue drains.
+  pass.pipe(
+    Effect.repeat(Schedule.spaced(0)),
+    Effect.ensuring(Queue.shutdown(requests)),
+    Effect.runFork,
+    Fiber.runIn(scope),
   );
   return {
     requestRun: (reason = 'manual') => requestRun(reason),
