@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startReadingMemoryEvidenceProjectionWorker } from '../reading-memory/reading-memory-evidence-projection-worker';
+import { readReadingMemoryProjectionJobs } from '../reading-memory/reading-memory-projection-job-store';
 import {
   backupDatabaseFile,
   closeDatabase,
@@ -33,6 +35,38 @@ afterEach(async () => {
   vi.restoreAllMocks();
   closeDatabase();
   await rm(paths.userData, { recursive: true, force: true });
+});
+
+it('lets the app shut down between evidence batches with unfinished work still queued', async () => {
+  const database = getSqliteExecutor();
+  const now = new Date().toISOString();
+  database
+    .prepare(
+      `INSERT INTO articles (id, url, canonical_url, title, content_hash, created_at, updated_at)
+       VALUES ('article', 'https://example.com', 'https://example.com', 'Article', 'hash', ?, ?)`,
+    )
+    .run(now, now);
+  const insert = database.prepare(
+    `INSERT INTO annotations (id, article_id, anchor, author, color, created_at, updated_at)
+     VALUES (?, 'article', ?, 'user', '#f59e0b', ?, ?)`,
+  );
+  for (const id of ['first', 'second']) {
+    insert.run(id, JSON.stringify({ exact: id, prefix: '', suffix: '' }), now, now);
+  }
+
+  const foreground = deferred();
+  const worker = startReadingMemoryEvidenceProjectionWorker({
+    startupDelayMs: 0,
+    batchOptions: { jobLimit: 1 },
+    onEvidenceChanged: () => setImmediate(foreground.resolve),
+  });
+  try {
+    await foreground.promise;
+  } finally {
+    await worker.dispose();
+  }
+  expect(readDatabaseLifecycle().leases).toBe(0);
+  expect(readReadingMemoryProjectionJobs(database, 2)).toMatchObject([{ targetId: 'second' }]);
 });
 
 it.each(['weread', 'model-pricing'] as const)(
