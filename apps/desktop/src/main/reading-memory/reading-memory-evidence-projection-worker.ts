@@ -50,9 +50,12 @@ export function startReadingMemoryEvidenceProjectionWorker(
   // null waits for a request: writers notify when they queue jobs.
   let nextDelayMs: number | null = startupDelayMs;
   let nextReason: InternalRunReason = 'startup';
-  let maintenancePending = true;
+  let maintenance: ReadingMemoryEvidenceProjectionBatchOptions['maintenance'];
   const requestRun = (reason: ReadingMemoryEvidenceProjectionRunReason) => {
-    if (!disposePromise) Queue.offerUnsafe(requests, reason);
+    if (disposePromise) return;
+    // A writer can replace the wake-up reason in the sliding queue.
+    if (reason === 'database_restored' || reason === 'manual') maintenance = undefined;
+    Queue.offerUnsafe(requests, reason);
   };
   const stopListening = onReadingMemoryProjectionJobsQueued(() => requestRun('source_changed'));
 
@@ -64,18 +67,18 @@ export function startReadingMemoryEvidenceProjectionWorker(
             yield* Queue.take(requests).pipe(Effect.timeoutOption(nextDelayMs)),
             () => nextReason,
           );
-    if (reason === 'database_restored' || reason === 'manual') maintenancePending = true;
-    const maintenance = maintenancePending;
     // A database lease must settle before shutdown releases this worker.
     const result = yield* Effect.tryPromise({
       try: () =>
-        withDatabaseLease(async () =>
-          runReadingMemoryEvidenceProjectionBatch(getSqliteExecutor(), {
+        withDatabaseLease(async () => {
+          const batch = runReadingMemoryEvidenceProjectionBatch(getSqliteExecutor(), {
             ...options.batchOptions,
             maintenance,
             now: new Date(),
-          }),
-        ),
+          });
+          maintenance = batch.nextMaintenance;
+          return batch;
+        }),
       catch: (error) => error,
     }).pipe(
       Effect.uninterruptible,
@@ -96,7 +99,6 @@ export function startReadingMemoryEvidenceProjectionWorker(
       return;
     }
     logBatchResult(reason, result);
-    if (maintenance) maintenancePending = result.hasPendingMaintenance;
     if (result.completedJobCount > 0) options.onEvidenceChanged?.();
     nextDelayMs = result.hasImmediateWork ? 0 : wakeDelay(result.nextJobAvailableAt, retryDelayMs);
     nextReason = result.hasImmediateWork ? 'continued' : 'retry';

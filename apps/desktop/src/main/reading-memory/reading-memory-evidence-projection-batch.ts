@@ -36,6 +36,11 @@ export type ReadingMemoryEvidenceProjectionFailure = {
   retryAt: string;
 };
 
+type EvidenceMaintenance = {
+  backfillAfter: { articleId: string; targetId: string } | null;
+  orphanAfter: string | null;
+};
+
 export type ReadingMemoryEvidenceProjectionBatchResult = {
   selectedJobCount: number;
   completedJobCount: number;
@@ -44,7 +49,7 @@ export type ReadingMemoryEvidenceProjectionBatchResult = {
   deletedOrphanCount: number;
   failures: ReadingMemoryEvidenceProjectionFailure[];
   hasImmediateWork: boolean;
-  hasPendingMaintenance: boolean;
+  nextMaintenance: EvidenceMaintenance;
   nextJobAvailableAt: string | null;
 };
 
@@ -54,8 +59,8 @@ export type ReadingMemoryEvidenceProjectionBatchOptions = {
   jobLimit?: number;
   backfillLimit?: number;
   orphanLimit?: number;
-  // Orphan cleanup and backfill scan whole tables; writers queue jobs for normal changes.
-  maintenance?: boolean;
+  // Writers queue subsequent changes, so a null cursor can stay idle until the next rebuild.
+  maintenance?: EvidenceMaintenance;
 };
 
 export function runReadingMemoryEvidenceProjectionBatch(
@@ -68,16 +73,23 @@ export function runReadingMemoryEvidenceProjectionBatch(
   const jobLimit = positiveLimit(options.jobLimit, defaultJobLimit);
   const backfillLimit = positiveLimit(options.backfillLimit, defaultBackfillLimit);
   const orphanLimit = positiveLimit(options.orphanLimit, defaultOrphanLimit);
-  const maintenance = options.maintenance ?? true;
+  const { backfillAfter, orphanAfter } = options.maintenance ?? {};
 
-  const deletedOrphanCount = maintenance
-    ? withReadingMemoryTransaction(executor, () =>
-        deleteOrphanedReadingEvidenceReceipts(executor, orphanLimit),
-      )
-    : 0;
-  const backfillTargetIds = maintenance
-    ? readReadingEvidenceBackfillTargetIds(executor, projectorVersion, backfillLimit)
-    : [];
+  const deletedOrphanIds =
+    orphanAfter === null
+      ? []
+      : withReadingMemoryTransaction(executor, () =>
+          deleteOrphanedReadingEvidenceReceipts(executor, orphanLimit, orphanAfter),
+        );
+  const backfillTargetIds =
+    backfillAfter === null
+      ? []
+      : readReadingEvidenceBackfillTargetIds(
+          executor,
+          projectorVersion,
+          backfillLimit,
+          backfillAfter,
+        );
   const backfillSources = readStoredAnnotationThreadSources(executor, backfillTargetIds);
   withReadingMemoryTransaction(executor, () => {
     for (const source of backfillSources) {
@@ -126,17 +138,25 @@ export function runReadingMemoryEvidenceProjectionBatch(
     }
   }
 
-  const hasPendingMaintenance =
-    backfillTargetIds.length === backfillLimit || deletedOrphanCount === orphanLimit;
+  // Only a full page needs a follow-up scan.
+  const last = backfillSources.at(backfillLimit - 1);
+  const nextMaintenance = {
+    backfillAfter: last ? { articleId: last.articleId, targetId: last.targetId } : null,
+    orphanAfter: deletedOrphanIds.at(orphanLimit - 1) ?? null,
+  };
   return {
     selectedJobCount: jobs.length,
     completedJobCount,
     refreshedJobCount,
     queuedBackfillCount: backfillSources.length,
-    deletedOrphanCount,
+    deletedOrphanCount: deletedOrphanIds.length,
     failures,
-    hasImmediateWork: refreshedJobCount > 0 || jobs.length === jobLimit || hasPendingMaintenance,
-    hasPendingMaintenance,
+    hasImmediateWork:
+      refreshedJobCount > 0 ||
+      jobs.length === jobLimit ||
+      nextMaintenance.backfillAfter !== null ||
+      nextMaintenance.orphanAfter !== null,
+    nextMaintenance,
     nextJobAvailableAt: readNextReadingMemoryProjectionJobAvailableAt(executor),
   };
 }
