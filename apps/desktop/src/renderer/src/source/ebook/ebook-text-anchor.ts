@@ -149,17 +149,22 @@ function bestDomAnchorMatch(
   anchor: Annotation['anchor'],
   textOffset: (searchOffset: number) => number,
 ) {
+  let cursor = searchText.indexOf(query);
+  if (cursor < 0) return null;
+
+  const prefix = normalizeRenderedText(anchor.prefix || '');
+  const suffix = normalizeRenderedText(anchor.suffix || '');
   let bestMatch: { start: number; end: number } | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
-  let cursor = searchText.indexOf(query);
 
   while (cursor >= 0) {
     const start = textOffset(cursor);
     const end = textOffset(cursor + query.length - 1) + 1;
-    const score = domAnchorMatchScore(text, start, end, anchor);
+    const score = domAnchorMatchScore(text, start, end, prefix, suffix);
     if (score > bestScore) {
       bestMatch = { start, end };
       bestScore = score;
+      if (score === prefix.length + suffix.length) break;
     }
     cursor = searchText.indexOf(query, cursor + Math.max(1, query.length));
   }
@@ -242,16 +247,12 @@ function domAnchorMatchScore(
   text: string,
   start: number,
   end: number,
-  anchor: Annotation['anchor'],
+  prefix: string,
+  suffix: string,
 ) {
-  const prefix = normalizeRenderedText(anchor.prefix || '');
-  const suffix = normalizeRenderedText(anchor.suffix || '');
-  const before = normalizeRenderedText(
-    text.slice(Math.max(0, start - Math.max(120, prefix.length * 3)), start),
-  );
-  const after = normalizeRenderedText(
-    text.slice(end, Math.min(text.length, end + Math.max(120, suffix.length * 3))),
-  );
+  // The DOM index already folds whitespace, so at most one separator can touch each edge.
+  const before = text.slice(Math.max(0, start - prefix.length - 1), start).trimEnd();
+  const after = text.slice(end, end + suffix.length + 1).trimStart();
   return commonSuffixLength(before, prefix) + commonPrefixLength(after, suffix);
 }
 
