@@ -282,10 +282,12 @@ export function useReaderAnnotationRail({
     );
   }, [stackFrontId, documentAnnotationRailLayout, boxes, exitingIds, noteHeights, railAnnotations]);
 
+  // The shell reports width 0 before measurement. A stacked PDF can omit articleWidth.
+  const mountAllCards =
+    !annotationRailLayout ||
+    (annotationRailLayout.mode === 'stacked' && annotationRailLayout.articleWidth !== 0);
   const mountedAnnotationRailItems = React.useMemo(() => {
-    if (!annotationRailLayout || annotationRailLayout.mode === 'stacked') {
-      return annotationRailItems;
-    }
+    if (mountAllCards) return annotationRailItems;
     return annotationRailItems.filter((item) => {
       const id = item.annotation.id;
       if (id === activeId || exitingIds.has(id)) return true;
@@ -294,14 +296,7 @@ export function useReaderAnnotationRail({
       const itemBottom = Math.max(item.top + height, item.anchorTop);
       return itemTop <= viewportBand.bottom && itemBottom >= viewportBand.top;
     });
-  }, [
-    activeId,
-    annotationRailItems,
-    annotationRailLayout?.mode,
-    exitingIds,
-    noteHeights,
-    viewportBand,
-  ]);
+  }, [activeId, annotationRailItems, exitingIds, mountAllCards, noteHeights, viewportBand]);
 
   useInterval(
     () => dispatch({ type: 'exitTicked' }),
