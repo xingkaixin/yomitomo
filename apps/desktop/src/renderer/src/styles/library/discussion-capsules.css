@@ -199,23 +199,11 @@
 }
 
 .annotation-discussion-capsule-title.is-overflowing {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 12px,
-    #000 calc(100% - 16px),
-    transparent
-  );
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .annotation-discussion-capsule-title.is-overflowing {
-    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-  }
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
 }
 
 .is-overflowing .annotation-discussion-capsule-quote-track {
-  animation: discussion-quote-scroll var(--quote-scroll-duration) linear infinite;
+  animation: discussion-quote-scroll var(--quote-scroll-duration) linear;
 }
 
 .is-overflowing .annotation-discussion-capsule-quote-track > [aria-hidden] {

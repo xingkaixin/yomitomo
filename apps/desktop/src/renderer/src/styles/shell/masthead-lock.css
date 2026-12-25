@@ -599,6 +599,10 @@
   animation: app-lock-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
 }
 
+.app-lock-slide .shimmering-text::before {
+  animation-iteration-count: 3;
+}
+
 .shimmering-text[data-shimmer='paused']::before {
   animation: none;
   opacity: 0;
