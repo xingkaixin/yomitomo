@@ -39,9 +39,13 @@
 }
 .intro h1 {
   font-size: min(6.35vw, 10.6svh, 108px);
-  line-height: 1.2;
-  letter-spacing: -0.058em;
+  line-height: 1.18;
+  letter-spacing: -0.012em;
   font-weight: 700;
+}
+html:lang(en) .intro h1 {
+  line-height: 1.08;
+  letter-spacing: -0.03em;
 }
 .intro h1 span {
   position: relative;

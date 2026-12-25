@@ -105,15 +105,21 @@ svg {
 h1,
 h2,
 h3 {
-  line-height: 1.25;
+  line-height: 1.2;
   font-weight: 650;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.012em;
+}
+html:lang(en) :is(h1, h2) {
+  line-height: 1.12;
+  letter-spacing: -0.03em;
 }
 h2 {
   font-size: clamp(32px, 3.5vw, 54px);
 }
 h3 {
   font-size: 22px;
+  line-height: 1.32;
+  letter-spacing: 0;
 }
 .lead {
   margin: 16px auto 0;
