@@ -28,7 +28,7 @@
   background: var(--app-interactive-link);
   color: var(--app-ink-fg);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   padding: 0;
 }
 
@@ -51,14 +51,14 @@
 
 .annotation-discussion-mention-menu strong {
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 500;
 }
 
 .annotation-discussion-mention-menu em {
   color: hsl(var(--muted-foreground));
   font-size: 11px;
   font-style: normal;
-  font-weight: 720;
+  font-weight: 400;
 }
 
 .floating-composer-submit {
@@ -74,7 +74,7 @@
   background: var(--app-ink);
   color: var(--app-ink-fg);
   font-size: 12px;
-  font-weight: 820;
+  font-weight: 500;
   padding: 0 12px;
   white-space: nowrap;
 }
@@ -131,7 +131,7 @@
 .floating-composer-status {
   min-height: 17px;
   font-size: 12px;
-  font-weight: 780;
+  font-weight: 500;
   line-height: 1.4;
   color: hsl(var(--muted-foreground));
 }
@@ -167,7 +167,7 @@
   color: var(--app-ink-fg);
   font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size: 11px;
-  font-weight: 760;
+  font-weight: 500;
   line-height: 1.35;
   padding: 7px 9px;
   transform-origin: var(--transform-origin, bottom center);
@@ -256,9 +256,9 @@
   box-shadow: none;
   color: var(--app-ink-fg);
   font-family: var(--font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
   padding: 0 5px;
 }
 
@@ -298,7 +298,7 @@
 .annotation-discussion-empty strong {
   color: hsl(var(--foreground));
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .annotation-discussion-reply-empty p,
@@ -306,6 +306,6 @@
   margin: 0;
   max-width: 320px;
   font-size: 12px;
-  font-weight: 720;
+  font-weight: 400;
   line-height: 1.5;
 }

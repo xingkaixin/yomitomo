@@ -425,8 +425,8 @@ html[data-ym-scrollbar-mode='scrolling'] .ym-overlay-vbar.is-dragging .ym-overla
   border-radius: 999px;
   background: var(--app-interactive-badge-bg);
   color: var(--app-interactive-badge-fg);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .ym-track-preview-title {

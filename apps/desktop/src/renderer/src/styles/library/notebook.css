@@ -9,7 +9,7 @@
   background: var(--app-raised);
   color: hsl(var(--foreground));
   font-size: 12px;
-  font-weight: 850;
+  font-weight: 500;
   padding: 0 12px;
   transition:
     background 140ms ease,

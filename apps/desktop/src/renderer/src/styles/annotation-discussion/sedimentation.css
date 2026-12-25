@@ -697,7 +697,7 @@
   border-radius: 999px;
   background: var(--app-interactive-badge-bg);
   color: var(--app-interactive-badge-fg);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -1305,7 +1305,7 @@
   height: 26px;
   overflow: hidden;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .annotation-sedimentation-review-composer-accessory

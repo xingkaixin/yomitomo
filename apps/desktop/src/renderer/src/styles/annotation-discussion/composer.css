@@ -95,7 +95,7 @@
   height: 26px;
   overflow: hidden;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .annotation-discussion-agent-dock .reader-agent-avatar-stack-item .reader-avatar-badge img {
@@ -119,8 +119,8 @@
   box-shadow: var(--app-raised-shadow);
   color: hsl(var(--foreground));
   font-size: 11px;
-  font-weight: 760;
-  line-height: 1.25;
+  font-weight: 500;
+  line-height: 1.35;
   padding: 7px 8px;
   text-align: center;
   text-overflow: ellipsis;
@@ -164,7 +164,7 @@
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 13px;
-  font-weight: 430;
+  font-weight: 400;
   field-sizing: content;
   line-height: 1.5;
   padding: 0;
@@ -188,7 +188,7 @@
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 13px;
-  font-weight: 430;
+  font-weight: 400;
   line-height: 1.5;
   pointer-events: none;
 }
@@ -342,8 +342,8 @@
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 11px;
-  font-weight: 650;
-  line-height: 1;
+  font-weight: 500;
+  line-height: 1.2;
   padding: 5px 9px;
   transition:
     background 0.14s ease,

@@ -102,7 +102,7 @@
 
 .reading-memory-facts dd.is-mono {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .reading-memory-actions {

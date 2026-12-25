@@ -253,7 +253,7 @@
   overflow: hidden;
   min-width: 0;
   color: hsl(var(--muted-foreground));
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.45;
   text-overflow: ellipsis;

@@ -73,14 +73,14 @@
   gap: 10px;
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  font-weight: 840;
+  font-weight: 500;
 }
 
 .annotation-discussion-ideas header strong,
 .annotation-discussion-thread header strong {
   color: hsl(var(--foreground));
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .annotation-discussion-ideas-toggle {
@@ -141,7 +141,7 @@
   background: var(--app-raised);
   color: hsl(var(--foreground));
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .annotation-discussion-layout.is-ideas-content-collapsed .annotation-discussion-ideas-toggle {
@@ -238,9 +238,9 @@
   margin: 0;
   color: hsl(var(--foreground));
   font-size: 17px;
-  font-weight: 900;
+  font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .annotation-discussion-add-mode {
@@ -260,7 +260,7 @@
   background: var(--app-raised);
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  font-weight: 820;
+  font-weight: 500;
   padding: 0 14px;
   cursor: pointer;
   user-select: none;
@@ -358,8 +358,8 @@
   box-shadow: var(--app-raised-shadow);
   color: hsl(var(--foreground));
   font-size: 11px;
-  font-weight: 760;
-  line-height: 1.25;
+  font-weight: 500;
+  line-height: 1.35;
   padding: 7px 8px;
   text-align: center;
   text-overflow: ellipsis;
@@ -454,7 +454,7 @@
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 12px;
-  font-weight: 720;
+  font-weight: 500;
   transition:
     border-color 0.16s ease,
     background 0.16s ease,
@@ -583,7 +583,7 @@
   background: var(--app-interactive-link);
   color: var(--app-ink-fg);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .annotation-discussion-window .reader-avatar-badge img {
@@ -611,7 +611,7 @@
   color: hsl(var(--foreground));
   font-size: 12px;
   font-style: normal;
-  font-weight: 900;
+  font-weight: 500;
 }
 
 .annotation-discussion-idea-main em,
@@ -620,15 +620,15 @@
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   font-style: normal;
-  font-weight: 720;
+  font-weight: 400;
   line-height: 1.45;
 }
 
 .annotation-discussion-idea-main small {
   color: hsl(var(--muted-foreground));
   font-size: 11px;
-  font-weight: 780;
-  line-height: 1.25;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
 .annotation-discussion-idea-actions {
@@ -696,7 +696,7 @@
   border-radius: 9px;
   color: hsl(var(--foreground));
   font-size: 12px;
-  font-weight: 760;
+  font-weight: 500;
   padding: 0 8px;
 }
 

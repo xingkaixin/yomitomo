@@ -162,8 +162,8 @@
   color: hsl(var(--foreground));
   font-family: var(--font-reader-serif);
   font-size: 15px;
-  font-weight: 780;
-  line-height: 1.15;
+  font-weight: 600;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -171,7 +171,7 @@
 .library-collection-footer-label .library-count-stat {
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  font-weight: 760;
+  font-weight: 500;
 }
 
 .library-collection-footer-label .library-count-stat svg {

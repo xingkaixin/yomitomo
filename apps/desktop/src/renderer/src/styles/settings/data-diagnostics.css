@@ -80,7 +80,7 @@
 
 .data-backup-receipt-head strong {
   color: hsl(var(--foreground));
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -129,7 +129,7 @@
 
 .data-backup-receipt-row dd.is-mono {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .data-backup-receipt.is-busy .data-backup-receipt-row {
@@ -420,7 +420,7 @@
 
 .diagnostics-summary-card span {
   color: hsl(var(--muted-foreground));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -472,7 +472,7 @@
   gap: 10px;
   border-bottom: 1px solid var(--app-edge);
   color: hsl(var(--muted-foreground));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   padding: 8px 10px;
 }

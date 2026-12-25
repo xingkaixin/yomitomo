@@ -66,7 +66,7 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
   margin: 22px 0 8px;
   color: hsl(var(--muted-foreground));
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .store-load-error-panel h1 {
@@ -106,7 +106,7 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
 .store-load-error-levels dd {
   margin: 5px 0 0;
   font-size: 16px;
-  font-weight: 850;
+  font-weight: 600;
 }
 
 .store-load-error-path {
@@ -124,7 +124,7 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
 .store-load-error-path span {
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 .store-load-error-path code {
@@ -153,7 +153,7 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
   border-radius: 8px;
   background: hsl(var(--card));
   color: hsl(var(--foreground));
-  font-weight: 800;
+  font-weight: 500;
   padding: 8px 13px;
 }
 
@@ -194,7 +194,7 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
   background: transparent;
   color: hsl(var(--muted-foreground));
   font-size: 14px;
-  font-weight: 760;
+  font-weight: 500;
   overflow: hidden;
   padding: 0 10px 0 13px;
   text-align: left;
@@ -271,8 +271,8 @@ body:has([data-ui-dialog-overlay][data-open]:not([data-ending-style]):not([data-
   padding: 0 10px;
   color: hsl(var(--foreground));
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 
