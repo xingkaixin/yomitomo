@@ -55,8 +55,15 @@ export function createArticleTextIndex(
     return match;
   }
 
-  function blocksIn(section: ArticleTextSection) {
-    return blocks.filter((block) => block.start >= section.start && block.start < section.end);
+  function firstBlockIndexAtOrAfter(offset: number) {
+    let low = 0;
+    let high = blocks.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (blocks[mid].start < offset) low = mid + 1;
+      else high = mid;
+    }
+    return low;
   }
 
   function readFrom(index: number, limit: (block: ArticleTextBlock) => boolean, maxChars: number) {
@@ -77,13 +84,14 @@ export function createArticleTextIndex(
   return {
     textLength: snapshot.text.length,
     outline(): ArticleTextOutlineItem[] {
-      return snapshot.sections.flatMap((section) => {
-        const sectionBlocks = blocksIn(section);
-        const first = sectionBlocks[0];
-        return first
-          ? [{ ...section, firstBlockId: first.id, blockCount: sectionBlocks.length }]
-          : [];
-      });
+      const items: ArticleTextOutlineItem[] = [];
+      for (const section of snapshot.sections) {
+        const first = firstBlockIndexAtOrAfter(section.start);
+        const end = firstBlockIndexAtOrAfter(section.end);
+        if (first >= end) continue;
+        items.push({ ...section, firstBlockId: blocks[first].id, blockCount: end - first });
+      }
+      return items;
     },
     section(id: string) {
       return snapshot.sections.find((section) => section.id === id);

@@ -15,4 +15,24 @@ describe('createArticleTextIndex', () => {
     expect(index.readSection('c2')).toEqual({ blocks: [] });
     expect(index.search('Beta', 5).map((hit) => hit.section?.id)).toEqual(['c1']);
   });
+
+  it('counts clipped block starts independently in overlapping outline sections', () => {
+    const body = 'Skip.\n\nPartly visible.\n\nGap.\n\nLast.';
+    const start = body.indexOf('visible');
+    const last = body.indexOf('Last');
+    const book = { id: 'book', title: 'Book', start: 0, end: body.length };
+    const hidden = { id: 'hidden', title: 'Hidden', start: 0, end: start };
+    const excerpt = { id: 'excerpt', title: 'Excerpt', start, end: last, depth: 1 };
+    const tail = { id: 'tail', title: 'Tail', start: last, end: body.length };
+    const index = createArticleTextIndex({ text: body, sections: [tail, hidden, book, excerpt] }, [
+      { textStart: start, textEnd: body.indexOf('Gap') },
+      { textStart: last, textEnd: body.length },
+    ]);
+
+    expect(index.outline()).toEqual([
+      { ...tail, firstBlockId: 'b4', blockCount: 1 },
+      { ...book, firstBlockId: 'b2', blockCount: 2 },
+      { ...excerpt, firstBlockId: 'b2', blockCount: 1 },
+    ]);
+  });
 });
