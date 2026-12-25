@@ -1452,6 +1452,94 @@ BEGIN
 END;
 `,
   },
+  // FTS5 cannot seek by entry_id. Mapping existing FTS rowids avoids retokenizing
+  // evidence and survives VACUUM renumbering implicit rowids in the entries table.
+  {
+    id: '0080_reading_memory_evidence_fts_rows',
+    sql: `
+CREATE TABLE reading_memory_evidence_fts_rows (
+  fts_rowid INTEGER PRIMARY KEY,
+  entry_id TEXT NOT NULL UNIQUE REFERENCES reading_memory_evidence_entries(id)
+    ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+INSERT INTO reading_memory_evidence_fts_rows (fts_rowid, entry_id)
+SELECT rowid, entry_id FROM reading_memory_evidence_fts
+WHERE entry_id IN (SELECT id FROM reading_memory_evidence_entries)
+ON CONFLICT(entry_id) DO NOTHING;
+
+DELETE FROM reading_memory_evidence_fts
+WHERE rowid NOT IN (SELECT fts_rowid FROM reading_memory_evidence_fts_rows);
+
+-- Each mapped ID is unique and valid, so LIMIT 0 skips the evidence scan on healthy upgrades.
+INSERT INTO reading_memory_evidence_fts (entry_id, article_id, asset_type, search_text)
+SELECT id, article_id, asset_type, search_text FROM reading_memory_evidence_entries
+WHERE id NOT IN (SELECT entry_id FROM reading_memory_evidence_fts_rows)
+LIMIT (SELECT count(*) FROM reading_memory_evidence_entries)
+    - (SELECT count(*) FROM reading_memory_evidence_fts_rows);
+
+INSERT INTO reading_memory_evidence_fts_rows (fts_rowid, entry_id)
+SELECT rowid, entry_id FROM reading_memory_evidence_fts
+WHERE rowid > (SELECT coalesce(max(fts_rowid), 0) FROM reading_memory_evidence_fts_rows);
+
+DROP TRIGGER reading_memory_evidence_entries_insert;
+DROP TRIGGER reading_memory_evidence_entries_update;
+DROP TRIGGER reading_memory_evidence_entries_delete;
+
+CREATE TRIGGER reading_memory_evidence_entries_insert
+AFTER INSERT ON reading_memory_evidence_entries BEGIN
+  INSERT INTO reading_memory_evidence_fts_rows (entry_id) VALUES (new.id);
+  INSERT INTO reading_memory_evidence_fts (rowid, entry_id, article_id, asset_type, search_text)
+  VALUES (last_insert_rowid(), new.id, new.article_id, new.asset_type, new.search_text);
+END;
+
+CREATE TRIGGER reading_memory_evidence_entries_update
+AFTER UPDATE OF id, article_id, asset_type, search_text ON reading_memory_evidence_entries BEGIN
+  UPDATE reading_memory_evidence_fts
+  SET entry_id = new.id, article_id = new.article_id,
+      asset_type = new.asset_type, search_text = new.search_text
+  WHERE rowid = (SELECT fts_rowid FROM reading_memory_evidence_fts_rows WHERE entry_id = new.id);
+END;
+
+CREATE TRIGGER reading_memory_evidence_fts_rows_delete
+AFTER DELETE ON reading_memory_evidence_fts_rows BEGIN
+  DELETE FROM reading_memory_evidence_fts WHERE rowid = old.fts_rowid;
+END;
+`,
+  },
+  // ON DELETE SET NULL otherwise scans all memories for each entry removed with an article.
+  {
+    id: '0081_reading_memory_supersedes_idx',
+    sql: `
+CREATE INDEX IF NOT EXISTS reading_memory_supersedes_idx
+ON reading_memory_entries(supersedes_entry_id)
+WHERE supersedes_entry_id IS NOT NULL;
+`,
+  },
+  {
+    id: '0082_reading_memory_entry_fts_rows',
+    sql: `
+CREATE TABLE reading_memory_entry_fts_rows (
+  entry_id TEXT NOT NULL REFERENCES reading_memory_entries(id) ON DELETE CASCADE,
+  fts_rowid INTEGER NOT NULL,
+  PRIMARY KEY (entry_id, fts_rowid)
+) WITHOUT ROWID;
+
+INSERT INTO reading_memory_entry_fts_rows (entry_id, fts_rowid)
+SELECT entry_id, rowid FROM reading_memory_entry_fts
+WHERE entry_id IN (SELECT id FROM reading_memory_entries);
+`,
+  },
+  // Without statistics, SQLite prefers the library index over a partial index on id alone
+  // and sorts every review page. Leading with status lets it seek directly to the ID cursor.
+  {
+    id: '0083_distillation_review_pagination',
+    sql: `
+CREATE INDEX IF NOT EXISTS annotations_distillation_review_idx
+ON annotations(distillation_status, id)
+WHERE distillation_status = 'published';
+`,
+  },
 ];
 
 type MigrationDatabase = {

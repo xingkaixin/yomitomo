@@ -565,6 +565,7 @@ function lifecycleDatabase(): ReadingMemorySqliteExecutor {
     '0067_reading_memory_projection_jobs',
     '0068_reading_memory_evidence',
     '0071_reading_memory_reviews',
+    '0082_reading_memory_entry_fts_rows',
   ]) {
     const migration = migrations.find((item) => item.id === id);
     if (!migration) throw new Error(`missing migration ${id}`);

@@ -100,6 +100,31 @@ describe('reading memory store', () => {
     ).toEqual(['annotation_memory_annotation_1']);
   });
 
+  it('keeps sibling matches when an older client reuses FTS rowids', () => {
+    const database = memoryDatabase();
+    const first = entry({ id: 'first', payload: { summary: 'original' } });
+    const second = entry({ id: 'second', payload: { summary: 'sibling' } });
+    appendReadingMemoryEntries([first, second], database);
+
+    // Older clients replace the searchable text in write order without recording new rowids.
+    database.exec(`
+DELETE FROM reading_memory_entry_fts;
+INSERT INTO reading_memory_entry_fts (entry_id, article_id, kind, scope, search_text)
+SELECT id, article_id, kind, scope, json_extract(payload, '$.summary')
+FROM reading_memory_entries ORDER BY id DESC;
+VACUUM;
+`);
+    upsertReadingMemoryEntries([{ ...first, payload: { summary: 'updated' } }], database);
+
+    const search = (query: string) =>
+      searchReadingMemoryEntries({ articleId: 'article_1', query, executor: database }).map(
+        (item) => item.id,
+      );
+    expect(search('original')).toEqual([]);
+    expect(search('updated')).toEqual(['first']);
+    expect(search('sibling')).toEqual(['second']);
+  });
+
   it('filters memory entries by current and other agent ids', () => {
     const database = memoryDatabase();
     appendReadingMemoryEntries(
@@ -284,11 +309,15 @@ describe('reading memory store', () => {
 function memoryDatabase(): ReadingMemorySqliteExecutor {
   const database = new DatabaseSync(':memory:');
   database.exec('PRAGMA foreign_keys = ON');
-  const initial = migrations.find((migration) => migration.id === '0001_initial');
-  const readingMemory = migrations.find((migration) => migration.id === '0035_reading_memory_tape');
-  if (!initial || !readingMemory) throw new Error('missing migrations for test');
-  database.exec(initial.sql);
-  database.exec(readingMemory.sql);
+  for (const id of [
+    '0001_initial',
+    '0035_reading_memory_tape',
+    '0082_reading_memory_entry_fts_rows',
+  ]) {
+    const migration = migrations.find((item) => item.id === id);
+    if (!migration) throw new Error(`missing migration ${id}`);
+    database.exec(migration.sql);
+  }
   insertArticle(database, 'article_1');
   return database;
 }

@@ -276,6 +276,9 @@ export const annotations = sqliteTable(
       table.distillationUpdatedAt,
       table.id,
     ),
+    index('annotations_distillation_review_idx')
+      .on(table.distillationStatus, table.id)
+      .where(sql`${table.distillationStatus} = 'published'`),
     index('annotations_updated_at_idx').on(table.updatedAt),
   ],
 );
@@ -420,6 +423,9 @@ export const readingMemoryEntries = sqliteTable(
     index('reading_memory_source_idx').on(table.articleId, table.sourceType, table.sourceId),
     index('reading_memory_annotation_source_idx').on(table.articleId, table.sourceAnnotationId),
     index('reading_memory_comment_source_idx').on(table.articleId, table.sourceCommentId),
+    index('reading_memory_supersedes_idx')
+      .on(table.supersedesEntryId)
+      .where(sql`${table.supersedesEntryId} IS NOT NULL`),
     index('reading_memory_active_kind_idx').on(
       table.articleId,
       table.kind,
@@ -428,6 +434,17 @@ export const readingMemoryEntries = sqliteTable(
       table.deletedAt,
     ),
   ],
+);
+
+export const readingMemoryEntryFtsRows = sqliteTable(
+  'reading_memory_entry_fts_rows',
+  {
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => readingMemoryEntries.id, { onDelete: 'cascade' }),
+    ftsRowid: integer('fts_rowid').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.ftsRowid] })],
 );
 
 export const readingMemoryProjections = sqliteTable(
@@ -579,6 +596,17 @@ export const readingMemoryEvidenceEntries = sqliteTable(
     ),
   ],
 );
+
+export const readingMemoryEvidenceFtsRows = sqliteTable('reading_memory_evidence_fts_rows', {
+  ftsRowId: integer('fts_rowid').primaryKey(),
+  entryId: text('entry_id')
+    .notNull()
+    .unique()
+    .references(() => readingMemoryEvidenceEntries.id, {
+      onUpdate: 'cascade',
+      onDelete: 'cascade',
+    }),
+});
 
 export const readingMemoryEvidenceVectors = sqliteTable(
   'reading_memory_evidence_vectors',

@@ -3,6 +3,59 @@ import { describe, expect, it } from 'vitest';
 import { ensureAdditiveSchemaColumns, migrations } from './migrations';
 
 describe('reading memory migrations', () => {
+  it('keeps upgraded evidence searchable through vacuum, edits and article deletion', () => {
+    const database = new DatabaseSync(':memory:');
+    database.exec('PRAGMA foreign_keys = ON');
+    const migration = migrations.find(
+      (item) => item.id === '0080_reading_memory_evidence_fts_rows',
+    );
+    if (!migration) throw new Error('missing migration 0080');
+    for (const previous of migrations) {
+      if (previous === migration) break;
+      database.exec(previous.sql);
+    }
+    insertArticle(database, 'first');
+    insertArticle(database, 'second');
+    database.exec(`
+INSERT INTO reading_memory_evidence_receipts
+SELECT 'annotation_thread', id, id, 'source', 'projector', created_at FROM articles;
+INSERT INTO reading_memory_evidence_entries
+SELECT id, id, 'annotation_thread', id, 'annotation', NULL, 'source', 'projector',
+       0, 1, id, created_at, updated_at FROM articles ORDER BY id;
+INSERT INTO reading_memory_evidence_vectors
+SELECT id, 'model', 'source', 'projector', 1, zeroblob(4) FROM articles;
+-- A legacy edit reallocates the FTS row without moving its evidence entry.
+UPDATE reading_memory_evidence_entries SET search_text = 'original' WHERE id = 'first';
+INSERT INTO reading_memory_evidence_fts
+SELECT * FROM reading_memory_evidence_fts WHERE entry_id = 'first';
+INSERT INTO reading_memory_evidence_fts VALUES ('orphan', 'first', 'annotation', 'orphan');
+DELETE FROM reading_memory_evidence_fts WHERE entry_id = 'second';
+`);
+
+    database.exec(migration.sql);
+    database.exec('VACUUM');
+    const matches = database.prepare(`
+SELECT entry_id FROM reading_memory_evidence_fts WHERE reading_memory_evidence_fts MATCH ?
+`);
+    expect(matches.all('original')).toEqual([{ entry_id: 'first' }]);
+    expect(matches.all('orphan')).toEqual([]);
+    database.exec(
+      "UPDATE reading_memory_evidence_entries SET search_text = 'edited' WHERE id = 'first'",
+    );
+    expect(matches.all('original')).toEqual([]);
+    expect(matches.all('edited')).toEqual([{ entry_id: 'first' }]);
+
+    database.exec("DELETE FROM articles WHERE id = 'first'");
+    expect(matches.all('edited')).toEqual([]);
+    expect(matches.all('second')).toEqual([{ entry_id: 'second' }]);
+    expect(
+      database.prepare('SELECT evidence_id FROM reading_memory_evidence_vectors').all(),
+    ).toEqual([{ evidence_id: 'second' }]);
+
+    database.exec("DELETE FROM articles WHERE id = 'second'");
+    expect(matches.all('second')).toEqual([]);
+  });
+
   it('defaults remote reading consent to false without changing existing privacy settings', () => {
     const database = new DatabaseSync(':memory:');
     for (const id of [
@@ -139,6 +192,45 @@ VALUES (
     expect(indexNames()).not.toContain('articles_summary_cover_idx');
     expect(indexNames()).toContain('articles_updated_at_idx');
     expect(querySummaries()).toEqual(beforeRows);
+  });
+
+  it('clears only links to removed memories when deleting an article after upgrade', () => {
+    const database = new DatabaseSync(':memory:');
+    database.exec('PRAGMA foreign_keys = ON');
+    const migration = migrations.find((item) => item.id === '0081_reading_memory_supersedes_idx');
+    if (!migration) throw new Error('missing migration 0081_reading_memory_supersedes_idx');
+    for (const previous of migrations) {
+      if (previous.id === migration.id) break;
+      database.exec(previous.sql);
+      previous.apply?.(database);
+    }
+    insertArticle(database, 'removed');
+    insertArticle(database, 'kept');
+    const insert = database.prepare(`
+      INSERT INTO reading_memory_entries (
+        id, article_id, supersedes_entry_id, kind, scope, source_type, payload, created_at, updated_at
+      ) VALUES (?, ?, ?, 'summary', 'segment', 'ai_task', '{}', '2026-10-12', '2026-10-12')
+    `);
+    insert.run('old', 'removed', null);
+    insert.run('first', 'kept', 'old');
+    insert.run('second', 'kept', 'old');
+    insert.run('plain', 'kept', null);
+    insert.run('other', 'kept', 'plain');
+
+    database.exec(migration.sql);
+    database.exec("DELETE FROM articles WHERE id = 'removed'");
+
+    expect(
+      database
+        .prepare('SELECT id, supersedes_entry_id FROM reading_memory_entries ORDER BY id')
+        .all(),
+    ).toEqual([
+      { id: 'first', supersedes_entry_id: null },
+      { id: 'other', supersedes_entry_id: 'plain' },
+      { id: 'plain', supersedes_entry_id: null },
+      { id: 'second', supersedes_entry_id: null },
+    ]);
+    expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   });
 
   it('scopes persisted translations by article or ebook chapter', () => {
