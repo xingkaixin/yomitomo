@@ -1,6 +1,7 @@
 import { recordField, stringField } from '@yomitomo/shared';
 import {
   deleteReadingMemoryForArticle,
+  deleteReadingMemoryFtsRows,
   withReadingMemoryTransaction,
   type ReadingMemorySqliteExecutor,
 } from '../reading-memory/reading-memory-store';
@@ -287,6 +288,7 @@ WHERE article_id = ?
       .filter(Boolean);
     if (ids.length === 0) return 0;
 
+    deleteReadingMemoryFtsRows(executor, ids, input.articleId);
     executor
       .prepare(
         `
@@ -298,15 +300,6 @@ WHERE article_id = ?
 `,
       )
       .run(deletedAt, input.deletionReason, deletedAt, input.articleId, ...input.values);
-    executor
-      .prepare(
-        `
-DELETE FROM reading_memory_entry_fts
-WHERE article_id = ?
-  AND entry_id IN (${sqlPlaceholders(ids)})
-`,
-      )
-      .run(input.articleId, ...ids);
     executor
       .prepare('DELETE FROM reading_memory_projections WHERE article_id = ?')
       .run(input.articleId);

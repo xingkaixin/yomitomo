@@ -1500,6 +1500,20 @@ ON reading_memory_entries(supersedes_entry_id)
 WHERE supersedes_entry_id IS NOT NULL;
 `,
   },
+  {
+    id: '0082_reading_memory_entry_fts_rows',
+    sql: `
+CREATE TABLE reading_memory_entry_fts_rows (
+  entry_id TEXT NOT NULL REFERENCES reading_memory_entries(id) ON DELETE CASCADE,
+  fts_rowid INTEGER NOT NULL,
+  PRIMARY KEY (entry_id, fts_rowid)
+) WITHOUT ROWID;
+
+INSERT INTO reading_memory_entry_fts_rows (entry_id, fts_rowid)
+SELECT entry_id, rowid FROM reading_memory_entry_fts
+WHERE entry_id IN (SELECT id FROM reading_memory_entries);
+`,
+  },
 ];
 
 type MigrationDatabase = {

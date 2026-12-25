@@ -433,6 +433,17 @@ export const readingMemoryEntries = sqliteTable(
   ],
 );
 
+export const readingMemoryEntryFtsRows = sqliteTable(
+  'reading_memory_entry_fts_rows',
+  {
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => readingMemoryEntries.id, { onDelete: 'cascade' }),
+    ftsRowid: integer('fts_rowid').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.ftsRowid] })],
+);
+
 export const readingMemoryProjections = sqliteTable(
   'reading_memory_projections',
   {

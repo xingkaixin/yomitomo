@@ -41,6 +41,7 @@ type ReadingMemoryWriteStatements = {
   insertEntry: SqliteStatement;
   upsertEntry: SqliteStatement;
   insertFts: SqliteStatement;
+  recordFtsRowid: SqliteStatement;
 };
 
 export function appendReadingMemoryEntries(
@@ -76,7 +77,7 @@ export function upsertReadingMemoryEntries(
       if (!entry) throw new Error('阅读记忆 entry 无效');
       return entry;
     });
-    deleteFtsRows(
+    deleteReadingMemoryFtsRows(
       database,
       normalizedEntries.map((entry) => entry.id),
     );
@@ -85,7 +86,7 @@ export function upsertReadingMemoryEntries(
       articleIds.add(entry.articleId);
       if (!entry.deletedAt) activeEntries.push(entry);
     }
-    for (const entry of activeEntries) upsertFtsRow(database, entry, statements);
+    for (const entry of activeEntries) insertFtsRow(entry, statements);
     for (const articleId of articleIds) deleteProjectionRows(database, articleId);
   };
   if (options.useTransaction === false) run();
@@ -337,7 +338,7 @@ function appendReadingMemoryEntryInTransaction(
   const entry = normalizeReadingMemoryEntry(input);
   if (!entry) throw new Error('阅读记忆 entry 无效');
   statements.insertEntry.run(...readingMemoryEntrySqlValues(entry));
-  if (!entry.deletedAt) upsertFtsRow(executor, entry, statements);
+  if (!entry.deletedAt) insertFtsRow(entry, statements);
 }
 
 function prepareReadingMemoryWriteStatements(
@@ -347,6 +348,9 @@ function prepareReadingMemoryWriteStatements(
     insertEntry: executor.prepare(READING_MEMORY_INSERT_SQL),
     upsertEntry: executor.prepare(READING_MEMORY_UPSERT_SQL),
     insertFts: executor.prepare(READING_MEMORY_FTS_INSERT_SQL),
+    recordFtsRowid: executor.prepare(
+      'INSERT INTO reading_memory_entry_fts_rows (entry_id, fts_rowid) VALUES (?, last_insert_rowid())',
+    ),
   };
 }
 
@@ -445,26 +449,49 @@ INSERT INTO reading_memory_entry_fts (entry_id, article_id, kind, scope, search_
 VALUES (?, ?, ?, ?, ?)
 `;
 
-function upsertFtsRow(
-  executor: ReadingMemorySqliteExecutor,
-  entry: ReadingMemoryEntry,
-  statements?: Pick<ReadingMemoryWriteStatements, 'insertFts'>,
-) {
+function insertFtsRow(entry: ReadingMemoryEntry, statements: ReadingMemoryWriteStatements) {
   const searchText = readingMemoryEntrySearchText(entry);
   if (!searchText) return;
-  const statement = statements?.insertFts || executor.prepare(READING_MEMORY_FTS_INSERT_SQL);
-  statement.run(entry.id, entry.articleId, entry.kind, entry.scope, searchText);
+  // Keep FTS insertion order for substring search and capture the rowid before the next insert.
+  statements.insertFts.run(entry.id, entry.articleId, entry.kind, entry.scope, searchText);
+  statements.recordFtsRowid.run(entry.id);
 }
 
-function deleteFtsRows(executor: ReadingMemorySqliteExecutor, entryIds: string[]) {
-  const ids = uniqueNonEmptyStrings(entryIds);
-  if (ids.length === 0) return;
-  for (const chunk of chunks(ids, 200)) {
+export function deleteReadingMemoryFtsRows(
+  executor: ReadingMemorySqliteExecutor,
+  entryIds: string[],
+  articleId: string | null = null,
+) {
+  for (const chunk of chunks(uniqueNonEmptyStrings(entryIds), 200)) {
+    const placeholders = questionMarks(chunk.length);
+    // Older clients can reuse a rowid for another entry without updating the lookup.
+    const rowids = executor
+      .prepare(
+        `
+SELECT f.rowid AS ftsRowid
+FROM reading_memory_entries AS e
+LEFT JOIN reading_memory_entry_fts_rows AS r ON r.entry_id = e.id
+LEFT JOIN reading_memory_entry_fts AS f ON f.rowid = r.fts_rowid AND f.entry_id = e.id
+WHERE e.id IN (${placeholders}) AND e.deleted_at IS NULL
+`,
+      )
+      .all(...chunk)
+      .map((row) => recordField(row, 'ftsRowid'));
+    executor
+      .prepare(`DELETE FROM reading_memory_entry_fts_rows WHERE entry_id IN (${placeholders})`)
+      .run(...chunk);
+    if (rowids.length === 0) continue;
+    const byRowid = rowids.every((id) => typeof id === 'number');
+    const keys = byRowid ? rowids : chunk;
     executor
       .prepare(
-        `DELETE FROM reading_memory_entry_fts WHERE entry_id IN (${questionMarks(chunk.length)})`,
+        `
+DELETE FROM reading_memory_entry_fts
+WHERE ${byRowid ? 'rowid' : 'entry_id'} IN (${questionMarks(keys.length)})
+  AND (? IS NULL OR article_id = ?)
+`,
       )
-      .run(...chunk);
+      .run(...keys, articleId, articleId);
   }
 }
 
