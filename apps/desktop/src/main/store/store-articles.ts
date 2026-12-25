@@ -27,6 +27,7 @@ import {
   readArticleRows,
   readArticleSiteIconRawRows,
   readArticleSummaryRows,
+  readWebArticleByExactUrlRows,
   updateArticleSiteIconRows,
 } from '../articles/article-row-queries';
 import {
@@ -142,6 +143,10 @@ export async function deleteCurrentArticleTranslation(input: ArticleTranslationI
 
 export function readImportSettings(): Pick<ResolvedAppSettings, 'saveArticleImages'> {
   return readImportSettingsRows(getDatabase());
+}
+
+export function readWebArticleByExactUrl(url: string) {
+  return readWebArticleByExactUrlRows(getDatabase(), url);
 }
 
 export function findArticleByIdentity(identity: ArticleIdentity): ArticleIdentity | null {
