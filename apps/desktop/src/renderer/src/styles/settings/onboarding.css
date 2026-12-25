@@ -245,12 +245,9 @@
     serif;
   letter-spacing: -0.04em;
 }
-.onboarding-tail,
-.onboarding-page::after {
+.onboarding-tail {
   position: absolute;
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
-}
-.onboarding-tail {
   left: 74%;
   top: 99%;
   width: 7.4%;
@@ -363,14 +360,6 @@
     opacity: 0.3;
     transform: perspective(1400px) rotateY(-13deg);
   }
-}
-.onboarding-page::after {
-  content: '';
-  width: 22px;
-  height: 56px;
-  right: 9%;
-  top: -2px;
-  background: var(--app-reader-ribbon);
 }
 .onboarding-page h1 {
   font-size: clamp(29px, 2.75vw, 36px);
