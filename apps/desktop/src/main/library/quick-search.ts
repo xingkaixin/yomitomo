@@ -7,6 +7,10 @@ export function searchLibrary(database: StoreDatabase, query: string) {
   const term = query.trim();
   if (!term) return [];
 
+  const limit = 50;
+  const matchPosition = sql`instr(lower(content), lower(${term}))`;
+  const resultOrder = sql`occurredAt desc, source, itemId`;
+
   // Reviews and memory projections can supersede a judgment. Search its saved text directly.
   return database.all<QuickSearchResult>(sql`
     with notes(article_id, kind, item_id, annotation_id, content, occurred_at) as (
@@ -24,31 +28,45 @@ export function searchLibrary(database: StoreDatabase, query: string) {
       select book_id, 'highlight', bookmark_id, mark_text, create_time from weread_highlights
       union all
       select book_id, 'thought', review_id, content, create_time from weread_thoughts
-    ), entries(source, sourceId, title, kind, itemId, annotationId, content, occurredAt) as (
-      select source_type, id, ${articleDisplayTitleSql()}, 'title', id, null,
-             ${articleDisplayTitleSql()} || coalesce(' · ' || byline, ''), updated_at from articles
+    ), title_matches as materialized (
+      -- Filtering each source lets SQLite merge the updated_at indexes and stop early.
+      select source_type as source, id as sourceId, ${articleDisplayTitleSql()} as title,
+             'title' as kind, id as itemId, null as annotationId,
+             ${articleDisplayTitleSql()} || coalesce(' · ' || byline, '') as content,
+             updated_at as occurredAt
+      from articles where ${matchPosition} > 0
       union all
-      select 'collection', id, name, 'title', id, null, name, updated_at from collections
+      select 'collection', id, name, 'title', id, null, name as content, updated_at
+      from collections where ${matchPosition} > 0
       union all
       select 'weread', book_id, title, 'title', book_id, null,
-             title || coalesce(' · ' || author, ''), updated_at from weread_books
-      union all
-      select source_type, articles.id, ${articleDisplayTitleSql()}, kind, item_id, annotation_id,
-             content, occurred_at from notes join articles on articles.id = notes.article_id
+             title || coalesce(' · ' || author, '') as content, updated_at
+      from weread_books where ${matchPosition} > 0
+      order by ${resultOrder}
+      limit ${limit}
+    ), note_matches as (
+      select source_type as source, articles.id as sourceId, ${articleDisplayTitleSql()} as title,
+             kind, item_id as itemId, annotation_id as annotationId, content, occurred_at as occurredAt
+      from notes join articles on articles.id = notes.article_id
+      where ${matchPosition} > 0
       union all
       select 'weread', b.book_id, b.title, kind, item_id, null, content,
              coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',
                case when created > 10000000000 then created / 1000.0 else nullif(created, 0) end,
                'unixepoch'), b.updated_at)
       from synced join weread_books b on b.book_id = synced.book_id
+      where ${matchPosition} > 0
+      order by ${resultOrder}
+      limit ${limit} - (select count(*) from title_matches)
     ), matches as (
-      select *, instr(lower(content), lower(${term})) as pos from entries
+      select *, ${matchPosition} as pos from title_matches
+      union all
+      select *, ${matchPosition} as pos from note_matches
     )
     select source, sourceId, title, kind, itemId, annotationId, occurredAt,
            case when pos > 17 then '…' else '' end ||
            substr(content, max(1, pos - 16), length(${term}) + 64) as excerpt
-    from matches where pos > 0
-    order by kind = 'title' desc, occurredAt desc, source, itemId
-    limit 50
+    from matches
+    order by kind = 'title' desc, ${resultOrder}
   `);
 }

@@ -59,3 +59,30 @@ it('keeps matching local, collection and synced identities distinct, including d
   ]);
   sqlite.close();
 });
+
+it('fills only the remaining slots with notes, even when they are newer than every title', () => {
+  const sqlite = new SQLiteDatabase(':memory:');
+  for (const migration of migrations) sqlite.exec(migration.sql);
+  const database = drizzle(sqlite, { schema });
+  const addCollection = sqlite.prepare(`
+    insert into collections (id, name, created_at, updated_at)
+    values (?, 'Leaf', '2026-01-01', '2026-01-01')
+  `);
+  const ids = Array.from({ length: 49 }, (_, i) => `collection-${String(i).padStart(2, '0')}`);
+  for (const id of ids.toReversed()) addCollection.run(id);
+  sqlite.exec(`
+    insert into weread_books (book_id, title, updated_at)
+      values ('book', 'Forest', '2026-01-01');
+    insert into weread_highlights (bookmark_id, book_id, chapter_uid, mark_text, create_time)
+      values ('second', 'book', 1, 'Leaf', 1767312000), ('first', 'book', 2, 'Leaf', 1767312000);
+  `);
+  const matches = () => searchLibrary(database, 'leaf').map((row) => row.itemId);
+  expect(matches()).toEqual([...ids, 'first']);
+
+  sqlite.exec("update weread_books set author = 'Leaf'");
+  expect(matches()).toEqual([...ids, 'book']);
+
+  addCollection.run('collection-49');
+  expect(matches()).toEqual([...ids, 'collection-49']);
+  sqlite.close();
+});
