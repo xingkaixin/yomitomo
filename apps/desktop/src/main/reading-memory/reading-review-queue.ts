@@ -34,12 +34,11 @@ type QueueCandidate = ReadingReviewSignalCandidate & {
 };
 
 export function createReadingReviewQueue(options: {
-  semanticIndex: Pick<ReadingMemorySemanticIndex, 'getStatus'>;
+  semanticIndex: Pick<ReadingMemorySemanticIndex, 'getQueryModelVersion' | 'getStatus'>;
 }) {
   return async (signal?: AbortSignal): Promise<ReadingReviewQueue> => {
     const now = new Date();
-    const status = await options.semanticIndex.getStatus(libraryScope);
-    const modelVersion = status.semantic.queryModelVersion;
+    const modelVersion = await options.semanticIndex.getQueryModelVersion();
     const initial = await readTimeCandidates(signal);
     const latestStatus = await options.semanticIndex.getStatus(libraryScope);
     const verified = await withReadingMemoryRequestContext(({ executor, generation }) => {
