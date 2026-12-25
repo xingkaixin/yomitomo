@@ -16,13 +16,13 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   align-items:center;
   gap:4px;
   font-size:12px;
-  font-weight:850
+  font-weight:500
 }
 .reader-comment-author strong time {
   margin-left:3px;
   color:var(--reader-muted);
-  font-size:10px;
-  font-weight:760;
+  font-size:11px;
+  font-weight:400;
   font-variant-numeric:tabular-nums;
   white-space:nowrap
 }
@@ -35,10 +35,10 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   border-radius:999px;
   background:var(--app-reader-accent-strong-a8);
   color:var(--reader-red);
-  font-size:10px;
-  font-weight:850;
-  line-height:1;
-  padding:3px 6px
+  font-size:11px;
+  font-weight:500;
+  line-height:1.2;
+  padding:2px 6px
 }
 .reader-markdown {
   min-width:0;
@@ -62,10 +62,10 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   line-height:1.66
 }
 .reader-markdown h1,.reader-markdown h2,.reader-markdown h3,.reader-markdown h4,.reader-markdown h5,.reader-markdown h6 {
-  margin:10px 0 6px;
+  margin:16px 0 4px;
   color:var(--reader-ink);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-weight:850;
+  font-weight:600;
   line-height:1.35;
   letter-spacing:0
 }
@@ -95,7 +95,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   border-radius:5px;
   background:var(--reader-ink-hairline);
   font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
-  font-size:12px;
+  font-size:.88em;
   padding:1px 4px
 }
 .reader-markdown pre {
@@ -134,7 +134,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   background:transparent;
   color:var(--app-reader-danger);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-weight:850;
+  font-weight:500;
   padding:0 12px;
   line-height:1;
   white-space:nowrap
@@ -231,7 +231,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   margin:0;
   color:var(--app-reader-ink);
   font-size:15px;
-  font-weight:850;
+  font-weight:600;
   line-height:1.3
 }
 .reader-confirm-dialog p {
@@ -250,7 +250,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   border-radius:999px;
   font-family:inherit;
   font-size:13px;
-  font-weight:760;
+  font-weight:500;
   padding:9px 14px
 }
 .reader-confirm-cancel {
@@ -318,7 +318,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   box-shadow:inset 0 1px 0 var(--app-reader-paper-a48);
   color:var(--reader-ink);
   font-size:11px;
-  font-weight:850;
+  font-weight:600;
   font-variant-numeric:tabular-nums;
   line-height:1;
   padding:0 6px
@@ -344,7 +344,7 @@ export const markdownDialogTocStyles = `.reader-comment-body {
   color:var(--reader-muted);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:12px;
-  font-weight:760;
+  font-weight:500;
   font-variant-numeric:tabular-nums;
   line-height:1.4;
   white-space:nowrap

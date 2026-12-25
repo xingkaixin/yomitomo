@@ -83,7 +83,9 @@ export const readerBaseStyles = `
   top: 88px;
   z-index: 6;
   width: 280px;
-  padding: 14px;
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
   border: 1px solid var(--app-reader-composer-border);
   border-radius: 18px;
   background: var(--app-reader-composer-bg);
@@ -97,11 +99,7 @@ export const readerBaseStyles = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 0;
-}
-
-.reader-setting-row+.reader-setting-row {
-  border-top: 1px solid var(--reader-ink-subtle);
+  padding: 5px 0;
 }
 
 .reader-setting-label {
@@ -110,7 +108,7 @@ export const readerBaseStyles = `
   gap: 8px;
   color: var(--reader-muted);
   font-size: 13px;
-  font-weight: 720;
+  font-weight: 500;
 }
 
 .reader-stepper {
@@ -175,9 +173,8 @@ export const readerBaseStyles = `
   margin: 0 0 12px;
   color: var(--reader-green);
   font-size: 12px;
-  font-weight: 850;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: .04em;
 }
 
 .reader-toc-item {
@@ -256,6 +253,10 @@ export const readerBaseStyles = `
   line-height: 1.18;
 }
 
+.reader-article-header h1:lang(en) {
+  letter-spacing: -0.02em;
+}
+
 .reader-article-header p {
   margin: 14px 0 0;
   color: var(--reader-muted);
@@ -295,20 +296,22 @@ ${readerBilingualTranslationStyles}
 .reader-article-body h4,
 .reader-article-body h5,
 .reader-article-body h6 {
-  margin: 1.65em 0 .65em;
+  margin: 1.55em 0 .45em;
   color: var(--reader-ink);
   font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-weight: 860;
+  font-weight: 650;
   letter-spacing: 0;
   line-height: 1.28;
   text-wrap: balance;
 }
 
 .reader-article-body h1 {
+  margin: 1.9em 0 .5em;
   font-size: 1.52em;
 }
 
 .reader-article-body h2 {
+  margin: 1.9em 0 .5em;
   font-size: 1.28em;
 }
 
@@ -322,7 +325,7 @@ ${readerBilingualTranslationStyles}
 
 .reader-article-body strong,.reader-article-body b {
   color: var(--reader-ink);
-  font-weight: 850;
+  font-weight: 600;
 }
 
 .reader-article-body hr {
@@ -363,6 +366,13 @@ ${readerBilingualTranslationStyles}
   font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
 }
 
+.reader-article :not(pre) > code {
+  font-size: .84em;
+  padding: .08em .3em;
+  border-radius: 4px;
+  background: var(--app-reader-ink-a6);
+}
+
 .reader-article pre {
   overflow: auto;
   padding: 18px;
@@ -370,6 +380,8 @@ ${readerBilingualTranslationStyles}
   background: var(--reader-code-bg);
   color: var(--reader-code-fg);
   font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-size: .84em;
+  line-height: 1.6;
 }
 
 .reader-article table {
@@ -486,7 +498,7 @@ ${readerBilingualTranslationStyles}
   color: var(--app-reader-selection-menu-fg);
   font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 500;
   padding: 0 12px;
 }
 

@@ -27,7 +27,7 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-muted);
   font:inherit;
   font-size:14px;
-  font-weight:820;
+  font-weight:500;
   padding:0 8px;
   transition:background-color .14s ease,color .14s ease,transform .14s ease
 }
@@ -197,7 +197,7 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-ink);
   font:inherit;
   font-size:12px;
-  font-weight:820;
+  font-weight:500;
   padding:0 9px;
   text-align:left;
   transition:background .14s ease,color .14s ease,transform .14s ease
@@ -281,14 +281,14 @@ export const toolbarStyles = `.reader-main {
   margin:0;
   color:var(--reader-ink);
   font-size:16px;
-  font-weight:920;
+  font-weight:600;
   line-height:1.25
 }
 .reader-translation-confirm p {
   margin:0;
   color:var(--reader-muted);
   font-size:13px;
-  font-weight:650;
+  font-weight:400;
   line-height:1.58
 }
 .reader-translation-confirm-actions {
@@ -310,7 +310,7 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-ink);
   font:inherit;
   font-size:12px;
-  font-weight:850;
+  font-weight:500;
   padding:0 12px;
   transition:background .14s ease,box-shadow .14s ease,transform .14s ease
 }
@@ -383,8 +383,8 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-ink);
   font:inherit;
   font-size:12px;
-  font-weight:760;
-  line-height:1;
+  font-weight:500;
+  line-height:1.45;
   outline:0;
   padding:0 var(--reader-search-clear-pad) 0 0;
   appearance:none;
@@ -409,8 +409,8 @@ export const toolbarStyles = `.reader-main {
   color:var(--reader-ink);
   font:inherit;
   font-size:12px;
-  font-weight:760;
-  line-height:1
+  font-weight:500;
+  line-height:1.45
 }
 .reader-search-input-shell .t-clear-placeholder {
   color:var(--reader-muted)
@@ -472,7 +472,7 @@ export const toolbarStyles = `.reader-main {
   justify-content:center;
   color:var(--reader-muted);
   font-size:11px;
-  font-weight:820;
+  font-weight:500;
   font-variant-numeric:tabular-nums;
   white-space:nowrap
 }
@@ -505,7 +505,7 @@ export const toolbarStyles = `.reader-main {
   min-width:6ch;
   color:var(--reader-ink);
   font-size:12px;
-  font-weight:850;
+  font-weight:600;
   font-variant-numeric:tabular-nums;
   text-align:right;
   white-space:nowrap

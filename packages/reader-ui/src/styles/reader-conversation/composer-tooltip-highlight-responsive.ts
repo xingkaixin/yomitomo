@@ -36,7 +36,7 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
 }
 .reader-composer-title-row strong {
   font-size:14px;
-  font-weight:900;
+  font-weight:600;
   letter-spacing:0
 }
 .reader-composer-editor {
@@ -90,7 +90,7 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   padding:0 10px;
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:12px;
-  font-weight:760;
+  font-weight:500;
   transition:background .14s ease,color .14s ease,transform .14s ease
 }
 .reader-composer .floating-composer-submit {
@@ -176,7 +176,7 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   color:var(--app-reader-paper);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:11px;
-  font-weight:760;
+  font-weight:500;
   line-height:1.35;
   padding:7px 9px;
   transform-origin:var(--transform-origin,bottom center);
@@ -314,7 +314,7 @@ export const composerTooltipHighlightResponsiveStyles = `.reader-composer textar
   background:transparent;
   color:var(--app-interactive-link);
   cursor:pointer;
-  font-size:10px;
+  font-size:11px;
   font-variant-numeric:tabular-nums;
   font-weight:600;
   line-height:1;

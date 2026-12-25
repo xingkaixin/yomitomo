@@ -31,18 +31,19 @@ export const chatAgentStyles = `.reader-chat-fab {
   position:absolute;
   right:-5px;
   top:-6px;
-  display:grid;
-  min-width:19px;
-  height:19px;
-  place-items:center;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:22px;
+  height:20px;
   border-radius:999px;
   background:hsl(var(--foreground));
   box-shadow:0 6px 14px var(--app-reader-ink-a20),0 0 0 2px hsl(var(--card));
   color:var(--reader-paper);
   font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
-  font-size:9px;
-  font-weight:850;
-  line-height:1;
+  font-size:11px;
+  font-weight:500;
+  line-height:1.2;
   padding:0 5px
 }
 .reader-chat-panel {
@@ -155,8 +156,8 @@ export const chatAgentStyles = `.reader-chat-fab {
 }
 .reader-chat-header strong {
   font-size:14px;
-  font-weight:930;
-  line-height:1.15
+  font-weight:600;
+  line-height:1.25
 }
 .reader-chat-header .reader-chat-session-trigger {
   display:inline-flex;
@@ -170,7 +171,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:hsl(var(--foreground));
   font:inherit;
   font-size:13px;
-  font-weight:820;
+  font-weight:500;
   padding:0 8px
 }
 .reader-chat-header .reader-chat-session-trigger span {
@@ -273,7 +274,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:hsl(var(--muted-foreground));
   font:inherit;
   font-size:11px;
-  font-weight:850;
+  font-weight:500;
   padding:0;
   text-align:left;
   text-overflow:ellipsis;
@@ -299,7 +300,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:hsl(var(--muted-foreground));
   font-family:var(--font-reader-serif, Charter, Georgia, Cambria, "Times New Roman", serif);
   font-size:13px;
-  font-weight:650;
+  font-weight:500;
   line-height:1.48
 }
 .reader-chat-context button {
@@ -310,7 +311,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:hsl(var(--muted-foreground));
   font:inherit;
   font-size:11px;
-  font-weight:820;
+  font-weight:500;
   padding:5px 9px;
   transition:background .14s ease,color .14s ease,transform .14s ease
 }
@@ -396,9 +397,9 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-chat-message-bubble strong {
   min-width:0;
   overflow:hidden;
-  font-size:11px;
-  font-weight:900;
-  line-height:1.2;
+  font-size:12px;
+  font-weight:500;
+  line-height:1.4;
   text-overflow:ellipsis;
   white-space:nowrap
 }
@@ -411,10 +412,10 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-chat-message-bubble time {
   flex:0 0 auto;
   color:inherit;
-  font-size:10px;
-  font-weight:760;
+  font-size:11px;
+  font-weight:400;
   font-variant-numeric:tabular-nums;
-  opacity:.58
+  opacity:.62
 }
 .reader-chat-message-copy {
   display:grid;
@@ -445,7 +446,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:inherit;
   font:inherit;
   font-size:11px;
-  font-weight:760;
+  font-weight:500;
   line-height:1.35;
   opacity:.62;
   padding:0 0 0 7px;
@@ -479,11 +480,11 @@ export const chatAgentStyles = `.reader-chat-fab {
   gap:3px;
   border:1px solid color-mix(in srgb, currentColor 14%, transparent);
   border-radius:999px;
-  padding:1px 6px;
-  font-size:10px;
-  font-weight:700;
-  line-height:1.4;
-  opacity:.68
+  padding:1px 7px;
+  font-size:11px;
+  font-weight:500;
+  line-height:1.45;
+  opacity:.74
 }
 .reader-chat-message-steps li span {
   min-width:0;
@@ -501,8 +502,8 @@ export const chatAgentStyles = `.reader-chat-fab {
   overflow-wrap:anywhere;
   word-break:break-word;
   color:inherit;
-  font-size:13px;
-  line-height:1.58
+  font-size:14px;
+  line-height:1.62
 }
 .reader-chat-markdown * {
   max-width:100%;
@@ -518,6 +519,18 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-chat-markdown p {
   margin:0 0 .65em;
   white-space:normal
+}
+.reader-chat-markdown h1,.reader-chat-markdown h2,.reader-chat-markdown h3,.reader-chat-markdown h4 {
+  margin:14px 0 4px;
+  font-weight:600;
+  line-height:1.35
+}
+.reader-chat-markdown :not(pre)>code {
+  border-radius:4px;
+  background:var(--app-reader-ink-a8);
+  font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-size:.86em;
+  padding:1px 5px
 }
 .reader-chat-markdown pre {
   max-width:100%;
@@ -566,7 +579,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   background:var(--app-reader-danger-a12);
   color:var(--reader-red);
   font-size:12px;
-  font-weight:760;
+  font-weight:500;
   line-height:1.45;
   padding:9px 10px
 }
@@ -592,7 +605,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:hsl(var(--foreground));
   font:inherit;
   font-size:11px;
-  font-weight:700;
+  font-weight:500;
   line-height:1;
   padding:5px 9px;
   transition:background .14s ease,border-color .14s ease
@@ -698,7 +711,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   overflow:visible;
   color:hsl(var(--muted-foreground));
   font-size:11px;
-  font-weight:850
+  font-weight:500
 }
 .reader-chat-agent-tray .reader-agent-avatar-stack,.reader-chat-agent-tray .reader-agent-avatar-stack-item {
   overflow:visible
@@ -740,7 +753,7 @@ export const chatAgentStyles = `.reader-chat-fab {
 }
 .reader-highlight-choice-menu header strong {
   font-size:13px;
-  font-weight:900
+  font-weight:600
 }
 .reader-highlight-choice-menu header button {
   display:grid;
@@ -781,8 +794,8 @@ export const chatAgentStyles = `.reader-chat-fab {
   border-radius:999px;
   background:var(--reader-green);
   color:white;
-  font-size:10px;
-  font-weight:800
+  font-size:11px;
+  font-weight:600
 }
 .reader-highlight-choice-menu span {
   display:grid;
@@ -792,7 +805,7 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-highlight-choice-menu span strong {
   overflow:hidden;
   font-size:12px;
-  font-weight:850;
+  font-weight:500;
   text-overflow:ellipsis;
   white-space:nowrap
 }
@@ -801,7 +814,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   color:var(--reader-muted);
   font-size:11px;
   font-style:normal;
-  font-weight:700;
+  font-weight:400;
   text-overflow:ellipsis;
   white-space:nowrap
 }`;

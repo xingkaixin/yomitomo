@@ -20,7 +20,7 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   overflow:hidden;
   border-radius:999px;
   background:var(--reader-avatar-color,var(--reader-green));
-  font-size:10px
+  font-size:11px
 }
 .reader-thought-author-avatar .reader-avatar-badge.is-image {
   background:transparent
@@ -36,8 +36,8 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   background:var(--app-reader-agent-panel-hover-bg);
   color:var(--reader-muted);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-size:10px;
-  font-weight:900;
+  font-size:11px;
+  font-weight:600;
   font-variant-numeric:tabular-nums
 }
 .reader-pending-agent-stack {
@@ -76,7 +76,7 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   overflow:hidden;
   border-radius:999px;
   background:var(--reader-avatar-color,var(--reader-green));
-  font-size:10px;
+  font-size:11px;
   filter:saturate(.82);
   opacity:.78
 }
@@ -94,8 +94,8 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   background:var(--app-reader-agent-panel-hover-bg);
   color:var(--reader-muted);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-size:10px;
-  font-weight:900;
+  font-size:11px;
+  font-weight:600;
   font-variant-numeric:tabular-nums
 }
 .reader-note-distillation-footer {
@@ -112,7 +112,7 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   color:var(--reader-muted);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:11px;
-  font-weight:760;
+  font-weight:400;
   font-variant-numeric:tabular-nums
 }
 .reader-note-comments-region {
@@ -147,12 +147,12 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
 }
 .reader-note-comments-panel>header strong {
   font-size:13px;
-  font-weight:900
+  font-weight:600
 }
 .reader-note-comments-panel>header span {
   color:var(--reader-muted);
   font-size:11px;
-  font-weight:800
+  font-weight:500
 }
 .reader-note-comments-panel>header button {
   display:inline-flex;
@@ -165,7 +165,7 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
   color:var(--reader-muted);
   font:inherit;
   font-size:11px;
-  font-weight:850;
+  font-weight:500;
   padding:0 8px;
   transition:background .14s ease,color .14s ease,transform .14s ease
 }
@@ -228,8 +228,8 @@ export const thoughtsCommentsStyles = `.reader-thought-author-stack {
 }
 .reader-comment-author time {
   color:var(--reader-muted);
-  font-size:10px;
-  font-weight:760;
+  font-size:11px;
+  font-weight:400;
   font-variant-numeric:tabular-nums;
   white-space:nowrap
 }`;

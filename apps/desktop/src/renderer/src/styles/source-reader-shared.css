@@ -264,11 +264,6 @@
   backdrop-filter: none;
 }
 
-.source-reader-shell .reader-setting-row + .reader-setting-row,
-.source-ebook-reader-shell .reader-setting-row + .reader-setting-row {
-  border-top-color: var(--app-edge-soft);
-}
-
 .source-reader-shell .reader-setting-label,
 .source-ebook-reader-shell .reader-setting-label {
   color: hsl(var(--muted-foreground));
