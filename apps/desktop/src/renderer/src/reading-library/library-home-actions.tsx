@@ -1,6 +1,6 @@
 import { ArrowRight01Icon, BookOpen01Icon, QuoteUpIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import { readingProgressRatio } from '@yomitomo/core';
 import type { ArticleSummaryRecord } from '@yomitomo/shared';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,31 @@ import { getDesktopApi } from '../shell/app-desktop-api';
 import { useAppSessionStoreApi } from '../shell/app-session';
 import { articleDisplayTitle } from './app-reading-library-utils';
 
+function recentReadingQuery(catalogRevision: unknown) {
+  return queryOptions({
+    queryKey: ['library', 'recentReading', catalogRevision],
+    queryFn: () => getDesktopApi().library.catalog.recentReading(),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
+}
+
+export function removeDeletedHomeArticle(
+  client: QueryClient,
+  catalogRevision: unknown,
+  articleId: string,
+) {
+  // keepPreviousData would otherwise leave deleted articles clickable during the final refresh.
+  client.setQueryData(recentReadingQuery(catalogRevision).queryKey, (article) =>
+    article?.id === articleId ? null : undefined,
+  );
+  client.setQueryData(readingReviewQueueQuery(catalogRevision).queryKey, (queue) => {
+    if (!queue) return;
+    const items = queue.items.filter((item) => item.asset.articleId !== articleId);
+    if (items.length !== queue.items.length) return { ...queue, items };
+  });
+}
+
 export function LibraryHomeActions({
   catalogRevision,
   onOpenArticle,
@@ -20,12 +45,7 @@ export function LibraryHomeActions({
 }) {
   const { t } = useTranslation();
   const session = useAppSessionStoreApi();
-  const { data: article } = useQuery({
-    queryKey: ['library', 'recentReading', catalogRevision],
-    queryFn: () => getDesktopApi().library.catalog.recentReading(),
-    placeholderData: keepPreviousData,
-    staleTime: Infinity,
-  });
+  const { data: article } = useQuery(recentReadingQuery(catalogRevision));
   const queue = useQuery({
     ...readingReviewQueueQuery(catalogRevision),
     placeholderData: keepPreviousData,

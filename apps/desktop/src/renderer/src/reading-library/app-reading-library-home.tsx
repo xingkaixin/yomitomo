@@ -16,6 +16,7 @@ import {
   TextIcon,
   Tick01Icon,
 } from '@hugeicons/core-free-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import React, { Suspense, lazy, useMemo, useReducer, useRef } from 'react';
 import { ReaderTooltip } from '@yomitomo/reader-ui/reader-component-primitives';
 import { useEventListener } from '@yomitomo/reader-ui/use-event-listener';
@@ -63,7 +64,7 @@ import {
   type TextImportCommitInput,
 } from '../../../ipc-contract';
 import { libraryContentSourceBaseOptions } from './app-library-content-sources';
-import { LibraryHomeActions } from './library-home-actions';
+import { LibraryHomeActions, removeDeletedHomeArticle } from './library-home-actions';
 import { LibraryBulkActionBar } from './app-reading-library-bulk-bar';
 import { LibraryEntityGrid } from './app-reading-library-entity-grid';
 import { CollectionIcon } from './collection-icon';
@@ -220,6 +221,7 @@ export function LibraryHome({
   weRead,
 }: LibraryHomeProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { collectionMembers, collections } = content;
   const {
     onAddCollectionMembers,
@@ -550,18 +552,25 @@ export function LibraryHome({
     dispatchSelection({ type: 'dialogChanged', scopeKey: selectionScopeKey, dialog: null });
     if (selectedArticles.length === 0 || bulkBusy) return;
     const runScopeKey = selectionScopeKey;
-    dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: true });
+    // Each delete updates the shelf, but the home previews only need the final revision.
+    dispatchSelection({
+      type: 'busyChanged',
+      scopeKey: runScopeKey,
+      busy: true,
+      previewRevision: catalogRevision,
+    });
     let succeeded = 0;
-    let failed = 0;
     for (const item of selectedArticles) {
       try {
         const deleted = await onDeleteArticle(item.article.id, { silent: true });
-        if (deleted) succeeded += 1;
-        else failed += 1;
+        if (!deleted) continue;
       } catch {
-        failed += 1;
+        continue;
       }
+      succeeded += 1;
+      removeDeletedHomeArticle(queryClient, catalogRevision, item.article.id);
     }
+    const failed = selectedArticles.length - succeeded;
     dispatchSelection({ type: 'busyChanged', scopeKey: runScopeKey, busy: false });
     if (succeeded > 0) {
       playAppSoundEffect('library.delete_item', settings);
@@ -919,7 +928,7 @@ export function LibraryHome({
                 header={
                   defaultHome && libraryHasItems ? (
                     <LibraryHomeActions
-                      catalogRevision={catalogRevision}
+                      catalogRevision={selectionState.previewRevision ?? catalogRevision}
                       onOpenArticle={onOpenArticle}
                     />
                   ) : null
@@ -1305,6 +1314,7 @@ type LibraryBulkSelectionState = {
   active: boolean;
   busy: boolean;
   dialog: LibraryBulkDialog;
+  previewRevision?: unknown;
   scopeKey: string;
   selectedKeys: Set<string>;
 };
@@ -1319,7 +1329,7 @@ type LibraryBulkSelectionEvent =
       selectAll: boolean;
     }
   | { type: 'dialogChanged'; scopeKey: string; dialog: LibraryBulkDialog }
-  | { type: 'busyChanged'; scopeKey: string; busy: boolean }
+  | { type: 'busyChanged'; scopeKey: string; busy: boolean; previewRevision?: unknown }
   | { type: 'exited'; scopeKey: string };
 
 const initialLibraryBulkSelection: LibraryBulkSelectionState = {
@@ -1388,7 +1398,7 @@ function libraryBulkSelectionReducer(
     case 'dialogChanged':
       return { ...base, dialog: event.dialog };
     case 'busyChanged':
-      return { ...base, busy: event.busy };
+      return { ...base, busy: event.busy, previewRevision: event.previewRevision };
     case 'exited':
       return {
         active: false,
