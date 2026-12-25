@@ -1514,6 +1514,16 @@ SELECT entry_id, rowid FROM reading_memory_entry_fts
 WHERE entry_id IN (SELECT id FROM reading_memory_entries);
 `,
   },
+  // Without statistics, SQLite prefers the library index over a partial index on id alone
+  // and sorts every review page. Leading with status lets it seek directly to the ID cursor.
+  {
+    id: '0083_distillation_review_pagination',
+    sql: `
+CREATE INDEX IF NOT EXISTS annotations_distillation_review_idx
+ON annotations(distillation_status, id)
+WHERE distillation_status = 'published';
+`,
+  },
 ];
 
 type MigrationDatabase = {

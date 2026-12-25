@@ -276,6 +276,9 @@ export const annotations = sqliteTable(
       table.distillationUpdatedAt,
       table.id,
     ),
+    index('annotations_distillation_review_idx')
+      .on(table.distillationStatus, table.id)
+      .where(sql`${table.distillationStatus} = 'published'`),
     index('annotations_updated_at_idx').on(table.updatedAt),
   ],
 );
