@@ -7,6 +7,8 @@ import { validateDesktopIpcInvokeArgs } from '../../ipc-schemas';
 import { migrations } from '../db/migrations';
 import * as schema from '../db/schema';
 import type { StoreDatabase } from '../store/store-db';
+import { runReadingMemoryEvidenceProjectionBatch } from '../reading-memory/reading-memory-evidence-projection-batch';
+import { searchReadingEvidence } from '../reading-memory/reading-memory-evidence-search';
 import {
   readReadingMemoryEntries,
   type ReadingMemorySqliteExecutor,
@@ -463,7 +465,7 @@ describe('article repository local child row writes', () => {
     );
   });
 
-  it('keeps newer discussion replies when a highlight changes color', () => {
+  it('keeps newer discussion replies searchable when a highlight changes color', () => {
     const { database, memory } = repositoryDatabase();
     const target = annotation({ comments: [] });
     upsertAnnotationRows(database, { articleId: 'article_1', annotation: target }, memory);
@@ -476,18 +478,30 @@ describe('article repository local child row writes', () => {
       },
       memory,
     );
-    saveAnnotationColorRows(database, {
-      articleId: 'article_1',
-      annotationId: target.id,
-      color: '#6fa48f',
-      updatedAt: '2026-06-04T04:00:00.000Z',
-    });
+    runReadingMemoryEvidenceProjectionBatch(memory);
+    saveAnnotationColorRows(
+      database,
+      {
+        articleId: 'article_1',
+        annotationId: target.id,
+        color: '#6fa48f',
+        updatedAt: '2026-06-04T04:00:00.000Z',
+      },
+      memory,
+    );
+    runReadingMemoryEvidenceProjectionBatch(memory);
     expect(
       readArticleRows(database, 'article_1')?.annotations.find((item) => item.id === target.id),
     ).toMatchObject({
       color: '#6fa48f',
       comments: [expect.objectContaining({ content: 'newer reply' })],
     });
+    const { evidence } = searchReadingEvidence({
+      executor: memory,
+      scope: { kind: 'library' },
+      query: 'newer reply',
+    });
+    expect(evidence).toMatchObject([{ content: 'newer reply' }]);
   });
 
   it('updates only distillation fields without replacing concurrent comments', () => {

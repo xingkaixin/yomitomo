@@ -190,7 +190,7 @@ export async function saveArticleAnnotation(input: {
 export async function saveArticleAnnotationColor(
   input: Parameters<typeof saveAnnotationColorRows>[1],
 ) {
-  return saveAnnotationColorRows(getDatabase(), input);
+  return saveAnnotationColorRows(getDatabase(), input, getReadingMemorySqliteExecutor());
 }
 
 export async function saveArticleAnnotationDistillation(input: {

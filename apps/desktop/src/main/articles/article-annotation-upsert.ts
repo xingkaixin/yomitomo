@@ -65,6 +65,7 @@ export function upsertAnnotationRows(
 export function saveAnnotationColorRows(
   database: StoreDatabase,
   input: { articleId: string; annotationId: string; color: string; updatedAt: string },
+  executor: ReadingMemorySqliteExecutor,
 ) {
   return database.transaction((tx) => {
     const { changes } = tx
@@ -84,6 +85,11 @@ export function saveAnnotationColorRows(
       .run();
     if (!changes) return null;
     touchArticleRows(tx, input.articleId, input.updatedAt);
+    queueStoredAnnotationThreadProjection(executor, {
+      articleId: input.articleId,
+      annotationId: input.annotationId,
+      queuedAt: new Date().toISOString(),
+    });
     const article = readArticleSummaryRows(database, input.articleId);
     return article ? buildArticleUpsertPatch(article) : null;
   });

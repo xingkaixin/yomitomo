@@ -13,6 +13,7 @@ import {
   type ReadingEvidenceCandidate,
 } from './reading-memory-evidence-search';
 import { readStoredAnnotationThreadSources } from './reading-memory-evidence-source';
+import { queueStoredAnnotationThreads } from './reading-memory-projection-job-queue';
 import { withReadingMemoryTransaction } from './reading-memory-store';
 import type { ReadingMemorySqliteExecutor } from './reading-memory-store-types';
 
@@ -162,7 +163,18 @@ ON CONFLICT(evidence_id, model_version) DO UPDATE SET
     let written = 0;
     for (const [index, entry] of options.entries.entries()) {
       const source = sources.get(entry.targetId);
-      if (source?.sourceVersion !== entry.sourceVersion || source.articleId !== entry.articleId) {
+      if (source?.articleId !== entry.articleId) continue;
+      if (source.sourceVersion !== entry.sourceVersion) {
+        // Older clients skipped projection on color changes. A newer projection may already exist.
+        const stale = executor
+          .prepare(
+            `
+SELECT 1 ${currentEntryTables}
+WHERE entry.id = ? AND entry.source_version = ? AND job.target_id IS NULL
+`,
+          )
+          .get(entry.id, entry.sourceVersion);
+        if (stale) queueStoredAnnotationThreads(executor, [source], new Date().toISOString());
         continue;
       }
       const vector = options.vectors.subarray(

@@ -63,7 +63,7 @@ export function queueDeletedAnnotationThreadProjection(
   jobsQueuedListener?.();
 }
 
-function queueStoredAnnotationThreads(
+export function queueStoredAnnotationThreads(
   executor: ReadingMemorySqliteExecutor,
   sources: ReadingMemoryEvidenceSource[],
   queuedAt: string,
