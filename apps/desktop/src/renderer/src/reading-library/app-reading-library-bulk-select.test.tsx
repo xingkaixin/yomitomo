@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -14,6 +14,7 @@ import type {
 } from '@yomitomo/shared';
 import { emptyDesktopStore } from '../../../app-store';
 import type { LibraryCatalogEntity, LibraryCatalogListResult } from '../../../ipc-contract';
+import { renderWithQueryClient } from '../__tests__/query-test-utils';
 import { ensureAppI18nLanguage, initializeAppI18n } from '../i18n/app-i18n';
 import { createDesktopStore } from '../shell/app-desktop-store';
 import { AppSessionStoreProvider, createAppSessionStore } from '../shell/app-session';
@@ -232,7 +233,7 @@ function renderLibraryHome(options: {
     </AppSessionStoreProvider>
   );
 
-  const view = render(renderTree(querySession));
+  const view = renderWithQueryClient(renderTree(querySession));
   return {
     ...view,
     rerenderWithQuery: (nextOverrides: Parameters<typeof makeQuerySession>[1]) =>
@@ -291,6 +292,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('enters select mode from toolbar or hover checkbox, toggles cards without opening reader, and exits on Escape or Cancel', () => {
@@ -460,7 +462,7 @@ describe('LibraryHome multi-select and bulk actions', () => {
     });
   });
 
-  it('disables Delete for WeRead-only selection, confirms exact local article count, and reports partial delete failures', async () => {
+  it('only deletes local articles and keeps home previews for items that failed to delete', async () => {
     const toastWarning = vi.spyOn(appToast, 'warning').mockImplementation(() => 1);
     const entities = [
       makeArticleEntity('art_1', 'Article One'),
@@ -468,7 +470,30 @@ describe('LibraryHome multi-select and bulk actions', () => {
       makeWeReadEntity('wr_1', 'WeRead Book One'),
     ];
     const onDeleteArticle = vi.fn(async (articleId: string) => articleId === 'art_1');
-    renderLibraryHome({ entities, onDeleteArticle });
+    vi.stubGlobal('yomitomoDesktop', {
+      library: {
+        catalog: {
+          recentReading: async () => ({
+            ...makeArticle('art_1', 'Article One'),
+            readingProgress: { kind: 'scroll', progress: 0.5, updatedAt: now },
+          }),
+        },
+      },
+      readingMemory: {
+        review: {
+          queue: async () => ({
+            items: ['art_1', 'art_2'].map((articleId) => ({
+              asset: { articleId },
+              source: { title: articleId },
+              quote: `Quote from ${articleId}`,
+            })),
+          }),
+        },
+      },
+    });
+    renderLibraryHome({ entities, onDeleteArticle, queryOverrides: { sort: 'recent' } });
+    expect(await screen.findByText('Quote from art_1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continue reading.*Article One/ })).toBeTruthy();
 
     // Selecting only a WeRead book disables Delete.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select “WeRead Book One”' }));
@@ -485,12 +510,11 @@ describe('LibraryHome multi-select and bulk actions', () => {
     expect(screen.getByText('Delete 2 local items?')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete 2 items' }));
 
-    await waitFor(() => {
-      expect(onDeleteArticle).toHaveBeenCalledTimes(2);
-    });
+    expect(await screen.findByText('Quote from art_2')).toBeTruthy();
     expect(onDeleteArticle).toHaveBeenCalledWith('art_1', { silent: true });
     expect(onDeleteArticle).toHaveBeenCalledWith('art_2', { silent: true });
     expect(toastWarning).toHaveBeenCalledWith('Deleted 1 items, 1 failed');
+    expect(screen.queryByRole('button', { name: /Continue reading.*Article One/ })).toBeNull();
     await waitFor(() => {
       expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull();
     });
