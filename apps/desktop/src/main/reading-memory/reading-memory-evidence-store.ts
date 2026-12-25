@@ -123,6 +123,7 @@ export function readReadingEvidenceBackfillTargetIds(
   executor: ReadingMemorySqliteExecutor,
   projectorVersion: string,
   limit: number,
+  after?: { articleId: string; targetId: string },
 ) {
   if (!validLimit(limit)) return [];
   return executor
@@ -138,11 +139,19 @@ LEFT JOIN reading_memory_projection_jobs AS job
   AND job.target_id = annotation.id
 WHERE (receipt.target_id IS NULL OR receipt.projector_version <> ?)
   AND job.target_id IS NULL
+  AND (annotation.article_id, annotation.id) > (?, ?)
 ORDER BY annotation.article_id ASC, annotation.id ASC
 LIMIT ?
 `,
     )
-    .all(annotationThreadTargetType, annotationThreadTargetType, projectorVersion, limit)
+    .all(
+      annotationThreadTargetType,
+      annotationThreadTargetType,
+      projectorVersion,
+      after?.articleId ?? '',
+      after?.targetId ?? '',
+      limit,
+    )
     .map((row) => stringField(recordField(row, 'id')))
     .filter(Boolean);
 }
@@ -150,8 +159,9 @@ LIMIT ?
 export function deleteOrphanedReadingEvidenceReceipts(
   executor: ReadingMemorySqliteExecutor,
   limit: number,
+  after = '',
 ) {
-  if (!validLimit(limit)) return 0;
+  if (!validLimit(limit)) return [];
   const targetIds = executor
     .prepare(
       `
@@ -160,15 +170,16 @@ FROM reading_memory_evidence_receipts AS receipt
 LEFT JOIN annotations AS annotation
   ON annotation.id = receipt.target_id
 WHERE receipt.target_type = ?
+  AND receipt.target_id > ?
   AND annotation.id IS NULL
 ORDER BY receipt.target_id ASC
 LIMIT ?
 `,
     )
-    .all(annotationThreadTargetType, limit)
+    .all(annotationThreadTargetType, after, limit)
     .map((row) => stringField(recordField(row, 'targetId')))
     .filter(Boolean);
-  if (targetIds.length === 0) return 0;
+  if (targetIds.length === 0) return targetIds;
 
   executor
     .prepare(
@@ -179,7 +190,7 @@ WHERE target_type = ?
 `,
     )
     .run(annotationThreadTargetType, ...targetIds);
-  return targetIds.length;
+  return targetIds;
 }
 
 function validLimit(limit: number) {

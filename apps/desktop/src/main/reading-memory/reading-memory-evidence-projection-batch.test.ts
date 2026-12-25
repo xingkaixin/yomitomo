@@ -6,6 +6,7 @@ import {
   runReadingMemoryEvidenceProjectionBatch,
 } from './reading-memory-evidence-projection-batch';
 import { readStoredAnnotationThreadSources } from './reading-memory-evidence-source';
+import { queueStoredAnnotationThreadProjection } from './reading-memory-projection-job-queue';
 import {
   queueReadingMemoryProjectionJob,
   readReadingMemoryProjectionJobs,
@@ -15,6 +16,35 @@ import type { ReadingMemorySqliteExecutor } from './reading-memory-store-types';
 const now = new Date('2026-08-29T00:00:00.000Z');
 
 describe('reading memory evidence projection batch', () => {
+  it('finishes a page split within an article and includes new writes behind it', () => {
+    const fixture = createFixture();
+    fixture.insertThread('b');
+    fixture.insertThread('c');
+    fixture.insertThread('d');
+    fixture.insertThread('a', 'article_2');
+    fixture.insertReceipt('orphan_1', readingMemoryEvidenceProjectorVersion);
+    fixture.insertReceipt('orphan_2', readingMemoryEvidenceProjectorVersion);
+
+    const options = { now, backfillLimit: 2, orphanLimit: 1 };
+    const first = runReadingMemoryEvidenceProjectionBatch(fixture.executor, options);
+    fixture.insertThread('aa');
+    queueStoredAnnotationThreadProjection(fixture.executor, {
+      articleId: 'article_1',
+      annotationId: 'aa',
+      queuedAt: now.toISOString(),
+    });
+    runReadingMemoryEvidenceProjectionBatch(fixture.executor, {
+      ...options,
+      maintenance: first.nextMaintenance,
+    });
+
+    expect(
+      fixture.executor
+        .prepare('SELECT target_id FROM reading_memory_evidence_receipts ORDER BY target_id')
+        .all(),
+    ).toEqual(['a', 'aa', 'b', 'c', 'd'].map((target_id) => ({ target_id })));
+  });
+
   it('refreshes stale work before projecting the current source', () => {
     const fixture = createFixture();
     fixture.insertThread('annotation_1');
@@ -128,6 +158,9 @@ INSERT INTO articles (
 ) VALUES (
   'article_1', 'https://example.com/1', 'https://example.com/1', 'Article 1', 'hash_1',
   '2026-08-29T00:00:00.000Z', '2026-08-29T00:00:00.000Z'
+), (
+  'article_2', 'https://example.com/2', 'https://example.com/2', 'Article 2', 'hash_2',
+  '2026-08-29T00:00:00.000Z', '2026-08-29T00:00:00.000Z'
 );
 `);
   const executor: ReadingMemorySqliteExecutor = {
@@ -141,17 +174,18 @@ INSERT INTO articles (
       };
     },
   };
-  const insertThread = (annotationId: string) =>
+  const insertThread = (annotationId: string, articleId = 'article_1') =>
     database
       .prepare(
         `
 INSERT INTO annotations (
   id, article_id, anchor, author, color, user_id, user_username, created_at, updated_at
-) VALUES (?, 'article_1', ?, 'user', '#f59e0b', 'reader_1', 'reader', ?, ?)
+) VALUES (?, ?, ?, 'user', '#f59e0b', 'reader_1', 'reader', ?, ?)
 `,
       )
       .run(
         annotationId,
+        articleId,
         JSON.stringify({
           exact: `Evidence ${annotationId}`,
           prefix: 'Before',
