@@ -17,6 +17,7 @@ import {
   rankReadingEvidenceCandidates,
   type ProjectedReadingEvidenceEntry,
 } from '@yomitomo/core';
+import { collectionArticleIdsSql } from './reading-library-scope';
 import { readingMemoryEvidenceProjectorVersion } from './reading-memory-evidence-projection-batch';
 import { readStoredAnnotationThreadSources } from './reading-memory-evidence-source';
 import type { ReadingMemorySqliteExecutor } from './reading-memory-store-types';
@@ -408,13 +409,7 @@ export function scopeArticleFilter(
   if (scope.kind === 'library') return { sql: '1', values: [] };
   if (scope.kind === 'collection') {
     return {
-      sql: `EXISTS (
-        SELECT 1
-        FROM collection_members AS member
-        WHERE member.collection_id = ?
-          AND member.member_kind = 'article'
-          AND member.member_id = ${articleColumn}
-      )`,
+      sql: `${articleColumn} IN (${collectionArticleIdsSql})`,
       values: [scope.collectionId],
     };
   }
