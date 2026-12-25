@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, getTableColumns, ne, sql } from 'drizzle-orm';
 import type { ArticleRecord, ReadingMemoryEntry } from '@yomitomo/shared';
 import { readingMemoryEntriesFromAnnotationThread } from '@yomitomo/core';
 import * as schema from '../db/schema';
@@ -7,12 +7,8 @@ import {
   upsertReadingMemoryEntries,
   type ReadingMemorySqliteExecutor,
 } from '../reading-memory/reading-memory-store';
-import { normalizeArticleSourceType, sortByCreatedAt } from '../store/store-normalizers';
-import {
-  groupAnnotationsByArticle,
-  readAnnotationRowsForArticles,
-  readCommentRowsForAnnotations,
-} from './article-annotation-hydration';
+import { sortByCreatedAt } from '../store/store-normalizers';
+import { groupAnnotationsByArticle } from './article-annotation-hydration';
 
 export function trySyncArticleAnnotationMemoryEntries(
   article: Pick<ArticleRecord, 'id' | 'annotations'>,
@@ -53,24 +49,33 @@ export function backfillStoredArticleAnnotationMemoryEntries(
     return emptyAnnotationMemoryBackfillResult();
   }
 
-  const articleRows = database
-    .select({ id: schema.articles.id, sourceType: schema.articles.sourceType })
-    .from(schema.articles)
-    .where(options.articleIds ? inArray(schema.articles.id, options.articleIds) : undefined)
-    .all()
-    .filter((row) => options.includePdf || row.sourceType !== 'pdf');
-  const articleIds = articleRows.map((row) => row.id);
-  const annotationRows = readAnnotationRowsForArticles(database, articleIds);
-  const annotationIds = annotationRows.map((row) => row.id);
-  const commentRows = readCommentRowsForAnnotations(database, annotationIds);
-  const annotationsByArticle = groupAnnotationsByArticle(annotationRows, commentRows);
-  const articles = articleRows.map((row) => ({
-    id: row.id,
-    sourceType: normalizeArticleSourceType(row.sourceType),
-    annotations: sortByCreatedAt(annotationsByArticle.get(row.id) || []),
-  }));
+  const articleMatch = eq(schema.annotations.articleId, schema.articles.id);
+  const filter = and(
+    options.includePdf ? undefined : ne(schema.articles.sourceType, 'pdf'),
+    options.articleIds
+      ? sql`${schema.annotations.articleId} IN (SELECT value FROM json_each(${JSON.stringify(options.articleIds)}))`
+      : undefined,
+  );
+  const annotationRows = database
+    .select(getTableColumns(schema.annotations))
+    .from(schema.annotations)
+    .innerJoin(schema.articles, articleMatch)
+    .where(filter)
+    .all();
+  if (annotationRows.length === 0) return emptyAnnotationMemoryBackfillResult();
 
-  return backfillArticleAnnotationMemoryEntries(articles, executor, { includePdf: true });
+  const commentRows = database
+    .select(getTableColumns(schema.comments))
+    .from(schema.comments)
+    .innerJoin(schema.annotations, eq(schema.comments.annotationId, schema.annotations.id))
+    .innerJoin(schema.articles, articleMatch)
+    .where(filter)
+    .all();
+  const articles = Array.from(
+    groupAnnotationsByArticle(annotationRows, commentRows),
+    ([id, annotations]) => ({ id, annotations: sortByCreatedAt(annotations) }),
+  );
+  return writeAnnotationMemoryBackfill(articles, executor);
 }
 
 export function backfillArticleAnnotationMemoryEntries(
@@ -78,20 +83,26 @@ export function backfillArticleAnnotationMemoryEntries(
   executor: ReadingMemorySqliteExecutor,
   options: { includePdf?: boolean } = {},
 ): AnnotationMemoryBackfillResult {
+  return writeAnnotationMemoryBackfill(
+    options.includePdf ? articles : articles.filter((article) => article.sourceType !== 'pdf'),
+    executor,
+  );
+}
+
+function writeAnnotationMemoryBackfill(
+  articles: Array<Pick<ArticleRecord, 'id' | 'annotations'>>,
+  executor: ReadingMemorySqliteExecutor,
+): AnnotationMemoryBackfillResult {
   const entries: ReadingMemoryEntry[] = [];
   const result = emptyAnnotationMemoryBackfillResult();
-
   for (const article of articles) {
-    if (!options.includePdf && article.sourceType === 'pdf') continue;
-    if (article.annotations.length === 0) continue;
-
     const articleEntries = articleAnnotationMemoryEntries(article);
     if (articleEntries.length === 0) continue;
 
     result.articleCount += 1;
     result.annotationCount += article.annotations.length;
     result.entryCount += articleEntries.length;
-    entries.push(...articleEntries);
+    for (const entry of articleEntries) entries.push(entry);
   }
   upsertReadingMemoryEntries(entries, executor);
   return result;

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Annotation, ArticleRecord, Comment, ReadingMemoryEntry } from '@yomitomo/shared';
 import { migrations } from '../db/migrations';
 import * as schema from '../db/schema';
-import type { StoreDatabase } from '../store/store-db';
+import { getDatabase, type StoreDatabase } from '../store/store-db';
 
 const storeDbState = vi.hoisted(() => ({
   database: null as StoreDatabase | null,
@@ -23,7 +23,10 @@ vi.mock('../store/store-db', () => ({
   },
 }));
 
-import { backfillArticleAnnotationMemoryEntries } from './article-annotation-memory';
+import {
+  backfillArticleAnnotationMemoryEntries,
+  backfillStoredArticleAnnotationMemoryEntries,
+} from './article-annotation-memory';
 import {
   deleteAnnotationRowsWithMemoryLifecycle,
   deleteArticleRowsWithMemoryLifecycle,
@@ -520,6 +523,45 @@ INSERT INTO reading_memory_entry_fts (entry_id, article_id, search_text) VALUES
       readReadingMemoryEntries({ articleId: 'pdf_article', executor: database }).map(
         (entry) => entry.id,
       ),
+    ).toEqual(['annotation_memory_pdf_annotation', 'comment_memory_pdf_comment']);
+  });
+
+  it('backfills a large restored library without indexing unrequested PDFs', () => {
+    const executor = articleRowsDatabase();
+    const database = getDatabase();
+    // A sparse library can exceed SQLite's 32,766 bind variables with just one eligible highlight.
+    executor.exec(`
+      WITH RECURSIVE library(n) AS (
+        VALUES (1) UNION ALL SELECT n + 1 FROM library WHERE n < 40000
+      )
+      INSERT INTO articles (id, url, canonical_url, title, content_hash, created_at, updated_at)
+      SELECT 'article_' || n, '', '', 'Paper ' || n, '', '2026-05-26', '2026-05-26' FROM library;
+      UPDATE articles SET source_type = 'pdf' WHERE id = 'article_2';
+    `);
+    insertAnnotation(executor, 'web_annotation');
+    insertComment(executor, 'web_annotation', 'web_comment');
+    insertAnnotation(executor, 'pdf_annotation', 'article_2');
+    insertComment(executor, 'pdf_annotation', 'pdf_comment');
+
+    expect(backfillStoredArticleAnnotationMemoryEntries(database, executor)).toEqual({
+      articleCount: 1,
+      annotationCount: 1,
+      entryCount: 2,
+    });
+    expect(
+      searchReadingMemoryEntries({ articleId: 'article_1', query: 'comment', executor }).map(
+        (entry) => entry.sourceCommentId,
+      ),
+    ).toEqual(['web_comment']);
+    expect(readReadingMemoryEntries({ articleId: 'article_2', executor })).toEqual([]);
+
+    const pdf = backfillStoredArticleAnnotationMemoryEntries(database, executor, {
+      includePdf: true,
+      articleIds: ['article_2'],
+    });
+    expect(pdf).toEqual({ articleCount: 1, annotationCount: 1, entryCount: 2 });
+    expect(
+      readReadingMemoryEntries({ articleId: 'article_2', executor }).map((entry) => entry.id),
     ).toEqual(['annotation_memory_pdf_annotation', 'comment_memory_pdf_comment']);
   });
 });
