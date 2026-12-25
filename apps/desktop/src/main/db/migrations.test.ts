@@ -26,6 +26,10 @@ INSERT INTO reading_memory_evidence_vectors
 SELECT id, 'model', 'source', 'projector', 1, zeroblob(4) FROM articles;
 -- A legacy edit reallocates the FTS row without moving its evidence entry.
 UPDATE reading_memory_evidence_entries SET search_text = 'original' WHERE id = 'first';
+INSERT INTO reading_memory_evidence_fts
+SELECT * FROM reading_memory_evidence_fts WHERE entry_id = 'first';
+INSERT INTO reading_memory_evidence_fts VALUES ('orphan', 'first', 'annotation', 'orphan');
+DELETE FROM reading_memory_evidence_fts WHERE entry_id = 'second';
 `);
 
     database.exec(migration.sql);
@@ -34,6 +38,7 @@ UPDATE reading_memory_evidence_entries SET search_text = 'original' WHERE id = '
 SELECT entry_id FROM reading_memory_evidence_fts WHERE reading_memory_evidence_fts MATCH ?
 `);
     expect(matches.all('original')).toEqual([{ entry_id: 'first' }]);
+    expect(matches.all('orphan')).toEqual([]);
     database.exec(
       "UPDATE reading_memory_evidence_entries SET search_text = 'edited' WHERE id = 'first'",
     );
@@ -46,6 +51,9 @@ SELECT entry_id FROM reading_memory_evidence_fts WHERE reading_memory_evidence_f
     expect(
       database.prepare('SELECT evidence_id FROM reading_memory_evidence_vectors').all(),
     ).toEqual([{ evidence_id: 'second' }]);
+
+    database.exec("DELETE FROM articles WHERE id = 'second'");
+    expect(matches.all('second')).toEqual([]);
   });
 
   it('defaults remote reading consent to false without changing existing privacy settings', () => {
