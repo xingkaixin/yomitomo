@@ -162,31 +162,33 @@ describe('article memory lifecycle', () => {
     },
   );
 
-  it('deletes article memory entries, projections, and FTS rows with the article', () => {
+  it('removes all indexed text for a deleted article even after an older client reuses rowids', () => {
     const database = lifecycleDatabase();
+    insertArticle(database, 'article_2');
     appendReadingMemoryEntries(
-      [
-        memoryEntry({
-          id: 'entry_1',
-          payload: { summary: 'article lifecycle memory', keyTerms: ['lifecycle'] },
-        }),
-      ],
+      [memoryEntry(), memoryEntry({ id: 'entry_2', articleId: 'article_2' })],
       database,
     );
     insertProjection(database);
+    database.exec(`
+DELETE FROM reading_memory_entry_fts;
+INSERT INTO reading_memory_entry_fts (entry_id, article_id, search_text) VALUES
+  ('entry_2', 'article_2', 'kept'),
+  ('entry_1', 'article_1', 'original'),
+  ('entry_1', 'article_1', 'duplicate'),
+  ('missing', 'article_1', 'orphan');
+`);
 
     deleteArticleRowsWithMemoryLifecycle(database, 'article_1');
 
-    expect(countRows(database, 'articles')).toBe(0);
-    expect(countRows(database, 'reading_memory_entries')).toBe(0);
+    expect(database.prepare('SELECT id FROM articles').all()).toEqual([{ id: 'article_2' }]);
+    expect(database.prepare('SELECT id FROM reading_memory_entries').all()).toEqual([
+      { id: 'entry_2' },
+    ]);
     expect(countRows(database, 'reading_memory_projections')).toBe(0);
-    expect(
-      searchReadingMemoryEntries({
-        articleId: 'article_1',
-        query: 'lifecycle',
-        executor: database,
-      }),
-    ).toEqual([]);
+    expect(database.prepare('SELECT search_text FROM reading_memory_entry_fts').all()).toEqual([
+      { search_text: 'kept' },
+    ]);
   });
 
   it('deletes article collection memberships and pins with the article', () => {
