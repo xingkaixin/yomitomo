@@ -30,7 +30,7 @@ export function findReaderSearchMatches(
 export function createReaderSearch(text: string, caseSensitive = false) {
   let normalizedText: ReturnType<typeof normalizeSearchText> | undefined;
   return (query: string, options: Omit<ReaderSearchOptions, 'caseSensitive'> = {}) => {
-    const normalizedQuery = normalizeSearchText(query, caseSensitive);
+    const normalizedQuery = normalizeSearchText(query.trim(), caseSensitive);
     if (!text || !normalizedQuery.text) return { limited: false, matches: [] };
 
     normalizedText ??= normalizeSearchText(text, caseSensitive);
@@ -51,8 +51,8 @@ function searchMatches(
 
   while (cursor >= 0) {
     const endCursor = cursor + query.length;
-    const start = normalizedText.map[cursor] ?? 0;
-    const end = (normalizedText.map[endCursor - 1] ?? start) + 1;
+    const start = normalizedText.originalIndex(cursor);
+    const end = normalizedText.originalIndex(endCursor - 1) + 1;
 
     matches.push({
       id: `search-${start}-${end}-${matches.length}`,
@@ -72,38 +72,41 @@ function searchMatches(
   return { limited: false, matches };
 }
 
-function normalizeSearchText(text: string, caseSensitive = false) {
-  const normalized: string[] = [];
-  const map: number[] = [];
-  let pendingWhitespace = false;
+function normalizeSearchText(text: string, caseSensitive: boolean) {
+  const fold = (part: string) => (caseSensitive ? part : part.toLowerCase());
+  const changes: { at: number; shift: number }[] = [];
+  let normalized = '';
+  let from = 0;
 
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (/\s/.test(char)) {
-      pendingWhitespace = normalized.length > 0;
-      continue;
-    }
-    if (pendingWhitespace && normalized[normalized.length - 1] !== ' ') {
-      normalized.push(' ');
-      map.push(index);
-    }
-    pendingWhitespace = false;
-    const folded = caseSensitive ? char : char.toLowerCase();
-    normalized.push(folded);
-    // 'İ' lowercases to 'i' + U+0307, so one source char can span several normalized units.
-    for (let unit = 0; unit < folded.length; unit += 1) {
-      map.push(index);
+  // A single space already matches. Isolate expanding İ and contextual Σ, and leave
+  // surrogates unchanged to preserve the original per-UTF-16-unit case conversion.
+  const edits = /( \s+|[^\S ]\s*)|[İΣ]|[\uD800-\uDFFF]+/g;
+  for (let match; (match = edits.exec(text));) {
+    const raw = match[0];
+    normalized += fold(text.slice(from, match.index));
+    const start = normalized.length;
+    const replacement = match[1] ? ' ' : raw.length === 1 ? fold(raw) : raw;
+    normalized += replacement;
+    from = edits.lastIndex;
+    if (raw.length !== replacement.length) {
+      // Both units of 'i' + U+0307 must map back to the same İ.
+      changes.push({ at: start + 1, shift: from - normalized.length });
     }
   }
+  normalized += fold(text.slice(from));
 
-  return { text: trimTrailingSearchWhitespace(normalized).join(''), map };
-}
-
-function trimTrailingSearchWhitespace(text: string[]) {
-  while (text[text.length - 1] === ' ') {
-    text.pop();
+  function originalIndex(index: number) {
+    let low = 0;
+    let high = changes.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (changes[middle].at <= index) low = middle + 1;
+      else high = middle;
+    }
+    return index + (changes[low - 1]?.shift ?? 0);
   }
-  return text;
+
+  return { text: normalized, originalIndex };
 }
 
 function searchPreview(text: string, start: number, end: number, radius: number) {
