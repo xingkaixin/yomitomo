@@ -45,6 +45,7 @@ vi.mock('../app/logger', () => ({
 }));
 
 import * as schema from '../db/schema';
+import { readLibraryCatalogRows } from '../library/library-catalog-repository';
 import { closeDatabase, getDatabase } from '../store/store-db';
 import {
   readWeReadBookDetail,
@@ -157,6 +158,28 @@ describe('WeRead repository book details', () => {
     expect(saved?.thoughts.map((thought) => thought.reviewId)).toEqual([
       'thought_book_1_replacement',
     ]);
+  });
+
+  it('keeps catalog search current when synced book metadata changes', async () => {
+    const matches = (query: string) =>
+      readLibraryCatalogRows(getDatabase(), { scope: { kind: 'library' }, query }).totalCount;
+    const renamed = detail('book_1');
+    const credited = detail('book_2');
+    const edited = detail('book_3');
+    credited.book.author = undefined;
+    edited.book.intro = 'Archipelago';
+    const books = [renamed, credited, edited];
+    await saveDetailsSnapshot(books);
+    expect(matches('Archipelago')).toBe(1);
+
+    renamed.book.title = 'Earthsea';
+    credited.book.author = 'Le Guin';
+    edited.book.intro = undefined;
+    await saveDetailsSnapshot(books);
+
+    expect(matches('Earthsea')).toBe(1);
+    expect(matches('Guin')).toBe(1);
+    expect(matches('Archipelago')).toBe(0);
   });
 
   it('rolls back replaced child rows when a batch insert fails', async () => {

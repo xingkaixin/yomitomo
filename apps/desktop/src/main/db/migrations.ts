@@ -1433,6 +1433,25 @@ CREATE TABLE IF NOT EXISTS chatgpt_oauth_accounts (
 ALTER TABLE chatgpt_oauth_accounts ADD COLUMN model_capabilities_json TEXT;
 `,
   },
+  // UPDATE OF checks the SET list, and the batch upsert always includes all three columns.
+  {
+    id: '0079_skip_unchanged_weread_catalog_updates',
+    sql: `
+DROP TRIGGER IF EXISTS library_catalog_weread_update;
+CREATE TRIGGER library_catalog_weread_update
+AFTER UPDATE OF title, author, intro ON weread_books
+WHEN old.title IS NOT new.title OR old.author IS NOT new.author OR old.intro IS NOT new.intro
+BEGIN
+  DELETE FROM library_catalog_fts WHERE kind = 'weread' AND id = old.book_id;
+  INSERT INTO library_catalog_fts (kind, id, search_text)
+  VALUES (
+    'weread',
+    new.book_id,
+    coalesce(new.title, '') || ' ' || coalesce(new.author, '') || ' ' || coalesce(new.intro, '')
+  );
+END;
+`,
+  },
 ];
 
 type MigrationDatabase = {
