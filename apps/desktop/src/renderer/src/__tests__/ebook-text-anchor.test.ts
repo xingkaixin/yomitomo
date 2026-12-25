@@ -62,6 +62,24 @@ describe('ebook text anchor', () => {
     expect(range?.startOffset).toBe(textNode.textContent!.lastIndexOf('the cat'));
   });
 
+  it('restores the first cross-line quote matching both sides of its context', () => {
+    const doc = document.implementation.createHTMLDocument('');
+    doc.body.innerHTML =
+      '<p>我读&nbsp;雨<br>夜\u3000两遍。</p><p>你读&nbsp;雨<br>夜\u3000一遍。</p>' +
+      '<p id="target">你读&nbsp;雨<br>夜\u3000两遍。</p><p>你读&nbsp;雨<br>夜\u3000两遍。</p>';
+
+    const range = rangeForEbookAnchorInDocument(doc, {
+      exact: '雨夜',
+      prefix: '你读\t',
+      suffix: '\n两遍。',
+      start: 25,
+      end: 27,
+    });
+
+    expect(range?.commonAncestorContainer).toBe(doc.getElementById('target'));
+    expect(range?.toString()).toBe('雨夜');
+  });
+
   it('anchors selections across line breaks that have no surrounding whitespace', () => {
     const doc = document.implementation.createHTMLDocument('');
     doc.body.innerHTML = '<p>前文。</p><p>第一行<br>第二行</p>';
