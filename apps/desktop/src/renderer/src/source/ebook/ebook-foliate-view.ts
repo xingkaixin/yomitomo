@@ -288,6 +288,14 @@ function foliateReaderCss(settings: ReaderSettings, theme: ReaderTheme) {
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
+    :not(pre) > code, kbd, samp {
+      font-size: 0.84em;
+    }
+
+    pre code {
+      font-size: 0.84em;
+    }
+
     a {
       color: inherit;
       text-decoration-color: ${linkUnderline};

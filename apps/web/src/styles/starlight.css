@@ -157,23 +157,30 @@ aside input {
   font-weight: 550;
 }
 .sl-markdown-content {
+  max-width: 66ch;
   font-size: 17px;
   line-height: 1.96;
   letter-spacing: 0.012em;
+}
+html:lang(en) .sl-markdown-content {
+  line-height: 1.72;
+  letter-spacing: 0;
 }
 .sl-markdown-content h2,
 .sl-markdown-content h3,
 .sl-markdown-content h4 {
   font-size: 28px;
-  margin: 1.8em 0 0.8em;
+  margin: 2.1em 0 0.45em;
   scroll-margin-top: 18px;
-  line-height: 1.45;
+  line-height: 1.38;
 }
 .sl-markdown-content h3 {
   font-size: 22px;
+  margin: 1.65em 0 0.4em;
 }
 .sl-markdown-content h4 {
   font-size: 19px;
+  margin: 1.5em 0 0.35em;
 }
 .sl-markdown-content p,
 .sl-markdown-content ul,
@@ -208,7 +215,7 @@ aside input {
 }
 .sl-markdown-content :not(pre) > code {
   font:
-    0.88em ui-monospace,
+    0.86em ui-monospace,
     monospace;
   padding: 2px 5px;
   border-radius: 4px;
@@ -409,7 +416,11 @@ aside input {
   padding: 0;
 }
 .sl-markdown-content .sl-heading-wrapper {
-  margin: 1.8em 0 0.8em;
+  margin: 2.1em 0 0.45em;
+}
+.sl-markdown-content .sl-heading-wrapper.level-h3,
+.sl-markdown-content .sl-heading-wrapper.level-h4 {
+  margin: 1.65em 0 0.4em;
 }
 .sl-markdown-content .sl-heading-wrapper :is(h2, h3, h4) {
   margin: 0;

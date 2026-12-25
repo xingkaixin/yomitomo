@@ -49,7 +49,7 @@
 
 .library-file-drop-card span {
   color: hsl(var(--muted-foreground));
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .library-home-header {
@@ -60,7 +60,7 @@
   margin: 0;
   color: hsl(var(--foreground));
   font-family: var(--font-reader-serif);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0;
   line-height: 0.96;
 }
@@ -69,7 +69,7 @@
   margin: 10px 0 0;
   color: hsl(var(--muted-foreground));
   font-size: 13px;
-  font-weight: 720;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -89,7 +89,7 @@
   margin: -2px 0 0;
   color: var(--app-interactive-link);
   font-size: 12px;
-  font-weight: 760;
+  font-weight: 500;
   line-height: 1.45;
   text-align: right;
 }
@@ -273,8 +273,8 @@
   overflow: hidden;
   border-radius: 8px;
   font-size: 13px;
-  font-weight: 720;
-  line-height: 1;
+  font-weight: 500;
+  line-height: 1.45;
   padding: 13px 14px 13px 40px;
   text-overflow: ellipsis;
   transition:
@@ -1402,7 +1402,7 @@ button.library-import-shelf-slot.is-book:hover {
   margin: 0;
   padding-left: 18px;
   color: hsl(var(--destructive));
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .library-text-import-actions {

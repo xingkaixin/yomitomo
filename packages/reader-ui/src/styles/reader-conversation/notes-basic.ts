@@ -33,7 +33,7 @@ export const notesBasicStyles = `.reader-note {
   max-width:260px;
   color:var(--reader-ink);
   font-size:20px;
-  font-weight:900;
+  font-weight:600;
   line-height:1.25;
   text-wrap:balance
 }
@@ -42,7 +42,7 @@ export const notesBasicStyles = `.reader-note {
   margin:0;
   color:var(--reader-muted);
   font-size:13px;
-  font-weight:650;
+  font-weight:400;
   line-height:1.65;
   text-wrap:pretty
 }
@@ -105,7 +105,7 @@ export const notesBasicStyles = `.reader-note {
   align-self:start;
   color:var(--reader-yellow-strong);
   font-size:20px;
-  font-weight:900;
+  font-weight:600;
   line-height:1
 }
 .reader-empty-quote-mark::before {
@@ -143,7 +143,7 @@ export const notesBasicStyles = `.reader-note {
   color:white;
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:11px;
-  font-weight:800;
+  font-weight:600;
   padding:0;
   margin:0
 }
@@ -190,7 +190,7 @@ export const notesBasicStyles = `.reader-note {
 .reader-agent-menu strong {
   overflow:hidden;
   font-size:12px;
-  font-weight:850;
+  font-weight:500;
   text-overflow:ellipsis;
   white-space:nowrap
 }
@@ -198,7 +198,7 @@ export const notesBasicStyles = `.reader-note {
   overflow:hidden;
   font-size:11px;
   font-style:normal;
-  font-weight:700;
+  font-weight:400;
   text-overflow:ellipsis;
   white-space:nowrap
 }

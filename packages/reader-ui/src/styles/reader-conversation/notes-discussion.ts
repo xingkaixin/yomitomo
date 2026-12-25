@@ -146,8 +146,8 @@ export const notesDiscussionStyles = `.reader-note {
   color:var(--reader-green);
   font:inherit;
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-size:11.5px;
-  font-weight:820;
+  font-size:12px;
+  font-weight:500;
   padding:0 2px 0 8px;
   transition:background-color .14s ease,color .14s ease,transform .14s ease
 }
@@ -232,7 +232,7 @@ export const notesDiscussionStyles = `.reader-note {
   color:var(--app-reader-ink);
   font:inherit;
   font-size:12px;
-  font-weight:760;
+  font-weight:500;
   padding:0 9px
 }
 .reader-action-menu-item:hover {
@@ -300,8 +300,8 @@ export const notesDiscussionStyles = `.reader-note {
   height:26px;
   border-radius:7px;
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
-  font-size:11.5px;
-  font-weight:760;
+  font-size:12px;
+  font-weight:500;
   padding:0 10px
 }
 .reader-note-inline-cancel {
@@ -348,7 +348,7 @@ export const notesDiscussionStyles = `.reader-note {
   overflow:hidden;
   border-radius:999px;
   background:var(--reader-avatar-color,var(--reader-green));
-  font-size:10px
+  font-size:11px
 }
 .reader-note-owner .reader-avatar-badge.is-image {
   background:transparent
@@ -439,7 +439,7 @@ export const notesDiscussionStyles = `.reader-note {
   color:inherit;
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   font-size:12px;
-  font-weight:820;
+  font-weight:500;
   font-variant-numeric:tabular-nums;
   white-space:nowrap
 }
@@ -470,9 +470,9 @@ export const notesDiscussionStyles = `.reader-note {
   max-width:100%;
   overflow-wrap:anywhere;
   color:var(--reader-ink);
-  font-size:14.5px;
+  font-size:14px;
   font-style:normal;
-  font-weight:600;
+  font-weight:500;
   line-height:1.72;
   text-wrap:pretty;
   word-break:break-word

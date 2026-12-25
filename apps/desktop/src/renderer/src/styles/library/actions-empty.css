@@ -220,7 +220,7 @@
 
 .library-empty-entry-copy em {
   color: hsl(var(--muted-foreground));
-  font-size: 11.5px;
+  font-size: 12px;
   font-style: normal;
 }
 

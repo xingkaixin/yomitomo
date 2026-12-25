@@ -315,7 +315,7 @@
 .library-empty-quick-add-copy strong {
   overflow: hidden;
   color: hsl(var(--foreground));
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -754,8 +754,8 @@
 .library-collection-picker-meta .library-source-badge {
   flex: none;
   padding: 4px 7px;
-  font-size: 10px;
-  line-height: 1;
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .library-collection-picker-add {

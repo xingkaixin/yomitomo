@@ -65,11 +65,9 @@
   align-items: center;
   gap: 8px;
   color: hsl(var(--muted-foreground));
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .provider-editor-kicker::before {
@@ -83,9 +81,9 @@
 .provider-editor-header h3 {
   margin: 8px 0 4px;
   color: hsl(var(--foreground));
-  font-family: var(--font-serif);
-  font-size: 25px;
-  font-weight: 500;
+  font-family: var(--font-reader-serif);
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1.24;
 }
 
@@ -113,12 +111,10 @@
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.07em;
   padding: 4px 8px;
-  text-transform: uppercase;
 }
 
 .provider-editor-step:hover:not(:disabled) {
@@ -144,7 +140,8 @@
   border-radius: 999px;
   background: hsl(var(--card));
   color: hsl(var(--muted-foreground));
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .provider-editor-step.is-active .provider-editor-step-number {
@@ -172,7 +169,7 @@
   margin-left: 4px;
   border-left: 1px solid hsl(var(--border));
   color: hsl(var(--foreground));
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
@@ -276,7 +273,7 @@
 .provider-editor-pick-copy strong {
   overflow: hidden;
   color: hsl(var(--foreground));
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -286,8 +283,8 @@
   overflow: hidden;
   color: hsl(var(--muted-foreground));
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -340,10 +337,10 @@
 .provider-editor-current strong {
   overflow: hidden;
   color: hsl(var(--foreground));
-  font-family: var(--font-serif);
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.2;
+  font-family: var(--font-reader-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -382,9 +379,9 @@
   border-radius: 8px;
   color: hsl(var(--muted-foreground));
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   padding: 6px 10px;
 }
 
@@ -443,7 +440,7 @@
   border-radius: 999px;
   background: hsl(var(--foreground) / 0.06);
   color: hsl(var(--muted-foreground));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 

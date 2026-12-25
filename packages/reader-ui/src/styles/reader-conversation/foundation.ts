@@ -65,9 +65,9 @@ export const foundationStyles = `.reader-app {
   height:18px;
   place-items:center;
   font-family:var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
-  font-size:9px;
-  font-weight:780;
-  line-height:1;
+  font-size:11px;
+  font-weight:500;
+  line-height:1.2;
   padding:0 5px
 }
 .reader-kbd-symbol {
@@ -75,8 +75,8 @@ export const foundationStyles = `.reader-app {
   padding:0
 }
 .reader-composer .floating-composer-actions button>span {
-  font-size:10px;
-  font-weight:730
+  font-size:11px;
+  font-weight:500
 }
 .t-dropdown {
   --popup-offset-x:0px;

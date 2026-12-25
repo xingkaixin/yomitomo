@@ -66,7 +66,7 @@
   background: var(--app-reader-toolbar-bg);
   color: var(--app-reader-muted);
   font-size: 13px;
-  font-weight: 820;
+  font-weight: 500;
 }
 
 .ebook-reader-status-card {

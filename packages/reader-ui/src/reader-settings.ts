@@ -2,7 +2,7 @@ import { defaultUserAnnotationColor } from '@yomitomo/shared';
 import type { ReaderSettings } from './reader-types';
 
 export const defaultReaderBackgroundColor = '#fffdf8';
-export const readerBodyLineHeight = '1.78';
+export const readerBodyLineHeight = '1.74';
 
 export type ReaderBackgroundTone = 'light' | 'dark';
 
@@ -104,7 +104,7 @@ export const readerLineColorOptions = [
 
 export const defaultReaderSettings: ReaderSettings = {
   fontSize: 20,
-  contentWidth: 860,
+  contentWidth: 760,
   backgroundColor: defaultReaderBackgroundColor,
   distillationColor: readerLineColorOptions[1],
 };

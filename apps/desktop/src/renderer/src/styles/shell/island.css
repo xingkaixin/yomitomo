@@ -98,7 +98,7 @@
   margin: 0;
   overflow: hidden;
   color: hsl(var(--muted-foreground));
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -167,7 +167,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
