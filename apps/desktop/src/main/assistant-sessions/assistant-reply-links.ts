@@ -89,9 +89,10 @@ export function resolveArticleReplyLinks(article: ArticleRecord, snapshot: Artic
   return {
     ...article,
     annotations: article.annotations.map((annotation) => {
-      if (!annotation.comments.some((comment) => comment.author.kind === 'agent')) {
-        return annotation;
-      }
+      const hasAgentCitation = annotation.comments.some(
+        (comment) => comment.author.kind === 'agent' && comment.content.search(CITATION) !== -1,
+      );
+      if (!hasAgentCitation) return annotation;
       const resolveLinks = replyLinkResolver(
         snapshot,
         findDiscussion,

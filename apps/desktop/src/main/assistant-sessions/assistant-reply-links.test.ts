@@ -146,11 +146,20 @@ describe('resolveReplyLinks', () => {
           anchor: findDiscussion('annotation_future')!.anchor!,
           comments: [{ ...annotation.comments[0], id: 'comment_future', content: '后章讨论' }],
         },
+        {
+          ...annotation,
+          id: 'annotation_saved',
+          comments: [
+            { ...annotation.comments[0], id: 'comment_plain', content: '先说第一段。' },
+            { ...annotation.comments[0], id: 'comment_saved', content: '[后文](#passage:6-14)' },
+          ],
+        },
       ],
     };
 
     const reopened = resolveArticleReplyLinks(article, snapshot);
     expect(reopened.annotations[0].comments[0].content).toBe(annotation.comments[0].content);
+    expect(reopened.annotations[2].comments[1].content).toBe('后文');
   });
 
   it('clips partially visible blocks and drops whitespace-only slices', () => {
