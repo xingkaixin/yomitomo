@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { LlmProvider } from '@yomitomo/shared';
 import {
   errorMessage,
@@ -46,19 +46,7 @@ export type NormalizedAiUsage = {
   totalTokens?: number;
 };
 
-type ModelPriceRecord = {
-  id: string;
-  providerId: string;
-  modelId: string;
-  inputCostPerMillion?: number;
-  outputCostPerMillion?: number;
-  cacheReadCostPerMillion?: number;
-  cacheWriteCostPerMillion?: number;
-  currency: 'USD';
-  source: 'models.dev';
-  fetchedAt: string;
-  updatedAt: string;
-};
+type ModelPriceRecord = typeof schema.modelPriceRecords.$inferSelect;
 
 export function estimateAssistantRunCostMicros(
   database: StoreExecutor,
@@ -109,7 +97,7 @@ function refreshModelsDevPricesEffect(withDatabase: ModelPricingDatabaseRunner) 
       try: () =>
         withDatabase((database) => {
           database.transaction((tx) => {
-            for (const record of records) upsertModelPriceRecord(tx, record);
+            upsertModelPriceRecords(tx, records);
             backfillAssistantExecutionRunCosts(tx);
           });
         }),
@@ -198,10 +186,10 @@ function normalizeModelsDevPriceRecords(
         id: modelPriceRecordId(providerId, modelId),
         providerId,
         modelId,
-        inputCostPerMillion,
-        outputCostPerMillion,
-        cacheReadCostPerMillion,
-        cacheWriteCostPerMillion,
+        inputCostPerMillion: inputCostPerMillion ?? null,
+        outputCostPerMillion: outputCostPerMillion ?? null,
+        cacheReadCostPerMillion: cacheReadCostPerMillion ?? null,
+        cacheWriteCostPerMillion: cacheWriteCostPerMillion ?? null,
         currency: 'USD',
         source: 'models.dev',
         fetchedAt,
@@ -212,41 +200,53 @@ function normalizeModelsDevPriceRecords(
   return records;
 }
 
-function upsertModelPriceRecord(database: StoreExecutor, record: ModelPriceRecord) {
-  database
+function upsertModelPriceRecords(database: StoreExecutor, records: ModelPriceRecord[]) {
+  if (records.length === 0) return;
+  const value = (field: keyof ModelPriceRecord) => sql.placeholder(field).getSQL();
+  const upsert = database
     .insert(schema.modelPriceRecords)
     .values({
-      id: record.id,
-      providerId: record.providerId,
-      modelId: record.modelId,
-      inputCostPerMillion: record.inputCostPerMillion ?? null,
-      outputCostPerMillion: record.outputCostPerMillion ?? null,
-      cacheReadCostPerMillion: record.cacheReadCostPerMillion ?? null,
-      cacheWriteCostPerMillion: record.cacheWriteCostPerMillion ?? null,
-      currency: record.currency,
-      source: record.source,
-      fetchedAt: record.fetchedAt,
-      updatedAt: record.updatedAt,
+      id: value('id'),
+      providerId: value('providerId'),
+      modelId: value('modelId'),
+      inputCostPerMillion: value('inputCostPerMillion'),
+      outputCostPerMillion: value('outputCostPerMillion'),
+      cacheReadCostPerMillion: value('cacheReadCostPerMillion'),
+      cacheWriteCostPerMillion: value('cacheWriteCostPerMillion'),
+      currency: value('currency'),
+      source: value('source'),
+      fetchedAt: value('fetchedAt'),
+      updatedAt: value('updatedAt'),
     })
     .onConflictDoUpdate({
       target: schema.modelPriceRecords.id,
       set: {
-        inputCostPerMillion: record.inputCostPerMillion ?? null,
-        outputCostPerMillion: record.outputCostPerMillion ?? null,
-        cacheReadCostPerMillion: record.cacheReadCostPerMillion ?? null,
-        cacheWriteCostPerMillion: record.cacheWriteCostPerMillion ?? null,
-        currency: record.currency,
-        source: record.source,
-        fetchedAt: record.fetchedAt,
-        updatedAt: record.updatedAt,
+        inputCostPerMillion: sql`excluded.input_cost_per_million`,
+        outputCostPerMillion: sql`excluded.output_cost_per_million`,
+        cacheReadCostPerMillion: sql`excluded.cache_read_cost_per_million`,
+        cacheWriteCostPerMillion: sql`excluded.cache_write_cost_per_million`,
+        currency: sql`excluded.currency`,
+        source: sql`excluded.source`,
+        fetchedAt: sql`excluded.fetched_at`,
+        updatedAt: sql`excluded.updated_at`,
       },
     })
-    .run();
+    .prepare();
+  for (const record of records) upsert.run(record);
 }
 
 function backfillAssistantExecutionRunCosts(database: StoreExecutor) {
   const runs = database
-    .select()
+    .select({
+      id: schema.assistantExecutionRuns.id,
+      providerId: schema.assistantExecutionRuns.providerId,
+      providerName: schema.assistantExecutionRuns.providerName,
+      modelName: schema.assistantExecutionRuns.modelName,
+      inputTokens: schema.assistantExecutionRuns.inputTokens,
+      outputTokens: schema.assistantExecutionRuns.outputTokens,
+      cachedInputTokens: schema.assistantExecutionRuns.cachedInputTokens,
+      cacheWriteTokens: schema.assistantExecutionRuns.cacheWriteTokens,
+    })
     .from(schema.assistantExecutionRuns)
     .where(
       and(
@@ -256,6 +256,8 @@ function backfillAssistantExecutionRunCosts(database: StoreExecutor) {
       ),
     )
     .all();
+  if (runs.length === 0) return;
+
   const providersById = new Map(
     database
       .select()
@@ -270,6 +272,14 @@ function backfillAssistantExecutionRunCosts(database: StoreExecutor) {
       .all()
       .map((price) => [modelPriceIdentity(price.providerId, price.modelId), price]),
   );
+  const updateCost = database
+    .update(schema.assistantExecutionRuns)
+    .set({
+      estimatedCostMicros: sql.placeholder('costMicros').getSQL(),
+      currency: sql.placeholder('currency').getSQL(),
+    })
+    .where(eq(schema.assistantExecutionRuns.id, sql.placeholder('id')))
+    .prepare();
   for (const run of runs) {
     const provider = providersById.get(run.providerId);
     const price = findModelPriceInIndex(pricesByIdentity, {
@@ -293,11 +303,7 @@ function backfillAssistantExecutionRunCosts(database: StoreExecutor) {
       },
       price,
     );
-    database
-      .update(schema.assistantExecutionRuns)
-      .set({ estimatedCostMicros: costMicros, currency: price.currency })
-      .where(eq(schema.assistantExecutionRuns.id, run.id))
-      .run();
+    updateCost.run({ id: run.id, costMicros, currency: price.currency });
   }
 }
 
@@ -324,7 +330,7 @@ function findModelPrice(database: StoreExecutor, provider: LlmProvider) {
 }
 
 function findModelPriceInIndex(
-  pricesByIdentity: Map<string, typeof schema.modelPriceRecords.$inferSelect>,
+  pricesByIdentity: Map<string, ModelPriceRecord>,
   provider: LlmProvider,
 ) {
   const providerIds = providerPriceAliases(provider);
@@ -341,7 +347,7 @@ function findModelPriceInIndex(
 function calculateCostMicros(
   usage: NormalizedAiUsage,
   price: Pick<
-    typeof schema.modelPriceRecords.$inferSelect,
+    ModelPriceRecord,
     | 'inputCostPerMillion'
     | 'outputCostPerMillion'
     | 'cacheReadCostPerMillion'
