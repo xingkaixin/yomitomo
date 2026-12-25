@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SourceImportError } from '../../ipc/article-import-boundary';
 import { readDatabaseLifecycle, withDatabaseMaintenance } from '../store/store-db';
 import { pdfSourceArrayBufferForIpc, registerArticleIpc } from './ipc-article';
 
@@ -10,7 +11,6 @@ const storageMocks = vi.hoisted(() => ({
   completeArticleSourceCleanup: vi.fn<(articleId: string) => Promise<void>>(),
   ipcMainHandle: vi.fn(),
   readPdfSourceFile: vi.fn<(articleId: string) => Promise<Buffer>>(),
-  importArticleSource: vi.fn(),
   taskProvider: vi.fn(),
 }));
 
@@ -42,69 +42,84 @@ vi.mock('../articles/article-source-cleanup', () => ({
   completeArticleSourceCleanup: storageMocks.completeArticleSourceCleanup,
 }));
 
-vi.mock('../articles/article-import', () => ({
+vi.mock('../articles/article-import', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../articles/article-import')>()),
   articleRecordFromUrl: storageMocks.articleRecordFromUrl,
-  cancelAllArticleImports: vi.fn(),
-  cancelArticleImport: vi.fn(),
-  clearArticleImportBrowserSession: vi.fn(),
-  isArticleImportCanceledError: () => false,
-  isArticleImportChallengeRecord: () => false,
-}));
-
-vi.mock('../articles/article-source-import', () => ({
-  canceledArticleSourceImport: async (operation: Promise<unknown>) => operation,
-  importArticleSource: storageMocks.importArticleSource,
 }));
 
 vi.mock('../agents/agent-runtime-routing', () => ({
   taskProvider: storageMocks.taskProvider,
 }));
 
-describe('article IPC challenge reimport', () => {
-  it('replaces a challenge article under its stored id', async () => {
+describe('article IPC URL import', () => {
+  const url = 'https://example.com/post';
+  const saved = {
+    id: 'legacy',
+    sourceType: 'web' as const,
+    url,
+    canonicalUrl: url,
+    title: 'Original',
+    contentHtml: '<p>Original article</p>',
+    contentHash: 'original',
+    annotations: [],
+    createdAt: '2026-06-01T00:00:00.000Z',
+    updatedAt: '2026-06-01T00:00:00.000Z',
+  };
+
+  function importHandler(overrides: Partial<ArticlePersistence> = {}) {
     storageMocks.ipcMainHandle.mockClear();
-    storageMocks.importArticleSource.mockClear();
-    const next = { id: 'web_next', createdAt: '2026-06-04T00:00:00.000Z' };
-    storageMocks.articleRecordFromUrl.mockResolvedValueOnce(next);
-    storageMocks.importArticleSource.mockResolvedValueOnce({ status: 'duplicate', article: next });
+    storageMocks.articleRecordFromUrl.mockReset();
     registerArticleIpc(
       articleIpcContext(
-        { readImportSettings: vi.fn().mockReturnValue({ saveArticleImages: false }) },
+        { readImportSettings: () => ({ saveArticleImages: false }), ...overrides },
         {},
       ),
     );
-    const handler = storageMocks.ipcMainHandle.mock.calls.find(
+    return storageMocks.ipcMainHandle.mock.calls.find(
       ([channel]) => channel === 'article:import-url',
     )?.[1];
+  }
 
-    await handler({}, { url: 'https://example.com/post' });
-    const { mergeExistingArticle } = storageMocks.importArticleSource.mock.calls[0][0];
+  it('uses the saved article offline only for non-interactive imports', async () => {
+    const handler = importHandler({ readWebArticleByExactUrl: () => saved });
+    storageMocks.articleRecordFromUrl.mockRejectedValue(
+      new SourceImportError('ARTICLE_IMPORT_REQUEST_FAILED'),
+    );
 
-    expect(
-      mergeExistingArticle(next, { id: 'legacy', createdAt: '2026-06-01T00:00:00.000Z' }),
-    ).toEqual({ id: 'legacy', createdAt: '2026-06-01T00:00:00.000Z' });
+    await expect(handler({}, { url })).resolves.toEqual({
+      ok: true,
+      value: { status: 'duplicate', article: saved },
+    });
+    await expect(handler({}, { url, interactive: true })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'ARTICLE_IMPORT_REQUEST_FAILED' },
+    });
+  });
+
+  it('replaces a challenge article under its stored id', async () => {
+    const challenge = { ...saved, contentHtml: '<p>当前环境异常，完成验证后即可继续访问</p>' };
+    const handler = importHandler({
+      readWebArticleByExactUrl: () => challenge,
+      findArticleByIdentity: () => challenge,
+      readArticle: async () => challenge,
+    });
+    const next = { ...saved, id: 'web_next', createdAt: '2026-06-04T00:00:00.000Z' };
+    storageMocks.articleRecordFromUrl.mockResolvedValueOnce(next);
+
+    await expect(handler({}, { url })).resolves.toMatchObject({
+      ok: true,
+      value: { status: 'imported', article: saved },
+    });
   });
 
   it('does not hold a database lease while URL import waits on network fetch', async () => {
-    storageMocks.ipcMainHandle.mockClear();
-    storageMocks.importArticleSource.mockClear();
+    const handler = importHandler();
     let releaseImport!: (value: unknown) => void;
     const pendingImport = new Promise((resolve) => {
       releaseImport = resolve;
     });
     const next = { id: 'web_net', createdAt: '2026-06-04T00:00:00.000Z' };
     storageMocks.articleRecordFromUrl.mockReturnValueOnce(pendingImport);
-    storageMocks.importArticleSource.mockResolvedValueOnce({ status: 'duplicate', article: next });
-    registerArticleIpc(
-      articleIpcContext(
-        { readImportSettings: vi.fn().mockReturnValue({ saveArticleImages: false }) },
-        {},
-      ),
-    );
-    const handler = storageMocks.ipcMainHandle.mock.calls.find(
-      ([channel]) => channel === 'article:import-url',
-    )?.[1];
-
     const invoke = handler({}, { url: 'https://example.com/slow-post' });
     await vi.waitFor(() => expect(storageMocks.articleRecordFromUrl).toHaveBeenCalledOnce());
 
@@ -211,6 +226,7 @@ function articleIpcContext(
         readCurrentArticleTranslation: vi.fn(),
         recoverInterruptedArticleTranslation: vi.fn(),
         readImportSettings: vi.fn(),
+        readWebArticleByExactUrl: vi.fn(),
         saveArticle: vi.fn(),
         saveArticleAnnotationColor: vi.fn(),
         saveArticleAnnotation: vi.fn(),

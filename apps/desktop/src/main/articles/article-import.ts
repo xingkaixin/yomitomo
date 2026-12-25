@@ -135,8 +135,7 @@ function articleRecordFromUrlEffect(input: string, options: ArticleImportOptions
     } else if (!page.rendered) {
       return extracted;
     }
-    const content = extracted.contentHtml || '';
-    if (!extractedHtmlTextLength(content) && !/<(?:img|video|audio|svg)\b/i.test(content)) {
+    if (!hasArticleImportContent(extracted.contentHtml)) {
       return yield* Effect.fail(new SourceImportError('ARTICLE_IMPORT_RENDER_EMPTY'));
     }
     return extracted;
@@ -178,6 +177,13 @@ export function isArticleImportChallengeRecord(article: ArticleRecord) {
     article.annotations.length === 0 &&
     isChallengeHtml(`${article.title}\n${article.contentHtml || ''}`)
   );
+}
+
+export function canReuseWebArticleImport(article: ArticleRecord) {
+  const { title, contentHash, contentHtml } = article;
+  if (!title.trim() || !contentHash.trim() || !hasArticleImportContent(contentHtml)) return false;
+  const content = `${title}\n${contentHtml}`;
+  return !isChallengePage({ title, html: content, text: content });
 }
 
 function normalizeImportUrl(input: string) {
@@ -992,6 +998,10 @@ function shouldFallbackToRenderedImport(rawHtml: string, article: ArticleRecord)
 
 function isSpaShellHtml(html: string) {
   return /<script\b/i.test(html) && EMPTY_SPA_MOUNT_PATTERN.test(html);
+}
+
+function hasArticleImportContent(html = '') {
+  return /<(?:img|video|audio|svg)\b/i.test(html) || extractedHtmlTextLength(html) > 0;
 }
 
 function extractedHtmlTextLength(html: string) {

@@ -47,6 +47,22 @@ export function readArticleSummaryRows(
   return rowToArticleSummary(row, readArticleSummaryCountsForArticles(database, [id]).get(id));
 }
 
+export function readWebArticleByExactUrlRows(database: StoreDatabase, url: string) {
+  // An OR with the unindexed url would scan the library on misses. Canonical URLs are non-unique.
+  const [match, other] = database
+    .select({
+      id: schema.articles.id,
+      url: schema.articles.url,
+      sourceType: schema.articles.sourceType,
+    })
+    .from(schema.articles)
+    .where(eq(schema.articles.canonicalUrl, url))
+    .limit(2)
+    .all();
+  if (!match || other || match.sourceType !== 'web' || match.url !== url) return null;
+  return readArticleRows(database, match.id);
+}
+
 export function findArticleByIdentityRows(
   database: StoreDatabase,
   identity: ArticleIdentity,

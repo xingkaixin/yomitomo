@@ -31,6 +31,7 @@ type ArticlePersistence = Pick<
   | 'readCurrentArticleTranslation'
   | 'recoverInterruptedArticleTranslation'
   | 'readImportSettings'
+  | 'readWebArticleByExactUrl'
   | 'saveArticle'
   | 'saveArticleAnnotationColor'
   | 'saveArticleAnnotation'
@@ -221,14 +222,30 @@ export function registerArticleIpc(context: ArticleIpcContext) {
       const { storeArticles: articlePersistence } = await context.getPersistenceModules();
       const { canceledArticleSourceImport, importArticleSource } =
         await import('../articles/article-source-import');
-      const { articleRecordFromUrl, isArticleImportCanceledError, isArticleImportChallengeRecord } =
-        await loadArticleImportModule();
-      const importSettings = await withDatabaseLease(async () =>
-        articlePersistence.readImportSettings(),
-      );
+      const {
+        articleRecordFromUrl,
+        cancelArticleImport,
+        canReuseWebArticleImport,
+        isArticleImportCanceledError,
+        isArticleImportChallengeRecord,
+      } = await loadArticleImportModule();
+      const prepared = await withDatabaseLease(async () => {
+        const article =
+          input.interactive || /[?#]/.test(input.url)
+            ? null
+            : articlePersistence.readWebArticleByExactUrl(input.url);
+        if (!article || !canReuseWebArticleImport(article)) {
+          return articlePersistence.readImportSettings();
+        }
+        await assertDesktopIpcChannelAllowedByAppLock('article:import-url');
+        // A local hit skips fetch registration, which normally cancels a previous use of this ID.
+        if (input.requestId) cancelArticleImport(input.requestId);
+        return { status: 'duplicate' as const, article };
+      });
+      if ('status' in prepared) return prepared;
       const record = await canceledArticleSourceImport(
         articleRecordFromUrl(input.url, {
-          inlineImages: importSettings.saveArticleImages,
+          inlineImages: prepared.saveArticleImages,
           interactive: input.interactive,
           requestId: input.requestId,
         }),
