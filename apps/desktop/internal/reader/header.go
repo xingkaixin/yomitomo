@@ -51,7 +51,7 @@ func (w Words) PDFAuthors(byline string, maxAuthors, maxLength int) string {
 	}
 }
 
-func readerInsets() (left, right float32) {
+func HeaderInsets() (left, right float32) {
 	switch runtime.GOOS {
 	case "darwin":
 		return 78, 22
@@ -89,7 +89,7 @@ func (v *View) header(progress func() float64) {
 	size, t := ui.Current().Size(), v.theme
 	a := v.opts.Article
 	title, byline := a.DisplayTitle(), v.headerByline()
-	left, right := readerInsets()
+	left, right := HeaderInsets()
 	height := float32(66)
 	if v.doc.book != nil {
 		height = 82

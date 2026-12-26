@@ -173,18 +173,19 @@ func (b *weReadBook) Show() {
 
 func (b *weReadBook) header() {
 	t, book := b.theme, b.book
+	left, right := reader.HeaderInsets()
 	by := cmp.Or(book.Author, b.t("wereadBook.weReadFallback"))
 	if sec := cmp.Or(book.ReadingTime, book.RecordReadingTime); sec != nil && *sec > 0 {
 		by += " · " + b.t("wereadBook.readingTime", "minutes", max(1, (*sec+30)/60))
 	}
-	ui.Row().DragWindow().Style(s.Height(66), s.NoShrink(true), s.Padding(0, 22, 0, 78), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	ui.Row().DragWindow().Style(s.Height(66), s.NoShrink(true), s.Padding(0, right, 0, left), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Dynamic(func() {
 			full := b.mode.Get() == "full"
 			name, aria := b.t("readerUi.readerLibrary"), b.t("common.backToLibrary")
 			if full {
 				name, aria = b.t("wereadBook.notesBackLabel"), b.t("wereadBook.readerBackToNotes")
 			}
-			ui.Button("").Label(aria).Style(b.flat(), s.Position(s.Absolute), s.Left(78), s.Top(13), s.Height(40), s.PaddingX(8), s.Gap(6), s.FontWeight(s.Semibold)).OnClick(func() {
+			ui.Button("").Label(aria).Style(b.flat(), s.Position(s.Absolute), s.Left(left), s.Top(13), s.Height(40), s.PaddingX(8), s.Gap(6), s.FontWeight(s.Semibold)).OnClick(func() {
 				if full {
 					b.setMode("compact")
 					return
@@ -204,7 +205,7 @@ func (b *weReadBook) header() {
 				ui.Text(by).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.LineHeight(18.0/13), s.MaxLines(1))
 			})
 		})
-		ui.Row().Hidden(func() bool { return b.mode.Get() == "full" }).Style(s.Position(s.Absolute), s.Right(22), s.Top(17), s.Align(s.Center), s.Gap(4)).Children(func() {
+		ui.Row().Hidden(func() bool { return b.mode.Get() == "full" }).Style(s.Position(s.Absolute), s.Right(right), s.Top(17), s.Align(s.Center), s.Gap(4)).Children(func() {
 			b.export()
 			b.iconButton("external", b.t("wereadBook.openWeRead"), func() {
 				if b.mode.Peek() == "compact" {

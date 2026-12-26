@@ -136,17 +136,45 @@ func (a *App) Show() {
 }
 
 func (a *App) shell(data *store.DesktopStore) {
-	window := ui.Current().Size()
-	t := a.theme
-	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Padding(8), s.Gap(8), s.Align(s.Stretch)).OnFileDrop(a.dropFiles).Children(func() {
-		ui.Show(func() bool { return !a.collapsed.Get() }, func() { a.sidebar(data) })
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginTop(func() float32 {
+	window, t := ui.Current().Size(), a.theme
+	toggleX, top := float32(12), float32(8)
+	switch runtime.GOOS {
+	case "darwin":
+		toggleX = 78
+	case "windows":
+		toggleX, top = 8, 36
+	}
+	initial := float32(1)
+	if a.collapsed.Peek() {
+		initial = 0
+	}
+	slide := ui.NewAnimated(initial, ui.Animation{Duration: 280 * time.Millisecond, Ease: ui.CubicBezier(.22, 1, .36, 1)})
+	ui.Watch(a.collapsed.Get, func(closed, _ bool) {
+		if closed {
+			slide.Animate(0, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.25, 1, .5, 1)})
+		} else {
+			slide.Set(1)
+		}
+	})
+	inset := func() float32 { return 8 * slide.Get() }
+	panelTop := func() float32 {
+		if runtime.GOOS == "windows" {
+			return top
+		}
+		return inset()
+	}
+	radius := func() float32 { return 12 * slide.Get() }
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).OnFileDrop(a.dropFiles).Children(func() {
+		ui.Box().Hidden(func() bool { return slide.Get() == 0 }).AccessHidden(a.collapsed).IgnoreInput(a.collapsed).Style(s.Position(s.Absolute), s.Top(top), s.Bottom(8), s.Left(8), s.Width(216)).Children(func() { a.sidebar(data) })
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginLeft(func() float32 { return 232 * slide.Get() }), s.MarginTop(panelTop), s.MarginRight(inset), s.MarginBottom(inset), s.BorderColor(func() s.Color {
 			if a.collapsed.Get() {
-				return 28
+				return s.Transparent
 			}
-			return 0
-		}), s.BorderColor(t.Faint.Color), s.BorderWidth(1), s.Radius(13), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.04)})).
-			Draw(gradient(t.SurfaceTop.Color, t.SurfaceBottom.Color, 13)).Children(func() {
+			return t.Faint.Color
+		}), s.BorderWidth(1), s.Radius(radius), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.04)})).
+			Draw(func(p *ui.Painter, b ui.Rect) {
+				p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.SurfaceBottom.Color, Angle: 180}, radius())
+			}).Children(func() {
 			ui.Dynamic(func() {
 				switch a.route.Get() {
 				case "library":
@@ -164,11 +192,14 @@ func (a *App) shell(data *store.DesktopStore) {
 		})
 	})
 	ui.Row().DragWindow().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 {
-		if a.collapsed.Get() {
+		if runtime.GOOS == "windows" {
 			return window.Get().Width
 		}
+		if a.collapsed.Get() {
+			return toggleX + 36
+		}
 		return 228
-	}), s.Height(36), s.Align(s.Center), s.PaddingLeft(78)).Children(func() {
+	}), s.Height(36), s.Align(s.Center), s.PaddingLeft(toggleX)).Children(func() {
 		ui.Dynamic(func() {
 			label := "nav.collapseSidebar"
 			if a.collapsed.Get() {
@@ -286,8 +317,16 @@ func shortcutModifier() string {
 
 func (a *App) sidebar(data *store.DesktopStore) {
 	t := a.theme
-	ui.Column().Style(s.Width(216), s.NoShrink(true), s.Padding(36, 4, 0, 4), s.Gap(2)).Children(func() {
-		ui.Text("Yomitomo").Role(ui.RoleButton).Focusable().Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.Height(28), s.FontSize(16), s.LineHeight(1.75), s.MarginLeft(8), s.MarginBottom(18), s.AlignSelf(s.Start), s.Cursor(s.CursorPointer)).OnClick(func() { a.sound("brand.pronunciation") })
+	padding := float32(36)
+	if runtime.GOOS == "windows" {
+		padding = 12
+	}
+	ui.Column().Style(s.Width(216), s.Height(s.Fill), s.NoShrink(true), s.Padding(padding, 4, 4, 4), s.Gap(2)).Children(func() {
+		ui.ButtonBase().Group().Label("Yomitomo · "+a.t("brandPronounce")).Style(s.Height(28), s.MarginLeft(8), s.MarginBottom(18), s.Padding(0), s.Gap(6), s.AlignSelf(s.Start), s.Align(s.Center),
+			s.Cursor(s.CursorPointer), s.Font(t.Serif), s.FontSize(17), s.FontWeight(s.Semibold), s.LineHeight(22.0/17), s.TextColor(t.Foreground.Color), s.Hover(s.TextColor(t.Link.Color)), s.FocusVisible(s.TextColor(t.Link.Color))).OnClick(func() { a.sound("brand.pronunciation") }).Children(func() {
+			ui.Text("Yomitomo")
+			ui.Icon(a.resources.Symbols["volume"].SVG).Style(s.Width(14), s.Height(14), s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)))
+		})
 		ui.Button("").Label(a.t("quickSearch.title")).Style(a.raised(), s.Height(34), s.Padding(0, 10), s.Gap(10), s.MarginBottom(6), s.TextColor(t.Muted.Color), s.Justify(s.Start)).OnClick(func() { a.search.Set(true) }).Children(func() {
 			a.icon("search", 16)
 			ui.Text(a.t("quickSearch.title")).Style(s.FontSize(13))

@@ -3,6 +3,7 @@ package native
 import (
 	"encoding/json"
 	"math"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,15 +16,42 @@ import (
 
 func (a *App) settings(data *store.DesktopStore) {
 	t := a.theme
-	ui.Row().Style(s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-		ui.Column().Style(s.Width(200), s.NoShrink(true), s.Padding(12, 10), s.Gap(2), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Faint.Color)).Children(func() {
-			for _, section := range []struct{ key, icon string }{{"general", "settings"}, {"models", "layers"}, {"dataSources", "data"}, {"shortcuts", "keyboard"}, {"data", "file"}, {"about", "about"}} {
-				key := section.key
-				if key == "general" {
-					key = "collection"
-				}
-				a.menuItem(section.icon, a.t("settings.sections."+key), func() { a.section.Set(section.key) }).Style(a.tab(func() bool { return a.section.Get() == section.key }), s.Height(32), s.Justify(s.Start), s.Gap(9))
+	layout := ui.Row().Style(s.Height(s.Fill), s.Align(s.Stretch))
+	size := layout.Size()
+	compact := ui.NewMemo(func() bool { return size.Get().Width <= 899 })
+	layout.Children(func() {
+		ui.Dynamic(func() {
+			rail := compact.Get()
+			nav := ui.Column().Style(s.NoShrink(true), s.Gap(2), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Faint.Color))
+			if rail {
+				nav.Style(s.Width(56), s.PaddingY(6), s.MarginRight(12), s.Align(s.Center))
+			} else {
+				nav.Style(s.Width(200), s.Padding(12, 12, 12, 8), s.MarginRight(16))
 			}
+			if runtime.GOOS != "windows" {
+				nav.Style(s.MarginTop(func() float32 {
+					if a.collapsed.Get() {
+						return 28
+					}
+					return 0
+				}))
+			}
+			nav.Children(func() {
+				for _, section := range []struct{ key, icon string }{{"general", "settings"}, {"models", "layers"}, {"dataSources", "data"}, {"shortcuts", "keyboard"}, {"data", "file"}, {"about", "about"}} {
+					key := section.key
+					if key == "general" {
+						key = "collection"
+					}
+					name := a.t("settings.sections." + key)
+					tab := a.tab(func() bool { return a.section.Get() == section.key })
+					selectTab := func() { a.section.Set(section.key) }
+					if rail {
+						a.iconButton(section.icon, name, selectTab).Style(tab, s.Width(36), s.Height(36), s.Padding(0))
+					} else {
+						a.menuItem(section.icon, name, selectTab).Style(tab, s.Height(32), s.Justify(s.Start), s.Gap(8), s.FontSize(13))
+					}
+				}
+			})
 		})
 		ui.Dynamic(func() {
 			section := a.section.Get()
@@ -34,7 +62,13 @@ func (a *App) settings(data *store.DesktopStore) {
 			if a.settingsScroll[section] == nil {
 				a.settingsScroll[section] = ui.NewScrollState()
 			}
-			ui.ScrollView().TrackScroll(a.settingsScroll[section]).Style(s.Grow(1), s.MinWidth(0), s.Padding(24, 30, 48, 30), s.Align(s.Center)).Children(func() {
+			scroll := a.settingsScroll[section]
+			ui.Watch(scroll.MaxY, func(bottom, previous float32) {
+				if bottom > previous && previous > 0 && scroll.Y() >= previous {
+					scroll.ScrollTo(0, bottom)
+				}
+			})
+			ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinWidth(0), s.Padding(24, 32, 48, 32), s.Align(s.Center)).Children(func() {
 				maxWidth := float32(616)
 				if section == "dataSources" {
 					maxWidth = 476
@@ -44,7 +78,7 @@ func (a *App) settings(data *store.DesktopStore) {
 						a.weReadSettings()
 						return
 					}
-					a.title(a.t("settings.sections." + key))
+					ui.Text(a.t("settings.sections."+key)).Style(s.Font(t.Serif), s.FontSize(28), s.Height(36), s.LineHeight(36.0/28), s.FontWeight(s.Semibold), s.TextColor(t.Foreground.Color))
 					description := a.t("settings." + section + ".description")
 					if section == "about" {
 						description = a.t("about.description")
