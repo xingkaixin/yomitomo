@@ -41,6 +41,10 @@ func (g railGroup) height() float32 {
 	return g.rise() + g.front.height
 }
 
+func (v *View) articleRailOffset() float32 {
+	return paperPadding(v.paper.ctx.Size().Get().Width) - 6 - v.paper.scope.Bounds().Y
+}
+
 func (v *View) rail(left func() float32) {
 	limit := float32(360)
 	if v.doc.pdf != nil {
@@ -50,12 +54,12 @@ func (v *View) rail(left func() float32) {
 	size := right.Size()
 	window := ui.Current().Size()
 	dual := func() bool { return left != nil && left() > 0 }
-	groups := ui.NewMemoFunc(func() []railGroup {
+	positions := ui.NewMemoFunc(func() []railNote {
 		marks := v.marks.Get()
 		if len(marks) == 0 || v.paper.scope.Size().Get().Width == 0 || size.Get().Width == 0 {
 			return nil
 		}
-		offset := paperPadding(window.Get().Width) - 6 - v.paper.scope.Bounds().Y
+		offset := v.articleRailOffset()
 		if v.doc.pdf != nil {
 			v.scroll.Y()
 			v.scroll.X()
@@ -63,7 +67,13 @@ func (v *View) rail(left func() float32) {
 		} else if v.book != nil {
 			offset = 44 - 6 - v.paper.scope.Bounds().Y
 		}
-		return v.groupNotes(marks, size.Get().Width, offset, dual(), window.Get().Width/2)
+		return v.notePositions(marks, size.Get().Width, offset, dual(), window.Get().Width/2)
+	}, nil)
+	ui.Watch(func() markCursor { return v.nearestMark(positions.Get()) }, func(cursor, _ markCursor) {
+		v.markCursor.Set(cursor)
+	})
+	groups := ui.NewMemoFunc(func() []railGroup {
+		return v.groupNotes(v.marks.Get(), positions.Get(), dual())
 	}, nil)
 	render := func(isLeft bool) {
 		ui.Dynamic(func() {
@@ -153,7 +163,7 @@ func overlappingNotes(items []railNote) []railGroup {
 	return groups
 }
 
-func (v *View) groupNotes(marks []mark, width, offset float32, dual bool, center float32) []railGroup {
+func (v *View) notePositions(marks []mark, width, offset float32, dual bool, center float32) []railNote {
 	var items []railNote
 	for i, m := range marks {
 		var first, bottom, x1, x2, sum, count float32
@@ -182,6 +192,10 @@ func (v *View) groupNotes(marks []mark, width, offset float32, dual bool, center
 		items = append(items, railNote{index: i, box: ui.Rect{X: x1, Y: first + offset, W: x2 - x1, H: bottom - first}, top: max(0, first+offset), bottom: bottom + offset, height: height, note: note, left: dual && count > 0 && sum/count < center})
 	}
 	slices.SortStableFunc(items, func(a, b railNote) int { return cmp.Compare(a.top, b.top) })
+	return items
+}
+
+func (v *View) groupNotes(marks []mark, items []railNote, dual bool) []railGroup {
 	active := v.active.Get()
 	var groups []railGroup
 	var ends [2]float32

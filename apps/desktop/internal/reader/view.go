@@ -64,6 +64,7 @@ type View struct {
 	paperTone       *ui.Signal[paperColor]
 	marks           *ui.Signal[[]mark]
 	active          *ui.Signal[string]
+	markCursor      *ui.Signal[markCursor]
 	viewport        ui.Element
 	draftField      *ui.TextAreaElement
 	showChoices     func(ui.Point, []string)
@@ -120,7 +121,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 		translated: ui.NewSignalFunc[map[int]store.ArticleTranslationSegment](nil, nil),
 		opts:       opts, doc: doc, resources: resources, theme: theme, labels: l,
 		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
-		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
+		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil), markCursor: ui.NewSignal(markCursor{}),
 		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil), flash: ui.NewSignal[*passageFlash](nil),
 		inlineDrafts: make(map[string]*ui.Signal[string]),
 		composing:    ui.NewSignal(false), saveFailed: ui.NewSignal(false),

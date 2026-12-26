@@ -22,6 +22,7 @@ func openReader(t *testing.T, opts Options) (*View, *ui.Tester) {
 		opts.SaveProgress = func(map[string]any) error { return nil }
 	}
 	r := &Resources{Papers: []paperColor{{}}, LineHeight: 1.74}
+	r.Labels = map[string]labels{"en": {Previous: "Previous highlight", Next: "Next highlight"}}
 	r.Defaults.FontSize, r.Defaults.ContentWidth = 20, 760
 	v, err := New(r, opts)
 	if err != nil {
@@ -213,6 +214,34 @@ func TestReadingProgressOnCloseAndReopen(t *testing.T) {
 	end, _ := openReader(t, opts)
 	if end.scroll.MaxY() <= 0 || end.progress() < .999 {
 		t.Fatalf("reopening a finished article moved back to %.1f%%", 100*end.progress())
+	}
+}
+
+func TestNavigateToTheOnlyHighlightFromEitherEnd(t *testing.T) {
+	padding := strings.Repeat("Another paragraph.\n\n", 30)
+	article := importer.BuildTextArticle("Long", "", "plain", padding+"The bridge.\n\n"+padding, nil)
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := doc.find("The bridge")[0]
+	anchor, _ := doc.anchor(match.Start, match.End)
+	raw, _ := json.Marshal(anchor)
+	article.Annotations = []store.AnnotationRecord{{ID: "bridge", Anchor: raw}}
+	for _, end := range []struct{ position, direction string }{
+		{`{"kind":"scroll","progress":0}`, "Next highlight"},
+		{`{"kind":"scroll","progress":1}`, "Previous highlight"},
+	} {
+		article.ReadingProgress = json.RawMessage(end.position)
+		v, w := openReader(t, Options{Article: &article})
+		if err := w.Click(end.direction); err != nil {
+			t.Fatal(err)
+		}
+		w.Advance(time.Second)
+		first, _ := v.paper.bounds(anchor)
+		if first.Intersect(v.viewport.Bounds()).Empty() {
+			t.Fatalf("%s left the only highlight off screen", end.direction)
+		}
 	}
 }
 

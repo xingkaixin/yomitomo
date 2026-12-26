@@ -3,6 +3,7 @@ package reader
 import (
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,29 +44,59 @@ func (v *View) slider(image icon, name string, value *ui.Signal[float64], delta,
 	}, ui.Placement{Align: s.Center, Offset: 10})
 }
 
-func (v *View) markIndex(direction int) int {
+// Between highlights, Next visits the first one ahead. When it is
+// already visible or selected, Next advances past it instead.
+type markCursor struct {
+	index  int
+	onMark bool
+}
+
+func (v *View) nearestMark(notes []railNote) markCursor {
 	marks := v.marks.Get()
-	if len(marks) == 0 {
-		return -1
+	if id := v.active.Get(); id != "" {
+		i := slices.IndexFunc(marks, func(m mark) bool { return m.record.ID == id })
+		if i >= 0 && (v.book == nil || slices.ContainsFunc(notes, func(n railNote) bool { return n.index == i })) {
+			return markCursor{i, true}
+		}
 	}
-	id := v.active.Get()
-	i := slices.IndexFunc(marks, func(m mark) bool { return m.record.ID == id })
-	if i >= 0 || v.doc.pdf == nil {
-		return max(0, i) + direction
+	if p := v.doc.pdf; p != nil {
+		page := p.current.Get()
+		return markCursor{index: sort.Search(len(marks), func(i int) bool { return marks[i].anchor.PageIndex >= page })}
 	}
-	page := v.doc.pdf.current.Get()
-	i = slices.IndexFunc(marks, func(m mark) bool { return m.anchor.PageIndex >= page })
-	if i < 0 {
-		i = len(marks)
+	if v.book != nil {
+		if len(notes) > 0 {
+			return markCursor{notes[0].index, true}
+		}
+		blocks := v.book.page().blocks
+		end := blocks[len(blocks)-1].endOffset()
+		return markCursor{index: sort.Search(len(marks), func(i int) bool { return marks[i].anchor.position() >= end })}
 	}
-	switch direction {
-	case -1:
-		return i - 1
-	case 1:
-		return i
-	default:
-		return min(i, len(marks)-1)
+	if len(notes) == 0 {
+		return markCursor{}
 	}
+	v.scroll.Y()
+	top := v.viewport.Bounds().Y + v.articleRailOffset()
+	bottom := top + v.viewport.Size().Get().Height
+	for _, note := range notes {
+		if note.top > bottom {
+			return markCursor{index: note.index}
+		}
+		if note.bottom >= top && note.box.W > 0 {
+			return markCursor{note.index, true}
+		}
+	}
+	return markCursor{index: len(marks)}
+}
+
+func (v *View) markIndex(direction int) int {
+	pos := v.markCursor.Get()
+	if direction == 0 {
+		return min(pos.index, len(v.marks.Get())-1)
+	}
+	if direction > 0 && !pos.onMark {
+		return pos.index
+	}
+	return pos.index + direction
 }
 
 func (v *View) navigate(i int) {
