@@ -102,14 +102,11 @@ func (ts *TextStore) Save(articleID string, snap ArticleTextSnapshot) error {
 	hash := hex.EncodeToString(sum[:])
 
 	ts.mu.Lock()
+	defer ts.mu.Unlock()
 	if cur, ok := ts.cache[articleID]; ok && cur.hash == hash {
 		ts.touchLocked(articleID)
-		ts.mu.Unlock()
 		return nil
 	}
-	snapCopy := snap
-	ts.putLocked(articleID, textCacheEntry{hash: hash, snapshot: &snapCopy})
-	ts.mu.Unlock()
 
 	p, err := ts.filePath(articleID)
 	if err != nil {
@@ -129,7 +126,11 @@ func (ts *TextStore) Save(articleID string, snap ArticleTextSnapshot) error {
 	if err := os.WriteFile(tmp, envelope, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	ts.putLocked(articleID, textCacheEntry{hash: hash, snapshot: &snap})
+	return nil
 }
 
 func (ts *TextStore) Has(articleID string) bool {
@@ -149,13 +150,11 @@ func (ts *TextStore) Has(articleID string) bool {
 
 func (ts *TextStore) Load(articleID string) *ArticleTextSnapshot {
 	ts.mu.Lock()
+	defer ts.mu.Unlock()
 	if cur, ok := ts.cache[articleID]; ok {
 		ts.touchLocked(articleID)
-		s := cur.snapshot
-		ts.mu.Unlock()
-		return s
+		return cur.snapshot
 	}
-	ts.mu.Unlock()
 
 	p, err := ts.filePath(articleID)
 	if err != nil {
@@ -173,9 +172,7 @@ func (ts *TextStore) Load(articleID string) *ArticleTextSnapshot {
 		return nil
 	}
 	snap := env.Snapshot
-	ts.mu.Lock()
 	ts.putLocked(articleID, textCacheEntry{hash: env.Hash, snapshot: &snap})
-	ts.mu.Unlock()
 	return &snap
 }
 

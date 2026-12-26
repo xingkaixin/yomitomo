@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -540,7 +542,7 @@ func (r *Runtime) executeDeliveryRun(
 	}
 
 	// Update per-article main conversation + channel delivery cursors + compact if >= 200k chars.
-	r.commitMainConversation(art.ID, ag.ID, req.Channel, promptText, resolvedAnswer, newMsgIDs, replyID)
+	r.commitMainConversation(ctx, art.ID, ag.ID, req.Channel, promptText, resolvedAnswer, newMsgIDs, replyID)
 	r.recordExecutionAndTrace(ag, prov, art.ID, taskType, "success", "", &totalUsage, time.Since(startedAt), traceSteps)
 
 	r.emitRun(RunEvent{
@@ -1593,9 +1595,12 @@ func (r *Runtime) reconcileRetractions(art *store.ArticleRecord, sess *articleSe
 	return retracted
 }
 
-func (r *Runtime) commitMainConversation(articleID, agentID string, ch Channel, deliveredUser, assistantAnswer string, newMsgIDs []string, replyID string) {
+func (r *Runtime) commitMainConversation(ctx context.Context, articleID, agentID string, ch Channel, deliveredUser, assistantAnswer string, newMsgIDs []string, replyID string) {
 	r.fileMu.Lock()
 	defer r.fileMu.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
 	sess := r.loadSessionFileLocked(articleID)
 	conv := sess.Conversations[agentID]
 	conv = append(conv,
@@ -1645,6 +1650,37 @@ func appendUnique(dst []string, items ...string) []string {
 		}
 	}
 	return dst
+}
+
+func (r *Runtime) RemoveArticle(articleID string) error {
+	safe, err := SafeArticleID(articleID)
+	if err != nil {
+		return err
+	}
+
+	r.mu.Lock()
+	for key, run := range r.active {
+		if run.articleID == articleID {
+			run.cancel()
+			delete(r.active, key)
+		}
+	}
+	r.mu.Unlock()
+
+	r.fileMu.Lock()
+	defer r.fileMu.Unlock()
+	r.texts.mu.Lock()
+	defer r.texts.mu.Unlock()
+	delete(r.texts.cache, articleID)
+	r.texts.order = slices.DeleteFunc(r.texts.order, func(id string) bool { return id == articleID })
+
+	var failures []error
+	for _, suffix := range []string{".text.json", ".text.json.tmp", ".mygo-sessions.json", ".mygo-sessions.json.tmp", ".sqlite", ".sqlite-wal", ".sqlite-shm", ".pending"} {
+		if err := os.Remove(filepath.Join(r.sessionsDir, safe+suffix)); err != nil && !os.IsNotExist(err) {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 func (r *Runtime) sessionFilePath(articleID string) (string, error) {

@@ -261,6 +261,9 @@ func (s *Store) SetPin(ctx context.Context, kind, targetID string, pinned bool) 
 	if err != nil {
 		return LibraryPin{}, err
 	}
+	if targetID == "" || (kind != "article" && kind != "weread" && kind != "collection") {
+		return LibraryPin{}, fmt.Errorf("invalid pin target")
+	}
 	pin := LibraryPin{TargetKind: kind, TargetID: targetID, PinnedAt: NowISO()}
 	if pinned {
 		_, err = db.Execute(

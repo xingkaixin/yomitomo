@@ -12,11 +12,7 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
-type Scope struct {
-	Kind         string             `json:"kind"` // library | collection | sources
-	CollectionID string             `json:"collectionId,omitempty"`
-	Sources      []store.ContentRef `json:"sources,omitempty"`
-}
+type Scope = store.LibraryScope
 
 type EvidenceSource struct {
 	Ref        store.ContentRef `json:"ref"`

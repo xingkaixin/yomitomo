@@ -104,7 +104,7 @@ func TestStoreFullContractRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected catalog result: %+v", cat)
 	}
 
-	dists, err := st.ListDistillations(ctx, "SQLite", 1, 20)
+	dists, err := st.ListDistillations(ctx, DistillationLibraryInput{Query: "SQLite"})
 	if err != nil || dists.TotalCount != 1 {
 		t.Fatalf("ListDistillations: err=%v total=%d", err, dists.TotalCount)
 	}

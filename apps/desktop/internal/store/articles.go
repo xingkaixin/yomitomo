@@ -341,6 +341,12 @@ func (s *Store) SaveReadingProgress(ctx context.Context, articleID string, progr
 	if err != nil {
 		return "", err
 	}
+	var position struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(progress, &position) != nil || (position.Kind != "scroll" && position.Kind != "page" && position.Kind != "chapter") {
+		return "", fmt.Errorf("invalid reading progress")
+	}
 	now := NowISO()
 	_, err = db.Execute(ctx, `UPDATE articles SET reading_progress = ?, updated_at = ? WHERE id = ?`, string(progress), now, articleID)
 	return now, err

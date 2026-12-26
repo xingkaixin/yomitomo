@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,19 +266,18 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		return h.store.ReadRecentReading(ctx)
 
 	case "library:quick-search":
-		input, _ := decodeArg[struct {
-			Query string `json:"query"`
-			Limit int    `json:"limit"`
-		}](args, 0)
-		return h.store.QuickSearch(ctx, input.Query, input.Limit)
+		query, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return h.store.QuickSearch(ctx, query, 50)
 
 	case "distillation-library:list":
-		input, _ := decodeArg[struct {
-			Query    string `json:"query"`
-			Page     int    `json:"page"`
-			PageSize int    `json:"pageSize"`
-		}](args, 0)
-		return h.store.ListDistillations(ctx, input.Query, input.Page, input.PageSize)
+		input, err := decodeArg[store.DistillationLibraryInput](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return h.store.ListDistillations(ctx, input)
 
 	case "library-collection:list":
 		return h.store.ListCollectionsWithMembers(ctx)
@@ -306,14 +306,14 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 
 	case "library-collection:rename":
 		input, err := decodeArg[struct {
-			ID   string  `json:"id"`
-			Name string  `json:"name"`
-			Desc *string `json:"desc"`
+			CollectionID string  `json:"collectionId"`
+			Name         string  `json:"name"`
+			Desc         *string `json:"desc"`
 		}](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		col, err := h.store.RenameCollection(ctx, input.ID, input.Name, input.Desc)
+		col, err := h.store.RenameCollection(ctx, input.CollectionID, input.Name, input.Desc)
 		if err != nil {
 			return nil, err
 		}
@@ -378,14 +378,13 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 
 	case "library-pin:set":
 		input, err := decodeArg[struct {
-			TargetKind string `json:"targetKind"`
-			TargetID   string `json:"targetId"`
-			Pinned     bool   `json:"pinned"`
+			Target store.ContentRef `json:"target"`
+			Pinned bool             `json:"pinned"`
 		}](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		pin, err := h.store.SetPin(ctx, input.TargetKind, input.TargetID, input.Pinned)
+		pin, err := h.store.SetPin(ctx, input.Target.Kind, input.Target.ID, input.Pinned)
 		if err != nil {
 			return nil, err
 		}
@@ -483,33 +482,28 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 			return nil, err
 		}
 		h.closeArticleAnnotationWindows(id)
+		if err := h.assistant.RemoveArticle(id); err != nil {
+			log.Printf("remove assistant session: %v", err)
+		}
 		patch := map[string]any{"type": "article-delete", "articleId": id}
 		h.broadcastExceptCaller(ctx, evArticlePatched, patch)
 		return map[string]any{"articleId": id}, nil
 
 	case "article:reading-progress":
-		id, _ := decodeArg[string](args, 0)
-		var progress json.RawMessage
-		if len(args) > 1 {
-			progress = args[1]
-		} else {
-			var obj struct {
-				ArticleID       string          `json:"articleId"`
-				ReadingProgress json.RawMessage `json:"readingProgress"`
-			}
-			_ = json.Unmarshal(args[0], &obj)
-			if obj.ArticleID != "" {
-				id = obj.ArticleID
-				progress = obj.ReadingProgress
-			}
-		}
-		upd, err := h.store.SaveReadingProgress(ctx, id, progress)
+		input, err := decodeArg[struct {
+			ArticleID string          `json:"articleId"`
+			Progress  json.RawMessage `json:"progress"`
+		}](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		patch := map[string]any{"type": "article-reading-progress", "articleId": id, "readingProgress": progress, "updatedAt": upd}
-		h.broadcastExceptCaller(ctx, evArticlePatched, patch)
-		return map[string]any{"articleId": id, "readingProgress": progress, "updatedAt": upd}, nil
+		updatedAt, err := h.store.SaveReadingProgress(ctx, input.ArticleID, input.Progress)
+		if err != nil {
+			return nil, err
+		}
+		patch := map[string]any{"articleId": input.ArticleID, "readingProgress": input.Progress, "updatedAt": updatedAt}
+		h.broadcastExceptCaller(ctx, evArticlePatched, map[string]any{"type": "article-reading-progress", "articleId": input.ArticleID, "readingProgress": input.Progress, "updatedAt": updatedAt})
+		return patch, nil
 
 	case "article:reader-chat-state":
 		var rawObj map[string]json.RawMessage

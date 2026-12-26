@@ -322,6 +322,12 @@ type WeReadState struct {
 	Books    []WeReadBookRecord `json:"books"`
 }
 
+type LibraryScope struct {
+	Kind         string       `json:"kind"` // library | collection | sources
+	CollectionID string       `json:"collectionId,omitempty"`
+	Sources      []ContentRef `json:"sources,omitempty"`
+}
+
 type LibraryCatalogScope struct {
 	Kind         string `json:"kind"`
 	CollectionID string `json:"collectionId,omitempty"`

@@ -13,18 +13,25 @@ func (s *Store) ReadRecentReading(ctx context.Context) (*ArticleSummaryRecord, e
 		return nil, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT id FROM articles
-		WHERE reading_progress IS NOT NULL
-		  AND (
-		    (json_extract(reading_progress, '$.kind') = 'scroll' AND coalesce(json_extract(reading_progress, '$.progress'), 0) > 0 AND coalesce(json_extract(reading_progress, '$.progress'), 0) < 0.99)
-		    OR (json_extract(reading_progress, '$.kind') = 'chapter' AND coalesce(json_extract(reading_progress, '$.bookProgress'), 0) > 0 AND coalesce(json_extract(reading_progress, '$.bookProgress'), 0) < 0.99)
-		    OR (json_extract(reading_progress, '$.kind') = 'page' AND coalesce(json_extract(reading_progress, '$.pageCount'), 0) > 0 AND (coalesce(json_extract(reading_progress, '$.pageIndex'), 0) + 1.0) / json_extract(reading_progress, '$.pageCount') < 0.99)
-		  )
-		ORDER BY json_extract(reading_progress, '$.updatedAt') DESC
+		WITH positions AS (
+			SELECT id, source_type, json_extract(reading_progress, '$.updatedAt') AS last_read,
+				CASE coalesce(json_extract(reading_progress, '$.kind'), source_type)
+					WHEN 'scroll' THEN json_extract(reading_progress, '$.progress')
+					WHEN 'chapter' THEN json_extract(reading_progress, '$.bookProgress')
+					ELSE CASE WHEN source_type = 'pdf' AND NOT (
+						json_extract(reading_progress, '$.pageIndex') = 0
+						AND json_extract(reading_progress, '$.updatedAt') = created_at
+					) THEN (1.0 + json_extract(reading_progress, '$.pageIndex')) / json_extract(reading_progress, '$.pageCount') END
+				END AS ratio
+			FROM articles WHERE json_valid(reading_progress)
+		)
+		SELECT id FROM positions
+		WHERE ratio > 0 AND ratio < CASE WHEN source_type = 'pdf' THEN 1.0 ELSE 0.99 END
+		ORDER BY last_read DESC
 		LIMIT 1
 	`)
 	if err != nil || len(rows.Values) == 0 {
-		return nil, nil
+		return nil, err
 	}
 	return s.GetArticleSummary(ctx, asString(rows.Values[0][0]))
 }
@@ -303,166 +310,124 @@ func (s *Store) QuickSearch(ctx context.Context, query string, limit int) ([]Qui
 	if err != nil {
 		return nil, err
 	}
-	like := "%" + query + "%"
-	out := make([]QuickSearchResult, 0, limit)
-
-	// 1. Matching article titles
 	rows, err := db.Query(ctx, `
-		SELECT id, source_type, title, coalesce(excerpt,''), updated_at
-		FROM articles
-		WHERE title LIKE ? OR coalesce(byline,'') LIKE ? OR coalesce(excerpt,'') LIKE ?
-		ORDER BY updated_at DESC LIMIT ?
-	`, like, like, like, limit)
-	if err == nil {
-		for _, r := range rows.Values {
-			id := asString(r[0])
-			out = append(out, QuickSearchResult{
-				Source: asString(r[1]), SourceID: id, Title: asString(r[2]),
-				Kind: "title", ItemID: id, AnnotationID: nil,
-				Excerpt: asString(r[3]), OccurredAt: asString(r[4]),
-			})
-		}
+		WITH titles AS (
+			SELECT id, source_type AS source, byline, updated_at,
+				CASE WHEN source_type = 'ebook' THEN coalesce(nullif(json_extract(ebook_metadata, '$.displayTitle'), ''), title) ELSE title END AS title
+			FROM articles
+		), notes(article_id, kind, item_id, annotation_id, content, occurred_at) AS (
+			SELECT article_id, 'highlight', id, id, json_extract(anchor, '$.exact'), created_at
+			FROM annotations WHERE author = 'user'
+			UNION ALL
+			SELECT a.article_id, 'thought', c.id, a.id, c.content, c.created_at
+			FROM comments c JOIN annotations a ON a.id = c.annotation_id
+			WHERE c.author = 'user' AND c.reply_to IS NULL AND coalesce(c.pending, 0) = 0
+			UNION ALL
+			SELECT article_id, 'distillation', id, id, distillation_content,
+				coalesce(distillation_published_at, distillation_updated_at, updated_at)
+			FROM annotations WHERE distillation_status = 'published'
+		), synced(book_id, kind, item_id, content, created) AS (
+			SELECT book_id, 'highlight', bookmark_id, mark_text, create_time FROM weread_highlights
+			UNION ALL
+			SELECT book_id, 'thought', review_id, content, create_time FROM weread_thoughts
+		), items(source, source_id, title, kind, item_id, annotation_id, content, occurred_at) AS (
+			SELECT source, id, title, 'title', id, NULL, title || coalesce(' · ' || byline, ''), updated_at FROM titles
+			UNION ALL
+			SELECT 'collection', id, name, 'title', id, NULL, name, updated_at FROM collections
+			UNION ALL
+			SELECT 'weread', book_id, title, 'title', book_id, NULL, title || coalesce(' · ' || author, ''), updated_at FROM weread_books
+			UNION ALL
+			SELECT t.source, t.id, t.title, n.kind, n.item_id, n.annotation_id, n.content, n.occurred_at
+			FROM notes n JOIN titles t ON t.id = n.article_id
+			UNION ALL
+			SELECT 'weread', b.book_id, b.title, s.kind, s.item_id, NULL, s.content,
+				coalesce(strftime('%Y-%m-%dT%H:%M:%fZ',
+					CASE WHEN created > 10000000000 THEN created / 1000.0 ELSE nullif(created, 0) END, 'unixepoch'), b.updated_at)
+			FROM synced s JOIN weread_books b ON b.book_id = s.book_id
+		), matches AS (SELECT *, instr(lower(content), lower(?1)) AS pos FROM items)
+		SELECT source, source_id, title, kind, item_id, annotation_id, occurred_at,
+			CASE WHEN pos > 17 THEN '…' ELSE '' END || substr(content, max(1, pos - 16), length(?1) + 64)
+		FROM matches WHERE pos > 0
+		ORDER BY kind = 'title' DESC, occurred_at DESC, source, item_id LIMIT ?2
+	`, query, limit)
+	if err != nil {
+		return nil, err
 	}
-
-	// 2. Matching annotations / highlights & distillations
-	if len(out) < limit {
-		annRows, err := db.Query(ctx, `
-			SELECT an.id, an.article_id, a.source_type, a.title, an.anchor, coalesce(an.distillation_content,''), an.updated_at
-			FROM annotations an
-			INNER JOIN articles a ON a.id = an.article_id
-			WHERE an.anchor LIKE ? OR coalesce(an.distillation_content,'') LIKE ?
-			ORDER BY an.updated_at DESC LIMIT ?
-		`, like, like, limit-len(out))
-		if err == nil {
-			for _, r := range annRows.Values {
-				annID := asString(r[0])
-				dist := asString(r[5])
-				kind := "highlight"
-				excerpt := extractAnchorExact(asRawJSON(r[4]))
-				if dist != "" && strings.Contains(strings.ToLower(dist), strings.ToLower(query)) {
-					kind = "distillation"
-					excerpt = dist
-				}
-				out = append(out, QuickSearchResult{
-					Source: asString(r[2]), SourceID: asString(r[1]), Title: asString(r[3]),
-					Kind: kind, ItemID: annID, AnnotationID: &annID,
-					Excerpt: excerpt, OccurredAt: asString(r[6]),
-				})
-			}
-		}
+	out := make([]QuickSearchResult, 0, len(rows.Values))
+	for _, r := range rows.Values {
+		out = append(out, QuickSearchResult{
+			Source: asString(r[0]), SourceID: asString(r[1]), Title: asString(r[2]),
+			Kind: asString(r[3]), ItemID: asString(r[4]), AnnotationID: asStringPtr(r[5]),
+			OccurredAt: asString(r[6]), Excerpt: asString(r[7]),
+		})
 	}
-
-	// 3. Matching comments / thoughts
-	if len(out) < limit {
-		cmtRows, err := db.Query(ctx, `
-			SELECT c.id, c.annotation_id, an.article_id, a.source_type, a.title, c.content, c.created_at
-			FROM comments c
-			INNER JOIN annotations an ON an.id = c.annotation_id
-			INNER JOIN articles a ON a.id = an.article_id
-			WHERE c.content LIKE ?
-			ORDER BY c.created_at DESC LIMIT ?
-		`, like, limit-len(out))
-		if err == nil {
-			for _, r := range cmtRows.Values {
-				annID := asString(r[1])
-				out = append(out, QuickSearchResult{
-					Source: asString(r[3]), SourceID: asString(r[2]), Title: asString(r[4]),
-					Kind: "thought", ItemID: asString(r[0]), AnnotationID: &annID,
-					Excerpt: asString(r[5]), OccurredAt: asString(r[6]),
-				})
-			}
-		}
-	}
-
-	// 4. Matching WeRead books
-	if len(out) < limit && s.objectExists(ctx, "weread_books") {
-		wrRows, err := db.Query(ctx, `
-			SELECT book_id, title, coalesce(intro,''), updated_at
-			FROM weread_books WHERE title LIKE ? OR coalesce(author,'') LIKE ?
-			ORDER BY updated_at DESC LIMIT ?
-		`, like, like, limit-len(out))
-		if err == nil {
-			for _, r := range wrRows.Values {
-				id := asString(r[0])
-				out = append(out, QuickSearchResult{
-					Source: "weread", SourceID: id, Title: asString(r[1]),
-					Kind: "title", ItemID: id, AnnotationID: nil,
-					Excerpt: asString(r[2]), OccurredAt: asString(r[3]),
-				})
-			}
-		}
-	}
-
 	return out, nil
 }
 
-func (s *Store) ListDistillations(ctx context.Context, query string, page, pageSize int) (DistillationLibraryListResult, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 20
-	}
+type DistillationLibraryInput struct {
+	Query    string       `json:"query"`
+	Page     int          `json:"page"`
+	PageSize int          `json:"pageSize"`
+	Scope    LibraryScope `json:"scope"`
+}
+
+func (s *Store) ListDistillations(ctx context.Context, input DistillationLibraryInput) (DistillationLibraryListResult, error) {
 	db, err := s.conn()
 	if err != nil {
 		return DistillationLibraryListResult{}, err
 	}
-	rows, err := db.Query(ctx, `
-		SELECT an.id, an.article_id, a.title, coalesce(a.byline,''), a.url, a.source_type,
-		       an.anchor, coalesce(an.distillation_content,''), coalesce(an.distillation_published_at,''),
-		       coalesce(an.distillation_updated_at, an.updated_at)
-		FROM annotations an
-		INNER JOIN articles a ON a.id = an.article_id
-		WHERE an.distillation_status = 'published'
-		ORDER BY coalesce(an.distillation_updated_at, an.updated_at) DESC
-	`)
+	query := strings.TrimSpace(input.Query)
+	const published = " WHERE an.distillation_status = 'published' AND trim(an.distillation_content) <> ''"
+	filter := ""
+	var args []any
+	switch input.Scope.Kind {
+	case "collection":
+		filter = " AND an.article_id IN (SELECT member_id FROM collection_members WHERE collection_id = ? AND member_kind = 'article')"
+		args = append(args, input.Scope.CollectionID)
+	case "sources":
+		sources, err := json.Marshal(input.Scope.Sources)
+		if err != nil {
+			return DistillationLibraryListResult{}, err
+		}
+		filter = " AND an.article_id IN (SELECT json_extract(value, '$.id') FROM json_each(?) WHERE json_extract(value, '$.kind') = 'article')"
+		args = append(args, string(sources))
+	}
+	if query != "" {
+		filter += " AND instr(lower(an.distillation_content), lower(?)) > 0"
+		args = append(args, query)
+	}
+	counts, err := db.Query(ctx, "SELECT count(*), (SELECT count(*) FROM annotations an"+published+") FROM annotations an"+published+filter, args...)
 	if err != nil {
 		return DistillationLibraryListResult{}, err
 	}
-	all := make([]DistillationLibraryItem, 0, len(rows.Values))
+	total, unfiltered := int(asInt64(counts.Values[0][0])), int(asInt64(counts.Values[0][1]))
+	size := min(input.PageSize, 100)
+	if size <= 0 {
+		size = 12
+	}
+	page := max(1, min(input.Page, (total+size-1)/size))
+	rows, err := db.Query(ctx, `
+		SELECT an.id, an.article_id, a.title, a.byline,
+			CASE WHEN a.source_type = 'web' THEN coalesce(nullif(a.canonical_url,''), a.url) END,
+			a.source_type, an.anchor, an.distillation_content, an.distillation_published_at,
+			coalesce(nullif(an.distillation_updated_at, ''), an.updated_at)
+		FROM annotations an JOIN articles a ON a.id = an.article_id`+published+filter+`
+		ORDER BY an.distillation_updated_at DESC, an.updated_at DESC, an.id DESC LIMIT ? OFFSET ?
+	`, append(args, size, (page-1)*size)...)
+	if err != nil {
+		return DistillationLibraryListResult{}, err
+	}
+	items := make([]DistillationLibraryItem, 0, len(rows.Values))
 	for _, r := range rows.Values {
-		all = append(all, DistillationLibraryItem{
-			AnnotationID:  asString(r[0]),
-			ArticleID:     asString(r[1]),
-			ArticleTitle:  asString(r[2]),
-			ArticleByline: asString(r[3]),
-			SourceURL:     asString(r[4]),
-			SourceType:    asString(r[5]),
-			AnchorText:    extractAnchorExact(asRawJSON(r[6])),
-			Content:       asString(r[7]),
-			PublishedAt:   asString(r[8]),
-			UpdatedAt:     asString(r[9]),
+		items = append(items, DistillationLibraryItem{
+			AnnotationID: asString(r[0]), ArticleID: asString(r[1]), ArticleTitle: asString(r[2]),
+			ArticleByline: asString(r[3]), SourceURL: asString(r[4]), SourceType: asString(r[5]),
+			AnchorText: extractAnchorExact(asRawJSON(r[6])), Content: asString(r[7]),
+			PublishedAt: asString(r[8]), UpdatedAt: asString(r[9]),
 		})
 	}
-	unfiltered := len(all)
-	q := strings.ToLower(strings.TrimSpace(query))
-	filtered := all
-	if q != "" {
-		filtered = make([]DistillationLibraryItem, 0, len(all))
-		for _, it := range all {
-			if strings.Contains(strings.ToLower(it.ArticleTitle), q) ||
-				strings.Contains(strings.ToLower(it.AnchorText), q) ||
-				strings.Contains(strings.ToLower(it.Content), q) {
-				filtered = append(filtered, it)
-			}
-		}
-	}
-	total := len(filtered)
-	start := (page - 1) * pageSize
-	if start > total {
-		start = total
-	}
-	end := start + pageSize
-	if end > total {
-		end = total
-	}
-	items := filtered[start:end]
-	if items == nil {
-		items = []DistillationLibraryItem{}
-	}
 	return DistillationLibraryListResult{
-		Items: items, Page: page, PageSize: pageSize, Query: strings.TrimSpace(query),
-		TotalCount: total, UnfilteredCount: unfiltered,
+		Items: items, Page: page, PageSize: size, Query: query, TotalCount: total, UnfilteredCount: unfiltered,
 	}, nil
 }
 
@@ -503,6 +468,7 @@ func entityProgress(e LibraryCatalogEntity) float64 {
 			BookProgress float64 `json:"bookProgress"`
 			PageIndex    float64 `json:"pageIndex"`
 			PageCount    float64 `json:"pageCount"`
+			UpdatedAt    string  `json:"updatedAt"`
 		}
 		if json.Unmarshal(e.Article.ReadingProgress, &p) == nil {
 			switch p.Kind {
@@ -510,7 +476,10 @@ func entityProgress(e LibraryCatalogEntity) float64 {
 				return p.Progress
 			case "chapter":
 				return p.BookProgress
-			case "page":
+			case "page", "":
+				if p.PageIndex == 0 && p.UpdatedAt == e.Article.CreatedAt {
+					return 0
+				}
 				if p.PageCount > 0 {
 					return (p.PageIndex + 1) / p.PageCount
 				}
@@ -535,13 +504,17 @@ func entityMatchesStatus(e LibraryCatalogEntity, status string) bool {
 		return false
 	}
 	prog := entityProgress(e)
+	complete := 0.99
+	if e.Source == "pdf" {
+		complete = 1
+	}
 	switch status {
 	case "unread":
 		return prog <= 0
 	case "reading":
-		return prog > 0 && prog < 0.99
+		return prog > 0 && prog < complete
 	case "completed":
-		return prog >= 0.99
+		return prog >= complete
 	case "annotated":
 		return entityAnnotations(e) > 0
 	default:

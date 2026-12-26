@@ -136,8 +136,9 @@ function isAppMenuCommand(value: unknown): value is AppMenuCommand {
   );
 }
 
-async function fetchBinaryMedia(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
+async function fetchBinaryMedia(kind: 'ebook' | 'pdf', id: string): Promise<ArrayBuffer> {
+  const response = await fetch(`/__yomitomo__/${kind}/${encodeURIComponent(id)}`);
+  if (response.status === 404) throw new Error(`${kind.toUpperCase()}_SOURCE_FILE_MISSING`);
   if (!response.ok) {
     throw new Error(`Failed to read binary resource (${response.status})`);
   }
@@ -167,10 +168,10 @@ function installMyGoDesktopBridge() {
     args: unknown[],
   ): Promise<unknown> {
     if (channel === 'ebook:read-file' && typeof args[0] === 'string') {
-      return fetchBinaryMedia(`/__yomitomo__/ebook/${encodeURIComponent(args[0])}`);
+      return fetchBinaryMedia('ebook', args[0]);
     }
     if (channel === 'pdf:read-file' && typeof args[0] === 'string') {
-      return fetchBinaryMedia(`/__yomitomo__/pdf/${encodeURIComponent(args[0])}`);
+      return fetchBinaryMedia('pdf', args[0]);
     }
     const encodedArgs = args.map(encodeArgForGo);
     const raw = await runtime!.call('DesktopIPC.Invoke', channel, encodedArgs);

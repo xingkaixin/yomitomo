@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -21,20 +22,28 @@ func mustRaw(t *testing.T, v any) json.RawMessage {
 	return b
 }
 
-func TestDesktopIPCEndToEndDispatch(t *testing.T) {
+func newTestHost(t *testing.T) *Host {
+	t.Helper()
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 	st, err := store.Open(ctx, filepath.Join(tmpDir, store.DBFileName), tmpDir, false)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	defer st.Close()
+	t.Cleanup(func() { _ = st.Close() })
 
 	h := New(st, store.Profile{
 		Environment:     "development",
 		KeychainService: "app.yomitomo.desktop.test",
 		UserDataDir:     tmpDir,
 	})
+	t.Cleanup(h.Close)
+	return h
+}
+
+func TestDesktopIPCEndToEndDispatch(t *testing.T) {
+	ctx := t.Context()
+	h := newTestHost(t)
 	ipc := h.IPC()
 
 	// 1. store:get returns ok + DesktopStore shape.
@@ -99,6 +108,27 @@ func TestDesktopIPCEndToEndDispatch(t *testing.T) {
 		t.Fatalf("unexpected catalog: %+v", cat)
 	}
 
+	progress := map[string]any{"kind": "scroll", "progress": 0.55, "updatedAt": store.NowISO()}
+	env = ipc.Invoke(ctx, "article:reading-progress", []json.RawMessage{
+		mustRaw(t, map[string]any{"articleId": artID, "progress": progress}),
+	})
+	if !env.OK {
+		t.Fatal(env.Error)
+	}
+	recent := ipc.Invoke(ctx, "library-catalog:recent-reading", nil)
+	reading, _ := recent.Value.(*store.ArticleSummaryRecord)
+	var saved struct {
+		Progress float64 `json:"progress"`
+	}
+	if reading == nil || reading.ID != artID || json.Unmarshal(reading.ReadingProgress, &saved) != nil || saved.Progress != 0.55 {
+		t.Fatalf("lost reading position: %+v", reading)
+	}
+	search := ipc.Invoke(ctx, "library:quick-search", []json.RawMessage{mustRaw(t, "移除 Electron")})
+	hits, _ := search.Value.([]store.QuickSearchResult)
+	if len(hits) != 1 || hits[0].SourceID != artID || hits[0].Kind != "highlight" {
+		t.Fatalf("saved highlight missing from quick search: %+v", search)
+	}
+
 	// 4. Verify WeRead overlay WebView mounts cleanly over Main React WebView in MainWindowView.
 	mainWV := &ui.TestWebView{}
 	weReadWV := &ui.TestWebView{}
@@ -126,6 +156,34 @@ func TestDesktopIPCEndToEndDispatch(t *testing.T) {
 	tt.Frame()
 	if got := tt.WebViewAt(ui.Point{X: 900, Y: 400}); got != mainWV {
 		t.Fatalf("expected mainWV restored at (900,400) after clearing WeRead bounds, got %v", got)
+	}
+}
+
+func TestDeleteArticleRemovesCachedTextAndHistory(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+	article := store.ArticleRecord{ID: "art_a", Title: "A", SourceType: "web", URL: "https://test.invalid/"}
+	if _, err := h.store.UpsertArticle(ctx, article); err != nil {
+		t.Fatal(err)
+	}
+	ipc := h.IPC()
+	env := ipc.Invoke(ctx, "assistant:save-article-text", []json.RawMessage{mustRaw(t, map[string]any{
+		"articleId": article.ID, "snapshot": map[string]any{"text": "private"},
+	})})
+	if !env.OK {
+		t.Fatal(env.Error)
+	}
+	base := filepath.Join(h.store.UserDataDir(), "assistant-sessions", article.ID)
+	for _, suffix := range []string{".sqlite", ".mygo-sessions.json"} {
+		if err := os.WriteFile(base+suffix, []byte("private"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e := ipc.Invoke(ctx, "article:delete", []json.RawMessage{mustRaw(t, article.ID)}); !e.OK {
+		t.Fatal(e.Error)
+	}
+	if files, err := filepath.Glob(base + ".*"); err != nil || len(files) > 0 || h.assistant.TextStore().Has(article.ID) {
+		t.Fatalf("article history survived deletion: %v, %v", files, err)
 	}
 }
 

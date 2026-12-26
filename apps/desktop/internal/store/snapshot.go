@@ -9,11 +9,11 @@ import (
 
 func DefaultUser() UserProfile {
 	return UserProfile{
-		ID:              "local-user",
-		Nickname:        "Reader",
-		Username:        "reader",
+		ID:              "user_local",
+		Nickname:        "我",
+		Username:        "me",
 		Avatar:          "",
-		AnnotationColor: "#8f4037",
+		AnnotationColor: "#f4c95d",
 		UpdatedAt:       NowISO(),
 	}
 }
@@ -26,17 +26,17 @@ func DefaultSettings() ResolvedAppSettings {
 		SoundEffectsVolume:                 0.7,
 		LibraryContentSources:              defaultLibraryContentSources(),
 		BilingualTranslationTargetLanguage: "zh-CN",
-		BilingualTranslationStyle:          "blockquote",
-		BilingualTranslationAiContextAware: true,
+		BilingualTranslationStyle:          "dashedLine",
+		BilingualTranslationAiContextAware: false,
 		MessageSendShortcut:                "enter",
 		SelectionActionShortcuts: SelectionActionShortcuts{
 			Copy:       "C",
-			Annotate:   "H",
-			Ask:        "A",
+			Annotate:   "A",
+			Ask:        "Q",
 			ReaderChat: "Q",
 		},
 		TelemetryEnabled: true,
-		LogRetentionDays: 14,
+		LogRetentionDays: 90,
 	}
 }
 
@@ -203,7 +203,7 @@ func (s *Store) SaveUser(ctx context.Context, input UserProfile) (UserProfile, e
 	if input.ID == "" {
 		input.ID = cur.ID
 		if input.ID == "" {
-			input.ID = "local-user"
+			input.ID = DefaultUser().ID
 		}
 	}
 	if strings.TrimSpace(input.Nickname) == "" {
@@ -211,6 +211,9 @@ func (s *Store) SaveUser(ctx context.Context, input UserProfile) (UserProfile, e
 	}
 	if strings.TrimSpace(input.Username) == "" {
 		input.Username = cur.Username
+	}
+	if input.Avatar == "" {
+		input.Avatar = cur.Avatar
 	}
 	if input.AnnotationColor == "" {
 		input.AnnotationColor = cur.AnnotationColor
@@ -356,7 +359,7 @@ func (s *Store) SaveSettings(ctx context.Context, patch map[string]any) (Resolve
 		next.LibraryContentSources = defaultLibraryContentSources()
 	}
 	if next.LogRetentionDays <= 0 {
-		next.LogRetentionDays = 14
+		next.LogRetentionDays = 90
 	}
 	if err := s.WriteSettings(ctx, next); err != nil {
 		return ResolvedAppSettings{}, err
