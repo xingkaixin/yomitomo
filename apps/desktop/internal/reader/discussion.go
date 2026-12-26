@@ -88,9 +88,33 @@ func (v *View) notifications() {
 	})
 }
 
+func (v *View) lineColor(rec store.AnnotationRecord) string {
+	a := rec.Author
+	if rec.Color != "" && rec.Color != a.AnnotationColor {
+		return rec.Color
+	}
+	if dist := rec.Distillation; dist != nil && dist.Status == "published" && v.distillationColor.Get() != "" {
+		return v.distillationColor.Get()
+	}
+	if a.Kind == "agent" {
+		for _, agent := range v.opts.Agents {
+			if agent.ID == a.AgentID || agent.Username == a.Username {
+				return cmp.Or(agent.AnnotationColor, a.AnnotationColor, rec.Color)
+			}
+		}
+	} else if a.UserID == "" || a.UserID == v.opts.User.ID {
+		return cmp.Or(v.opts.User.AnnotationColor, a.AnnotationColor, rec.Color)
+	}
+	return cmp.Or(a.AnnotationColor, rec.Color, v.opts.User.AnnotationColor)
+}
+
 func (v *View) card(m mark, index int, stack bool) {
 	t, w, symbols := v.theme, v.words, v.resources.Symbols
 	rec := m.record
+	date, actions, published := rec.CreatedAt, "readerUi.openHighlightActions", ""
+	if d := rec.Distillation; d != nil && d.Status == "published" && strings.TrimSpace(d.Content) != "" {
+		date, actions, published = cmp.Or(d.UpdatedAt, d.PublishedAt, rec.UpdatedAt), "readerUi.openDistillationActions", strings.TrimSpace(d.Content)
+	}
 	muted, link := t.Muted.Color, t.Link.Color
 	if v.active.Get() != rec.ID {
 		muted = muted.Alpha(.6)
@@ -100,23 +124,33 @@ func (v *View) card(m mark, index int, stack bool) {
 		if !stack {
 			ui.Textf("%d", index+1).Style(s.Font(t.Serif), s.TextColor(t.Link.Color))
 		}
-		ui.Text(v.labels.timestamp(rec.CreatedAt))
+		if published != "" {
+			ui.Text(w.T("readerUi.distillations")).Style(s.FontWeight(s.Medium), s.TextColor(link))
+		}
+		ui.Text(v.labels.timestamp(date))
 		ui.Spacer()
 		open := ui.NewSignal(false)
-		button := v.iconButton(symbols["more"], w.T("readerUi.openHighlightActions")).Style(s.Width(24), s.Height(24), s.TextColor(muted), s.MarginRight(-4)).OnClick(func() { open.Set(!open.Peek()) })
+		button := v.iconButton(symbols["more"], w.T(actions)).Style(s.Width(24), s.Height(24), s.TextColor(muted), s.MarginRight(-4)).OnClick(func() { open.Set(!open.Peek()) })
 		ui.Popover(button, open, func(panel ui.Element) {
 			panel.Style(v.panelStyle(), s.Width(142), s.Radius(10), s.Background(t.Paper.Color), s.Font(t.UI), s.FontSize(12), s.Align(s.Stretch))
-			v.colorChoices(w.T("readerUi.highlightColor"), func() string { return rec.Color }, func(hex string) {
+			v.colorChoices(w.T("readerUi.highlightColor"), func() string { return v.lineColor(rec) }, func(hex string) {
 				open.Set(false)
 				if !v.mutate(rec.ID, "save-annotation-color", map[string]any{"color": hex}) {
 					v.message.Set(w.T("discussion.colorFailed"))
 				}
 			})
 			ui.Box().Style(s.Height(1), s.MarginY(5), s.Background(t.Edge.Color))
+			if published != "" {
+				v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { open.Set(false); v.openDiscussion(rec.ID) })
+			}
 			v.menuItem(v.resources.Icons.Search, w.T("readerUi.findRelated"), func() { open.Set(false); v.related.Set(m.anchor.Exact) })
 			v.menuItem(symbols["remove"], w.T("readerUi.deleteAnnotation"), func() { open.Set(false); v.deleting.Set(rec.ID) }).Style(s.TextColor(t.Primary.Color))
 		}, ui.Placement{Align: s.End, Offset: 6})
 	})
+	if published != "" {
+		ui.Text(published).Style(s.FontSize(15), s.LineHeight(26.0/15), s.MaxLines(6), s.Cursor(s.CursorPointer)).OnClick(func() { v.navigate(index) })
+		return
+	}
 	threads := commentThreads(rec.Comments)
 	var first string
 	for _, thread := range threads {

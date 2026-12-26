@@ -262,7 +262,7 @@ func BuildTextArticle(title, author, format, body string, frontMatter FrontMatte
 		sb.WriteString("</dl>")
 	}
 	if format == "markdown" {
-		sb.WriteString(renderMarkdownToHTML(body))
+		sb.WriteString(RenderMarkdownToHTML(body))
 	} else {
 		sb.WriteString(plainTextToHTML(body))
 	}
@@ -310,7 +310,7 @@ func plainTextToHTML(body string) string {
 	return sb.String()
 }
 
-func renderMarkdownToHTML(md string) string {
+func RenderMarkdownToHTML(md string) string {
 	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(md), "\n")
 	var sb strings.Builder
 	open := ""

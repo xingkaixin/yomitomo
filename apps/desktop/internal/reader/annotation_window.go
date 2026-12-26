@@ -125,8 +125,12 @@ func (v *View) openAnnotationWindow(key annotationWindowKey, title string, show 
 				ui.Shortcut(ui.Cmd, ui.KeyM, minimize)
 			}
 			t := v.theme
+			surface := t.Background.Color
+			if !discussion {
+				surface = t.Desk.Color
+			}
 			ui.Column().Hidden(w.locked).AccessHidden(w.locked).IgnoreInput(w.locked).
-				Style(s.Width(s.Fill), s.Height(s.Fill), s.Font(t.UI), s.FontSize(14), s.Background(t.Background.Color), s.TextColor(t.Ink.Color), s.CaretColor(t.Ink.Color)).Children(show)
+				Style(s.Width(s.Fill), s.Height(s.Fill), s.Font(t.UI), s.FontSize(14), s.Background(surface), s.TextColor(t.Ink.Color), s.CaretColor(t.Ink.Color)).Children(show)
 		}, minimize)
 		w.open[key] = win
 		win.OnClosed(func() {

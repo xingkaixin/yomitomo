@@ -65,7 +65,7 @@ func (v *View) thread(id string) {
 				v.related.Set(v.findMark(id).anchor.Exact)
 			}).Style(s.Padding(2, 6), s.Height(22), s.FontSize(12), s.TextColor(t.Muted.Color), s.Gap(5))
 			ui.Spacer()
-			v.colorChoices(w.T("discussion.highlightColor"), func() string { return v.findMark(id).record.Color }, func(hex string) {
+			v.colorChoices(w.T("discussion.highlightColor"), func() string { return v.lineColor(v.findMark(id).record) }, func(hex string) {
 				if !v.mutate(id, "save-annotation-color", map[string]any{"color": hex}) {
 					d.failure.Set(w.T("discussion.colorFailed"))
 				}
@@ -85,20 +85,25 @@ func (v *View) thread(id string) {
 	ui.DialogFor(d.editing, d.editor)
 }
 
-func (d *discussionView) avatar(c store.CommentRecord, size float32, badge bool) {
+func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 	t := d.theme
 	src := c.Author.Avatar
+	var img *ui.Bitmap
 	if c.Author.Kind == "user" {
 		src = cmp.Or(d.opts.User.Avatar, src)
 	} else {
 		for _, a := range d.opts.Agents {
 			if a.ID == c.Author.AgentID || a.Username == c.Author.Username {
 				src = cmp.Or(a.Avatar, src)
+				img = d.resources.MediaImage(d.opts.Settings.UILanguage + "/" + a.PresetID + ".webp")
 				break
 			}
 		}
 	}
-	if img := DataImage(src); img != nil {
+	if img == nil {
+		img = DataImage(src)
+	}
+	if img != nil {
 		ui.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size/2))
 		return
 	}
@@ -118,6 +123,21 @@ func (d *discussionView) sidebar() {
 	w, t, symbols := d.words, d.theme, d.resources.Symbols
 	toggle := func() { d.collapsed.Set(!d.collapsed.Peek()) }
 	add := func() { d.editing.Set(&store.CommentRecord{}) }
+	distill := func() { d.openDistillation(d.id) }
+	entry := func(collapsed bool) {
+		ui.Dynamic(func() {
+			label := w.T("discussion.createDistillation")
+			if rec := d.findMark(d.id).record; rec.Distillation != nil && rec.Distillation.Status == "published" {
+				label = w.T("discussion.viewDistillation")
+			}
+			outline := s.Of(s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color))
+			if collapsed {
+				d.iconButton(symbols["layers"], label).Style(outline, s.Width(28), s.Height(28)).OnClick(distill)
+				return
+			}
+			d.menuItem(symbols["layers"], label, distill).Style(outline, s.Height(38), s.Radius(10), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium))
+		})
+	}
 	tool := s.Of(s.Width(28), s.Height(28), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.TextColor(t.Ink.Color))
 	ui.Dynamic(func() {
 		if d.collapsed.Get() {
@@ -132,6 +152,7 @@ func (d *discussionView) sidebar() {
 						}
 					})
 				})
+				entry(true)
 			})
 			return
 		}
@@ -155,6 +176,8 @@ func (d *discussionView) sidebar() {
 					}
 				})
 			})
+			ui.Box().Style(s.Height(1), s.Background(t.Edge.Color))
+			entry(false)
 		})
 	})
 }

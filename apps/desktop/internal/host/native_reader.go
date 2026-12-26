@@ -2,8 +2,10 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/url"
@@ -104,6 +106,11 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		sourcePath, _ = h.store.ResolvePDFPath(id)
 	}
 	storage, _ := h.IPC().ElectronReaderStorage(ctx)
+	drafts := filepath.Join(h.store.UserDataDir(), "distillation-drafts")
+	draftKey := func(annotationID string) string { return "annotation-distillation-draft:" + id + ":" + annotationID }
+	draftPath := func(annotationID string) string {
+		return filepath.Join(drafts, fmt.Sprintf("%x.json", sha256.Sum256([]byte(draftKey(annotationID)))))
+	}
 	var preferences reader.Preferences
 	preferences.PDFEyeCare = storage["yomitomo.desktop.pdfEyeCareMode"] == "1"
 	var backgrounds map[string]string
@@ -143,6 +150,46 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
 		SourcePath: sourcePath, SavePreferences: save, NewAnnotationWindow: h.newNativeAnnotationWindow,
+		LoadDraft: func(annotationID string) (*string, error) {
+			raw, err := os.ReadFile(draftPath(annotationID))
+			if errors.Is(err, os.ErrNotExist) {
+				if value, ok := storage[draftKey(annotationID)]; ok {
+					return &value, nil
+				}
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			var draft *string
+			err = json.Unmarshal(raw, &draft)
+			return draft, err
+		},
+		SaveDraft: func(annotationID string, draft *string) error {
+			if err := os.MkdirAll(drafts, 0700); err != nil {
+				return err
+			}
+			// JSON null supersedes a migrated Electron draft. An empty string is an intentional edit.
+			tmp, err := os.CreateTemp(drafts, ".draft-*")
+			if err != nil {
+				return err
+			}
+			defer os.Remove(tmp.Name())
+			err = json.NewEncoder(tmp).Encode(draft)
+			if closeErr := tmp.Close(); err != nil {
+				return err
+			} else if closeErr != nil {
+				return closeErr
+			}
+			return os.Rename(tmp.Name(), draftPath(annotationID))
+		},
+		Review: func(ctx context.Context, payload json.RawMessage, emit func(map[string]any)) {
+			if err := h.assertAppLockUnlocked(ctx, "assistant:distillation-review"); err != nil {
+				emit(map[string]any{"type": "error", "message": err.Error()})
+				return
+			}
+			h.assistant.RunDistillationReview(ctx, payload, emit)
+		},
 		WatchRuns: func(receive func(assistant.RunEvent)) func() {
 			h.mu.Lock()
 			h.nativeRun = receive

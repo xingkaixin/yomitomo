@@ -374,11 +374,7 @@ func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 			drawSelection(painter, b)
 		}
 		for i, m := range v.marks.Peek() {
-			hex := m.record.Color
-			if d := m.record.Distillation; d != nil && d.Status == "published" {
-				hex = v.distillationColor.Peek()
-			}
-			color, err := s.ParseHex(hex)
+			color, err := s.ParseHex(v.lineColor(m.record))
 			if err != nil {
 				color = v.resources.Line.Color
 			}

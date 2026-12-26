@@ -24,6 +24,9 @@ type Options struct {
 	Invoke              Invoke
 	OpenEvidence        func(articleID, annotationID string)
 	SavePreferences     func(Preferences) error
+	LoadDraft           func(annotationID string) (*string, error)
+	SaveDraft           func(annotationID string, draft *string) error
+	Review              func(context.Context, json.RawMessage, func(map[string]any))
 	Agents              []store.Agent
 	Article             *store.ArticleRecord
 	SourcePath          string

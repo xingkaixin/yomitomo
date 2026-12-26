@@ -41,6 +41,26 @@ func caret(v *View, paragraph, index int) ui.Point {
 	return ui.Point{X: bounds.X + x, Y: bounds.Y + y + h/2}
 }
 
+func TestReviewOnlyChangesAcceptedPassages(t *testing.T) {
+	draft := "🌂 天气  很冷。\n\n雾还在。"
+	changes, problem := draftChanges(draft, []reviewItem{
+		{"kind": "insert", "insertAfterText": "天气很冷", "content": "车已停。"},
+		{"kind": "delete", "targetText": "雾还在。"},
+		{"kind": "replace", "targetText": "天气很冷", "replacementText": "天气转凉"},
+	}, -1)
+	if problem != "" || len(changes) != 3 {
+		t.Fatalf("unable to review unambiguous text: %s", problem)
+	}
+	changes[0].decision, changes[1].decision, changes[2].decision = "accepted", "accepted", "ignored"
+	preview := draftPreview{draft: draft, changes: changes}
+	if got := preview.result(); got != "🌂 天气转凉。\n车已停。\n\n雾还在。" {
+		t.Fatalf("unexpected draft %q", got)
+	}
+	if _, problem := draftChanges("雾还在。雾还在。", []reviewItem{{"kind": "delete", "targetText": "雾还在。"}}, -1); problem == "" {
+		t.Fatal("a repeated quote must not pick a deletion target for the reader")
+	}
+}
+
 func TestMarkdownKeepsNestedAndDetachedReplies(t *testing.T) {
 	comments := []store.CommentRecord{
 		{ID: "root", Content: "This is the river."},
