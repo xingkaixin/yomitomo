@@ -18,7 +18,7 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
-// OpenNativeReader starts directly in a text article. The library creates
+// OpenNativeReader starts directly in an article. The library creates
 // its WebView only on Back, so reading can be tested independently of WebKit.
 func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) error {
 	settings, err := h.store.ReadSettings(ctx)
@@ -97,6 +97,10 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		return nil, err
 	}
 	id, settings := article.ID, shell.Settings
+	var sourcePath string
+	if article.SourceType == "ebook" {
+		sourcePath, _ = h.store.ResolveEbookPath(id)
+	}
 	storage, _ := h.IPC().ElectronReaderStorage(ctx)
 	var preferences reader.Preferences
 	var backgrounds map[string]string
@@ -135,7 +139,7 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	}
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
-		SavePreferences: save,
+		SourcePath: sourcePath, SavePreferences: save,
 		WatchRuns: func(receive func(assistant.RunEvent)) func() {
 			h.mu.Lock()
 			h.nativeRun = receive
@@ -154,8 +158,9 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 			}
 			return err
 		},
-		SaveProgress: func(progress float64) error {
-			raw, err := json.Marshal(map[string]any{"kind": "scroll", "progress": progress, "updatedAt": store.NowISO()})
+		SaveProgress: func(progress map[string]any) error {
+			progress["updatedAt"] = store.NowISO()
+			raw, err := json.Marshal(progress)
 			if err != nil {
 				return err
 			}

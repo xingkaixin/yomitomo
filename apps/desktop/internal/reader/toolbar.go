@@ -13,7 +13,11 @@ import (
 func (v *View) toolbar(openSearch func()) {
 	t, l, icons, symbols := v.theme, v.labels, v.resources.Icons, v.resources.Symbols
 	divider := func() { ui.Box().Style(s.Width(1), s.Height(17), s.MarginX(4), s.Background(t.Edge.Color)) }
-	ui.Row().Style(s.Width(360), s.Height(28), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
+	width := float32(360)
+	if v.book != nil {
+		width = 580
+	}
+	ui.Row().Style(s.Width(width), s.Height(28), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 		v.iconButton(symbols["toc"], v.words.T("readerUi.toggleToc")).Style(s.Background(func() s.Color {
 			if v.toc.Get() {
 				return t.Ink.Alpha(.1)
@@ -30,7 +34,12 @@ func (v *View) toolbar(openSearch func()) {
 		divider()
 		v.iconButton(icons.Search, l.Search).OnClick(openSearch)
 		divider()
-		v.iconButton(symbols["translate"], v.words.T("readerTranslation.article.translate")).Disabled(v.opts.Article.SourceType == "text").OnClick(func() {
+		translate := "readerTranslation.article.translate"
+		if v.book != nil {
+			v.bookControls()
+			translate = "readerTranslation.chapter.translate"
+		}
+		v.iconButton(symbols["translate"], v.words.T(translate)).Disabled(v.opts.Article.SourceType == "text").OnClick(func() {
 			if v.translated.Peek() != nil {
 				v.translated.Set(nil)
 				return
@@ -140,15 +149,20 @@ func (v *View) rememberAppearance(ctx *ui.Context) {
 func (v *View) tableOfContents() {
 	t := v.theme
 	ui.Show(v.toc, func() {
+		ui.Box().Label(v.words.T("readerUi.closeSidebar")).Role(ui.RoleButton).Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).OnClick(func() { v.toc.Set(false); v.dismiss() })
 		ui.Column().Style(v.panelStyle(), s.Position(s.Absolute), s.Left(18), s.Top(84), s.Bottom(18), s.Width(320), s.Radius(12), s.Padding(14), s.Align(s.Stretch), s.Gap(12), s.Background(t.Panel.Color)).Children(func() {
 			ui.Text(v.words.T("readerUi.toc")).Style(s.TextColor(t.Muted.Color), s.FontSize(12), s.FontWeight(s.Semibold))
-			ui.Button("").Label(v.opts.Article.Title).Style(v.buttonStyle(), s.Radius(8), s.Height(41)).OnClick(func() {
-				v.scroll.ScrollTo(0, 0, ui.Smooth)
-				v.toc.Set(false)
-			}).Children(func() {
-				ui.Text(v.opts.Article.Title).Style(s.Grow(1), s.MaxLines(1), s.MarginLeft(16), s.FontSize(13), s.TextColor(t.Ink.Color))
-				ui.Text(func() string { return fmt.Sprint(len(v.marks.Get())) }).Style(s.Background(v.resources.Line.Alpha(.4)), s.FontSize(12), s.Padding(4, 8), s.Radius(12))
-			})
+			if v.book != nil {
+				v.chapters()
+			} else {
+				ui.Button("").Label(v.opts.Article.Title).Style(v.buttonStyle(), s.Radius(8), s.Height(41)).OnClick(func() {
+					v.scroll.ScrollTo(0, 0, ui.Smooth)
+					v.toc.Set(false)
+				}).Children(func() {
+					ui.Text(v.opts.Article.Title).Style(s.Grow(1), s.MaxLines(1), s.MarginLeft(16), s.FontSize(13), s.TextColor(t.Ink.Color))
+					ui.Text(func() string { return fmt.Sprint(len(v.marks.Get())) }).Style(s.Background(v.resources.Line.Alpha(.4)), s.FontSize(12), s.Padding(4, 8), s.Radius(12))
+				})
+			}
 			ui.Row().Style(s.Gap(9), s.Align(s.Center), s.AlignSelf(s.Start), s.Padding(12), s.Radius(8), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.TextColor(t.Muted.Color)).Children(func() {
 				ui.Text(func() string { return fmt.Sprint(len(v.marks.Get())) })
 				ui.Icon(v.resources.Symbols["edit"].SVG).Style(s.Width(14), s.Height(14))

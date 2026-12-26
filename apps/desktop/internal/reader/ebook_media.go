@@ -1,0 +1,175 @@
+package reader
+
+import (
+	"archive/zip"
+	"context"
+	"image"
+	"io"
+	"net/url"
+	"path"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
+	"golang.org/x/net/html"
+)
+
+type picture struct {
+	importer.EpubImage
+	file *zip.File
+	w, h float32
+}
+
+type bookMedia struct {
+	weights  []float64
+	pictures map[int][]*picture
+}
+
+func archivePath(raw string) string {
+	href, _, _ := strings.Cut(raw, "#")
+	href, _ = url.PathUnescape(href)
+	return path.Clean(href)
+}
+
+// Foliate weights sections by uncompressed bytes. Imported Kindle chapters
+// have no ZIP entry, so their text lengths provide the relative weights.
+func (v *View) openMedia() *bookMedia {
+	book := v.doc.book
+	media := &bookMedia{weights: make([]float64, len(book.Chapters)+1), pictures: map[int][]*picture{}}
+	files := map[string]*zip.File{}
+	if f, err := zip.OpenReader(v.opts.SourcePath); err == nil {
+		ui.OnCleanup(func() { _ = f.Close() })
+		for _, item := range f.File {
+			files[item.Name] = item
+		}
+	}
+	chapterFile := func(href string) *zip.File {
+		name := archivePath(href)
+		if file := files[name]; file != nil {
+			return file
+		}
+		for entry, file := range files {
+			if strings.HasSuffix(entry, "/"+name) {
+				return file
+			}
+		}
+		return nil
+	}
+	start := 0
+	for i, ch := range book.Chapters {
+		weight := ch.TextLength
+		if file := chapterFile(ch.Href); file != nil {
+			weight = int(file.UncompressedSize64)
+			if len(ch.Images) > 0 {
+				media.illustrations(file, files, ch, book.Paragraphs[start:start+len(ch.ParagraphIDs)])
+			}
+		}
+		start += len(ch.ParagraphIDs)
+		media.weights[i+1] = media.weights[i] + float64(max(1, weight))
+	}
+	for i := range media.weights {
+		media.weights[i] /= media.weights[len(media.weights)-1]
+	}
+	return media
+}
+
+// Import strips image URLs. Read only entries in the book's own archive,
+// keeping their encoded bytes on disk until a page is shown.
+func (m *bookMedia) illustrations(file *zip.File, files map[string]*zip.File, ch importer.EpubChapterIndex, paragraphs []importer.EpubParaIndex) {
+	r, err := file.Open()
+	if err != nil {
+		return
+	}
+	defer r.Close()
+	tokens := html.NewTokenizer(io.LimitReader(r, 2_000_000))
+	index := 0
+	for index < len(ch.Images) {
+		kind := tokens.Next()
+		if kind == html.ErrorToken {
+			return
+		}
+		if kind != html.StartTagToken && kind != html.SelfClosingTagToken {
+			continue
+		}
+		tag := tokens.Token()
+		if tag.Data != "img" && tag.Data != "image" {
+			continue
+		}
+		ref := ch.Images[index]
+		index++
+		var entry *zip.File
+		for _, attr := range tag.Attr {
+			if attr.Key == "src" || attr.Key == "href" || attr.Key == "xlink:href" {
+				entry = files[path.Join(path.Dir(file.Name), archivePath(attr.Val))]
+				break
+			}
+		}
+		if entry == nil {
+			continue
+		}
+		input, err := entry.Open()
+		if err != nil {
+			continue
+		}
+		info, _, err := image.DecodeConfig(input)
+		input.Close()
+		if err != nil || info.Width <= 0 || info.Height <= 0 {
+			continue
+		}
+		at := ch.TextEnd + 1
+		if ref.Before < len(paragraphs) {
+			at = paragraphs[ref.Before].TextStart - 1
+		}
+		m.pictures[at] = append(m.pictures[at], &picture{ref, entry, float32(info.Width), float32(info.Height)})
+	}
+}
+
+func (img *picture) element(b *blockStyle) ui.Element {
+	box := ui.Row().Role(ui.RoleImage).Label(img.Alt).Style(s.Height(b.height), s.MarginTop(b.margin), s.MarginX(b.indent), s.NoShrink(true))
+	box.Children(func() {
+		if r, err := img.file.Open(); err == nil {
+			defer r.Close()
+			if data, err := io.ReadAll(io.LimitReader(r, 16<<20)); err == nil {
+				if bmp, err := ui.DecodeBitmapScaled(data, 2400); err == nil {
+					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(b.height*img.w/img.h), s.Height(b.height))
+					return
+				}
+			}
+		}
+		ui.Text(img.Alt)
+	})
+	return box
+}
+
+func (v *View) followLink(href string) {
+	link, err := url.Parse(href)
+	if err != nil {
+		return
+	}
+	if link.Scheme == "http" || link.Scheme == "https" {
+		if _, err := v.opts.Invoke(context.Background(), "url:open", href); err != nil {
+			v.message.Set(v.words.T("common.originalLinkUnavailable"))
+		}
+		return
+	}
+	if v.book == nil || link.Scheme != "" || link.Host != "" {
+		return
+	}
+	book := v.doc.book
+	current := archivePath(book.Chapters[v.book.page().chapter].Href)
+	target := current
+	if link.Path != "" {
+		target = path.Join(path.Dir(current), link.Path)
+	}
+	base := 0
+	for _, ch := range book.Chapters {
+		if archivePath(ch.Href) == target {
+			n := min(len(ch.ParagraphIDs)-1, ch.Targets[link.Fragment])
+			v.book.cursor.Set(bookCursor{book.Paragraphs[base+n].TextStart, -1})
+			v.dismiss()
+			return
+		}
+		base += len(ch.ParagraphIDs)
+	}
+}

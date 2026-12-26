@@ -59,6 +59,11 @@ func (v *View) navigate(i int) {
 }
 
 func (v *View) reveal(a Anchor) {
+	if v.book != nil {
+		v.selection.Set(nil)
+		v.book.cursor.Set(bookCursor{a.Start, -1})
+		return
+	}
 	first, last := v.paper.bounds(a)
 	middle := (first.Y + last.Y + last.H) / 2
 	viewportCenter := (v.paper.ctx.Size().Get().Height + 66) / 2
@@ -117,17 +122,29 @@ func (v *View) rail() {
 				return
 			}
 			offset := paperPadding(window.Get().Width) - 6 - p.scope.Bounds().Y
+			if v.book != nil {
+				offset = 44 - 6 - p.scope.Bounds().Y
+			}
 			positions := make([]float32, len(marks))
+			firstIndex, lastIndex := len(marks), -1
 			for i, m := range marks {
 				first, _ := p.bounds(m.anchor)
+				if first.W == 0 {
+					continue
+				}
+				firstIndex = min(firstIndex, i)
+				lastIndex = i
 				positions[i] = first.Y + offset
 			}
+			if lastIndex < 0 {
+				return
+			}
 			bottom := func() float32 { return 0 }
-			for i := 0; i < len(marks); {
+			for i := firstIndex; i <= lastIndex; {
 				// A note and its gap take about 166 px. Keep adjacent notes
 				// on numbered tabs rather than pushing them below their text.
 				start := i
-				for i < len(marks) && i-start < 5 && positions[i] < positions[start]+166 {
+				for i <= lastIndex && i-start < 5 && positions[i] < positions[start]+166 {
 					i++
 				}
 				end := i

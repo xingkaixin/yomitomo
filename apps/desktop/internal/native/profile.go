@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"golang.org/x/image/draw"
 )
 
@@ -58,7 +59,7 @@ func handle(value string) string {
 
 func (a *App) avatar(src, nick string, size float32) {
 	t := a.theme
-	if img := bitmap(src); img != nil {
+	if img := reader.DataImage(src); img != nil {
 		ui.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.Radius(size/2))
 		return
 	}

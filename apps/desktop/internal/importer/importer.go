@@ -714,12 +714,10 @@ func ImportEPUB(fileName string, data []byte) (store.ArticleRecord, error) {
 		if err != nil {
 			continue
 		}
-		cleaned := sanitizeEbookHTML(string(b))
-		plain := strings.TrimSpace(stripTagsSimple(cleaned))
-		if plain == "" {
+		cleaned, tLen := sanitizeEbookHTML(string(b))
+		if tLen == 0 {
 			continue
 		}
-		tLen := len([]rune(plain))
 		if tLen > maxEbookChapterChars || totalChars+tLen > maxEbookTotalChars {
 			return store.ArticleRecord{}, &SourceImportError{Code: "EBOOK_IMPORT_ENTRY_TOO_LARGE"}
 		}
@@ -972,10 +970,10 @@ func parseEPUB2NCXTitles(ncxPath string, raw []byte, out map[string]string) {
 	visit(ncx.NavMap.Points)
 }
 
-func sanitizeEbookHTML(rawHTML string) string {
+func sanitizeEbookHTML(rawHTML string) (string, int) {
 	doc, err := xhtml.Parse(strings.NewReader(rawHTML))
 	if err != nil {
-		return rawHTML
+		return "", 0
 	}
 	body := findTag(doc, "body")
 	if body == nil {
@@ -1006,7 +1004,7 @@ func sanitizeEbookHTML(rawHTML string) string {
 	for c := body.FirstChild; c != nil; c = c.NextSibling {
 		_ = xhtml.Render(&buf, c)
 	}
-	return strings.TrimSpace(buf.String())
+	return strings.TrimSpace(buf.String()), chapterTextLength(body)
 }
 
 func pickBestContentNode(mainNode, bodyNode *xhtml.Node) *xhtml.Node {

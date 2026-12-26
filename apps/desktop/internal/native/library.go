@@ -2,8 +2,8 @@ package native
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"maps"
 	"slices"
 	"strconv"
@@ -385,7 +385,7 @@ func (a *App) cover(e store.LibraryCatalogEntity) {
 		}
 	}
 	ui.Box().Style(s.Width(86), s.Height(120), s.Radius(5), s.Background(t.Panel.Color), s.Shadow(s.BoxShadow{X: 4, Y: 3, Blur: 2, Color: t.Shadow.Alpha(.1)}, s.BoxShadow{X: 2, Y: 7, Blur: 13, Color: t.Shadow.Alpha(.12)})).Children(func() {
-		if bmp := bitmap(image); bmp != nil {
+		if bmp := reader.DataImage(image); bmp != nil {
 			ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(5))
 		} else {
 			ui.Column().Style(s.Padding(12, 9, 6, 12), s.Gap(4)).Children(func() {
@@ -403,20 +403,4 @@ func (a *App) cover(e store.LibraryCatalogEntity) {
 		}
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(5), s.Background(edge), s.Radius(5, 0, 0, 5))
 	})
-}
-
-func bitmap(src string) *ui.Bitmap {
-	if !strings.HasPrefix(src, "data:image/") {
-		return nil
-	}
-	_, data, ok := strings.Cut(src, ";base64,")
-	if !ok {
-		return nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return nil
-	}
-	image, _ := ui.DecodeBitmap(raw)
-	return image
 }

@@ -518,12 +518,10 @@ func splitKindleChapters(rawHTML, fallbackTitle string) []EbookChapter {
 	var chapters []EbookChapter
 	totalChars := 0
 	for i, sec := range sections {
-		cleaned := sanitizeEbookHTML(sec)
-		plain := strings.TrimSpace(stripTagsSimple(cleaned))
-		if plain == "" {
+		cleaned, tLen := sanitizeEbookHTML(sec)
+		if tLen == 0 {
 			continue
 		}
-		tLen := len([]rune(plain))
 		if tLen > maxEbookChapterChars || totalChars+tLen > maxEbookTotalChars {
 			continue
 		}

@@ -85,7 +85,7 @@ func matchesLegacyEbook(article *store.ArticleRecord, imported store.ArticleReco
 	}
 	var paragraphs []string
 	for _, ch := range chapters {
-		for _, block := range ebookBlocks(ch.HTML) {
+		for _, block := range ebookBlocks(ch.HTML, nil) {
 			paragraphs = append(paragraphs, block.Text)
 		}
 	}

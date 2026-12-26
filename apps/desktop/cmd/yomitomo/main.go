@@ -23,7 +23,7 @@ func main() {
 	readOnly := flag.Bool("readonly", false, "Open the Electron profile database as a safe read-only snapshot copy")
 	useReal := flag.Bool("use-electron-profile", false, "Open the existing Electron profile database directly (read-write)")
 	nativeApp := flag.Bool("native", false, "Preview the native desktop (development only)")
-	nativeReader := flag.String("native-reader", "", "Preview a plain-text article with native UI (article ID or latest, development only)")
+	nativeReader := flag.String("native-reader", "", "Preview native reading (article ID or latest plain text, development only)")
 	flag.Parse()
 
 	// mygo build generates bindings before it builds the renderer or stages its resources.

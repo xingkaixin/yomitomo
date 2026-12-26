@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -148,8 +149,40 @@ func Load(files fs.FS) (*Resources, error) {
 			return nil, errors.New("missing paper names")
 		}
 	}
+	if err := registerFonts(files, "SourceSerif4-Regular", "SourceSerif4-Bold", "SourceSerif4-Italic", "NotoSerifSC-Regular"); err != nil {
+		return nil, err
+	}
 	if err := r.loadFonts(files); err != nil {
 		return nil, err
 	}
 	return &r, nil
+}
+
+func registerFonts(files fs.FS, names ...string) error {
+	for _, name := range names {
+		font, err := fs.ReadFile(files, "styles/assets/fonts/"+name+".woff2")
+		if err != nil {
+			return err
+		}
+		if err := ui.RegisterFont(font, ""); err != nil {
+			return fmt.Errorf("register %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func DataImage(src string) *ui.Bitmap {
+	if !strings.HasPrefix(src, "data:image/") {
+		return nil
+	}
+	_, data, ok := strings.Cut(src, ";base64,")
+	if !ok {
+		return nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil
+	}
+	image, _ := ui.DecodeBitmap(raw)
+	return image
 }

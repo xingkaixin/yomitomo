@@ -1,4 +1,4 @@
-// Package reader renders plain-text articles with MyGo, without a browser.
+// Package reader renders articles and books with MyGo.
 package reader
 
 import (
@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-var ErrUnsupported = errors.New("native reading requires a plain-text article")
+var ErrUnsupported = errors.New("this source needs the standard reader")
 
 // The saved offsets count UTF-16 units in textContent. Paragraph boundaries
 // and <br> have no units there, even though the latter draws a newline.
@@ -22,14 +22,17 @@ type paragraph struct {
 	wrapped bool
 	text    string
 	offsets []int
+	block   *blockStyle
 }
 
 type Document struct {
 	paragraphs []paragraph
 	source     []uint16
+	book       *importer.EpubBookIndex
 }
 
 type Anchor struct {
+	*BookAnchor
 	Start     int    `json:"start"`
 	End       int    `json:"end"`
 	Exact     string `json:"exact"`
@@ -44,6 +47,9 @@ func IsPlainText(sourceType string, data json.RawMessage) bool {
 }
 
 func parseDocument(article *store.ArticleRecord) (*Document, error) {
+	if article.SourceType == "ebook" {
+		return parseBook(article)
+	}
 	if !IsPlainText(article.SourceType, article.Text) {
 		return nil, ErrUnsupported
 	}
@@ -127,9 +133,13 @@ func (d *Document) anchor(start, end int) (Anchor, bool) {
 	if normalized == "" {
 		return Anchor{}, false
 	}
-	return Anchor{Start: start, End: end, Exact: exact,
+	a := Anchor{Start: start, End: end, Exact: exact,
 		Prefix: d.slice(max(0, start-48), start), Suffix: d.slice(end, min(len(d.source), end+48)),
-		QuoteHash: importer.HashText(normalized)}, true
+		QuoteHash: importer.HashText(normalized)}
+	if d.book != nil {
+		a.BookAnchor = bookAnchor(d.book, start, end)
+	}
+	return a, true
 }
 
 // Search the same source used for quotes. Soft line breaks and collapsed

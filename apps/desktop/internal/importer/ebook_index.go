@@ -27,7 +27,15 @@ type EpubTextRange struct {
 	PreviewEnd   string `json:"previewEnd"`
 }
 
+type EpubImage struct {
+	Before int
+	Alt    string
+	Figure bool
+}
+
 type EpubChapterIndex struct {
+	Images  []EpubImage    `json:"-"`
+	Targets map[string]int `json:"-"`
 	EpubTextRange
 	Title        string   `json:"title"`
 	Href         string   `json:"href,omitempty"`
@@ -62,11 +70,15 @@ type EbookRun struct {
 
 // The reader's DOM index uses textContent, not innerText. Inline tags do
 // not introduce spaces and the two newlines between blocks count in anchors.
-func ebookBlocks(raw string) []EpubParaIndex {
+func ebookBlocks(raw string, chapter *EpubChapterIndex) []EpubParaIndex {
 	doc, err := html.Parse(strings.NewReader(raw))
 	if err != nil {
 		return nil
 	}
+	return chapterBlocks(doc, chapter)
+}
+
+func chapterBlocks(doc *html.Node, chapter *EpubChapterIndex) []EpubParaIndex {
 	isBlock := func(n *html.Node) bool {
 		if n.Type != html.ElementNode {
 			return false
@@ -80,6 +92,17 @@ func ebookBlocks(raw string) []EpubParaIndex {
 	var blocks []EpubParaIndex
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
+		if chapter != nil && node.Type == html.ElementNode {
+			if id := attrVal(node, "id"); id != "" {
+				if chapter.Targets == nil {
+					chapter.Targets = map[string]int{}
+				}
+				chapter.Targets[id] = len(blocks)
+			}
+			if node.Data == "img" || node.Data == "image" {
+				chapter.Images = append(chapter.Images, EpubImage{Before: len(blocks), Alt: attrVal(node, "alt"), Figure: node.Parent != nil && node.Parent.Data == "figure"})
+			}
+		}
 		if isBlock(node) {
 			childBlock := false
 			for child := node.FirstChild; child != nil; child = child.NextSibling {
@@ -105,6 +128,19 @@ func ebookBlocks(raw string) []EpubParaIndex {
 		}
 	}
 	return blocks
+}
+
+func chapterTextLength(doc *html.Node) int {
+	n := 0
+	for i, block := range chapterBlocks(doc, nil) {
+		if i > 0 {
+			n += 2
+		}
+		for _, r := range block.Text {
+			n += utf16.RuneLen(r)
+		}
+	}
+	return n
 }
 
 func ebookParagraph(node *html.Node) EpubParaIndex {
@@ -159,14 +195,15 @@ func BuildEpubBookIndex(articleID string, chapters []EbookChapter) EpubBookIndex
 		if chapter.ID == "" {
 			chapter.ID = fmt.Sprintf("chapter-%d", i+1)
 		}
-		blocks := ebookBlocks(chapter.HTML)
+		ch := EpubChapterIndex{EpubTextRange: EpubTextRange{ID: chapter.ID}, Title: chapter.Title, Href: chapter.Href, IndexInBook: i}
+		blocks := ebookBlocks(chapter.HTML, &ch)
 		if len(blocks) == 0 {
 			continue
 		}
 		if len(index.Chapters) > 0 {
 			index.TextLength += 2
 		}
-		ch := EpubChapterIndex{EpubTextRange: EpubTextRange{ID: chapter.ID, TextStart: index.TextLength}, Title: chapter.Title, Href: chapter.Href, IndexInBook: i}
+		ch.TextStart = index.TextLength
 		var segment *EpubSegmentIndex
 		for n, p := range blocks {
 			if n > 0 {

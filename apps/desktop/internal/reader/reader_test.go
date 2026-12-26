@@ -17,7 +17,7 @@ import (
 func openReader(t *testing.T, opts Options) (*View, *ui.Tester) {
 	t.Helper()
 	if opts.SaveProgress == nil {
-		opts.SaveProgress = func(float64) error { return nil }
+		opts.SaveProgress = func(map[string]any) error { return nil }
 	}
 	r := &Resources{Papers: []paperColor{{}}, LineHeight: 1.74}
 	r.Defaults.FontSize, r.Defaults.ContentWidth = 20, 760
@@ -34,7 +34,7 @@ func openReader(t *testing.T, opts Options) (*View, *ui.Tester) {
 func caret(v *View, paragraph, index int) ui.Point {
 	p := v.paper
 	bounds := p.elements[paragraph].Bounds()
-	line := p.ctx.ShapeText(p.doc.paragraphs[paragraph].text, p.font, bounds.W)
+	line := p.layout(p.display[paragraph].Peek(), bounds.W)
 	x, y, h := line.Caret(index)
 	return ui.Point{X: bounds.X + x, Y: bounds.Y + y + h/2}
 }
@@ -117,8 +117,8 @@ func TestIncompatibleReaderFallsBack(t *testing.T) {
 
 func TestReadingProgressOnCloseAndReopen(t *testing.T) {
 	article := importer.BuildTextArticle("Short", "", "plain", "Fits on one screen.", nil)
-	opts := Options{Article: &article, SaveProgress: func(progress float64) error {
-		article.ReadingProgress, _ = json.Marshal(map[string]any{"kind": "scroll", "progress": progress})
+	opts := Options{Article: &article, SaveProgress: func(progress map[string]any) error {
+		article.ReadingProgress, _ = json.Marshal(progress)
 		return nil
 	}}
 	_, short := openReader(t, opts)
@@ -155,5 +155,43 @@ func TestSearchAndCopyAcrossSoftWraps(t *testing.T) {
 	window.Key(ui.Cmd, ui.KeyC)
 	if got := window.Clipboard(); got != text {
 		t.Fatalf("reflow changed the copied text: %q", got)
+	}
+}
+
+func TestEbookKeepsTheSecondOccurrenceAfterReflowAndReopen(t *testing.T) {
+	chapters, _ := json.Marshal([]importer.EbookChapter{
+		{ID: "ch1", Title: "One", HTML: "<p>📚 A<em>B</em></p><p>Again.</p>"},
+		{ID: "ch2", Title: "Two", HTML: "<p>雨停了。</p><p>Again.</p>"},
+	})
+	article := store.ArticleRecord{SourceType: "ebook", Ebook: &store.EbookFull{Chapters: chapters}}
+	opts := Options{Article: &article, Settings: store.DefaultSettings(), SaveAnnotation: func(record store.AnnotationRecord) error {
+		article.Annotations = append(article.Annotations, record)
+		return nil
+	}, SaveProgress: func(progress map[string]any) error {
+		article.ReadingProgress, _ = json.Marshal(progress)
+		return nil
+	}}
+	v, window := openReader(t, opts)
+	window.Key(0, ui.KeyRight)
+	window.Resize(995, 680)
+	window.Frame()
+	window.Drag(caret(v, 1, 0), caret(v, 1, 6))
+	window.Key(0, ui.KeyA)
+	window.Type("After the rain")
+	window.Key(0, ui.KeyEnter)
+	window.Close()
+	if len(article.Annotations) != 1 {
+		t.Fatalf("lost the note after changing chapter: %+v", article.Annotations)
+	}
+	var a Anchor
+	if err := json.Unmarshal(article.Annotations[0].Anchor, &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.BookAnchor == nil || a.ChapterID != "ch2" || a.ParagraphID != "ch2-paragraph-2" || a.Start != 21 || a.End != 27 || a.TextStartInParagraph != 0 || a.TextEndInParagraph != 6 || a.Exact != "Again." {
+		t.Fatalf("selected a different occurrence: %s", article.Annotations[0].Anchor)
+	}
+	_, reopened := openReader(t, opts)
+	if _, ok := reopened.Find("After the rain"); !ok {
+		t.Fatalf("did not restore page with saved note: %s", article.ReadingProgress)
 	}
 }

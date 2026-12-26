@@ -12,9 +12,9 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
-func (v *View) headerActions() {
+func (v *View) headerActions(height float32) {
 	t, w, symbols := v.theme, v.words, v.resources.Symbols
-	ui.Row().Style(s.Position(s.Absolute), s.Top(18), s.Right(22), s.Gap(6)).Children(func() {
+	ui.Row().Style(s.Position(s.Absolute), s.Top((height-30)/2), s.Right(22), s.Gap(6)).Children(func() {
 		open := ui.NewSignal(false)
 		b := v.iconButton(symbols["export"], w.T("markdownExport.menuAria")).Disabled(func() bool { return len(v.marks.Get()) == 0 }).OnClick(func() { open.Set(!open.Peek()) })
 		ui.Popover(b, open, func(panel ui.Element) {
@@ -42,6 +42,9 @@ func (v *View) headerActions() {
 				}
 			})
 		})
+		if v.opts.Article.SourceType == "ebook" || v.opts.Article.SourceType == "pdf" {
+			return
+		}
 		url := v.sourceURL()
 		v.iconButton(symbols["external"], w.T("common.openOriginalLink")).Disabled(url == "").OnClick(func() {
 			if _, err := v.opts.Invoke(context.Background(), "url:open", url); err != nil {

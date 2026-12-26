@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -69,6 +70,12 @@ func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
 	if para.wrapped {
 		width = 0
 	}
+	if b := para.block; b != nil {
+		if len(b.runs) > 0 {
+			return p.ctx.ShapeRichText(para.spans(), b.font, width)
+		}
+		return p.ctx.ShapeText(para.text, b.font, width)
+	}
 	return p.ctx.ShapeText(para.text, p.font, width)
 }
 
@@ -113,6 +120,9 @@ func (p *paper) offsetAt(point ui.Point) int {
 	})
 	b := p.elements[i].Bounds()
 	para := p.display[i].Get()
+	if len(para.offsets) == 1 {
+		return max(0, min(len(p.doc.source), para.offsets[0]))
+	}
 	pos := p.layout(para, b.W).PositionAt(point.X-b.X, point.Y-b.Y)
 	return para.offsets[pos.Index]
 }
@@ -141,14 +151,18 @@ func drawUnderline(p *ui.Painter, b ui.Rect, color s.Color, active bool) {
 	p.Clip(ui.Rect{X: b.X, Y: y - 4, W: b.W, H: 8}, 0, func() { p.StrokePath(&line, 3.4*scale, color) })
 }
 
-func (v *View) body(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
-	p := &paper{ctx: ui.Current(), doc: v.doc, byID: map[uint64]int{}}
+func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
+	p := &paper{ctx: ui.Current(), doc: doc, byID: map[uint64]int{}}
 	v.paper = p
 	size := float32(v.fontSize.Get())
 	p.size = size
 	p.font = s.Of(s.Font(v.theme.Serif), s.FontSize(size), s.LineHeight(layoutUnit(size*v.resources.LineHeight)/size))
+	gap := layoutUnit(size * 1.05)
+	if doc.book != nil {
+		gap = 0
+	}
 	p.scope = ui.Column().Selectable().Style(
-		s.Gap(layoutUnit(size*1.05)), s.Width(s.Fill), s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Color }),
+		s.Gap(gap), s.Width(s.Fill), s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Color }),
 		s.SelectionColor(func() s.Color {
 			if v.selection.Get() != nil {
 				return s.Transparent
@@ -167,7 +181,44 @@ func (v *View) body(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 			original := &p.doc.paragraphs[i]
 			display := ui.NewMemo(func() *paragraph { return p.wrap(original, p.scope.Size().Get().Width) })
 			p.display = append(p.display, display)
-			el := ui.Text(func() string { return display.Get().text }).Style(p.font, s.Width(s.Fill), s.NoWrap(func() bool { return display.Get().wrapped }))
+			var el ui.Element
+			if b := original.block; b != nil {
+				if b.picture != nil {
+					el = b.picture.element(b)
+					p.elements = append(p.elements, el)
+					continue
+				}
+				if len(b.runs) > 0 {
+					el = ui.Spans(original.spans())
+				} else {
+					el = ui.Text(original.text)
+				}
+				if b.muted {
+					el.Style(s.TextColor(v.theme.Muted.Color))
+				}
+				if len(b.runs) > 0 {
+					el.OnPointer(func(e ui.PointerEvent) {
+						if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) > 0 {
+							return
+						}
+						for _, run := range b.runs {
+							if run.Href == "" {
+								continue
+							}
+							start, end := original.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
+							for _, r := range p.layout(original, 0).Selection(start, end) {
+								if ui.Rect(r).Contains(ui.Point{X: e.X, Y: e.Y}) {
+									v.followLink(run.Href)
+									return
+								}
+							}
+						}
+					})
+				}
+				el.Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(original.text, "\n")+1)))
+			} else {
+				el = ui.Text(func() string { return display.Get().text }).Style(p.font, s.Width(s.Fill), s.NoWrap(func() bool { return display.Get().wrapped }))
+			}
 			p.byID[el.ID()] = i
 			p.elements = append(p.elements, el)
 		}

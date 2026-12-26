@@ -16,7 +16,7 @@ type wordEnd struct {
 
 // Natural breaks include trailing whitespace, which the browser omits
 // when measuring what fits on a line.
-func breaks(layout *ui.TextLayout, size float32) []wordEnd {
+func breaks(layout *ui.TextLayout, size float32, anywhere bool) []wordEnd {
 	text := layout.Runes
 	var seg segmenter.Segmenter
 	seg.Init(text)
@@ -40,6 +40,13 @@ func breaks(layout *ui.TextLayout, size float32) []wordEnd {
 		}
 		ink, _, _ := layout.Caret(j)
 		words = append(words, wordEnd{i, x - trim, ink - trim})
+	}
+	if anywhere {
+		for it := seg.GraphemeIterator(); it.Next(); {
+			g := it.Grapheme()
+			add(g.Offset + len(g.Text))
+		}
+		return words
 	}
 	for iter := seg.LineIterator(); iter.Next(); {
 		part := iter.Line()
@@ -121,26 +128,49 @@ func wrapLines(words []wordEnd, width float32) []int {
 }
 
 func (p *paper) wrap(original *paragraph, width float32) *paragraph {
-	if width <= 0 {
+	if width <= 0 || original.wrapped {
 		return original
 	}
 	var points []int
 	offset := 0
 	for _, line := range strings.Split(original.text, "\n") {
-		layout := p.ctx.ShapeText(line, p.font, 0)
+		var layout *ui.TextLayout
+		if original.block != nil {
+			layout = p.layout(original, 0)
+		} else {
+			layout = p.ctx.ShapeText(line, p.font, 0)
+		}
 		if len(layout.Lines) > 0 && layout.Width > width {
+			rtl := false
 			for _, g := range layout.Lines[0].Glyphs {
 				if g.RTL {
-					return original
+					rtl = true
+					break
 				}
 			}
-			words := breaks(layout, p.size)
-			lines := wrapLines(words, width)
-			if len(lines) < 2 {
-				return original
+			var words []wordEnd
+			var lines []int
+			if !rtl {
+				words = breaks(layout, p.size, false)
+				lines = wrapLines(words, width)
+				if len(lines) == 0 && original.block != nil {
+					words = breaks(layout, p.size, true)
+					lines = wrapLines(words, width)
+				}
 			}
-			for _, idx := range lines[1 : len(lines)-1] {
-				points = append(points, offset+words[idx].index)
+			if len(lines) < 2 {
+				if original.block == nil {
+					return original
+				}
+				// A paginated block cannot rely on the widget to wrap an
+				// unbroken URL later. Count the shaper's grapheme breaks now.
+				for _, row := range p.layout(original, width).Lines[1:] {
+					points = append(points, row.Start)
+				}
+			} else {
+				for _, idx := range lines[1 : len(lines)-1] {
+					points = append(points, offset+words[idx].index)
+				}
 			}
 		}
 		offset += len(layout.Runes) + 1
@@ -150,7 +180,7 @@ func (p *paper) wrap(original *paragraph, width float32) *paragraph {
 	}
 	// A soft break has no source units. Reuse a trailing space where
 	// possible so selecting either side keeps its original boundaries.
-	out := &paragraph{offsets: make([]int, 0, len(original.offsets)+len(points)), wrapped: true}
+	out := &paragraph{block: original.block, offsets: make([]int, 0, len(original.offsets)+len(points)), wrapped: true}
 	var b strings.Builder
 	i := 0
 	for _, r := range original.text {

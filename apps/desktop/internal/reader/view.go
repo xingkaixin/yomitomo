@@ -23,6 +23,7 @@ type Options struct {
 	SavePreferences func(Preferences) error
 	Agents          []store.Agent
 	Article         *store.ArticleRecord
+	SourcePath      string
 	User            store.UserProfile
 	Settings        store.ResolvedAppSettings
 	Preferences     Preferences
@@ -30,7 +31,7 @@ type Options struct {
 	Dark            bool
 	Back            func()
 	SaveAnnotation  func(store.AnnotationRecord) error
-	SaveProgress    func(float64) error
+	SaveProgress    func(map[string]any) error
 }
 
 type View struct {
@@ -46,6 +47,7 @@ type View struct {
 	opts            Options
 	resources       *Resources
 	doc             *Document
+	book            *bookView
 	paper           *paper
 	theme           Theme
 	labels          labels
@@ -169,37 +171,62 @@ func (v *View) Show() {
 		}
 		return 0
 	}
+	headerHeight := float32(66)
+	if v.doc.book != nil {
+		v.openBook(ctx, articleWidth)
+		headerHeight = 82
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14)).OnKey(v.key).Children(func() {
-		ui.Row().DragWindow().Style(s.Height(66), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		ui.Row().DragWindow().Style(s.Height(headerHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 			s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Track.Color)).Children(func() {
-			ui.Button("").Label(v.labels.Library).Style(v.buttonStyle(), s.Position(s.Absolute), s.Left(78), s.Top(17), s.Height(32)).OnClick(v.opts.Back).Children(func() {
+			ui.Button("").Label(v.labels.Library).Style(v.buttonStyle(), s.Position(s.Absolute), s.Left(78), s.Top((headerHeight-32)/2), s.Height(32)).OnClick(v.opts.Back).Children(func() {
 				ui.Icon(v.resources.Icons.Back.SVG).Style(s.Width(16), s.Height(16))
 				ui.Text(v.labels.Library)
 			})
-			v.headerActions()
-			ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxWidth(s.Percent(60)), s.MaxLines(1), s.Translate(28, 0))
+			v.headerActions(headerHeight)
+			if v.book != nil {
+				v.bookHeader()
+			} else {
+				ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxWidth(s.Percent(60)), s.MaxLines(1), s.Translate(28, 0))
+			}
 			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
 				s.Width(func() float32 { return size.Get().Width * float32(v.progress()) }))
 		})
-		v.viewport = ui.ScrollView().TabStop(false).AutoFocus().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.PaddingTop(70), s.PaddingX(margin), s.PaddingBottom(func() float32 {
-			if size.Get().Width < 1101 {
-				return 84
-			}
-			return 64
-		})).TrackScroll(v.scroll).Children(func() {
-			ui.Dynamic(func() {
-				ui.Row().Style(s.Align(s.Start), s.NoShrink(true), s.PaddingLeft(left), s.Gap(20)).Children(func() {
-					ui.Column().Style(s.Width(articleWidth), s.NoShrink(true),
-						s.PaddingX(func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }),
-						s.PaddingY(func() float32 { return paperPadding(size.Get().Width) }),
-						s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
-						s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
-						s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: t.Shadow.Alpha(.18)}, s.BoxShadow{Y: 28, Blur: 56, Spread: -28, Color: t.Shadow.Alpha(.2)}),
-					).Children(func() { v.body(found, current) })
-					v.rail()
+		if v.book != nil {
+			v.viewport = ui.Row().Focusable().TabStop(false).AutoFocus().OnKey(v.pageKey).OnScroll(v.bookWheel()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Align(s.Start), s.PaddingX(margin), s.PaddingTop(18), s.PaddingBottom(24))
+			v.viewport.Children(func() {
+				ui.Dynamic(func() {
+					doc := *v.doc
+					doc.paragraphs = v.book.page().blocks
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.PaddingLeft(left), s.Gap(20)).Children(func() {
+						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true), s.Height(s.Fill), s.PaddingY(44), s.PaddingX(func() float32 { return (articleWidth() - 2) * .08 }),
+							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)), s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
+						).Children(func() { v.body(&doc, found, current) })
+						v.rail()
+					})
 				})
 			})
-		})
+		} else {
+			v.viewport = ui.ScrollView().TabStop(false).AutoFocus().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.PaddingTop(70), s.PaddingX(margin), s.PaddingBottom(func() float32 {
+				if size.Get().Width < 1101 {
+					return 84
+				}
+				return 64
+			})).TrackScroll(v.scroll).Children(func() {
+				ui.Dynamic(func() {
+					ui.Row().Style(s.Align(s.Start), s.NoShrink(true), s.PaddingLeft(left), s.Gap(20)).Children(func() {
+						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true),
+							s.PaddingX(func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }),
+							s.PaddingY(func() float32 { return paperPadding(size.Get().Width) }),
+							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
+							s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
+							s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: t.Shadow.Alpha(.18)}, s.BoxShadow{Y: 28, Blur: 56, Spread: -28, Color: t.Shadow.Alpha(.2)}),
+						).Children(func() { v.body(v.doc, found, current) })
+						v.rail()
+					})
+				})
+			})
+		}
 		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Gap(3)).Children(func() {
 			ui.Dynamic(func() {
 				if finding.Get() {
@@ -230,7 +257,9 @@ func (v *View) Show() {
 			v.reveal(next)
 		}
 	})
-	v.trackProgress(ctx)
+	if v.book == nil {
+		v.trackProgress(ctx)
+	}
 	v.rememberAppearance(ctx)
 }
 
@@ -247,6 +276,9 @@ func paperPadding(width float32) float32 {
 // DOM scrollHeight and clientHeight are integer CSS pixels. Using the
 // fractional paper height would shift the saved position on each round trip.
 func (v *View) progress() float64 {
+	if v.book != nil {
+		return v.book.page().fraction
+	}
 	y, limit := v.scroll.Y(), v.scroll.MaxY()
 	if limit <= 0 || y >= limit {
 		return 1
@@ -271,7 +303,7 @@ func (v *View) trackProgress(ctx *ui.Context) {
 		if hasSaved && math.Abs(saved.Progress-next) < .01 {
 			return
 		}
-		if err := v.opts.SaveProgress(next); err != nil {
+		if err := v.opts.SaveProgress(map[string]any{"kind": "scroll", "progress": next}); err != nil {
 			v.saveFailed.Set(true)
 			return
 		}
