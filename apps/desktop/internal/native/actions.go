@@ -37,6 +37,7 @@ func (a *App) bookActions(e store.LibraryCatalogEntity, hover *ui.Signal[bool]) 
 		switch id.Kind {
 		case "collection":
 			action("edit", "collection.rename", "rename")
+			a.menuItem("add", a.t("library.collection.addMembers"), func() { open.Set(false); a.target = e; a.dialog.Set("add-members") })
 			action("remove", "collection.delete", "delete-collection").Style(s.TextColor(a.theme.Danger.Color))
 		default:
 			action("collection", "collection.addToCollection", "move")
@@ -105,20 +106,6 @@ func (a *App) bulkBar(items []store.LibraryCatalogEntity) {
 	a.iconButton("remove", a.t("library.actions.deleteArticle"), func() { a.targets = local; a.dialog.Set("bulk-delete") }).Disabled(len(local) == 0)
 }
 
-func (a *App) collectionTitle(id string) {
-	for _, c := range a.data.Peek().Collections {
-		if c.ID != id {
-			continue
-		}
-		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.PaddingY(8)).Children(func() {
-			a.iconButton("back", a.t("library.collection.back"), func() { a.collection("") })
-			a.title(c.Name)
-			ui.Spacer()
-			ui.Button(a.t("library.collection.addExisting")).Style(a.raised()).OnClick(func() { a.dialog.Set("picker") })
-		})
-	}
-}
-
 func (a *App) dialogView(name string, panel ui.Element) {
 	panel.Style(a.panel(), s.Padding(22), s.Width(460), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(12))
 	switch name {
@@ -174,8 +161,12 @@ func (a *App) dialogView(name string, panel ui.Element) {
 		})
 	case "create", "rename", "move":
 		a.collectionForm(name)
-	case "picker":
-		a.collectionPicker()
+	case "picker", "add-members":
+		id := a.catalog.Peek().Collection
+		if name == "add-members" {
+			id = a.target.Collection.ID
+		}
+		a.collectionPicker(id)
 	case "restore-database", "full-restore":
 		prefix := "restoreDatabaseConfirm"
 		if name == "full-restore" {
@@ -276,8 +267,7 @@ func (a *App) collectionForm(mode string) {
 	a.submitRow(a.t("library.collection.saveName"), func() bool { return strings.TrimSpace(name.Get()) == "" }, save)
 }
 
-func (a *App) collectionPicker() {
-	id := a.catalog.Peek().Collection
+func (a *App) collectionPicker(id string) {
 	a.title(a.t("library.collection.pickerTitle"))
 	query := ui.NewSignal("")
 	a.input(query, a.t("library.collection.pickerSearchLabel"), a.t("library.collection.pickerSearchPlaceholder"), nil).Focus()
@@ -290,12 +280,7 @@ func (a *App) collectionPicker() {
 				return
 			}
 			for _, e := range result.Entities {
-				a.menuItem("add", e.Title(), func() {
-					if a.save("library-collection:add-members", map[string]any{"collectionId": id, "members": []store.ContentRef{ref(e)}}) {
-						a.sound("library.collection_drop")
-						a.close()
-					}
-				})
+				a.menuItem("add", e.Title(), func() { a.addToCollection(id, e) })
 			}
 		})
 	})

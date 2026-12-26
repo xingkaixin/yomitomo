@@ -293,6 +293,7 @@ func (h *Host) broadcastExceptCaller(ctx context.Context, ev *mygo.Event[any], p
 
 func (h *Host) broadcastAll(ev *mygo.Event[any], payload any) {
 	h.mu.Lock()
+	native := h.nativeCommand
 	var targets []*mygo.Page
 	if h.mainView != nil {
 		targets = append(targets, h.mainView.Page())
@@ -303,6 +304,9 @@ func (h *Host) broadcastAll(ev *mygo.Event[any], payload any) {
 		}
 	}
 	h.mu.Unlock()
+	if ev == evWeReadStateUpdated && native != nil {
+		native("weread-updated")
+	}
 	for _, p := range targets {
 		ev.EmitPage(p, payload)
 	}

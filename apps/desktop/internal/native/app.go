@@ -47,6 +47,7 @@ type App struct {
 	route, section, dialog, notice *ui.Signal[string]
 	collapsed                      *ui.Signal[bool]
 	locked                         *ui.Signal[bool]
+	weReadSyncing                  *ui.Signal[bool]
 	search                         *ui.Signal[bool]
 	query                          *ui.Signal[string]
 	catalog                        *ui.Signal[catalogQuery]
@@ -66,8 +67,9 @@ func New(opts Options) *App {
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
 		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
-		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
-		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
+		weReadSyncing: ui.NewSignal(false),
+		locked:        ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
+		collapsed:     ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
 		catalog:   ui.NewSignal(catalogQuery{Sort: "recent", Status: "all", Page: 1, PageSize: pageSize}),
 		selection: ui.NewSignalFunc[map[store.ContentRef]bool](nil, nil),
 	}
@@ -193,6 +195,10 @@ func (a *App) Command(command string) {
 	switch command {
 	case "lock-app":
 		a.lock()
+	case "weread-updated":
+		if a.route.Peek() == "library" && a.current.Peek() == nil && a.dialog.Peek() == "" {
+			a.refresh()
+		}
 	case "quick-search":
 		a.search.Set(true)
 	case "open-settings", "open-model-settings", "open-about":

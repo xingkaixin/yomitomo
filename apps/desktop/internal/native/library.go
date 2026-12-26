@@ -3,7 +3,6 @@ package native
 import (
 	"context"
 	"fmt"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/memory"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -39,7 +39,11 @@ func (a *App) collection(id string) {
 
 func (a *App) library() {
 	t := a.theme
-	a.libraryHeader()
+	out, _ := a.invoke("weread:get-settings")
+	weRead, _ := out.(store.WeReadSettings)
+	hasItems := ui.NewSignal(false)
+	showWeRead := ui.NewSignal(weRead.Configured)
+	a.libraryHeader(hasItems, showWeRead, weRead.Configured)
 	catalog := ui.NewAsync(a.catalog.Get, func(ctx context.Context, q catalogQuery) (*store.LibraryCatalogListResult, error) {
 		req := store.LibraryCatalogListInput{Page: q.Page, PageSize: q.PageSize, Sort: q.Sort, Query: q.Query, Status: q.Status, Types: strings.Fields(q.Types)}
 		if q.Collection != "" {
@@ -51,60 +55,69 @@ func (a *App) library() {
 	})
 	ui.Errored(func(_ error, reset func()) { ui.Button(a.t("quickSearch.error")).Style(a.flat()).OnClick(reset) }, func() {
 		ui.Watch(catalog.Get, func(result, _ *store.LibraryCatalogListResult) {
-			if result != nil && result.Page > 1 && len(result.Entities) == 0 {
+			if result == nil {
+				return
+			}
+			hasItems.Set(result.TotalCount > 0)
+			showWeRead.Set(weRead.Configured || result.ItemCounts.Weread > 0)
+			if result.Page > 1 && len(result.Entities) == 0 {
 				a.changeCatalog(func(q *catalogQuery) { q.Page = max(1, (result.TotalCount+q.PageSize-1)/q.PageSize) })
 			}
 		})
 		ui.Dynamic(func() {
 			result := catalog.Get()
 			q := a.catalog.Get()
-			ui.ScrollView().TrackScroll(a.shelvesScroll).Style(s.Grow(1), s.MinHeight(0), s.PaddingX(34), s.PaddingTop(4)).Children(func() {
-				if q.Collection != "" {
-					a.collectionTitle(q.Collection)
-				} else if q.Query == "" && q.Page == 1 && q.Types == "" && q.Status == "all" && result.TotalCount > 0 {
+			view := ui.ScrollView().TrackScroll(a.shelvesScroll).Style(s.Grow(1), s.MinHeight(0), s.PaddingX(34), s.PaddingBottom(24))
+			view.Children(func() {
+				if result.TotalCount > 0 {
+					ui.Box().Style(s.Height(4))
+				}
+				if q.Collection == "" && q.Query == "" && q.Page == 1 && q.Types == "" && q.Status == "all" && result.TotalCount > 0 {
 					a.recent()
 				}
 				if len(result.Entities) == 0 {
-					ui.Column().Style(s.Align(s.Center), s.Padding(95, 34), s.Gap(12)).Children(func() {
-						if q.Collection != "" {
-							a.hint(a.t("library.collection.emptyDescription"))
-							return
-						}
-						if result.UnfilteredCount > 0 {
-							a.title(a.t("library.empty.noMatchTitle"))
-							a.hint(a.t("library.empty.noMatchDescription"))
-							return
-						}
-						a.title(a.t("library.empty.libraryTitle"))
-						a.hint(a.t("library.empty.libraryDescription"))
-						ui.Row().Style(s.Gap(10), s.MarginTop(12)).Children(func() {
-							for _, source := range []string{"web", "ebook", "pdf", "text"} {
-								ui.Button("").Label(a.addTitle(source)).Style(a.raised(), s.Height(96), s.Width(132), s.Padding(6)).OnClick(func() { a.Command("import-" + source) }).Children(func() {
-									ui.Column().Style(s.Align(s.Center), s.Gap(10)).Children(func() { a.icon(source, 22); ui.Text(a.addTitle(source)).Style(s.FontSize(13), s.TextAlign(s.Center)) })
-								})
-							}
-						})
-					})
+					a.libraryEmpty(q, result, weRead.Configured, func() float32 { return view.Size().Get().Height - 24 })
 				} else {
 					a.shelves(result.Entities)
 				}
 			})
+			if result.TotalCount == 0 {
+				return
+			}
 			ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.PaddingX(34), s.FontSize(12), s.TextColor(t.Muted.Color)).Children(func() {
-				ui.Text(a.t("library.total.all", "count", result.TotalCount))
+				if q.Collection != "" {
+					for _, col := range a.data.Peek().Collections {
+						if col.ID == q.Collection {
+							ui.Text(col.Name).Style(s.FontWeight(s.Medium), s.MaxWidth(144), s.MaxLines(1))
+							break
+						}
+					}
+					a.icon("collection", 13)
+					ui.Text(strconv.Itoa(result.UnfilteredCount))
+				} else {
+					key := "library.total." + q.Types
+					if a.words[key] == "" {
+						key = "library.total.all"
+					}
+					ui.Text(a.t(key, "count", result.TotalCount))
+				}
 				ui.Spacer()
 				ui.Dynamic(func() {
 					if a.selection.Get() != nil {
 						a.bulkBar(result.Entities)
 					}
 				})
-				ui.Spacer()
 				pages := (result.TotalCount + result.PageSize - 1) / result.PageSize
 				if pages > 1 {
 					step := func(delta int) { a.changeCatalog(func(q *catalogQuery) { q.Page = result.Page + delta }) }
 					a.iconButton("back", a.t("library.pagination.previous"), func() { step(-1) }).Disabled(result.Page <= 1)
-					ui.Textf("%d / %d", result.Page, pages)
+					start := min(max(1, result.Page-2), max(1, pages-4))
+					for n := start; n <= min(pages, start+4); n++ {
+						ui.Button(strconv.Itoa(n)).Style(a.tab(func() bool { return result.Page == n }), s.Width(30), s.Height(30), s.Padding(0), s.FontSize(12)).OnClick(func() { step(n - result.Page) })
+					}
 					a.iconButton("reply", a.t("library.pagination.next"), func() { step(1) }).Disabled(result.Page >= pages)
 				}
+				ui.Spacer()
 				a.choice(a.t("library.pagination.pageSize"), 132, []string{"12", "24", "48", "96"}, func() string { return strconv.Itoa(q.PageSize) }, func(n string) string { return a.t("library.pagination.pageSizeOption", "count", n) }, func(n string) {
 					value, _ := strconv.Atoi(n)
 					if a.setting("libraryPageSize", value) {
@@ -116,13 +129,25 @@ func (a *App) library() {
 	})
 }
 
-func (a *App) libraryHeader() {
+func (a *App) libraryHeader(hasItems, showWeRead *ui.Signal[bool], configured bool) {
 	t := a.theme
-	ui.Row().DragWindow().Style(s.NoShrink(true), s.Height(84), s.Padding(18, 34, 22, 34), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Row().Style(a.field(), s.Grow(1), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Gap(10), s.Padding(4, 8, 4, 4), s.TextColor(t.Muted.Color), s.MarginRight(5)).Children(func() {
-			a.typeFilter()
+	ui.Row().DragWindow().Style(s.NoShrink(true), s.Height(84), s.Padding(18, 34, 22, 34), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Show(func() bool { return a.catalog.Get().Collection != "" }, func() {
+			back := ui.ButtonBase().Label(a.t("library.collection.back")).Style(a.raised(), s.Height(38), s.MinWidth(38), s.MarginRight(6), s.Radius(19), s.Padding(0, 10), s.Gap(6)).OnClick(func() { a.collection("") })
+			back.Children(func() {
+				a.icon("back", 16)
+				ui.Show(func() bool { return a.collapsed.Get() || a.ctx.Size().Get().Width > 1062 }, func() { ui.Text(a.t("library.title")).Style(s.FontSize(13), s.FontWeight(s.Medium), s.MarginRight(4)) })
+			})
+		})
+		ui.Row().Style(a.field(), s.Grow(1), s.MaxWidth(460), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Gap(10), s.Padding(4, 8, 4, 4), s.TextColor(t.Muted.Color), s.MarginRight(5)).Children(func() {
+			a.typeFilter(showWeRead)
 			a.icon("search", 16)
-			field := ui.TextInputBase(a.query).Placeholder(a.t("library.searchPlaceholder"))
+			field := ui.TextInputBase(a.query).Placeholder(func() string {
+				if a.catalog.Get().Collection != "" {
+					return a.t("library.collection.searchPlaceholder")
+				}
+				return a.t("library.searchPlaceholder")
+			})
 			field.Label(a.t("library.searchLabel")).Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.TextColor(t.Ink.Color), s.CaretColor(t.Ink.Color), s.FontSize(14))
 			ui.Show(func() bool { return a.query.Get() != "" }, func() {
 				a.iconButton("close", a.t("library.clearSearch"), func() { a.sound("search.clear_dissolve"); a.query.Set(""); field.Focus() }).Style(s.Width(22))
@@ -131,6 +156,9 @@ func (a *App) libraryHeader() {
 		a.choice(a.t("library.statusFilter.label"), 104, []string{"all", "unread", "reading", "completed", "annotated"}, func() string { return a.catalog.Get().Status }, func(v string) string { return a.t("library.statusFilter." + v) }, func(v string) { a.changeCatalog(func(q *catalogQuery) { q.Status = v }) })
 		a.choice(a.t("library.sort.label"), 154, []string{"recent", "title", "progress", "annotations"}, func() string { return a.catalog.Get().Sort }, func(v string) string { return a.t("library.sort." + v) }, func(v string) { a.changeCatalog(func(q *catalogQuery) { q.Sort = v }) })
 		ui.Dynamic(func() {
+			if !hasItems.Get() {
+				return
+			}
 			selecting := a.selection.Get() != nil
 			label := a.t("library.bulk.select")
 			if selecting {
@@ -154,7 +182,18 @@ func (a *App) libraryHeader() {
 				}
 				a.menuItem(source, a.addTitle(source), func() { open.Set(false); a.Command("import-" + source) })
 			}
-			a.menuItem("collection", a.t("library.collection.create"), func() { open.Set(false); a.dialog.Set("create") })
+			if a.catalog.Peek().Collection != "" {
+				a.menuItem("collection", a.t("library.collection.addExisting"), func() { open.Set(false); a.dialog.Set("picker") })
+			} else {
+				a.menuItem("collection", a.t("library.collection.create"), func() { open.Set(false); a.dialog.Set("create") })
+			}
+			if showWeRead.Peek() {
+				label := a.t("library.sync")
+				if a.weReadSyncing.Peek() {
+					label = a.t("library.syncing")
+				}
+				a.menuItem("refresh", label, func() { open.Set(false); a.Command("sync-weread") }).Disabled(!configured || a.weReadSyncing.Peek())
+			}
 		}, ui.Placement{Align: s.End, Offset: 8})
 	})
 }
@@ -172,7 +211,7 @@ func (a *App) addTitle(source string) string {
 	return a.t("library.import." + map[string]string{"web": "article.title", "ebook": "epubEbook", "pdf": "pdfDocument", "text": "text.menuEntry"}[source])
 }
 
-func (a *App) typeFilter() {
+func (a *App) typeFilter(showWeRead *ui.Signal[bool]) {
 	t := a.theme
 	open := ui.NewSignal(false)
 	b := ui.Button("").Label(a.t("library.typeFilter.label")).Style(a.flat(), s.Height(30), s.MinWidth(56), s.Padding(0, 9), s.Radius(6), s.TextColor(t.Ink.Color), s.Background(t.Desk.Color), s.Gap(7)).OnClick(func() { open.Set(!open.Peek()) }).Children(func() {
@@ -196,7 +235,7 @@ func (a *App) typeFilter() {
 			ui.Button(a.t("library.typeFilter.reset")).Style(a.flat(), s.FontSize(12)).OnClick(func() { a.changeCatalog(func(q *catalogQuery) { q.Types = "" }) })
 		})
 		for _, source := range []string{"collection", "web", "ebook", "pdf", "text", "weread"} {
-			if !a.sourceEnabled(source) || source == "collection" && a.catalog.Peek().Collection != "" {
+			if !a.sourceEnabled(source) || source == "weread" && !showWeRead.Peek() || source == "collection" && a.catalog.Peek().Collection != "" {
 				continue
 			}
 			on := func() bool { return slices.Contains(strings.Fields(a.catalog.Get().Types), source) }
@@ -366,12 +405,7 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 func (a *App) cover(e store.LibraryCatalogEntity) {
 	t := a.theme
 	if e.Collection != nil {
-		ui.Row().Style(s.Width(128), s.Height(96), s.Align(s.End), s.Justify(s.Center), s.Gap(5), s.Background(t.ShelfTop.Color), s.Radius(6)).Children(func() {
-			for _, member := range e.CoverMembers {
-				ui.Box().Style(s.Width(23), s.Height(85), s.Background(t.Panel.Color), s.Padding(4), s.Radius(3)).Children(func() { ui.Text(member.Title()).Style(s.FontSize(10), s.MaxLines(5)) })
-			}
-			ui.Box().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(38), s.Radius(4)).Draw(gradient(t.ShelfTop.Color, t.ShelfBottom.Color, 4))
-		})
+		a.collectionCover(e.CoverMembers, false)
 		return
 	}
 	image := ""
@@ -402,5 +436,55 @@ func (a *App) cover(e store.LibraryCatalogEntity) {
 			}
 		}
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(5), s.Background(edge), s.Radius(5, 0, 0, 5))
+	})
+}
+
+func (a *App) smallCover(e store.LibraryCatalogEntity, width, height float32) {
+	t := a.theme
+	bg, fg := t.Panel.Color, t.Ink.Color
+	src, title := "", e.Title()
+	if e.Weread != nil {
+		bg, fg = t.Contrast.Color, t.OnContrast.Color
+		src = e.Weread.Cover
+		letters := []rune(title)
+		title = string(letters[:min(6, len(letters))])
+	} else if e.Article != nil {
+		src = e.Article.LeadImageURL
+	}
+	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(3), s.Background(bg), s.TextColor(fg), s.Shadow(s.BoxShadow{Y: 2, Blur: 5, Color: t.Shadow.Alpha(.16)})).Children(func() {
+		if img := reader.DataImage(src); img != nil {
+			ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
+		} else {
+			ui.Text(title).Style(s.Margin(max(3, width/10)), s.FontSize(max(6, width/8)), s.FontWeight(s.Semibold), s.MaxLines(4))
+		}
+	})
+}
+
+func (a *App) collectionCover(members []store.LibraryCatalogEntity, emptyView bool) {
+	t := a.theme
+	scale := float32(1)
+	if emptyView {
+		scale = 1.4
+	}
+	box := ui.Box().Style(s.Width(140*scale), s.Height(128*scale))
+	if emptyView {
+		box.Style(s.Margin(28, 0, 19.6))
+	}
+	box.Children(func() {
+		if emptyView {
+			for _, v := range []struct{ x, y, angle float32 }{{13, 6, -10}, {51, -14, 3}, {90, 9, 11}} {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(scale*v.x), s.Top(scale*v.y), s.Rotate(v.angle), s.Width(scale*37), s.Height(scale*51), s.Radius(4), s.Background(t.SurfaceTop.Alpha(.6))).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokeDashed(r, t.Muted.Alpha(.4), 4, 1.5) })
+			}
+		}
+		ui.Box().Style(s.Position(s.Absolute), s.Bottom(8*scale), s.Left(5*scale), s.Right(5*scale), s.Height(68*scale), s.Radius(3*scale), s.Background(t.Crate.Inner.Color), s.BorderColor(t.Crate.Edge.Color), s.BorderWidth(2*scale, 0, 0, 0))
+		n := min(len(members), 3)
+		for i := n - 1; i >= 0; i-- {
+			offset := float32(i) - float32(n-1)/2
+			ui.Box().Style(s.Position(s.Absolute), s.Bottom(14), s.Left(34+24*offset), s.Rotate(5*offset)).Children(func() { a.smallCover(members[i], 72, 100) })
+		}
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(52*scale), s.Radius(3*scale), s.Shadow(s.BoxShadow{Y: 10, Blur: 14, Spread: -10, Color: t.Shadow.Alpha(.24)})).Draw(gradient(t.Crate.Top.Color, t.Crate.Bottom.Color, 3*scale)).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(26*scale), s.Left(0), s.Right(0), s.Height(1), s.Background(t.Crate.Edge.Alpha(.6)))
+			ui.Box().Style(s.Position(s.Absolute), s.Top(9*scale), s.Left(55*scale), s.Width(30*scale), s.Height(8*scale), s.Radius(4*scale), s.Background(t.Crate.Inner.Color))
+		})
 	})
 }

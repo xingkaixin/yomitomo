@@ -51,6 +51,7 @@ func (c *color) UnmarshalJSON(b []byte) error {
 }
 
 type Theme struct {
+	Crate                                                                                                             struct{ Top, Bottom, Edge, Inner color }
 	CodeBackground, CodeForeground                                                                                    color
 	Chart                                                                                                             [3]color
 	HalftonePaper, HalftoneInk                                                                                        color

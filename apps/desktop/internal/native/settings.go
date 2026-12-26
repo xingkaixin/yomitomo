@@ -269,16 +269,26 @@ func (a *App) dataCommand(command string) {
 	case "backup-database", "full-backup":
 		a.runBackup(command)
 	case "sync-weread":
+		if a.weReadSyncing.Peek() {
+			return
+		}
+		a.weReadSyncing.Set(true)
 		ctx := a.ctx
 		go func() {
-			_, err := a.invoke("weread:sync")
+			out, err := a.invoke("weread:sync")
 			ctx.Post(func() {
+				a.weReadSyncing.Set(false)
 				if err != nil {
 					a.notice.Set(a.t("library.weReadSyncFailed"))
 					return
 				}
-				a.refresh()
-				a.notice.Set(a.t("library.weReadSyncSuccess"))
+				state, _ := out.(store.WeReadState)
+				bookmarks, reviews := 0, 0
+				for _, book := range state.Books {
+					bookmarks += book.BookmarkCount
+					reviews += book.ReviewCount
+				}
+				a.notice.Set(a.t("library.weReadSyncSuccess") + "\n" + a.t("library.weReadSyncSuccessDescription", "books", len(state.Books), "bookmarks", bookmarks, "reviews", reviews))
 				a.sound("sync.complete")
 			})
 		}()
