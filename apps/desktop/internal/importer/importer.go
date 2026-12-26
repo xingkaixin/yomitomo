@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
@@ -1235,21 +1234,6 @@ var tagStripRegexp = regexp.MustCompile(`<[^>]+>`)
 
 func stripTagsSimple(in string) string {
 	return strings.TrimSpace(tagStripRegexp.ReplaceAllString(in, " "))
-}
-
-func plainTextToHTML(body string) string {
-	paras := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n\n")
-	var sb strings.Builder
-	for _, p := range paras {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		sb.WriteString("<p>")
-		sb.WriteString(strings.ReplaceAll(html.EscapeString(p), "\n", "<br/>"))
-		sb.WriteString("</p>")
-	}
-	return sb.String()
 }
 
 func minInt(a, b int) int {

@@ -2,14 +2,13 @@ package importer
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -19,22 +18,22 @@ import (
 )
 
 type PreparedTextItem struct {
-	OK              bool              `json:"ok"`
-	Format          string            `json:"format,omitempty"`
-	FileName        string            `json:"fileName,omitempty"`
-	SuggestedTitle  string            `json:"suggestedTitle,omitempty"`
-	SuggestedAuthor string            `json:"suggestedAuthor,omitempty"`
-	Body            string            `json:"body,omitempty"`
-	FrontMatter     map[string]string `json:"frontMatter,omitempty"`
-	Reason          string            `json:"reason,omitempty"`
+	OK              bool        `json:"ok"`
+	Format          string      `json:"format,omitempty"`
+	FileName        string      `json:"fileName,omitempty"`
+	SuggestedTitle  string      `json:"suggestedTitle,omitempty"`
+	SuggestedAuthor string      `json:"suggestedAuthor,omitempty"`
+	Body            string      `json:"body,omitempty"`
+	FrontMatter     FrontMatter `json:"frontMatter,omitempty"`
+	Reason          string      `json:"reason,omitempty"`
 }
 
 func PrepareTextPaste(content, format string) PreparedTextItem {
 	if format != "markdown" {
 		format = "plain"
 	}
-	text := strings.TrimSpace(strings.ReplaceAll(content, "\r\n", "\n"))
-	if text == "" {
+	text := content
+	if strings.TrimSpace(text) == "" {
 		return PreparedTextItem{OK: false, Reason: "empty"}
 	}
 	return buildPreparedText("", format, text)
@@ -48,8 +47,8 @@ func PrepareTextItem(fileName string, raw []byte) PreparedTextItem {
 	if reason != "" {
 		return PreparedTextItem{OK: false, FileName: fileName, Reason: reason}
 	}
-	text := strings.TrimSpace(strings.ReplaceAll(decoded, "\r\n", "\n"))
-	if text == "" {
+	text := decoded
+	if strings.TrimSpace(text) == "" {
 		return PreparedTextItem{OK: false, FileName: fileName, Reason: "empty"}
 	}
 	format := "plain"
@@ -100,7 +99,7 @@ func decodeTextBytes(raw []byte) (string, string) {
 }
 
 func buildPreparedText(fileName, format, text string) PreparedTextItem {
-	var fm map[string]string
+	var fm FrontMatter
 	body := text
 	if format == "markdown" {
 		fm, body = parseYAMLFrontMatter(text)
@@ -113,13 +112,13 @@ func buildPreparedText(fileName, format, text string) PreparedTextItem {
 	author := ""
 	if len(fm) > 0 {
 		for _, k := range []string{"title", "Title"} {
-			if v := strings.TrimSpace(fm[k]); v != "" {
+			if v := fm.get(k); v != "" {
 				title = v
 				break
 			}
 		}
 		for _, k := range []string{"author", "Author", "authors", "by"} {
-			if v := strings.TrimSpace(fm[k]); v != "" {
+			if v := fm.get(k); v != "" {
 				author = v
 				break
 			}
@@ -128,12 +127,9 @@ func buildPreparedText(fileName, format, text string) PreparedTextItem {
 	if title == "" && format == "markdown" {
 		for _, line := range strings.Split(body, "\n") {
 			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "#") {
-				h := strings.TrimSpace(strings.TrimLeft(trimmed, "#"))
-				if h != "" {
-					title = h
-					break
-				}
+			if h := mdHeading.FindStringSubmatch(trimmed); len(h) != 0 {
+				title = strings.TrimSpace(strings.TrimRight(h[2], "#"))
+				break
 			}
 		}
 	}
@@ -143,10 +139,6 @@ func buildPreparedText(fileName, format, text string) PreparedTextItem {
 	if title == "" {
 		for _, line := range strings.Split(body, "\n") {
 			if t := strings.TrimSpace(line); t != "" {
-				r := []rune(t)
-				if len(r) > 80 {
-					t = string(r[:80])
-				}
 				title = t
 				break
 			}
@@ -161,66 +153,118 @@ func buildPreparedText(fileName, format, text string) PreparedTextItem {
 		FileName:        fileName,
 		SuggestedTitle:  title,
 		SuggestedAuthor: author,
-		Body:            strings.TrimSpace(body),
+		Body:            body,
 		FrontMatter:     fm,
 	}
 }
 
-func parseYAMLFrontMatter(text string) (map[string]string, string) {
-	if !strings.HasPrefix(text, "---\n") {
-		return nil, text
-	}
-	rest := text[4:]
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
-		return nil, text
-	}
-	block := rest[:end]
-	after := rest[end+4:]
-	after = strings.TrimLeft(after, "\r\n")
-	fm := map[string]string{}
-	for _, line := range strings.Split(block, "\n") {
-		idx := strings.IndexByte(line, ':')
-		if idx <= 0 {
-			continue
-		}
-		k := strings.TrimSpace(line[:idx])
-		v := strings.TrimSpace(line[idx+1:])
-		if len(v) >= 2 && ((v[0] == '"' && v[len(v)-1] == '"') || (v[0] == '\'' && v[len(v)-1] == '\'')) {
-			v = v[1 : len(v)-1]
-		}
-		if k != "" && v != "" {
-			fm[k] = v
+var frontPattern = regexp.MustCompile(`(?s)^\x{FEFF}?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)`)
+
+// Import passes an object through IPC. Retain its field order because the
+// visible fields count toward the offsets of every quote below them.
+type FrontMatter []Field
+type Field struct{ Key, Value string }
+
+func (f FrontMatter) get(key string) string {
+	for _, entry := range f {
+		if entry.Key == key {
+			return strings.TrimSpace(entry.Value)
 		}
 	}
-	if len(fm) == 0 {
-		return nil, text
-	}
-	return fm, after
+	return ""
 }
 
-func BuildTextArticle(title, author, format, body string, frontMatter map[string]string) store.ArticleRecord {
+func (f FrontMatter) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, entry := range f {
+		if i != 0 {
+			b.WriteByte(',')
+		}
+		key, _ := json.Marshal(entry.Key)
+		value, _ := json.Marshal(entry.Value)
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(value)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+func (f *FrontMatter) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		*f = nil
+		return nil
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return fmt.Errorf("invalid front matter")
+	}
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		var value string
+		if err := d.Decode(&value); err != nil {
+			return err
+		}
+		*f = append(*f, Field{key.(string), value})
+	}
+	return nil
+}
+
+func parseYAMLFrontMatter(text string) (FrontMatter, string) {
+	match := frontPattern.FindStringSubmatch(text)
+	if match == nil {
+		return nil, text
+	}
+	var fields FrontMatter
+	positions := map[string]int{}
+	for _, line := range strings.Split(match[1], "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if !ok || key == "" {
+			continue
+		}
+		if len(value) >= 2 && (value[0] == '"' || value[0] == 39) && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		if i, exists := positions[key]; exists {
+			fields[i].Value = value
+			continue
+		}
+		positions[key] = len(fields)
+		fields = append(fields, Field{key, value})
+	}
+	return fields, text[len(match[0]):]
+}
+
+func BuildTextArticle(title, author, format, body string, frontMatter FrontMatter) store.ArticleRecord {
 	now := store.NowISO()
 	if format != "markdown" {
 		format = "plain"
 	}
-	prefix := body
-	if r := []rune(prefix); len(r) > 12000 {
-		prefix = string(r[:12000])
-	}
-	sum := sha256.Sum256([]byte("text:" + format + ":" + prefix))
-	hash := hex.EncodeToString(sum[:])
+	prefix := utf16.Encode([]rune(body[:min(len(body), 12000*utf8.UTFMax)]))
+	hash := hashUnits(append(utf16.Encode([]rune("text:"+format+":")), prefix[:min(12000, len(prefix))]...))
 	id := store.RandomID("text")
-
-	var contentHTML string
-	if format == "markdown" {
-		contentHTML = renderMarkdownToHTML(body, frontMatter)
-	} else {
-		contentHTML = plainTextToHTML(body)
+	var sb strings.Builder
+	for _, entry := range frontMatter {
+		if entry.Key == "" || entry.Value == "" {
+			continue
+		}
+		if sb.Len() == 0 {
+			sb.WriteString(`<dl class="text-frontmatter">`)
+		}
+		fmt.Fprintf(&sb, "<dt>%s</dt><dd>%s</dd>", escapeBody(entry.Key), escapeBody(entry.Value))
 	}
-	excerpt := strings.TrimSpace(body)
-	if r := []rune(excerpt); len(r) > 180 {
-		excerpt = string(r[:180]) + "…"
+	if sb.Len() > 0 {
+		sb.WriteString("</dl>")
+	}
+	if format == "markdown" {
+		sb.WriteString(renderMarkdownToHTML(body))
+	} else {
+		sb.WriteString(plainTextToHTML(body))
 	}
 	metaJSON, _ := json.Marshal(map[string]string{"format": format})
 	return store.ArticleRecord{
@@ -230,8 +274,7 @@ func BuildTextArticle(title, author, format, body string, frontMatter map[string
 		SourceType:   "text",
 		Title:        strings.TrimSpace(title),
 		Byline:       strings.TrimSpace(author),
-		Excerpt:      excerpt,
-		ContentHTML:  contentHTML,
+		ContentHTML:  sb.String(),
 		ContentHash:  hash,
 		Text:         metaJSON,
 		Annotations:  []store.AnnotationRecord{},
@@ -241,132 +284,124 @@ func BuildTextArticle(title, author, format, body string, frontMatter map[string
 }
 
 var (
-	mdInlineCodeRe = regexp.MustCompile("`([^`]+)`")
-	mdBoldRe       = regexp.MustCompile(`\*\*([^*]+)\*\*`)
-	mdItalicRe     = regexp.MustCompile(`\*([^*]+)\*`)
-	mdLinkRe       = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
-	mdOLRe         = regexp.MustCompile(`^\d+\.\s+(.+)$`)
+	escapeBody  = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\u00a0", "&nbsp;").Replace
+	emptyLine   = regexp.MustCompile(`\n[ \t]*\n`)
+	mdHeading   = regexp.MustCompile(`^(#{1,6})[ \t]+(.+)$`)
+	mdQuote     = regexp.MustCompile(`^\s*>\s?`)
+	mdBullet    = regexp.MustCompile(`^\s*[-*+]\s+`)
+	mdNumber    = regexp.MustCompile(`^\s*\d+\.\s+`)
+	mdToken     = regexp.MustCompile("`([^`]+)`|" + `\[([^\]]+)\]\(([^)\s]+)\)`)
+	mdBold      = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	mdEm        = regexp.MustCompile(`(^|[^*])\*([^*]+)\*`)
+	mdUnderBold = regexp.MustCompile(`__([^_]+)__`)
+	mdUnderEm   = regexp.MustCompile(`(^|[^_])_([^_]+)_`)
 )
 
-func renderMarkdownToHTML(md string, frontMatter map[string]string) string {
+func plainTextToHTML(body string) string {
 	var sb strings.Builder
-	if len(frontMatter) > 0 {
-		sb.WriteString(`<dl class="text-frontmatter">`)
-		for k, v := range frontMatter {
-			fmt.Fprintf(&sb, "<dt>%s</dt><dd>%s</dd>", html.EscapeString(k), html.EscapeString(v))
+	for _, p := range emptyLine.Split(strings.ReplaceAll(body, "\r\n", "\n"), -1) {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			sb.WriteString("<p>")
+			sb.WriteString(strings.ReplaceAll(escapeBody(p), "\n", "<br>"))
+			sb.WriteString("</p>")
 		}
-		sb.WriteString("</dl>")
-	}
-	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
-	inCode := false
-	var codeBuf []string
-	var paraBuf []string
-	listTag := ""
-
-	flushPara := func() {
-		if len(paraBuf) == 0 {
-			return
-		}
-		sb.WriteString("<p>")
-		for i, l := range paraBuf {
-			if i > 0 {
-				sb.WriteString("<br/>")
-			}
-			sb.WriteString(renderInlineMD(l))
-		}
-		sb.WriteString("</p>")
-		paraBuf = nil
-	}
-	flushList := func() {
-		if listTag != "" {
-			sb.WriteString("</" + listTag + ">")
-			listTag = ""
-		}
-	}
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") {
-			flushPara()
-			flushList()
-			if inCode {
-				fmt.Fprintf(&sb, "<pre><code>%s</code></pre>", html.EscapeString(strings.Join(codeBuf, "\n")))
-				codeBuf = nil
-				inCode = false
-			} else {
-				inCode = true
-			}
-			continue
-		}
-		if inCode {
-			codeBuf = append(codeBuf, line)
-			continue
-		}
-		if trimmed == "" {
-			flushPara()
-			flushList()
-			continue
-		}
-		if trimmed == "---" || trimmed == "***" {
-			flushPara()
-			flushList()
-			sb.WriteString("<hr/>")
-			continue
-		}
-		if strings.HasPrefix(trimmed, "#") {
-			lvl := 0
-			for lvl < len(trimmed) && lvl < 6 && trimmed[lvl] == '#' {
-				lvl++
-			}
-			if lvl < len(trimmed) && trimmed[lvl] == ' ' {
-				flushPara()
-				flushList()
-				fmt.Fprintf(&sb, "<h%d>%s</h%d>", lvl, renderInlineMD(strings.TrimSpace(trimmed[lvl+1:])), lvl)
-				continue
-			}
-		}
-		if strings.HasPrefix(trimmed, "> ") {
-			flushPara()
-			flushList()
-			fmt.Fprintf(&sb, "<blockquote><p>%s</p></blockquote>", renderInlineMD(strings.TrimSpace(trimmed[2:])))
-			continue
-		}
-		if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") {
-			flushPara()
-			if listTag != "ul" {
-				flushList()
-				sb.WriteString("<ul>")
-				listTag = "ul"
-			}
-			fmt.Fprintf(&sb, "<li>%s</li>", renderInlineMD(strings.TrimSpace(trimmed[2:])))
-			continue
-		}
-		if m := mdOLRe.FindStringSubmatch(trimmed); len(m) == 2 {
-			flushPara()
-			if listTag != "ol" {
-				flushList()
-				sb.WriteString("<ol>")
-				listTag = "ol"
-			}
-			fmt.Fprintf(&sb, "<li>%s</li>", renderInlineMD(m[1]))
-			continue
-		}
-		flushList()
-		paraBuf = append(paraBuf, line)
-	}
-	flushPara()
-	flushList()
-	if inCode && len(codeBuf) > 0 {
-		fmt.Fprintf(&sb, "<pre><code>%s</code></pre>", html.EscapeString(strings.Join(codeBuf, "\n")))
 	}
 	return sb.String()
 }
 
-func renderInlineMD(s string) string {
-	esc := html.EscapeString(s)
-	esc = mdInlineCodeRe.ReplaceAllString(esc, "<code>$1</code>")
-	esc = mdLinkRe.ReplaceAllString(esc, `<a href="$2">$1</a>`)
-	esc = mdBoldRe.ReplaceAllString(esc, "<strong>$1</strong>")
-	esc = mdItalicRe.ReplaceAllString(esc, "<em>$1</em>")
-	return esc
+func renderMarkdownToHTML(md string) string {
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(md), "\n")
+	var sb strings.Builder
+	open := ""
+	group := func(tag string) {
+		if open == tag {
+			return
+		}
+		if open != "" {
+			sb.WriteString("</" + open + ">")
+		}
+		if tag != "" {
+			sb.WriteString("<" + tag + ">")
+		}
+		open = tag
+	}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if strings.TrimSpace(line) == "" {
+			group("")
+			continue
+		}
+		if strings.HasPrefix(line, "```") {
+			group("")
+			start := i + 1
+			for i++; i < len(lines) && !strings.HasPrefix(lines[i], "```"); i++ {
+			}
+			sb.WriteString("<pre><code>" + escapeBody(strings.Join(lines[start:i], "\n")) + "</code></pre>")
+			continue
+		}
+		if h := mdHeading.FindStringSubmatch(line); h != nil {
+			group("")
+			fmt.Fprintf(&sb, "<h%d>%s</h%d>", len(h[1]), renderInlineMD(strings.TrimSpace(h[2])), len(h[1]))
+			continue
+		}
+		tag := "p"
+		if marker := mdBullet.FindStringIndex(line); marker != nil {
+			tag, line = "ul", line[marker[1]:]
+		} else if marker := mdNumber.FindStringIndex(line); marker != nil {
+			tag, line = "ol", line[marker[1]:]
+		} else if marker := mdQuote.FindStringIndex(line); marker != nil {
+			tag, line = "blockquote", line[marker[1]:]
+		}
+		if tag == "ul" || tag == "ol" {
+			group(tag)
+			sb.WriteString("<li>" + renderInlineMD(line) + "</li>")
+		} else {
+			if tag == open {
+				sb.WriteString("<br>")
+			}
+			group(tag)
+			sb.WriteString(renderInlineMD(line))
+		}
+	}
+	group("")
+	return sb.String()
+}
+
+func renderInlineMD(line string) string {
+	// Keep code and link labels literal while parsing emphasis around them.
+	var tokens []string
+	text := mdToken.ReplaceAllStringFunc(strings.ReplaceAll(line, "\x00", ""), func(raw string) string {
+		m := mdToken.FindStringSubmatch(raw)
+		token := "<code>" + escapeBody(m[1]) + "</code>"
+		if m[3] != "" {
+			label := escapeBody(m[2])
+			token = label
+			href := strings.ToLower(m[3])
+			switch {
+			case strings.HasPrefix(href, "https://"), strings.HasPrefix(href, "http://"):
+				token = `<a href="` + html.EscapeString(m[3]) + `" rel="noreferrer">` + label + "</a>"
+			case strings.HasPrefix(href, "mailto:"):
+				token = `<a rel="noreferrer">` + label + "</a>"
+			}
+		}
+		tokens = append(tokens, token)
+		return "\x00"
+	})
+	text = escapeBody(text)
+	text = mdBold.ReplaceAllString(text, "<strong>$1</strong>")
+	text = mdUnderBold.ReplaceAllString(text, "<strong>$1</strong>")
+	text = mdEm.ReplaceAllString(text, "$1<em>$2</em>")
+	text = mdUnderEm.ReplaceAllString(text, "$1<em>$2</em>")
+	if len(tokens) == 0 {
+		return text
+	}
+	var sb strings.Builder
+	for i, part := range strings.Split(text, "\x00") {
+		if i > 0 {
+			sb.WriteString(tokens[i-1])
+		}
+		sb.WriteString(part)
+	}
+	return sb.String()
 }

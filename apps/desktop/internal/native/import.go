@@ -47,6 +47,7 @@ func (a *App) dropFiles(paths []string) {
 	}
 	if len(text) > 0 {
 		a.files = text
+		a.textSource = ""
 		a.dialog.Set("import-text")
 	} else if len(books) == 0 {
 		a.notice.Set(a.t("library.import.dropUnsupported"))
@@ -210,7 +211,11 @@ func (a *App) webImport(w func(string) string) {
 		ui.Text(failed.Get).Style(s.TextColor(a.theme.Danger.Color))
 		ui.Row().Style(s.Gap(10)).Children(func() {
 			ui.Button(w("openInBrowser")).Style(a.raised()).OnClick(func() { run(true) })
-			ui.Button(w("pasteText")).Style(a.flat()).OnClick(func() { a.Command("import-text") })
+			ui.Button(w("pasteText")).Style(a.flat()).OnClick(func() {
+				a.files = nil
+				a.textSource = strings.TrimSpace(input.Peek())
+				a.dialog.Set("import-text")
+			})
 		})
 	})
 }
@@ -240,7 +245,12 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 				tooLarge()
 				return
 			}
-			items = append(items, importer.PrepareTextPaste(content.Peek(), format))
+			item := importer.PrepareTextPaste(content.Peek(), format)
+			if a.textSource != "" && !slices.ContainsFunc(item.FrontMatter, func(f importer.Field) bool { return f.Key == "source" }) {
+				url := []rune(a.textSource)
+				item.FrontMatter = append(importer.FrontMatter{{Key: "source", Value: string(url[:min(2000, len(url))])}}, item.FrontMatter...)
+			}
+			items = append(items, item)
 		} else {
 			if len(files.Peek()) > 50 {
 				tooLarge()
@@ -350,6 +360,13 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 					})
 				})
 				return
+			}
+			if a.textSource != "" {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.FontSize(12), s.TextColor(t.Muted.Color)).Children(func() {
+					a.icon("web", 15)
+					ui.Text(w("sourceUrlLabel"))
+					ui.Text(a.textSource).Tooltip(a.textSource).Style(s.Grow(1), s.MaxLines(1))
+				})
 			}
 			field := ui.TextAreaBase(content).Placeholder(w("pastePlaceholder")).Lines(8, 10)
 			field.Label(w("pasteLabel")).Style(a.field(), s.Height(200), s.LineHeight(1.55))

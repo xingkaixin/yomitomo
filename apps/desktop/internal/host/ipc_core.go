@@ -793,11 +793,11 @@ func (h *Host) handleTextImportPrepare(args []json.RawMessage) (any, error) {
 func (h *Host) handleTextImportCommit(ctx context.Context, args []json.RawMessage) (any, error) {
 	input, err := decodeArg[struct {
 		Items []struct {
-			Title       string            `json:"title"`
-			Author      string            `json:"author"`
-			Format      string            `json:"format"`
-			Body        string            `json:"body"`
-			FrontMatter map[string]string `json:"frontMatter"`
+			Title       string               `json:"title"`
+			Author      string               `json:"author"`
+			Format      string               `json:"format"`
+			Body        string               `json:"body"`
+			FrontMatter importer.FrontMatter `json:"frontMatter"`
 		} `json:"items"`
 	}](args, 0)
 	if err != nil {

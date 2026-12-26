@@ -34,6 +34,7 @@ type App struct {
 	provider                       store.LlmProvider
 	agent                          reader.Persona
 	files                          []string
+	textSource                     string
 	targets                        []store.ContentRef
 	opts                           Options
 	data                           *ui.Signal[*store.DesktopStore]
@@ -160,6 +161,7 @@ func (a *App) Command(command string) {
 		a.route.Set("settings")
 	case "import-web", "import-pdf", "import-ebook", "import-text":
 		a.files = nil
+		a.textSource = ""
 		a.dialog.Set(command)
 	case "backup-database", "restore-database", "sync-weread", "check-updates":
 		a.dataCommand(command)
