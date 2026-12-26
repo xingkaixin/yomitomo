@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -275,12 +276,6 @@ func TestReleaseNotesAndReadingMemoryIPC(t *testing.T) {
 		t.Fatalf("expected non-empty release note for %s, got %#v", AppVersion, env.Value)
 	}
 
-	// Reading Memory model status reports supported (not_installed) rather than unsupported.
-	env = ipc.Invoke(ctx, "reading-memory:model:status", nil)
-	if !env.OK {
-		t.Fatalf("reading-memory:model:status failed: %+v", env.Error)
-	}
-	raw, _ := json.Marshal(env.Value)
 	var status struct {
 		Model struct {
 			Status            string `json:"status"`
@@ -293,7 +288,23 @@ func TestReleaseNotesAndReadingMemoryIPC(t *testing.T) {
 			State string `json:"state"`
 		} `json:"semantic"`
 	}
-	_ = json.Unmarshal(raw, &status)
+	// Startup verifies local model files asynchronously.
+	deadline := time.Now().Add(2 * time.Second)
+	var raw []byte
+	for {
+		env = ipc.Invoke(ctx, "reading-memory:model:status", nil)
+		if !env.OK {
+			t.Fatalf("reading-memory:model:status failed: %+v", env.Error)
+		}
+		raw, _ = json.Marshal(env.Value)
+		if err := json.Unmarshal(raw, &status); err != nil {
+			t.Fatal(err)
+		}
+		if status.Model.Status != "checking" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
 	if status.Model.Status != "not-installed" || status.Semantic.State != "not_installed" || status.Projection.State != "available" {
 		t.Fatalf("unexpected reading-memory model status: %s", string(raw))
 	}

@@ -140,19 +140,26 @@ func (a *App) localMemorySettings() {
 			return
 		}
 		semantic, _ := state["semantic"].(map[string]any)
-		sem, _ := semantic["state"].(string)
-		if m.Status == "downloading" || sem == "building" || sem == "rebuilding" {
+		projection, _ := state["projection"].(map[string]any)
+		coverage, _ := semantic["coverage"].(map[string]any)
+		indexed, _ := coverage["indexedEntryCount"].(int64)
+		if m.Status == "checking" || m.Status == "downloading" || semantic["state"] == "building" || semantic["state"] == "rebuilding" || projection["state"] == "building" || projection["state"] == "stale" {
 			ui.OnCleanup(ctx.After(time.Second, func() { run("model:status") }))
 		}
 		a.group("", func() {
 			a.settingRow("", w("model"), m.Directory, func() {
 				ui.Text(w("lifecycle."+m.Status)).Style(s.FontSize(12), s.TextColor(t.Muted.Color))
-				switch m.Status {
-				case "available":
-					ui.Button(w("remove")).Style(a.raised()).OnClick(func() { a.dialog.Set("remove-model") })
-				case "downloading":
+				if m.Status == "checking" {
+					return
+				}
+				if m.Status == "downloading" {
 					ui.Button(w("cancelDownload")).Style(a.raised()).OnClick(func() { run("model:cancel") })
-				default:
+					return
+				}
+				if m.Status == "available" || m.DownloadedBytes > 0 || indexed > 0 {
+					ui.Button(w("remove")).Style(a.raised()).OnClick(func() { a.dialog.Set("remove-model") })
+				}
+				if m.Status != "available" {
 					ui.Button(w("download")).Style(a.primary(), s.Radius(20)).OnClick(func() { run("model:download", source.Peek()) })
 				}
 			})
