@@ -146,6 +146,23 @@ async function fetchBinaryMedia(kind: 'ebook' | 'pdf', id: string): Promise<Arra
   return response.arrayBuffer();
 }
 
+async function migrateElectronReaderStorage(runtime: MyGoRuntime) {
+  const marker = 'yomitomo.desktop.electronReaderStorageMigrated';
+  try {
+    if (localStorage.getItem(marker)) return;
+    const entries = await runtime.call('DesktopIPC.ElectronReaderStorage');
+    if (!entries || typeof entries !== 'object') return;
+    for (const [key, value] of Object.entries(entries)) {
+      if (typeof value === 'string' && localStorage.getItem(key) === null) {
+        localStorage.setItem(key, value);
+      }
+    }
+    localStorage.setItem(marker, '1');
+  } catch {
+    // Retry on the next startup if the Electron profile is still in use.
+  }
+}
+
 function installMyGoDesktopBridge() {
   if ((globalThis as { yomitomoDesktop?: unknown }).yomitomoDesktop) return;
   const runtime = window.mygo;
@@ -179,7 +196,12 @@ function installMyGoDesktopBridge() {
     const raw = await runtime!.call('DesktopIPC.Invoke', channel, encodedArgs);
     const envelope = raw as DesktopIpcInvokeEnvelope<unknown>;
     if (envelope && typeof envelope === 'object' && 'ok' in envelope) {
-      if (envelope.ok) return decodeResultFromGo(channel, envelope.value);
+      if (envelope.ok) {
+        if (channel === 'store:get' || channel === 'appLock:unlock') {
+          await migrateElectronReaderStorage(runtime!);
+        }
+        return decodeResultFromGo(channel, envelope.value);
+      }
       throw desktopIpcErrorFromSerialized(envelope.error);
     }
     return decodeResultFromGo(channel, raw);
