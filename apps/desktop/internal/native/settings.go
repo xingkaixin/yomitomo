@@ -35,7 +35,15 @@ func (a *App) settings(data *store.DesktopStore) {
 				a.settingsScroll[section] = ui.NewScrollState()
 			}
 			ui.ScrollView().TrackScroll(a.settingsScroll[section]).Style(s.Grow(1), s.MinWidth(0), s.Padding(24, 30, 48, 30), s.Align(s.Center)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(616), s.Gap(8), s.NoShrink(true)).Children(func() {
+				maxWidth := float32(616)
+				if section == "dataSources" {
+					maxWidth = 476
+				}
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.Gap(8), s.NoShrink(true)).Children(func() {
+					if section == "dataSources" {
+						a.weReadSettings()
+						return
+					}
 					a.title(a.t("settings.sections." + key))
 					description := a.t("settings." + section + ".description")
 					if section == "about" {
@@ -49,8 +57,6 @@ func (a *App) settings(data *store.DesktopStore) {
 						a.general(data.Settings)
 					case "models":
 						a.models(data)
-					case "dataSources":
-						a.sources(data.Settings)
 					case "shortcuts":
 						a.shortcuts(data.Settings)
 					case "data":
@@ -190,23 +196,6 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 		})
 	})
 	a.lockSettings(cfg)
-}
-
-func (a *App) sources(cfg store.ResolvedAppSettings) {
-	a.group(a.t("settings.sections.dataSources"), func() {
-		for i, p := range cfg.LibraryContentSources {
-			icon := p.ID
-			if icon == "weread" {
-				icon = "reading"
-			}
-			a.toggle(icon, a.t("library.sources."+p.ID), a.t("library.sourceDescriptions."+p.ID), p.Enabled, func(on bool) bool {
-				next := slices.Clone(cfg.LibraryContentSources)
-				next[i].Enabled = on
-				return a.setting("libraryContentSources", next)
-			})
-		}
-		a.menuItem("settings", a.t("library.weReadSetupTitle"), func() { a.web("settings", "dataSources") })
-	})
 }
 
 func (a *App) shortcuts(cfg store.ResolvedAppSettings) {
