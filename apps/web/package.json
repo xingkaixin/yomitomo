@@ -17,9 +17,9 @@
     "deploy:cf": "pnpm build && cf deploy ./dist"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.3",
+    "@astrojs/starlight": "^0.43.4",
     "@yomitomo/shared": "workspace:*",
-    "astro": "^7.5.2"
+    "astro": "^7.5.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

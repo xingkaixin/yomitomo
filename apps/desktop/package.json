@@ -64,13 +64,13 @@
     "@hugeicons/react": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@tanstack/react-hotkeys": "catalog:",
-    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query": "^5.108.10",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jsdom": "catalog:",
     "@types/node": "^26.6.12",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@yomitomo/ai": "workspace:*",
     "@yomitomo/core": "workspace:*",
     "@yomitomo/reader-ui": "workspace:*",
@@ -87,7 +87,7 @@
     "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
     "framer-motion": "^15.0.3",
-    "i18next": "^27.2.15",
+    "i18next": "^27.2.17",
     "input-otp": "^1.5.0",
     "jszip": "^3.10.2",
     "playwright-core": "^1.66.1",
@@ -95,7 +95,7 @@
     "react": "catalog:",
     "react-day-picker": "^10.0.3",
     "react-dom": "catalog:",
-    "react-i18next": "^18.0.3",
+    "react-i18next": "^18.0.5",
     "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "catalog:",
@@ -104,6 +104,6 @@
     "vite": "catalog:",
     "vitest": "catalog:",
     "zod": "4.6.7",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   }
 }
