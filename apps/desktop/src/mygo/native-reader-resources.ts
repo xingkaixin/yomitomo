@@ -1,4 +1,5 @@
 import {
+  AlertCircleIcon,
   ComputerIcon,
   BlocksIcon,
   Key02Icon,
@@ -98,19 +99,13 @@ import {
   bookCoverColors,
   darkTheme,
   lightTheme,
+  themeToCssVariables,
   type AppTheme,
 } from '../renderer/src/theme/app-theme';
 
-function readerTheme({
-  reader,
-  effect,
-  font,
-  surface,
-  interactive,
-  dataColor,
-  palette,
-  action,
-}: AppTheme) {
+function readerTheme(theme: AppTheme) {
+  const { reader, effect, font, surface, interactive, dataColor, palette, action } = theme;
+  const variables = themeToCssVariables(theme);
   return {
     desk: effect.shellBackground,
     background: `hsl(${palette.background})`,
@@ -141,6 +136,10 @@ function readerTheme({
     onContrast: surface.ink.foreground,
     scrim: effect.overlayScrim,
     danger: reader.danger,
+    dangerSurface: variables['--app-danger-surface'],
+    dangerLine: variables['--app-danger-line'],
+    brandSurface: variables['--app-brand-surface'],
+    warning: interactive.warningForeground,
     paper: reader.paper,
     codeBackground: reader.codeBackground,
     codeForeground: reader.codeForeground,
@@ -261,6 +260,7 @@ export const nativeReaderResources = {
   },
   colors: readerLineColorOptions,
   symbols: {
+    warning: renderIcon(AlertCircleIcon),
     system: renderIcon(ComputerIcon),
     light: renderIcon(Sun03Icon),
     dark: renderIcon(Moon02Icon),

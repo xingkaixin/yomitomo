@@ -78,6 +78,7 @@ type Theme struct {
 	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                  color
 	Paper, Accent, AccentStrong, Selected, SelectedBorder                                    color
 	Progress, Shadow                                                                         color
+	DangerSurface, DangerLine, BrandSurface, Warning                                         color
 }
 
 type paperColor struct {

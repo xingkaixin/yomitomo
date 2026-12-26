@@ -950,7 +950,7 @@ func (h *Host) handleArticleImportURL(ctx context.Context, args []json.RawMessag
 	}
 	patch := map[string]any{"type": "article-upsert", "article": summary}
 	h.broadcastExceptCaller(ctx, evArticlePatched, patch)
-	return map[string]any{"article": rec, "patch": patch, "status": "imported"}, nil
+	return map[string]any{"article": &rec, "patch": patch, "status": "imported"}, nil
 }
 
 func (h *Host) handleEbookImport(ctx context.Context, args []json.RawMessage) (any, error) {

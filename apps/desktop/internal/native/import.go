@@ -1,8 +1,6 @@
 package native
 
 import (
-	"context"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,7 +11,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
 var formats = map[string][]string{
@@ -67,7 +64,8 @@ func (a *App) importForm(kind string, panel ui.Element) {
 	panel.Style(s.Width(560), s.Gap(12))
 	w := func(key string) string { return a.t("library.import." + kind + "." + key) }
 	if kind == "web" {
-		w = func(key string) string { return a.t("library.import.article." + key) }
+		a.webImport(panel)
+		return
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 		ui.Text(w("title")).Style(s.Font(t.Serif), s.FontSize(21), s.FontWeight(s.Semibold))
@@ -75,8 +73,6 @@ func (a *App) importForm(kind string, panel ui.Element) {
 		a.iconButton("close", w("close"), a.close)
 	})
 	switch kind {
-	case "web":
-		a.webImport(w)
 	case "text":
 		a.textImport(w, panel)
 	default:
@@ -149,85 +145,6 @@ func (a *App) importBooks(paths []string) {
 			a.importSound(added)
 		})
 	}()
-}
-
-func (a *App) webImport(w func(string) string) {
-	ctx := ui.Current()
-	input, failed := ui.NewSignal(""), ui.NewSignal("")
-	busy := ui.NewSignal(false)
-	var cancel context.CancelFunc
-	ui.OnCleanup(func() {
-		if cancel != nil {
-			cancel()
-		}
-	})
-	run := func(interactive bool) {
-		if busy.Peek() {
-			return
-		}
-		address := strings.TrimSpace(input.Peek())
-		u, err := url.Parse(address)
-		if err != nil || u.Hostname() == "" || u.Scheme != "https" && u.Scheme != "http" {
-			failed.Set(w("invalidUrl"))
-			return
-		}
-		busy.Set(true)
-		failed.Set("")
-		job, stop := context.WithCancel(context.Background())
-		cancel = stop
-		go func() {
-			result, err := a.opts.Invoke(job, "article:import-url", map[string]any{"url": address, "requestId": store.RandomID("import"), "interactive": interactive})
-			ctx.Post(func() {
-				if job.Err() != nil {
-					return
-				}
-				stop()
-				busy.Set(false)
-				if err != nil {
-					failed.Set(w("requestFailed"))
-					return
-				}
-				out, _ := result.(map[string]any)
-				if out["status"] == "canceled" {
-					return
-				}
-				a.close()
-				a.refresh()
-				if out["status"] == "duplicate" {
-					a.notice.Set(w("duplicate"))
-				} else {
-					a.notice.Set(w("imported"))
-					a.importSound(1)
-				}
-			})
-		}()
-	}
-	submit := func() { run(false) }
-	a.hint(w("idleHeader"))
-	ui.Column().Style(s.Padding(20, 26), s.Background(a.theme.Well.Color), s.Radius(12), s.Gap(12)).Children(func() {
-		ui.Text(w("urlLabel")).Style(s.FontSize(13))
-		field := a.input(input, w("urlLabel"), w("placeholder"), submit)
-		field.Focus()
-		ui.Dynamic(func() {
-			if busy.Get() {
-				ui.Button(w("cancel")).Style(a.flat(), s.AlignSelf(s.Center)).OnClick(func() { cancel(); busy.Set(false) })
-			} else {
-				ui.Button(w("parse")).Style(a.primary(), s.Radius(20), s.AlignSelf(s.Center)).OnClick(submit)
-			}
-		})
-	})
-	a.hint(w("idleFooter"))
-	ui.Show(func() bool { return failed.Get() != "" }, func() {
-		ui.Text(failed.Get).Style(s.TextColor(a.theme.Danger.Color))
-		ui.Row().Style(s.Gap(10)).Children(func() {
-			ui.Button(w("openInBrowser")).Style(a.raised()).OnClick(func() { run(true) })
-			ui.Button(w("pasteText")).Style(a.flat()).OnClick(func() {
-				a.files = nil
-				a.textSource = strings.TrimSpace(input.Peek())
-				a.dialog.Set("import-text")
-			})
-		})
-	})
 }
 
 type textDraft struct {

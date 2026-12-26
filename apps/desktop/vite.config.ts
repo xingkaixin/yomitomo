@@ -146,7 +146,7 @@ function runtimeAssetsPlugin(): Plugin {
           if (match) covers[match[1] + '/' + match[2]] = asset.fileName;
           const avatar = path.match(/agent-personas\/([^/]+)\/[^/]+\/([^/]+\.webp)$/);
           if (avatar && !match) media[avatar[1] + '/' + avatar[2]] = asset.fileName;
-          const local = path.match(/assets\/(?:onboarding|audio)\/([^/]+)$/);
+          const local = path.match(/assets\/(?:onboarding|audio|reading-library)\/([^/]+)$/);
           if (local) media[local[1]] = asset.fileName;
           const logo = path.match(/assets\/providers\/([^/]+)$/);
           if (logo) logos[logo[1]] = asset.fileName;
