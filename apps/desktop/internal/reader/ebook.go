@@ -99,6 +99,68 @@ func (v *View) bookStyle(p importer.EpubParaIndex, size float32) blockStyle {
 	return block
 }
 
+func (b *blockStyle) scriptMetrics() (size, raise, lower float32) {
+	if b.article != nil {
+		return b.size * .75, b.size * .375, b.size * .1875
+	}
+	return b.size * 5 / 6, layoutUnit(b.size/3 + .5), layoutUnit(b.size/5 + .5)
+}
+
+type bookLine struct {
+	end      int
+	height   float32
+	sup, sub bool
+}
+
+func (p *paper) bookLines(para *paragraph, text []rune) []bookLine {
+	b := para.block
+	var lines []bookLine
+	for i, r := range text {
+		if r == '\n' {
+			lines = append(lines, bookLine{end: i, height: b.height})
+		}
+	}
+	lines = append(lines, bookLine{end: len(text), height: b.height})
+	var up, down float32
+	for _, run := range b.runs {
+		if run.Script == "" {
+			continue
+		}
+		if up == 0 && down == 0 {
+			// In an EPUB the raised and lowered runs can extend the line
+			// on either side of its baseline. Blink snaps the font metrics
+			// to half pixels before distributing the line's leading.
+			baseline := func(size, height float32) float32 {
+				line := p.ctx.ShapeText("H", s.Of(b.font, s.FontSize(size)), 0).Lines[0]
+				a, d := math.Round(float64(line.Ascent)*2)/2, math.Round(float64(line.Descent)*2)/2
+				return float32(a + math.Floor(float64(height)-a-d)/2)
+			}
+			size, raise, lower := b.scriptMetrics()
+			height := layoutUnit(size * b.height / b.size)
+			diff := baseline(b.size, b.height) - baseline(size, height)
+			up, down = max(0, raise-diff), max(0, lower+diff+height-b.height)
+		}
+		start, end := para.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
+		for i := range lines {
+			l := &lines[i]
+			if l.end >= start {
+				if run.Script == "sup" && !l.sup {
+					l.sup = true
+					l.height += up
+				}
+				if run.Script == "sub" && !l.sub {
+					l.sub = true
+					l.height += down
+				}
+			}
+			if l.end >= end {
+				break
+			}
+		}
+	}
+	return lines
+}
+
 type bookPage struct {
 	split                 int
 	gutter                float32
@@ -161,17 +223,16 @@ func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, me
 			}
 			para := shaper.wrap(&original, width-2*block.indent-spaceX)
 			text := []rune(para.text)
-			var ends []int
-			for k, r := range text {
-				if r == '\n' {
-					ends = append(ends, k)
-				}
-			}
-			ends = append(ends, len(text))
+			lines := shaper.bookLines(para, text)
 			gap := max(margin, block.margin)
-			for line := 0; line < len(ends); {
-				left := len(ends) - line
-				fit := min(left, int((height-y-gap-spaceY)/block.height))
+			for line := 0; line < len(lines); {
+				left := len(lines) - line
+				fit := 0
+				remaining := height - y - gap - spaceY
+				for fit < left && remaining >= lines[line+fit].height {
+					remaining -= lines[line+fit].height
+					fit++
+				}
 				// Match the two-line widows and orphans used for columns.
 				if fit == left-1 && left > 2 {
 					fit--
@@ -181,20 +242,30 @@ func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, me
 					gap = 0
 					continue
 				}
-				fit = max(1, fit)
-				from := 0
-				if line > 0 {
-					from = ends[line-1] + 1
+				for limit := line + max(1, fit); line < limit; {
+					next := line + 1
+					for next < limit && lines[next].height == lines[line].height {
+						next++
+					}
+					from := 0
+					if line > 0 {
+						from = lines[line-1].end + 1
+					}
+					to := lines[next-1].end
+					style := block
+					style.margin = gap
+					if h := lines[line].height; h != style.height {
+						style.height = h
+						style.font = s.Of(style.font, s.LineHeight(h/style.size))
+					}
+					part := paragraph{text: string(text[from:to]), offsets: para.offsets[from : to+1], wrapped: true, block: &style}
+					page := &pages[len(pages)-1]
+					page.blocks = append(page.blocks, part)
+					y += gap + spaceY + style.height*float32(next-line)
+					gap = 0
+					line = next
 				}
-				to := ends[line+fit-1]
-				style := block
-				style.margin = gap
-				part := paragraph{text: string(text[from:to]), offsets: para.offsets[from : to+1], wrapped: true, block: &style}
-				page := &pages[len(pages)-1]
-				page.blocks = append(page.blocks, part)
-				y += gap + spaceY + block.height*float32(fit)
-				line += fit
-				if line < len(ends) {
+				if line < len(lines) {
 					newColumn()
 					gap = 0
 				}
@@ -437,6 +508,13 @@ func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
 		if run.Code {
 			size := p.block.size * .84
 			style = s.Of(style, s.Font("JetBrains Mono"), s.FontSize(size), s.MarginX(.3*size), s.Padding(.08*size, .3*size), s.Background(s.RGBA(67, 54, 42, .06)), s.Radius(4))
+		}
+		if run.Script != "" {
+			size, raise, lower := p.block.scriptMetrics()
+			if run.Script == "sub" {
+				raise = -lower
+			}
+			style = s.Of(style, s.FontSize(size), s.BaselineShift(raise))
 		}
 		if p.block.labelGap > 0 && at == 0 {
 			style = s.Of(style, s.MarginRight(p.block.labelGap))

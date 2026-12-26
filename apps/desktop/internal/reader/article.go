@@ -99,7 +99,7 @@ func (a *articleParser) append(text string, run importer.TextRun, pre bool) {
 		a.offsets = append(a.offsets, pos)
 		a.text.WriteRune(r)
 	}
-	if run.Bold || run.Italic || run.Code || run.Strike || run.Href != "" {
+	if run.Styled() {
 		run.End = len(a.doc.source)
 		a.runs = append(a.runs, run)
 	}
@@ -207,6 +207,8 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 			block.list++
 		}
 		block.tag = name
+	case "sub", "sup":
+		run.Script = name
 	case "b", "strong":
 		run.Bold = true
 	case "em", "i", "cite":

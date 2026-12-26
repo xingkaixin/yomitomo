@@ -274,6 +274,27 @@ func TestEbookKeepsTheSecondOccurrenceAfterReflowAndReopen(t *testing.T) {
 	}
 }
 
+func TestEbookFootnoteReturnsToItsInlineReference(t *testing.T) {
+	chapters, _ := json.Marshal([]importer.EbookChapter{{ID: "one", Href: "one.xhtml",
+		HTML: "<p>Water<sup><a href='#end' id='ref'>[1]</a></sup> " + strings.Repeat("The tide came in. ", 180) + "</p><p id='end'><a href='#ref'>Return</a></p>",
+	}})
+	v, w := openReader(t, Options{
+		Article:  &store.ArticleRecord{SourceType: "ebook", Ebook: &store.EbookFull{Chapters: chapters}},
+		Settings: store.DefaultSettings(),
+	})
+	w.ClickAt(caret(v, 0, 6))
+	w.Frame()
+	back, ok := w.Find("Return")
+	if !ok {
+		t.Fatal("footnote did not open")
+	}
+	w.ClickAt(ui.Point{X: back.X + 6, Y: back.Y + back.H/2})
+	w.Frame()
+	if !slices.ContainsFunc(w.Texts(), func(text string) bool { return strings.HasPrefix(text, "Water[1]") }) {
+		t.Fatal("footnote returned to the wrong page")
+	}
+}
+
 func TestEbookSelectionAcrossColumnsFollowsReadingOrder(t *testing.T) {
 	chapters, _ := json.Marshal([]importer.EbookChapter{{
 		ID: "one", HTML: strings.Repeat("<p>Before</p>", 10) + "<p>River</p><p>Lake</p>",

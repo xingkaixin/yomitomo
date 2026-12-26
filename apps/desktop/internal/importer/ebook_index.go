@@ -68,6 +68,11 @@ type TextRun struct {
 	Bold, Italic bool
 	Code, Strike bool
 	Href         string
+	Script       string
+}
+
+func (run TextRun) Styled() bool {
+	return run.Bold || run.Italic || run.Code || run.Strike || run.Href != "" || run.Script != ""
 }
 
 // The reader's DOM index uses textContent, not innerText. Inline tags do
@@ -92,15 +97,31 @@ func chapterBlocks(doc *html.Node, chapter *EpubChapterIndex) []EpubParaIndex {
 		return false
 	}
 	var blocks []EpubParaIndex
+	at := 0
+	// A reference can point inside a paragraph that spans several pages.
+	// Record its UTF-16 position while normalizing that paragraph's text.
+	target := func(node *html.Node, pos int) {
+		if chapter == nil || node.Type != html.ElementNode {
+			return
+		}
+		id := attrVal(node, "id")
+		if id == "" && node.Data == "a" {
+			id = attrVal(node, "name")
+		}
+		if id == "" {
+			return
+		}
+		if chapter.Targets == nil {
+			chapter.Targets = map[string]int{}
+		}
+		if _, ok := chapter.Targets[id]; !ok {
+			chapter.Targets[id] = at + pos
+		}
+	}
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
 		if chapter != nil && node.Type == html.ElementNode {
-			if id := attrVal(node, "id"); id != "" {
-				if chapter.Targets == nil {
-					chapter.Targets = map[string]int{}
-				}
-				chapter.Targets[id] = len(blocks)
-			}
+			target(node, 0)
 			if node.Data == "img" || node.Data == "image" {
 				chapter.Images = append(chapter.Images, EpubImage{Before: len(blocks), Alt: attrVal(node, "alt"), Figure: node.Parent != nil && node.Parent.Data == "figure"})
 			}
@@ -114,8 +135,9 @@ func chapterBlocks(doc *html.Node, chapter *EpubChapterIndex) []EpubParaIndex {
 				}
 			}
 			if !childBlock {
-				if p := ebookParagraph(node); p.Text != "" {
+				if p := ebookParagraph(node, target); p.Text != "" {
 					blocks = append(blocks, p)
+					at += p.TextLength + 2
 				}
 			}
 		}
@@ -125,7 +147,7 @@ func chapterBlocks(doc *html.Node, chapter *EpubChapterIndex) []EpubParaIndex {
 	}
 	walk(doc)
 	if len(blocks) == 0 {
-		if p := ebookParagraph(doc); p.Text != "" {
+		if p := ebookParagraph(doc, target); p.Text != "" {
 			blocks = append(blocks, p)
 		}
 	}
@@ -145,7 +167,7 @@ func chapterTextLength(doc *html.Node) int {
 	return n
 }
 
-func ebookParagraph(node *html.Node) EpubParaIndex {
+func ebookParagraph(node *html.Node, target func(*html.Node, int)) EpubParaIndex {
 	p := EpubParaIndex{Tag: node.Data}
 	var text strings.Builder
 	pos, space := 0, false
@@ -166,13 +188,20 @@ func ebookParagraph(node *html.Node) EpubParaIndex {
 				text.WriteRune(r)
 				pos += utf16.RuneLen(r)
 			}
-			if pos > run.Start && (run.Bold || run.Italic || run.Href != "") {
+			if pos > run.Start && run.Styled() {
 				run.End = pos
 				p.Runs = append(p.Runs, run)
 			}
 			return
 		}
+		offset := pos
+		if space {
+			offset++
+		}
+		target(n, offset)
 		switch n.Data {
+		case "sup", "sub":
+			run.Script = n.Data
 		case "b", "strong":
 			run.Bold = true
 		case "i", "em":
@@ -187,7 +216,7 @@ func ebookParagraph(node *html.Node) EpubParaIndex {
 		}
 	}
 	walk(node, TextRun{})
-	p.Text = text.String()
+	p.Text, p.TextLength = text.String(), pos
 	return p
 }
 

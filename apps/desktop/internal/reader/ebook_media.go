@@ -169,14 +169,12 @@ func (v *View) followLink(href string) {
 	if link.Path != "" {
 		target = path.Join(path.Dir(current), link.Path)
 	}
-	base := 0
 	for _, ch := range book.Chapters {
 		if archivePath(ch.Href) == target {
-			n := min(len(ch.ParagraphIDs)-1, ch.Targets[link.Fragment])
-			v.book.cursor.Set(bookCursor{book.Paragraphs[base+n].TextStart, -1})
+			offset := min(ch.TextEnd-1, ch.TextStart+ch.Targets[link.Fragment])
+			v.book.cursor.Set(bookCursor{offset, -1})
 			v.dismiss()
 			return
 		}
-		base += len(ch.ParagraphIDs)
 	}
 }
