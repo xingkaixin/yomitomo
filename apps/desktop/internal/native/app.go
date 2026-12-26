@@ -40,6 +40,7 @@ type App struct {
 	current                        *ui.Signal[*reader.View]
 	route, section, dialog, notice *ui.Signal[string]
 	collapsed                      *ui.Signal[bool]
+	locked                         *ui.Signal[bool]
 	search                         *ui.Signal[bool]
 	query                          *ui.Signal[string]
 	catalog                        *ui.Signal[catalogQuery]
@@ -59,6 +60,7 @@ func New(opts Options) *App {
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
 		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[*reader.View](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
+		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
 		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
 		catalog:   ui.NewSignal(catalogQuery{Sort: "recent", Status: "all", Page: 1, PageSize: pageSize}),
 		selection: ui.NewSignalFunc[map[store.ContentRef]bool](nil, nil),
@@ -78,6 +80,12 @@ func (a *App) Show() {
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { a.Command("quick-search") })
+	// A regular Shortcut is suspended while a modal owns the keyboard.
+	ui.Watch(func() bool { return ctx.KeyDown(ui.KeyL) && ctx.Modifiers() == ui.Cmd }, func(down, _ bool) {
+		if down {
+			a.lock()
+		}
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.Command("import-web") })
 	ui.Watch(a.query.Get, func(next, _ string) { a.changeCatalog(func(q *catalogQuery) { q.Query = next }) })
 	ui.Dynamic(func() {
@@ -95,7 +103,14 @@ func (a *App) Show() {
 			a.theme = a.resources.Dark
 		}
 		t := a.theme
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
+		ui.Show(a.locked, a.lockScreen)
+		// Never load the library before startup unlock. During a session,
+		// hide its entire tree (including dialogs) to retain unsaved drafts.
+		if cfg.AppLockEnabled && cfg.AppLockLocked {
+			return
+		}
+		ui.Column().Hidden(a.locked).IgnoreInput(a.locked).AccessHidden(a.locked).
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
 			if welcome != nil && cfg.OnboardingCompletedAt == nil {
 				welcome.show(cfg, t == a.resources.Dark)
 				return
@@ -159,10 +174,12 @@ func (a *App) shell(data *store.DesktopStore) {
 }
 
 func (a *App) Command(command string) {
-	if a.data.Peek().Settings.OnboardingCompletedAt == nil {
+	if a.locked.Peek() || a.data.Peek().Settings.OnboardingCompletedAt == nil {
 		return
 	}
 	switch command {
+	case "lock-app":
+		a.lock()
 	case "quick-search":
 		a.search.Set(true)
 	case "open-settings", "open-model-settings", "open-about":
@@ -186,8 +203,8 @@ func (a *App) refresh() {
 		a.notice.Set(a.t("common.saveFailed"))
 		return
 	}
-	if data.Settings.AppLockEnabled {
-		a.web("settings", "collection")
+	if data.Settings.AppLockEnabled && data.Settings.AppLockLocked {
+		a.locked.Set(true)
 		return
 	}
 	a.data.Set(&data)
@@ -243,6 +260,13 @@ func (a *App) setting(name string, value any) bool {
 
 func (a *App) t(key string, args ...any) string { return a.words.T(key, args...) }
 
+func shortcutModifier() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘"
+	}
+	return "Ctrl"
+}
+
 func (a *App) sidebar(data *store.DesktopStore) {
 	t := a.theme
 	ui.Column().Style(s.Width(216), s.NoShrink(true), s.Padding(36, 4, 0, 4), s.Gap(2)).Children(func() {
@@ -251,11 +275,7 @@ func (a *App) sidebar(data *store.DesktopStore) {
 			a.icon("search", 16)
 			ui.Text(a.t("quickSearch.title")).Style(s.FontSize(13))
 			ui.Spacer()
-			key := "Ctrl+K"
-			if runtime.GOOS == "darwin" {
-				key = "⌘+K"
-			}
-			a.keycap(key)
+			a.keycap(shortcutModifier() + "+K")
 		})
 		for _, route := range []string{"library", "readingMemory", "agents", "stats"} {
 			ui.Button(a.t("nav."+route)).Style(a.tab(func() bool { return a.route.Get() == route }), s.Height(34), s.Justify(s.Start), s.PaddingX(10)).OnClick(func() {
@@ -274,6 +294,9 @@ func (a *App) sidebar(data *store.DesktopStore) {
 					a.iconButton(tone, a.t("theme."+tone), func() { a.setting("themeId", tone) }).Style(a.tab(func() bool { return data.Settings.ThemeID == tone }), s.Width(28), s.Height(26), s.Radius(12), s.Padding(0))
 				}
 			})
+			if data.Settings.AppLockEnabled {
+				a.iconButton("local", a.t("appLock.lockNow", "shortcut", shortcutModifier()+"+L"), a.lock)
+			}
 			a.iconButton("settings", a.t("nav.settings"), func() { a.Command("open-settings") }).Style(a.tab(func() bool { return a.route.Get() == "settings" }), s.Width(32), s.Height(32), s.Padding(0))
 		})
 	})

@@ -2,7 +2,6 @@ package reader
 
 import (
 	"context"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -157,6 +157,16 @@ func (v *View) findMark(id string) mark {
 
 func (v *View) messageField(draft *ui.Signal[string], placeholder string, post func()) *ui.TextAreaElement {
 	field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(placeholder).OnSubmit(post)
+	field.OnFocus(func(focused bool) {
+		if focused {
+			v.draftField = field
+		}
+	})
+	ui.OnCleanup(func() {
+		if v.draftField == field {
+			v.draftField = nil
+		}
+	})
 	field.Label(placeholder).Style(s.Padding(12), s.LineHeight(1.6), s.MinHeight(80), s.CaretColor(v.theme.Ink.Color), s.TextColor(v.theme.Ink.Color))
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {

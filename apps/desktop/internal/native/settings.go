@@ -153,11 +153,7 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 			})
 		})
 	})
-	a.group(w("appLockGroup"), func() {
-		a.settingRow("lock", w("appLockEnabledTitle"), w("appLockEnabledDescription"), func() {
-			ui.Button(w("appLockSetPin")).Style(a.raised()).OnClick(func() { a.web("settings", "collection") })
-		})
-	})
+	a.lockSettings(cfg)
 }
 
 func (a *App) sources(cfg store.ResolvedAppSettings) {

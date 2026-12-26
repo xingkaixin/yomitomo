@@ -188,8 +188,8 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	if err != nil {
 		return err
 	}
-	if data.Settings.AppLockEnabled || h.store.ReadOnly() {
-		return errors.New("app lock and read-only profiles require the standard desktop")
+	if h.store.ReadOnly() {
+		return errors.New("read-only profiles require the standard desktop")
 	}
 	assets, err := reader.Load(files)
 	if err != nil {
@@ -212,6 +212,10 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	})
 	opts := h.WindowOptions()
 	opts.Content = ui.View(func() {
+		window := ui.Current()
+		h.mu.Lock()
+		h.nativeCommand = func(command string) { window.Post(func() { app.Command(command) }) }
+		h.mu.Unlock()
 		ui.Dynamic(func() {
 			if h.mainViewSig.Get() != nil {
 				h.MainWindowView()
@@ -223,7 +227,6 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	win = mygo.NewWindow(opts)
 	h.mu.Lock()
 	h.mainWin = win
-	h.nativeCommand = app.Command
 	h.mu.Unlock()
 	h.InstallAppMenu()
 	win.Show()

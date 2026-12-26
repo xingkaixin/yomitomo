@@ -58,6 +58,7 @@ type View struct {
 	marks           *ui.Signal[[]mark]
 	active          *ui.Signal[string]
 	viewport        ui.Element
+	draftField      *ui.TextAreaElement
 	scroll          *ui.ScrollState
 	selection       *ui.Signal[*Anchor]
 	composing       *ui.Signal[bool]
@@ -135,6 +136,14 @@ func New(resources *Resources, opts Options) (*View, error) {
 func (v *View) SetNavigation(annotationID string, open func(string, string)) {
 	v.initialAnnotation = annotationID
 	v.opts.OpenEvidence = open
+}
+
+func (v *View) ResumeAfterUnlock() {
+	target := v.viewport
+	if v.draftField != nil {
+		target = v.draftField.Element
+	}
+	target.AutoFocus(ui.FocusOptions{PreventScroll: true})
 }
 
 func (v *View) Show() {

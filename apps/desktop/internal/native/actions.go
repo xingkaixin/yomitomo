@@ -122,6 +122,8 @@ func (a *App) collectionTitle(id string) {
 func (a *App) dialogView(name string, panel ui.Element) {
 	panel.Style(a.panel(), s.Padding(22), s.Width(460), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(12))
 	switch name {
+	case "app-lock":
+		a.lockDialog(panel)
 	case "edit":
 		article := a.target.Article
 		title, by := ui.NewSignal(article.Title), ui.NewSignal(article.Byline)

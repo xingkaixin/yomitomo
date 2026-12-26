@@ -222,6 +222,13 @@ func (h *Host) syncAppLockGlobalShortcut(ctx context.Context) {
 }
 
 func (h *Host) triggerGlobalAppLock() {
+	h.mu.Lock()
+	native := h.nativeCommand
+	h.mu.Unlock()
+	if native != nil {
+		native("lock-app")
+		return
+	}
 	ctx := context.Background()
 	cfg, err := h.store.ReadSettings(ctx)
 	if err != nil || !cfg.AppLockEnabled || cfg.AppLockLocked {
@@ -235,6 +242,11 @@ func (h *Host) triggerGlobalAppLock() {
 	if st, err := h.store.ReadShellStore(ctx); err == nil {
 		h.broadcastAll(evStoreUpdated, st)
 	}
+}
+
+func (e *IPCError) RetryAfter() time.Duration {
+	ms, _ := e.Detail["retryAfterMs"].(int64)
+	return time.Duration(ms) * time.Millisecond
 }
 
 // EnforceStartupAppLock ensures the app begins locked when lockOnStartup is enabled.
