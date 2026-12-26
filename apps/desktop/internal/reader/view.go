@@ -93,9 +93,9 @@ func New(resources *Resources, opts Options) (*View, error) {
 		}
 	}
 	lang, _, _ := strings.Cut(opts.Settings.UILanguage, "-")
-	theme, mode := resources.Light, "light"
+	theme, mode := resources.Theme(opts.Settings.ThemeID), "light"
 	if opts.Dark {
-		theme, mode = resources.Dark, "dark"
+		mode = "dark"
 	}
 	font, width := opts.Preferences.FontSize, opts.Preferences.ContentWidth
 	if font == 0 {
@@ -104,21 +104,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 	if width == 0 {
 		width = resources.Defaults.ContentWidth
 	}
-	current, _ := s.ParseHex(opts.Preferences.BackgroundColor)
-	previous, _ := s.ParseHex(opts.Backgrounds[mode])
-	tone := resources.Papers[0]
-	for _, p := range resources.Papers {
-		if p.Tone != mode {
-			continue
-		}
-		if tone.Tone != mode || p.Value.Color == previous {
-			tone = p
-		}
-		if p.Value.Color == current {
-			tone = p
-			break
-		}
-	}
+	tone := resources.paper(mode, opts.Preferences.BackgroundColor, opts.Backgrounds[mode])
 	l, ok := resources.Labels[lang]
 	if !ok {
 		l = resources.Labels["en"]
@@ -163,6 +149,20 @@ func (v *View) ResumeAfterUnlock() {
 }
 
 func (v *View) Show() {
+	if v.opts.Settings.ThemeID == "system" {
+		ctx := ui.Current()
+		ui.Watch(func() bool { return ctx.Theme().Dark }, func(dark, _ bool) {
+			if v.opts.Dark == dark {
+				return
+			}
+			v.opts.Dark = dark
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			v.paperTone.Set(v.resources.paper(mode, v.opts.Backgrounds[mode], ""))
+		})
+	}
 	if resolve := v.opts.ResolveSource; resolve != nil {
 		path, err := resolve(v.opts.Article.ID)
 		if err != nil {

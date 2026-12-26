@@ -152,15 +152,10 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		}
 	}
 	dark := settings.ThemeID == "dark" || settings.ThemeID == "system" && mygo.Theme.IsDark()
-	tone := "light"
-	if dark {
-		tone = "dark"
-	}
 	if backgrounds == nil {
 		backgrounds = map[string]string{}
 	}
 	save := func(prefs reader.Preferences) error {
-		backgrounds[tone] = prefs.BackgroundColor
 		return h.saveAppearance(readerAppearance{prefs, backgrounds})
 	}
 	return reader.New(resources, reader.Options{

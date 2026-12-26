@@ -197,6 +197,26 @@ function personas(locale: UiLanguage) {
   });
 }
 
+// Keep the same controls mounted when the OS switches appearance.
+function systemColors(light: unknown, dark: unknown): unknown {
+  if (light === dark) return light;
+  if (Array.isArray(light) && Array.isArray(dark)) {
+    return light.map((value, i) => systemColors(value, dark[i]));
+  }
+  if (light && dark && typeof light === 'object' && typeof dark === 'object') {
+    return Object.fromEntries(
+      Object.entries(light).map(([key, value]) => [
+        key,
+        systemColors(value, (dark as Record<string, unknown>)[key]),
+      ]),
+    );
+  }
+  return [light, dark];
+}
+
+const light = readerTheme(lightTheme);
+const dark = readerTheme(darkTheme);
+
 export const nativeReaderResources = {
   providers: providerPresets.map(({ id, name, type, baseUrl, modelName, modelNames, logo }) => ({
     presetId: id,
@@ -291,8 +311,9 @@ export const nativeReaderResources = {
     text: `hsl(${bookCoverColors.text})`,
     markdown: `hsl(${bookCoverColors.markdown})`,
   },
-  light: readerTheme(lightTheme),
-  dark: readerTheme(darkTheme),
+  light,
+  dark,
+  system: systemColors(light, dark),
   labels: {
     en: labels(enResources.app),
     ja: labels(jaResources.app),

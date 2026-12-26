@@ -18,6 +18,14 @@ import (
 type color struct{ s.Color }
 
 func (c *color) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '[' {
+		var pair [2]color
+		if err := json.Unmarshal(b, &pair); err != nil {
+			return err
+		}
+		c.Color = s.LightDark(pair[0].Color, pair[1].Color)
+		return nil
+	}
 	var str string
 	if err := json.Unmarshal(b, &str); err != nil {
 		return err
@@ -127,23 +135,52 @@ type Resources struct {
 		Generated             []struct{ Color, Text color }
 		Shell, Text, Markdown color
 	}
-	Logos       map[string]string
-	Files       fs.FS `json:"-"`
-	Providers   []store.LlmProvider
-	Personas    map[string][]Persona
-	Covers      map[string]string
-	Media       map[string]string
-	Sounds      map[string]*soundEffect
-	Words       map[string]Words
-	Symbols     map[string]icon
-	Colors      []string
-	Icons       struct{ Back, Previous, Next, FontSize, Width, Paper, Copy, Highlight, Thought, Search, Close icon }
-	Defaults    Preferences
-	LineHeight  float32
-	Line        color
-	Papers      []paperColor
-	Light, Dark Theme
-	Labels      map[string]labels
+	Logos               map[string]string
+	Files               fs.FS `json:"-"`
+	Providers           []store.LlmProvider
+	Personas            map[string][]Persona
+	Covers              map[string]string
+	Media               map[string]string
+	Sounds              map[string]*soundEffect
+	Words               map[string]Words
+	Symbols             map[string]icon
+	Colors              []string
+	Icons               struct{ Back, Previous, Next, FontSize, Width, Paper, Copy, Highlight, Thought, Search, Close icon }
+	Defaults            Preferences
+	LineHeight          float32
+	Line                color
+	Papers              []paperColor
+	Light, Dark, System Theme
+	Labels              map[string]labels
+}
+
+func (r *Resources) Theme(preference string) Theme {
+	switch preference {
+	case "system":
+		return r.System
+	case "dark":
+		return r.Dark
+	default:
+		return r.Light
+	}
+}
+
+func (r *Resources) paper(tone, current, previous string) paperColor {
+	selected, _ := s.ParseHex(current)
+	saved, _ := s.ParseHex(previous)
+	fallback := r.Papers[0]
+	for _, p := range r.Papers {
+		if p.Tone != tone {
+			continue
+		}
+		if p.Value.Color == selected {
+			return p
+		}
+		if fallback.Tone != tone || p.Value.Color == saved {
+			fallback = p
+		}
+	}
+	return fallback
 }
 
 func Load(files fs.FS) (*Resources, error) {
@@ -169,6 +206,7 @@ func Load(files fs.FS) (*Resources, error) {
 	if err := r.loadFonts(files); err != nil {
 		return nil, err
 	}
+	r.System.Serif, r.System.UI = r.Light.Serif, r.Light.UI
 	return &r, nil
 }
 

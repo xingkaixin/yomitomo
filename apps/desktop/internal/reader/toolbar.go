@@ -90,20 +90,23 @@ func (v *View) appearance() {
 		}
 		title(l.Paper)
 		ui.Row().Style(s.Justify(s.SpaceBetween)).Children(func() {
-			for i, p := range v.resources.Papers {
-				if (p.Tone == "dark") != v.opts.Dark {
-					continue
+			ui.Dynamic(func() {
+				tone := v.paperTone.Get().Tone
+				for i, p := range v.resources.Papers {
+					if p.Tone != tone {
+						continue
+					}
+					ui.Button("文").Label(l.PaperNames[i]).Tooltip(l.PaperNames[i]).Style(
+						s.Width(32), s.Height(32), s.Padding(0), s.Radius(8), s.Font(t.Serif), s.TextColor(p.Ink.Color), s.Background(p.Value.Color), s.BorderWidth(1),
+						s.BorderColor(func() s.Color {
+							if v.paperTone.Get() == p {
+								return t.Ink.Color
+							}
+							return t.Ink.Alpha(.12)
+						}),
+					).OnClick(func() { v.paperTone.Set(p) })
 				}
-				ui.Button("文").Label(l.PaperNames[i]).Tooltip(l.PaperNames[i]).Style(
-					s.Width(32), s.Height(32), s.Padding(0), s.Radius(8), s.Font(t.Serif), s.TextColor(p.Ink.Color), s.Background(p.Value.Color), s.BorderWidth(1),
-					s.BorderColor(func() s.Color {
-						if v.paperTone.Get() == p {
-							return t.Ink.Color
-						}
-						return t.Ink.Alpha(.12)
-					}),
-				).OnClick(func() { v.paperTone.Set(p) })
-			}
+			})
 		})
 		title(v.words.T("readerUi.annotationLineColor"))
 		v.colorChoices(v.words.T("readerUi.highlightColor"), v.color.Get, func(hex string) {
@@ -146,6 +149,9 @@ func (v *View) rememberAppearance(ctx *ui.Context) {
 	}, func(next, prev Preferences) {
 		if prev == (Preferences{}) {
 			return
+		}
+		if v.opts.Backgrounds != nil {
+			v.opts.Backgrounds[v.paperTone.Peek().Tone] = next.BackgroundColor
 		}
 		pending = next
 		if cancel != nil {

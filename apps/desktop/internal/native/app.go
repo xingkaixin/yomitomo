@@ -107,10 +107,7 @@ func (a *App) Show() {
 		}
 		cfg := data.Settings
 		a.words = a.resources.Locale(cfg.UILanguage)
-		a.theme = a.resources.Light
-		if cfg.ThemeID == "dark" || cfg.ThemeID == "system" && mygo.Theme.IsDark() {
-			a.theme = a.resources.Dark
-		}
+		a.theme = a.resources.Theme(cfg.ThemeID)
 		t := a.theme
 		ui.Show(a.locked, a.lockScreen)
 		// Never load the library before startup unlock. During a session,
@@ -121,7 +118,7 @@ func (a *App) Show() {
 		ui.Column().Hidden(a.locked).IgnoreInput(a.locked).AccessHidden(a.locked).
 			Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
 			if welcome != nil && cfg.OnboardingCompletedAt == nil {
-				welcome.show(cfg, t == a.resources.Dark)
+				welcome.show(cfg, cfg.ThemeID == "dark" || cfg.ThemeID == "system" && ctx.Theme().Dark)
 				return
 			}
 			if view != nil {
