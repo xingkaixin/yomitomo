@@ -10,12 +10,20 @@ import (
 )
 
 func (v *View) markdownText(text string, size float32) {
+	v.renderMarkdown(text, size, false)
+}
+
+func (v *View) renderMarkdown(text string, size float32, chat bool) {
+	leading := float32(1.65)
+	if chat {
+		leading = 1.62
+	}
 	doc, err := parseArticle(&store.ArticleRecord{ContentHTML: importer.RenderMarkdownToHTML(text)})
 	if err != nil {
-		ui.Text(text).Selectable().Style(s.FontSize(size), s.LineHeight(1.65))
+		ui.Text(text).Selectable().Style(s.FontSize(size), s.LineHeight(leading))
 		return
 	}
-	ui.Column().Selectable().Style(s.Gap(size*.65), s.FontSize(size), s.LineHeight(1.65)).Children(func() {
+	ui.Column().Selectable().Style(s.Gap(size*.65), s.FontSize(size), s.LineHeight(leading)).Children(func() {
 		for _, p := range doc.paragraphs {
 			block := p.block.article
 			p.block.size = size
@@ -27,9 +35,12 @@ func (v *View) markdownText(text string, size float32) {
 				if block.tag == "li" {
 					ui.Text("•  ")
 				}
-				p.eachSpan(func(span ui.Span, href string) {
+				p.eachSpan(func(span ui.Span, source importer.TextRun) {
 					run := ui.Text(span.Text).Style(span.Style)
-					if href != "" {
+					if chat && source.Bold {
+						run.Style(s.FontSize(12), s.FontWeight(s.Medium))
+					}
+					if href := source.Href; href != "" {
 						run.Style(s.TextColor(v.theme.Link.Color), s.Cursor(s.CursorPointer)).OnClick(func() { v.openReference(href) })
 					}
 				})

@@ -60,6 +60,11 @@ func (c *color) UnmarshalJSON(b []byte) error {
 }
 
 type Theme struct {
+	PrimaryAction struct {
+		Background, Foreground, Border, HoverBackground color
+		DisabledBackground, DisabledForeground          color
+	}
+	FieldBottom                                                                              color
 	Card, Distill                                                                            struct{ Top, Bottom, Edge color }
 	Background, Foreground, MutedForeground, Border                                          color
 	BubbleMe, BubbleThem                                                                     struct{ Top, Bottom, Edge, Foreground color }

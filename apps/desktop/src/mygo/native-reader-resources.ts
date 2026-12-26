@@ -101,7 +101,16 @@ import {
   type AppTheme,
 } from '../renderer/src/theme/app-theme';
 
-function readerTheme({ reader, effect, font, surface, interactive, dataColor, palette }: AppTheme) {
+function readerTheme({
+  reader,
+  effect,
+  font,
+  surface,
+  interactive,
+  dataColor,
+  palette,
+  action,
+}: AppTheme) {
   return {
     desk: effect.shellBackground,
     background: `hsl(${palette.background})`,
@@ -121,6 +130,8 @@ function readerTheme({ reader, effect, font, surface, interactive, dataColor, pa
     wellBottom: surface.well.bottom,
     inkTop: surface.ink.top,
     field: surface.field.top,
+    fieldBottom: surface.field.bottom,
+    primaryAction: action.primary,
     stroke: surface.edge,
     faint: surface.edgeSoft,
     shelfTop: surface.shelf.top,

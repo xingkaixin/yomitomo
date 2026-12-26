@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 )
 
 type wordEnd struct {
@@ -134,7 +135,7 @@ func (p *paragraph) measureEmoji(ctx *ui.Context) {
 
 func (p *paragraph) spans() []ui.Span {
 	var out []ui.Span
-	p.eachSpan(func(span ui.Span, _ string) {
+	p.eachSpan(func(span ui.Span, _ importer.TextRun) {
 		if p.block.emojiSpacing == 0 || strings.IndexFunc(span.Text, emojiRune) < 0 {
 			out = append(out, span)
 			return

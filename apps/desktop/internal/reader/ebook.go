@@ -475,7 +475,7 @@ func (v *View) bookControls() {
 	v.tool(icons.Back, 17, w.T("readerControls.nextPage")).Style(s.Rotate(180)).OnClick(func() { v.turnTo(b.index.Peek() + 1) })
 }
 
-func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
+func (p *paragraph) eachSpan(visit func(ui.Span, importer.TextRun)) {
 	text := []rune(p.text)
 	at := 0
 	for _, run := range p.block.runs {
@@ -484,7 +484,7 @@ func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
 			continue
 		}
 		if at < start {
-			visit(ui.Span{Text: string(text[at:start])}, "")
+			visit(ui.Span{Text: string(text[at:start])}, importer.TextRun{})
 		}
 		style := s.Italic(run.Italic)
 		if run.Href != "" {
@@ -514,11 +514,11 @@ func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
 		if p.block.labelGap > 0 && at == 0 {
 			style = s.Of(style, s.MarginRight(p.block.labelGap))
 		}
-		visit(ui.Span{Text: string(text[start:end]), Style: style}, run.Href)
+		visit(ui.Span{Text: string(text[start:end]), Style: style}, run)
 		at = end
 	}
 	if at < len(text) {
-		visit(ui.Span{Text: string(text[at:])}, "")
+		visit(ui.Span{Text: string(text[at:])}, importer.TextRun{})
 	}
 }
 
