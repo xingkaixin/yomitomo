@@ -41,6 +41,26 @@ func caret(v *View, paragraph, index int) ui.Point {
 	return ui.Point{X: bounds.X + x, Y: bounds.Y + y + h/2}
 }
 
+func TestMarkdownKeepsNestedAndDetachedReplies(t *testing.T) {
+	comments := []store.CommentRecord{
+		{ID: "root", Content: "This is the river."},
+		{ID: "elsewhere", Content: "Another thought."},
+		{ID: "reply", ReplyTo: "root", Content: "Which bank?"},
+		{ID: "nested", ReplyTo: "reply", Content: "  右岸 🦉  "},
+		{ID: "detached", ReplyTo: "old", Content: "Still here."},
+	}
+	annotation := store.AnnotationRecord{Comments: comments}
+	v := View{opts: Options{Article: &store.ArticleRecord{Title: "River"}}, marks: ui.NewSignalFunc([]mark{{record: annotation}}, nil)}
+	export := v.markdown()
+	for _, i := range []int{0, 2, 3, 1, 4} {
+		_, rest, found := strings.Cut(export, comments[i].Content)
+		if !found {
+			t.Fatalf("missing or misplaced reply %q in export %q", comments[i].Content, v.markdown())
+		}
+		export = rest
+	}
+}
+
 func TestThoughtAfterReverseSelectionAndRetry(t *testing.T) {
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:", t.TempDir(), false)

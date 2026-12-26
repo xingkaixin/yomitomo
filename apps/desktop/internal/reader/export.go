@@ -1,11 +1,14 @@
 package reader
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -58,96 +61,138 @@ func (v *View) menuItem(image icon, label string, action func()) ui.Element {
 }
 
 func (v *View) sourceURL() string {
-	if v.opts.Article.SourceType == "web" {
-		for _, link := range []string{v.opts.Article.CanonicalURL, v.opts.Article.URL} {
-			if strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
-				return link
-			}
+	a := v.opts.Article
+	if a.SourceType == "web" {
+		link := strings.TrimSpace(cmp.Or(a.CanonicalURL, a.URL))
+		if scheme, _, ok := strings.Cut(link, "://"); ok && (strings.EqualFold(scheme, "https") || strings.EqualFold(scheme, "http")) {
+			return link
 		}
 	}
 	return ""
 }
 
 func (v *View) nickname(c store.CommentRecord) string {
-	if c.Author.Kind == "user" && c.Author.UserID == v.opts.User.ID && v.opts.User.Nickname != "" {
-		return v.opts.User.Nickname
+	author := c.Author
+	saved := cmp.Or(author.Nickname, author.Username)
+	if author.Kind == "user" {
+		if author.UserID == "" || author.UserID == v.opts.User.ID {
+			return cmp.Or(v.opts.User.Nickname, saved)
+		}
+		return saved
 	}
-	for _, a := range v.opts.Agents {
-		if c.Author.AgentID == a.ID {
-			return a.Nickname
+	for _, agent := range v.opts.Agents {
+		if author.AgentID == agent.ID {
+			return cmp.Or(agent.Nickname, saved)
 		}
 	}
-	if c.Author.Nickname != "" {
-		return c.Author.Nickname
+	for _, agent := range v.opts.Agents {
+		if author.Username == agent.Username {
+			return cmp.Or(agent.Nickname, saved)
+		}
 	}
-	return c.Author.Username
+	return saved
+}
+
+func (v *View) markdownHeader() string {
+	a, w := v.opts.Article, v.words
+	title := cmp.Or(strings.TrimSpace(a.Title), w.T("discussion.untitledArticle"))
+	header := "# " + title
+	author := strings.TrimSpace(a.Byline)
+	if author == "" && a.SourceType == "pdf" && a.Pdf != nil {
+		var metadata struct{ Author string }
+		if json.Unmarshal(a.Pdf.Metadata, &metadata) == nil {
+			author = strings.TrimSpace(metadata.Author)
+		}
+	}
+	var meta []string
+	if author != "" {
+		meta = append(meta, "- "+w.T("markdownExport.author")+": "+author)
+	}
+	if url := v.sourceURL(); url != "" {
+		meta = append(meta, "- "+w.T("markdownExport.source")+": "+url)
+	}
+	if len(meta) > 0 {
+		header += "\n\n" + strings.Join(meta, "\n")
+	}
+	return header
 }
 
 func (v *View) markdown() string {
-	article, w := v.opts.Article, v.words
-	var out strings.Builder
-	fmt.Fprintf(&out, "# %s\n", strings.TrimSpace(article.Title))
-	url := v.sourceURL()
-	if article.Byline != "" || url != "" {
-		out.WriteByte('\n')
-	}
-	if article.Byline != "" {
-		fmt.Fprintf(&out, "- %s: %s\n", w.T("markdownExport.author"), article.Byline)
-	}
-	if url != "" {
-		fmt.Fprintf(&out, "- %s: %s\n", w.T("markdownExport.source"), url)
-	}
-	for i, m := range v.marks.Peek() {
-		if i > 0 {
-			out.WriteString("\n---\n")
+	marks := slices.Clone(v.marks.Peek())
+	slices.SortStableFunc(marks, func(a, b mark) int {
+		if a.anchor.PDFAnchor != nil && b.anchor.PDFAnchor != nil && a.anchor.PageIndex != b.anchor.PageIndex {
+			return a.anchor.PageIndex - b.anchor.PageIndex
 		}
-		out.WriteByte('\n')
-		out.WriteString(MarkdownQuote(m.anchor.Exact))
-		out.WriteByte('\n')
-		if d := m.record.Distillation; d != nil && d.Status == "published" {
-			fmt.Fprintf(&out, "\n### %s\n\n%s\n", w.T("markdownExport.distillation"), d.Content)
+		if a.anchor.Start != b.anchor.Start {
+			return a.anchor.Start - b.anchor.Start
 		}
-		comments := slices.Clone(m.record.Comments)
-		slices.SortStableFunc(comments, func(a, b store.CommentRecord) int { return strings.Compare(a.CreatedAt, b.CreatedAt) })
-		if len(comments) > 0 {
-			out.WriteByte('\n')
+		return cmp.Compare(timestamp(a.record.CreatedAt), timestamp(b.record.CreatedAt))
+	})
+	var blocks []string
+	for _, m := range marks {
+		var parts []string
+		if strings.TrimSpace(m.anchor.Exact) != "" {
+			parts = append(parts, MarkdownQuote(m.anchor.Exact))
 		}
-		write := func(c store.CommentRecord, indent string) {
-			tag := ""
-			if c.Author.Kind == "agent" {
-				tag = " (" + w.T("markdownExport.aiTag") + ")"
-			}
-			fmt.Fprintf(&out, "%s- **%s**%s:\n\n", indent, v.nickname(c), tag)
-			for _, line := range strings.Split(strings.ReplaceAll(c.Content, "\r\n", "\n"), "\n") {
-				if line != "" {
-					out.WriteString(indent + "  " + line)
+		if d := m.record.Distillation; d != nil && d.Status == "published" && strings.TrimSpace(d.Content) != "" {
+			parts = append(parts, "### "+v.words.T("markdownExport.distillation")+"\n\n"+d.Content)
+		}
+		var items []string
+		for _, thread := range commentThreads(m.record.Comments) {
+			for depth, c := range thread {
+				if strings.TrimSpace(c.Content) == "" {
+					continue
 				}
-				out.WriteByte('\n')
+				tag, indent := "", ""
+				if c.Author.Kind == "agent" {
+					tag = " (" + v.words.T("markdownExport.aiTag") + ")"
+				}
+				if depth > 0 {
+					indent = "  "
+				}
+				lines := markdownLines(c.Content)
+				for i, line := range lines {
+					if line != "" {
+						lines[i] = indent + "  " + line
+					}
+				}
+				items = append(items, fmt.Sprintf("%s- **%s**%s:\n\n%s", indent, v.nickname(c), tag, strings.Join(lines, "\n")))
 			}
 		}
-		for _, root := range comments {
-			if root.ReplyTo != "" {
-				continue
-			}
-			write(root, "")
-			for _, reply := range comments {
-				if reply.ReplyTo == root.ID {
-					write(reply, "  ")
-				}
-			}
+		if len(items) > 0 {
+			parts = append(parts, strings.Join(items, "\n"))
+		}
+		if len(parts) > 0 {
+			blocks = append(blocks, strings.Join(parts, "\n\n"))
 		}
 	}
-	return out.String()
+	header := v.markdownHeader()
+	if len(blocks) == 0 {
+		return header + "\n"
+	}
+	return header + "\n\n" + strings.Join(blocks, "\n\n---\n\n") + "\n"
 }
 
-func SaveMarkdown(invoke Invoke, title, markdown string) (bool, error) {
+func markdownFileName(title string) string {
 	name := strings.Map(func(r rune) rune {
-		if strings.ContainsRune("\\/:*?\"<>|", r) || unicode.IsControl(r) {
-			return '-'
+		if strings.ContainsRune("\\/:*?\"<>|", r) || r < 0x20 || r == 0x7f {
+			return ' '
 		}
 		return r
 	}, title)
-	out, err := invoke(context.Background(), "app:save-markdown-file", map[string]string{"defaultFileName": name + ".md", "content": markdown})
+	if strings.HasSuffix(strings.ToLower(name), ".md") {
+		name = name[:len(name)-3]
+	}
+	name = strings.Trim(strings.Join(strings.Fields(name), " "), ".")
+	units := utf16.Encode([]rune(name))
+	if len(units) > 80 {
+		name = string(utf16.Decode(units[:80]))
+	}
+	return cmp.Or(strings.TrimSpace(name), "notes") + ".md"
+}
+
+func SaveMarkdown(invoke Invoke, title, markdown string) (bool, error) {
+	out, err := invoke(context.Background(), "app:save-markdown-file", map[string]string{"defaultFileName": markdownFileName(title), "content": markdown})
 	if err != nil {
 		return false, err
 	}
@@ -155,9 +200,13 @@ func SaveMarkdown(invoke Invoke, title, markdown string) (bool, error) {
 	return result["canceled"] == false, nil
 }
 
+func markdownLines(text string) []string {
+	return strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
+}
+
 func MarkdownQuote(text string) string {
 	var out strings.Builder
-	for _, line := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n") {
+	for _, line := range markdownLines(text) {
 		out.WriteByte('>')
 		if line != "" {
 			out.WriteByte(' ')

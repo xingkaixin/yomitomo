@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"cmp"
 	"context"
 	"regexp"
 	"slices"
@@ -13,6 +14,63 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
+
+func timestamp(raw string) int64 {
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+// Electron groups all descendants under their first available ancestor,
+// including legacy replies whose immediate parent is missing.
+type commentThread []store.CommentRecord
+
+func commentThreads(comments []store.CommentRecord) []commentThread {
+	index := make(map[string]int, len(comments))
+	for i, c := range comments {
+		index[c.ID] = i
+	}
+	roots := make(map[int]int, len(comments))
+	groups := make([]commentThread, len(comments))
+	for i := range comments {
+		j := i
+		var path []int
+		for {
+			if root, ok := roots[j]; ok {
+				j = root
+				break
+			}
+			parent, ok := index[comments[j].ReplyTo]
+			if !ok || comments[j].ReplyTo == "" {
+				break
+			}
+			if at := slices.Index(path, j); at >= 0 {
+				j = slices.Min(path[at:])
+				break
+			}
+			path = append(path, j)
+			j = parent
+		}
+		for _, k := range path {
+			roots[k] = j
+		}
+		if groups[j] == nil {
+			groups[j] = commentThread{comments[j]}
+		}
+		if j != i {
+			groups[j] = append(groups[j], comments[i])
+		}
+	}
+	older := func(a, b store.CommentRecord) int { return cmp.Compare(timestamp(a.CreatedAt), timestamp(b.CreatedAt)) }
+	groups = slices.DeleteFunc(groups, func(g commentThread) bool { return g == nil })
+	for _, g := range groups {
+		slices.SortStableFunc(g[1:], older)
+	}
+	slices.SortStableFunc(groups, func(a, b commentThread) int { return older(a[0], b[0]) })
+	return groups
+}
 
 func (v *View) author() store.AnnotationAuthorRef {
 	user := v.opts.User
@@ -60,25 +118,26 @@ func (v *View) card(m mark, index int, stack bool) {
 			v.menuItem(symbols["remove"], w.T("readerUi.deleteAnnotation"), func() { open.Set(false); v.deleting.Set(rec.ID) }).Style(s.TextColor(t.Primary.Color))
 		}, ui.Placement{Align: s.End, Offset: 6})
 	})
-	roots := 0
+	threads := commentThreads(rec.Comments)
 	var first string
-	for _, c := range rec.Comments {
-		if c.ReplyTo == "" {
-			if roots == 0 {
-				first = c.Content
+	for _, thread := range threads {
+		c := thread[0]
+		if strings.TrimSpace(c.Content) != "" && (first == "" || c.Author.Kind == "user") {
+			first = c.Content
+			if c.Author.Kind == "user" {
+				break
 			}
-			roots++
 		}
 	}
 	ui.Column().Style(s.Cursor(s.CursorPointer)).OnClick(func() { v.navigate(index) }).Children(func() {
-		if roots == 0 {
+		if first == "" {
 			ui.Text(m.anchor.Exact).Style(s.TextColor(muted), s.Font(t.Serif), s.FontSize(15), s.LineHeight(26.0/15), s.Pretty(true), s.MaxLines(2))
 		} else {
 			ui.Text(first).Style(s.FontSize(15), s.LineHeight(26.0/15), s.MaxLines(6))
 		}
 	})
 	ui.Row().Style(s.Height(32), s.Align(s.Center), s.FontSize(12), s.TextColor(muted), s.Gap(5)).Children(func() {
-		ui.Text(strconv.Itoa(roots))
+		ui.Text(strconv.Itoa(len(threads)))
 		ui.Icon(symbols["bulb"].SVG).Style(s.Width(14), s.Height(14), s.TextColor(link))
 		ui.Spacer()
 		v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { v.active.Set(rec.ID); v.discuss.Set(rec.ID) }).Style(s.Padding(0), s.Gap(5), s.FontSize(12), s.TextColor(link))
@@ -219,41 +278,39 @@ func (v *View) thread(id string, panel ui.Element) {
 			if len(rec.Comments) == 0 {
 				ui.Text(w.T("discussion.noThoughts")).Style(s.TextColor(t.Muted.Color), s.TextAlign(s.Center), s.MarginTop(50))
 			}
-			for _, c := range rec.Comments {
-				indent := float32(0)
-				if c.ReplyTo != "" {
-					indent = 26
-				}
-				ui.Column().Style(s.MarginLeft(indent), s.Gap(5), s.PaddingBottom(12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Edge.Color)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.TextColor(t.Muted.Color), s.FontSize(12)).Children(func() {
-						ui.Text(v.nickname(c)).Style(s.FontWeight(s.Semibold), s.TextColor(t.Ink.Color))
-						if i := slices.IndexFunc(rec.Comments, func(parent store.CommentRecord) bool { return parent.ID == c.ReplyTo }); i >= 0 {
-							ui.Text("→ " + v.nickname(rec.Comments[i]))
-						}
-						ui.Text(v.labels.timestamp(c.CreatedAt))
-						ui.Spacer()
-						v.iconButton(symbols["discussion"], w.T("discussion.threadView.reply")).OnClick(func() {
-							if edit.Peek() != "" {
-								reset()
+			for _, thread := range commentThreads(rec.Comments) {
+				for depth, c := range thread {
+					indent := float32(0)
+					if depth > 0 {
+						indent = 26
+					}
+					ui.Column().Style(s.MarginLeft(indent), s.Gap(5), s.PaddingBottom(12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Edge.Color)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(6), s.TextColor(t.Muted.Color), s.FontSize(12)).Children(func() {
+							ui.Text(v.nickname(c)).Style(s.FontWeight(s.Semibold), s.TextColor(t.Ink.Color))
+							if i := slices.IndexFunc(rec.Comments, func(parent store.CommentRecord) bool { return parent.ID == c.ReplyTo }); i >= 0 {
+								ui.Text("→ " + v.nickname(rec.Comments[i]))
 							}
-							target := c.ID
+							ui.Text(v.labels.timestamp(c.CreatedAt))
+							ui.Spacer()
+							v.iconButton(symbols["discussion"], w.T("discussion.threadView.reply")).OnClick(func() {
+								if edit.Peek() != "" {
+									reset()
+								}
+								reply.Set(thread[0].ID)
+								field.Focus()
+							})
+							if c.Author.Kind == "user" && c.Author.UserID == v.opts.User.ID {
+								v.iconButton(symbols["edit"], w.T("discussion.editMessageAria")).OnClick(func() { reply.Set(""); edit.Set(c.ID); draft.Set(c.Content); field.Focus() })
+							}
+							label := w.T("discussion.deleteThoughtAria")
 							if c.ReplyTo != "" {
-								target = c.ReplyTo
+								label = w.T("discussion.deleteReplyAria")
 							}
-							reply.Set(target)
-							field.Focus()
+							v.iconButton(symbols["remove"], label).OnClick(func() { deleting.Set(&c) })
 						})
-						if c.Author.Kind == "user" && c.Author.UserID == v.opts.User.ID {
-							v.iconButton(symbols["edit"], w.T("discussion.editMessageAria")).OnClick(func() { reply.Set(""); edit.Set(c.ID); draft.Set(c.Content); field.Focus() })
-						}
-						label := w.T("discussion.deleteThoughtAria")
-						if c.ReplyTo != "" {
-							label = w.T("discussion.deleteReplyAria")
-						}
-						v.iconButton(symbols["remove"], label).OnClick(func() { deleting.Set(&c) })
+						ui.Text(c.Content).Style(s.LineHeight(1.65))
 					})
-					ui.Text(c.Content).Style(s.LineHeight(1.65))
-				})
+				}
 			}
 		})
 	})
