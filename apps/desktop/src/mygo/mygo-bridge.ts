@@ -180,7 +180,8 @@ function installMyGoDesktopBridge() {
   if ((globalThis as { yomitomoDesktop?: unknown }).yomitomoDesktop) return;
   const runtime = window.mygo;
   if (!runtime) return;
-  const nativeReader = new URLSearchParams(window.location.search).has('native-article');
+  const params = new URLSearchParams(window.location.search);
+  const nativeReader = params.has('native-article');
   let restoredAppearance = false;
 
   function onRendererEvent<Channel extends DesktopIpcToRendererEventChannel>(
@@ -214,7 +215,7 @@ function installMyGoDesktopBridge() {
       if (envelope.ok) {
         if (channel === 'store:get' || channel === 'appLock:unlock') {
           await migrateElectronReaderStorage(runtime!);
-          if (nativeReader && !restoredAppearance) {
+          if (!params.has('window') && (!restoredAppearance || channel === 'appLock:unlock')) {
             restoredAppearance = true;
             await restoreNativeReaderAppearance(runtime!);
           }
@@ -286,7 +287,7 @@ function installMyGoDesktopBridge() {
         void runtime.call('DesktopIPC.RendererReady');
       },
       returnToNativeLibrary: nativeReader
-        ? (appearance) => void runtime.call('DesktopIPC.ReturnToNativeLibrary', appearance)
+        ? () => void runtime.call('DesktopIPC.ReturnToNativeLibrary')
         : undefined,
       onMenuCommand: (callback: (command: AppMenuCommand) => void) =>
         onRendererEvent('app-menu:command', (command) => {

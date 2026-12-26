@@ -518,6 +518,16 @@ export const annotationWindowDomainIpcInvokeSchemas = {
 };
 
 export const appDomainIpcInvokeSchemas = {
+  'app:save-reader-appearance': z.tuple([
+    z.object({
+      fontSize: z.number(),
+      contentWidth: z.number(),
+      backgroundColor: z.string(),
+      distillationColor: z.string(),
+      pdfEyeCare: z.boolean(),
+      backgrounds: z.object({ light: z.string(), dark: z.string() }),
+    }),
+  ]),
   'app:capture-region': z.tuple([
     z.object({
       x: nonnegativeIntegerSchema,

@@ -289,16 +289,13 @@ func (h *Host) newNativeAnnotationWindow(route, title string, render func(), min
 	return win
 }
 
-func (d *DesktopIPC) ReturnToNativeLibrary(ctx context.Context, appearance readerAppearance) {
+func (d *DesktopIPC) ReturnToNativeLibrary(ctx context.Context) {
 	h := d.host
 	h.mu.Lock()
 	back, mv := h.nativeBack, h.mainView
 	h.mu.Unlock()
 	if back == nil || mv == nil || mv.Page() != mygo.CallerPage(ctx) || h.assertAppLockUnlocked(ctx, "reader:appearance") != nil {
 		return
-	}
-	if err := h.saveAppearance(appearance); err != nil {
-		log.Printf("save reader appearance: %v", err)
 	}
 	back(mv.Page())
 }

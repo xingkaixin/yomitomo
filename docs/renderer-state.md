@@ -30,7 +30,7 @@
 ## MyGo Native UI
 
 - `internal/native` 持有书库、筛选条件、设置与当前阅读器。`internal/reader` 持有选区、排版、阅读位置和讨论窗口状态。界面使用 MyGo signal，写入以宿主返回的数据为准。
-- 临时打开 React 阅读器时保留原生书库状态。返回时从宿主重新加载数据，释放 WebView。阅读进度、已保存的批注、想法和对话共用 SQLite。
+- 临时打开 React 阅读器时保留原生书库状态。返回时从宿主重新加载数据，释放 WebView。阅读进度、已保存的批注、想法和对话共用 SQLite。字号、栏宽、纸张、沉淀线颜色和 PDF 护眼模式通过用户目录里的 `reader-preferences.json` 在两个界面间同步。
 
 ## Allowed Effect Primitives
 

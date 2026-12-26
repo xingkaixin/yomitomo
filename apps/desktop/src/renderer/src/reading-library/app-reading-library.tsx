@@ -41,11 +41,7 @@ import { getDesktopApi, getOptionalDesktopApi } from '../shell/app-desktop-api';
 import { useDesktopStoreApi } from '../shell/app-desktop-store';
 import { useLibrarySession, type LibrarySourceTarget } from '../shell/app-session';
 import { useDesktopEvent } from '../shell/use-desktop-event';
-import {
-  readDesktopReaderSettings,
-  readDesktopReaderBackgroundsByTone,
-} from '../settings/app-reader-settings';
-import { readPdfEyeCareMode } from '../source/pdfium/pdf-reader-controls';
+import { saveReaderAppearance } from '../settings/app-reader-settings';
 import { emptyDesktopStore } from '../../../app-store';
 import { useLibraryQuerySession } from './use-library-query-session';
 import { useMinimizedDiscussionWindows } from './use-minimized-discussion-windows';
@@ -391,11 +387,7 @@ export function ReadingLibrary({
     if (back) {
       // Unmount the reader and flush pending progress before releasing this WebView.
       flushSync(navigation.actions.returnToLibrary);
-      back({
-        ...readDesktopReaderSettings(),
-        backgrounds: readDesktopReaderBackgroundsByTone(),
-        pdfEyeCare: readPdfEyeCareMode(),
-      });
+      void saveReaderAppearance().then(back);
       return;
     }
     const ref: ContentRef | null = selectedArticle

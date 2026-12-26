@@ -55,6 +55,16 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 	case "app:capture-region":
 		return h.handleCaptureRegion(args)
 
+	case "app:save-reader-appearance":
+		if h.store.ReadOnly() {
+			return nil, nil
+		}
+		appearance, err := decodeArg[readerAppearance](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, h.saveAppearance(appearance)
+
 	case "app:save-markdown-file":
 		return h.handleSaveMarkdownFile(ctx, args)
 

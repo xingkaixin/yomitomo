@@ -207,6 +207,14 @@ export const appIpcInvokeDescriptors = {
     validation: { exempt: 'no-args' },
     databaseIndependent: true,
   }),
+  'app:save-reader-appearance': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'app:save-reader-appearance'>,
+    void
+  >()({
+    route: ['app', 'saveReaderAppearance'],
+    roles: mainOnly,
+    validation: 'schema',
+  }),
   'app:save-markdown-file': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'app:save-markdown-file'>,
     MarkdownExportResult
