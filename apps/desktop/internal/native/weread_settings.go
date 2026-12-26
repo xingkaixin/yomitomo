@@ -141,6 +141,9 @@ func (a *App) weReadSettings() {
 			method.Set(prev)
 			return
 		}
+		if next != "in-app" {
+			a.closeParkedWeRead()
+		}
 		if next == "in-app" {
 			out, _ := a.invoke("weread:get-web-login")
 			signedIn.Set(out == true)
@@ -182,6 +185,7 @@ func (a *App) weReadSettings() {
 					key.Set("")
 					feedback.Set("")
 				} else {
+					a.closeParkedWeRead()
 					if _, err := a.invoke("weread:clear-web-login"); err != nil {
 						a.notice.Set(w("saveFailed"))
 						return

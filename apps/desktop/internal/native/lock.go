@@ -143,6 +143,7 @@ func (a *App) lock() {
 		a.notice.Set(a.t("appLock.lockFailed"))
 		return
 	}
+	a.parkedWeRead = ""
 	a.locked.Set(true)
 	a.sound("app_lock.locked")
 }

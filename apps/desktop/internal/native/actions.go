@@ -40,6 +40,12 @@ func (a *App) bookActions(e store.LibraryCatalogEntity, hover *ui.Signal[bool]) 
 			a.menuItem("add", a.t("library.collection.addMembers"), func() { open.Set(false); a.target = e; a.dialog.Set("add-members") })
 			action("remove", "collection.delete", "delete-collection").Style(s.TextColor(a.theme.Danger.Color))
 		default:
+			if e.Weread != nil {
+				a.menuItem("weread", a.t("library.actions.openWeReadExternal"), func() {
+					open.Set(false)
+					a.openWeRead(id.ID, "source", "")
+				})
+			}
 			action("collection", "collection.addToCollection", "move")
 			if col := a.catalog.Peek().Collection; col != "" {
 				a.menuItem("back", a.t("library.collection.removeMember"), func() {

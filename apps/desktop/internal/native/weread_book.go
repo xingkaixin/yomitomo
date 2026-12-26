@@ -35,7 +35,26 @@ func (a *App) openWeRead(id, kind, item string) {
 		a.notice.Set(a.t("library.articleLoadFailed"))
 		return
 	}
-	b := a.showWeRead(detail, out.(store.WeReadSettings).OpenMethod, kind, item)
+	method := out.(store.WeReadSettings).OpenMethod
+	if kind == "source" && method != "in-app" {
+		a.openWeReadTarget(method, weread.OpenTarget{BookID: id})
+		return
+	}
+	// Only an explicit shelf open with the embedded reader enabled loads
+	// the official site. A search result jumps straight to cached notes.
+	resume := method == "in-app" && kind == "shelf" && a.parkedWeRead == id
+	if !resume {
+		a.closeParkedWeRead()
+	}
+	b := a.showWeRead(detail, method, kind, item)
+	if resume {
+		a.parkedWeRead = ""
+		b.mode.Set("compact")
+	} else if kind == "source" {
+		b.openTarget(weread.OpenTarget{}, "full")
+	} else if method == "in-app" && kind == "shelf" {
+		b.openTarget(weread.OpenTarget{}, "compact")
+	}
 	if len(b.notes.chapters) == 0 {
 		b.sync()
 	}
@@ -66,6 +85,8 @@ func (b *weReadBook) sync() {
 				return
 			}
 			next := b.showWeRead(detail, b.method, "", "")
+			next.mode.Set(b.mode.Peek())
+			b.mode.Set("")
 			if current := b.chapter.Peek(); current != nil {
 				for _, ch := range next.notes.chapters {
 					if ch.uid == current.uid {
@@ -167,6 +188,10 @@ func (b *weReadBook) header() {
 				if full {
 					b.setMode("compact")
 					return
+				}
+				if b.mode.Peek() == "compact" {
+					b.parkedWeRead = book.BookID
+					b.mode.Set("")
 				}
 				b.current.Set(nil)
 				b.refresh()

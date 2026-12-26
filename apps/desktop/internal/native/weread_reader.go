@@ -33,12 +33,26 @@ func (b *weReadBook) openTarget(target weread.OpenTarget, mode string) bool {
 	if b.method == "in-app" {
 		b.setMode(mode)
 	}
-	if _, err := b.invoke("weread:open", target); err != nil {
-		b.setMode("")
-		if b.method == "deeplink" {
-			b.notice.Set(b.t("wereadBook.nativeAppMissing"))
+	if b.openWeReadTarget(b.method, target) {
+		return true
+	}
+	b.setMode("")
+	return false
+}
+
+func (a *App) closeParkedWeRead() {
+	if a.parkedWeRead != "" {
+		a.parkedWeRead = ""
+		_, _ = a.invoke("weread:close-reader")
+	}
+}
+
+func (a *App) openWeReadTarget(method string, target weread.OpenTarget) bool {
+	if _, err := a.invoke("weread:open", target); err != nil {
+		if method == "deeplink" {
+			a.notice.Set(a.t("wereadBook.nativeAppMissing"))
 		} else {
-			b.notice.Set(b.t("wereadBook.openFailed"))
+			a.notice.Set(a.t("wereadBook.openFailed"))
 		}
 		return false
 	}
@@ -46,6 +60,7 @@ func (b *weReadBook) openTarget(target weread.OpenTarget, mode string) bool {
 }
 
 func (b *weReadBook) webReader() {
+	x, y := ui.NewSignal[float32](20), ui.NewSignal[float32](20)
 	ui.Dynamic(func() {
 		mode := b.mode.Get()
 		if mode == "" || b.locked.Get() || b.search.Get() || b.dialog.Get() != "" {
@@ -64,7 +79,6 @@ func (b *weReadBook) webReader() {
 		size := b.ctx.Size()
 		width := func() float32 { return compactWidth(size.Get().Width) }
 		height := func() float32 { return min(620, size.Get().Height-120) }
-		x, y := ui.NewSignal[float32](20), ui.NewSignal[float32](20)
 		right := func() float32 {
 			w := size.Get().Width
 			left := float32(248)

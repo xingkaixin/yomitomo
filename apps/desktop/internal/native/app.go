@@ -30,6 +30,7 @@ type Options struct {
 }
 
 type App struct {
+	parkedWeRead                   string
 	shelvesScroll, assistantScroll *ui.ScrollState
 	settingsScroll                 map[string]*ui.ScrollState
 	ctx                            *ui.Context
@@ -241,6 +242,7 @@ func (a *App) open(id, annotation string) {
 		a.refresh()
 	})
 	if errors.Is(err, reader.ErrUnsupported) {
+		a.closeParkedWeRead()
 		if err := a.opts.UseWeb(id, annotation); err != nil {
 			a.notice.Set(a.t("library.articleLoadFailed"))
 		}
