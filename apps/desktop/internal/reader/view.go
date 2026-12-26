@@ -232,18 +232,30 @@ func (v *View) showReader() {
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyF, openSearch)
 	margin := func() float32 {
-		if size.Get().Width < 1101 {
+		if v.doc.book == nil && size.Get().Width < 1101 {
 			return layoutUnit(size.Get().Width * .04)
 		}
 		return 14
 	}
 	canvas := func() float32 { return float32(math.Round(float64(size.Get().Width - 2*margin()))) }
+	// Foliate spreads reserve room for the annotation stack beyond the rail.
+	const stackReserve = 56
+	spread := func() bool {
+		return v.doc.book != nil && canvas()-stackReserve >= float32(v.width.Get())*2+20+220
+	}
 	articleWidth := func() float32 {
+		if spread() {
+			return float32(v.width.Get()) * 2
+		}
 		return min(float32(v.width.Get()), canvas()-20-220)
 	}
 	padding := func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }
 	left := func() float32 {
-		if canvas()-articleWidth() >= 2*(360+20) {
+		room := canvas() - articleWidth()
+		if spread() {
+			room -= stackReserve
+		}
+		if room >= 2*(360+20) {
 			return (canvas() - articleWidth()) / 2
 		}
 		return 0
@@ -261,7 +273,7 @@ func (v *View) showReader() {
 		v.initTranslation("article", func() string { return "article" }, func() []translationBlock { return v.doc.article.translations })
 	}
 	if v.doc.book != nil {
-		v.openBook(ctx, articleWidth)
+		v.openBook(ctx, articleWidth, spread)
 		v.bookTranslation()
 		headerHeight = 82
 	}
@@ -275,7 +287,12 @@ func (v *View) showReader() {
 				ui.Dynamic(func() {
 					doc := *v.doc
 					doc.paragraphs = v.book.page().blocks
-					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.PaddingLeft(left), s.Gap(20)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.PaddingLeft(left), s.Gap(20), s.PaddingRight(func() float32 {
+						if spread() && left() == 0 {
+							return stackReserve
+						}
+						return 0
+					})).Children(func() {
 						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true), s.Height(s.Fill), s.PaddingY(44), s.PaddingX(func() float32 { return (articleWidth() - 2) * .08 }),
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)), s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
 						).Children(func() { v.body(&doc, found, current) })

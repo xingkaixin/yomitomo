@@ -51,6 +51,7 @@ func (p paragraph) span(a Anchor) (int, int) {
 }
 
 type paper struct {
+	split    int
 	ctx      *ui.Context
 	doc      *Document
 	elements []ui.Element
@@ -162,7 +163,17 @@ func (p *paper) bounds(anchor Anchor) (first, last ui.Rect) {
 }
 
 func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
-	i := sort.Search(len(p.elements)-1, func(i int) bool {
+	lo, hi := 0, len(p.elements)
+	if p.split > 0 && p.split < hi {
+		b := p.scope.Bounds()
+		if point.X < b.X+b.W/2 {
+			hi = p.split
+		} else {
+			lo = p.split
+		}
+	}
+	i := lo + sort.Search(hi-lo-1, func(i int) bool {
+		i += lo
 		b := p.elements[i].Bounds()
 		return point.Y < (b.Y+b.H+p.elements[i+1].Bounds().Y)/2
 	})
@@ -229,8 +240,8 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		}
 		return transfer.TextData(strings.Join(text, "\n"))
 	})
-	p.scope.Children(func() {
-		for i := range p.doc.paragraphs {
+	renderBlocks := func(from, to int) {
+		for i := from; i < to; i++ {
 			para := &p.doc.paragraphs[i]
 			b := para.block
 			var el ui.Element
@@ -278,7 +289,19 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 			p.byID[el.ID()] = i
 			p.elements = append(p.elements, el)
 		}
-	})
+	}
+	total := len(doc.paragraphs)
+	if v.book != nil && v.book.page().split > 0 {
+		page := v.book.page()
+		p.split = page.split
+		p.scope.Style(s.Direction(s.Horizontal), s.Gap(page.gutter), s.Align(s.Start)).Children(func() {
+			column := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			ui.Column().Style(column).Children(func() { renderBlocks(0, p.split) })
+			ui.Column().Style(column).Children(func() { renderBlocks(p.split, total) })
+		})
+	} else {
+		p.scope.Children(func() { renderBlocks(0, total) })
+	}
 	p.scope.OnPointer(func(e ui.PointerEvent) {
 		if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) != 0 {
 			return

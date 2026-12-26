@@ -261,6 +261,33 @@ func TestEbookKeepsTheSecondOccurrenceAfterReflowAndReopen(t *testing.T) {
 	}
 }
 
+func TestEbookSelectionAcrossColumnsFollowsReadingOrder(t *testing.T) {
+	chapters, _ := json.Marshal([]importer.EbookChapter{{
+		ID: "one", HTML: strings.Repeat("<p>Before</p>", 10) + "<p>River</p><p>Lake</p>",
+	}})
+	var saved store.AnnotationRecord
+	v, window := openReader(t, Options{
+		Article:        &store.ArticleRecord{SourceType: "ebook", Ebook: &store.EbookFull{Chapters: chapters}},
+		Settings:       store.DefaultSettings(),
+		SaveAnnotation: func(record store.AnnotationRecord) error { saved = record; return nil },
+	})
+	window.Resize(1920, 820)
+	window.Frame()
+	left, ok := window.Find("River")
+	right, found := window.Find("Lake")
+	if !ok || !found || left.X >= right.X {
+		t.Fatal("the next column was not visible beside the first")
+	}
+	window.Drag(caret(v, 11, 4), caret(v, 10, 0))
+	window.Key(0, ui.KeyA)
+	window.Type("Across two columns")
+	window.Key(0, ui.KeyEnter)
+	var quote Anchor
+	if json.Unmarshal(saved.Anchor, &quote) != nil || quote.Exact != "River\n\nLake" {
+		t.Fatalf("selected the wrong passage across the gutter: %s", saved.Anchor)
+	}
+}
+
 func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	wasm, err := os.ReadFile("../../node_modules/@embedpdf/pdfium/dist/pdfium.wasm")
 	if errors.Is(err, os.ErrNotExist) {

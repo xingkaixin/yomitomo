@@ -100,6 +100,8 @@ func (v *View) bookStyle(p importer.EpubParaIndex, size float32) blockStyle {
 }
 
 type bookPage struct {
+	split                 int
+	gutter                float32
 	blocks                []paragraph
 	chapter, local, count int
 	fraction              float64
@@ -131,7 +133,7 @@ func (b *bookView) page() bookPage {
 	return b.pages.Get()[b.index.Get()]
 }
 
-func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *bookMedia) []bookPage {
+func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, media *bookMedia) []bookPage {
 	translated := v.translated.Get()
 	weights := media.weights
 	var pages []bookPage
@@ -140,9 +142,16 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 	next := 0
 	for i, ch := range v.doc.book.Chapters {
 		first := len(pages)
-		newPage := func() {
-			pages = append(pages, bookPage{chapter: i, local: len(pages) - first})
+		newColumn := func() {
 			y, margin = 0, 0
+			if gutter > 0 && len(pages) > first {
+				page := &pages[len(pages)-1]
+				if page.split == 0 {
+					page.split = len(page.blocks)
+					return
+				}
+			}
+			pages = append(pages, bookPage{chapter: i, local: len(pages) - first, gutter: gutter})
 		}
 		appendText := func(original paragraph, block blockStyle) {
 			original.block = &block
@@ -164,7 +173,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 					fit--
 				}
 				if fit < min(2, left) && y > 0 {
-					newPage()
+					newColumn()
 					gap = 0
 					continue
 				}
@@ -182,13 +191,13 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 				y += gap + block.height*float32(fit)
 				line += fit
 				if line < len(ends) {
-					newPage()
+					newColumn()
 					gap = 0
 				}
 			}
 			margin = block.margin
 		}
-		newPage()
+		newColumn()
 		for n := 0; n <= len(ch.ParagraphIDs); n++ {
 			at := ch.TextEnd + 1
 			if n < len(ch.ParagraphIDs) {
@@ -203,7 +212,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 				gap := max(size, margin)
 				if h+gap+y > height {
 					if y > 0 {
-						newPage()
+						newColumn()
 					}
 					gap = 0
 				}
@@ -228,6 +237,9 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 		count := len(pages) - first
 		for k := first; k < len(pages); k++ {
 			p := &pages[k]
+			if gutter > 0 && p.split == 0 {
+				p.split = len(p.blocks)
+			}
 			p.count = count
 			p.fraction = weights[i] + (weights[i+1]-weights[i])*float64(p.local+1)/float64(count)
 		}
@@ -235,13 +247,19 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 	return pages
 }
 
-func (v *View) openBook(ctx *ui.Context, width func() float32) {
+func (v *View) openBook(ctx *ui.Context, width func() float32, spread func() bool) {
 	b := &bookView{}
 	v.book = b
 	media := v.openMedia()
 	size := ctx.Size()
 	b.pages = ui.NewMemoFunc(func() []bookPage {
-		return v.paginate(ctx, (width()-2)*.84, max(100, size.Get().Height-214), float32(v.fontSize.Get()), media)
+		inner := width() - 2
+		column, gutter := inner*.84, float32(0)
+		if spread() {
+			gutter = inner * .08
+			column = (column - gutter) / 2
+		}
+		return v.paginate(ctx, column, max(100, size.Get().Height-214), float32(v.fontSize.Get()), gutter, media)
 	}, nil)
 	var saved struct {
 		Kind     string
