@@ -34,18 +34,10 @@ func (v *View) toolbar(openSearch func()) {
 		divider()
 		v.iconButton(icons.Search, l.Search).OnClick(openSearch)
 		divider()
-		translate := "readerTranslation.article.translate"
 		if v.book != nil {
 			v.bookControls()
-			translate = "readerTranslation.chapter.translate"
 		}
-		v.iconButton(symbols["translate"], v.words.T(translate)).Disabled(v.opts.Article.SourceType == "text").OnClick(func() {
-			if v.translated.Peek() != nil {
-				v.translated.Set(nil)
-				return
-			}
-			v.translationOpen.Set(true)
-		})
+		v.translationButton()
 		v.slider(icons.FontSize, l.FontSize, v.fontSize, 1, 16, 28)
 		v.slider(icons.Width, l.Width, v.width, 40, 600, 1080)
 		v.appearance()

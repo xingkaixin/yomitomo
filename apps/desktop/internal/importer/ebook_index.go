@@ -52,6 +52,7 @@ type EpubSegmentIndex struct {
 }
 
 type EpubParaIndex struct {
+	HasCode bool `json:"-"`
 	EpubTextRange
 	ChapterID      string     `json:"chapterId"`
 	SegmentID      string     `json:"segmentId"`
@@ -175,6 +176,8 @@ func ebookParagraph(node *html.Node) EpubParaIndex {
 			run.Bold = true
 		case "i", "em":
 			run.Italic = true
+		case "kbd", "code", "pre", "samp":
+			p.HasCode = true
 		case "a":
 			run.Href = attrVal(n, "href")
 		}

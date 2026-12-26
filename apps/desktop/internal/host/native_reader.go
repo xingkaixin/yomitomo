@@ -149,6 +149,16 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 			}
 			return func() { h.mu.Lock(); h.nativeRun = nil; h.mu.Unlock() }
 		},
+		WatchTranslation: func(receive func(string)) func() {
+			h.mu.Lock()
+			h.nativeTranslation = func(articleID, sourceID string) {
+				if id == articleID {
+					receive(sourceID)
+				}
+			}
+			h.mu.Unlock()
+			return func() { h.mu.Lock(); h.nativeTranslation = nil; h.mu.Unlock() }
+		},
 		Preferences: preferences, Backgrounds: backgrounds,
 		Dark: dark,
 		SaveAnnotation: func(record store.AnnotationRecord) error {

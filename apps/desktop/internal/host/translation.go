@@ -117,6 +117,7 @@ func (h *Host) handleTranslation(ctx context.Context, channel string, args []jso
 		return nil, err
 	}
 	h.broadcastAll(evArticleTranslation, map[string]any{"type": "snapshot", "translation": tr})
+	h.translationChanged(&tr)
 	request := llm.Request{ProviderType: prov.Type, PresetID: prov.PresetID, BaseURL: prov.BaseURL, APIKey: keyValue, IsChatGPTOAuth: oauth, Model: prov.ModelName, ReasoningEffort: prov.ReasoningEffort, MaxTokens: 4096, Temperature: 0.2,
 		System: fmt.Sprintf(`Translate reading passages into %s. Return only a JSON array of {"id":string,"translation":string} preserving the input ids. Preserve proper nouns, code, URLs, formulas and inline emphasis. Use context only to resolve meaning. Never translate the context or add commentary.
 Document context:
@@ -129,7 +130,17 @@ Summary: %s`, tr.TargetLanguage, title, summary)}
 		return nil, err
 	}
 	h.broadcastAll(evArticleTranslation, map[string]any{"type": "snapshot", "translation": tr})
+	h.translationChanged(&tr)
 	return tr, nil
+}
+
+func (h *Host) translationChanged(tr *store.ArticleTranslation) {
+	h.mu.Lock()
+	notify := h.nativeTranslation
+	h.mu.Unlock()
+	if notify != nil {
+		notify(tr.ArticleID, tr.SourceID)
+	}
 }
 
 func translationDocument(article *store.ArticleRecord, sourceID string) (string, string, error) {
@@ -277,6 +288,7 @@ func (h *Host) translateSegments(ctx context.Context, tr *store.ArticleTranslati
 				return err
 			}
 			tr.Segments[seg.Order] = seg
+			h.translationChanged(tr)
 			h.broadcastAll(evArticleTranslation, map[string]any{"type": "segment", "translationId": tr.ID, "articleId": tr.ArticleID, "sourceId": tr.SourceID, "targetLanguage": tr.TargetLanguage, "status": "translating", "updatedAt": seg.UpdatedAt, "segment": seg})
 		}
 	}

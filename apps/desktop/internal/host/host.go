@@ -92,6 +92,7 @@ type Host struct {
 	translations           sync.Map
 	mu                     sync.Mutex
 	nativeRun              func(assistant.RunEvent)
+	nativeTranslation      func(articleID, sourceID string)
 	mainWin                *mygo.Window
 	mainView               *mygo.WebView
 	mainViewSig            *ui.Signal[ui.NativeWebView]

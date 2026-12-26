@@ -64,6 +64,7 @@ func parseBook(article *store.ArticleRecord) (*Document, error) {
 }
 
 type blockStyle struct {
+	translation            *store.ArticleTranslationSegment
 	picture                *picture
 	muted                  bool
 	font                   s.Attr
@@ -127,6 +128,7 @@ func (b *bookView) page() bookPage {
 }
 
 func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *bookMedia) []bookPage {
+	translated := v.translated.Get()
 	weights := media.weights
 	var pages []bookPage
 	shaper := paper{ctx: ctx, size: size}
@@ -138,37 +140,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 			pages = append(pages, bookPage{chapter: i, local: len(pages) - first})
 			y, margin = 0, 0
 		}
-		newPage()
-		for n := 0; n <= len(ch.ParagraphIDs); n++ {
-			at := ch.TextEnd + 1
-			if n < len(ch.ParagraphIDs) {
-				at = v.doc.book.Paragraphs[next].TextStart - 1
-			}
-			for _, img := range media.pictures[at] {
-				indent := float32(0)
-				if img.Figure {
-					indent = 40
-				}
-				h := min(height, img.h*(min(1, (width-indent*2)/img.w)))
-				gap := max(size, margin)
-				if h+gap+y > height {
-					if y > 0 {
-						newPage()
-					}
-					gap = 0
-				}
-				block := &blockStyle{picture: img, height: h, indent: indent, margin: gap}
-				page := &pages[len(pages)-1]
-				page.blocks = append(page.blocks, paragraph{wrapped: true, block: block, offsets: []int{at}})
-				y += gap + h
-				margin = 0
-			}
-			if n == len(ch.ParagraphIDs) {
-				break
-			}
-			block := v.bookStyle(v.doc.book.Paragraphs[next], size)
-			original := v.doc.paragraphs[next]
-			next++
+		appendText := func(original paragraph, block blockStyle) {
 			original.block = &block
 			shaper.font = block.font
 			para := shaper.wrap(&original, width-2*block.indent)
@@ -212,6 +184,43 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 				}
 			}
 			margin = block.margin
+		}
+		newPage()
+		for n := 0; n <= len(ch.ParagraphIDs); n++ {
+			at := ch.TextEnd + 1
+			if n < len(ch.ParagraphIDs) {
+				at = v.doc.book.Paragraphs[next].TextStart - 1
+			}
+			for _, img := range media.pictures[at] {
+				indent := float32(0)
+				if img.Figure {
+					indent = 40
+				}
+				h := min(height, img.h*(min(1, (width-indent*2)/img.w)))
+				gap := max(size, margin)
+				if h+gap+y > height {
+					if y > 0 {
+						newPage()
+					}
+					gap = 0
+				}
+				block := &blockStyle{picture: img, height: h, indent: indent, margin: gap}
+				page := &pages[len(pages)-1]
+				page.blocks = append(page.blocks, paragraph{wrapped: true, block: block, offsets: []int{at}})
+				y += gap + h
+				margin = 0
+			}
+			if n == len(ch.ParagraphIDs) {
+				break
+			}
+			block := v.bookStyle(v.doc.book.Paragraphs[next], size)
+			original := v.doc.paragraphs[next]
+			next++
+			appendText(original, block)
+			if seg, ok := translated[original.offsets[0]]; ok {
+				para, style := v.translatedParagraph(seg, original.offsets[len(original.offsets)-1], size)
+				appendText(para, style)
+			}
 		}
 		count := len(pages) - first
 		for k := first; k < len(pages); k++ {

@@ -17,30 +17,32 @@ import (
 type Invoke func(context.Context, string, ...any) (any, error)
 
 type Options struct {
-	WatchRuns       func(func(assistant.RunEvent)) func()
-	Invoke          Invoke
-	OpenEvidence    func(articleID, annotationID string)
-	SavePreferences func(Preferences) error
-	Agents          []store.Agent
-	Article         *store.ArticleRecord
-	SourcePath      string
-	User            store.UserProfile
-	Settings        store.ResolvedAppSettings
-	Preferences     Preferences
-	Backgrounds     map[string]string
-	Dark            bool
-	Back            func()
-	SaveAnnotation  func(store.AnnotationRecord) error
-	SaveProgress    func(map[string]any) error
+	WatchRuns        func(func(assistant.RunEvent)) func()
+	WatchTranslation func(func(string)) func()
+	Invoke           Invoke
+	OpenEvidence     func(articleID, annotationID string)
+	SavePreferences  func(Preferences) error
+	Agents           []store.Agent
+	Article          *store.ArticleRecord
+	SourcePath       string
+	User             store.UserProfile
+	Settings         store.ResolvedAppSettings
+	Preferences      Preferences
+	Backgrounds      map[string]string
+	Dark             bool
+	Back             func()
+	SaveAnnotation   func(store.AnnotationRecord) error
+	SaveProgress     func(map[string]any) error
 }
 
 type View struct {
 	initialAnnotation                   string
 	words                               Words
-	toc, ask, translationOpen           *ui.Signal[bool]
+	toc, ask                            *ui.Signal[bool]
 	discuss, related, deleting, message *ui.Signal[string]
 	color, distillationColor            *ui.Signal[string]
-	translated                          *ui.Signal[map[int]string]
+	translated                          *ui.Signal[map[int]store.ArticleTranslationSegment]
+	translation                         *translations
 	askQuote                            *ui.Signal[*Anchor]
 	chat                                *readerChat
 
@@ -118,8 +120,8 @@ func New(resources *Resources, opts Options) (*View, error) {
 		words: resources.Locale(opts.Settings.UILanguage), toc: ui.NewSignal(false), ask: ui.NewSignal(false), askQuote: ui.NewSignal[*Anchor](nil),
 		discuss: ui.NewSignal(""), related: ui.NewSignal(""), deleting: ui.NewSignal(""), message: ui.NewSignal(""),
 		color: ui.NewSignal(opts.User.AnnotationColor), distillationColor: ui.NewSignal(distColor),
-		translationOpen: ui.NewSignal(false), translated: ui.NewSignalFunc[map[int]string](nil, nil),
-		opts: opts, doc: doc, resources: resources, theme: theme, labels: l,
+		translated: ui.NewSignalFunc[map[int]store.ArticleTranslationSegment](nil, nil),
+		opts:       opts, doc: doc, resources: resources, theme: theme, labels: l,
 		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
 		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
 		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil),
@@ -174,6 +176,7 @@ func (v *View) Show() {
 	headerHeight := float32(66)
 	if v.doc.book != nil {
 		v.openBook(ctx, articleWidth)
+		v.bookTranslation()
 		headerHeight = 82
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14)).OnKey(v.key).Children(func() {
@@ -237,6 +240,9 @@ func (v *View) Show() {
 			})
 		})
 		v.tableOfContents()
+		if v.translation != nil {
+			v.translation.confirmAction()
+		}
 		v.readerQuestions()
 		v.actions()
 		v.discussion()

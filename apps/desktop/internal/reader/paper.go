@@ -63,6 +63,11 @@ func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
 	if !ok {
 		return Anchor{}, false
 	}
+	for _, para := range p.doc.paragraphs[f : l+1] {
+		if para.block != nil && para.block.translation != nil {
+			return Anchor{}, false
+		}
+	}
 	return p.doc.anchor(p.display[f].Get().offsets[first.Start], p.display[l].Get().offsets[last.End])
 }
 
@@ -86,6 +91,9 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 	})
 	for ; i < len(p.doc.paragraphs); i++ {
 		para := p.display[i].Get()
+		if para.block != nil && para.block.translation != nil {
+			continue
+		}
 		if para.offsets[0] >= anchor.End {
 			break
 		}
@@ -173,8 +181,14 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		if a := v.selection.Peek(); a != nil {
 			return transfer.TextData(a.Exact)
 		}
-		anchor, _ := p.selection(parts)
-		return transfer.TextData(anchor.Exact)
+		if anchor, ok := p.selection(parts); ok {
+			return transfer.TextData(anchor.Exact)
+		}
+		var text []string
+		for _, part := range parts {
+			text = append(text, string([]rune(part.Text)[part.Start:part.End]))
+		}
+		return transfer.TextData(strings.Join(text, "\n"))
 	})
 	p.scope.Children(func() {
 		for i := range p.doc.paragraphs {
@@ -192,6 +206,9 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 					el = ui.Spans(original.spans())
 				} else {
 					el = ui.Text(original.text)
+				}
+				if b.translation != nil {
+					v.styleTranslation(el, b.translation)
 				}
 				if b.muted {
 					el.Style(s.TextColor(v.theme.Muted.Color))
