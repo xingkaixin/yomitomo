@@ -144,6 +144,7 @@ func (d *discussionView) sidebar() {
 				d.iconButton(symbols["add"], w.T("discussion.addThought.title")).Style(tool).OnClick(add)
 			})
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(10), s.PaddingRight(2)).Children(func() {
+				d.activity("")
 				ui.Dynamic(func() {
 					threads := d.threads.Get()
 					if len(threads) == 0 {
@@ -266,6 +267,7 @@ func (d *discussionView) conversation() {
 					}
 				}
 			})
+			d.activity(id)
 		})
 		ui.Watch(scroll.MaxY, func(y, _ float32) { scroll.ScrollTo(0, y) })
 		d.composer(id)
@@ -332,9 +334,11 @@ func (d *discussionView) composer(id string) {
 	}
 	draft := d.replies[id]
 	placeholder := w.T("discussion.replyPlaceholder")
+	minLines := 2
 	root := d.comment(id)
 	if root != nil && root.Author.Kind == "agent" {
 		placeholder = w.T("discussion.replyAgentPlaceholder", "name", d.nickname(*root))
+		minLines = 3
 	}
 	post := func() {
 		if strings.TrimSpace(draft.Peek()) == "" {
@@ -346,7 +350,7 @@ func (d *discussionView) composer(id string) {
 	}
 	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(16), s.Padding(14, 14, 12, 14), s.BorderColor(t.Edge.Color), s.BorderWidth(1), s.Radius(15), s.Background(t.Panel.Color)).Children(func() {
 		field := d.messageField(draft, placeholder, post)
-		field.Lines(2, 6).Style(s.Padding(0), s.MinHeight(40), s.FontSize(15), s.LineHeight(20.0/15))
+		field.Lines(minLines, 6).Style(s.Padding(0), s.MinHeight(float32(minLines*20)), s.FontSize(15), s.LineHeight(20.0/15))
 		ui.Row().Style(s.Height(32), s.Align(s.Center)).Children(func() {
 			d.mentionButton(field)
 			ui.Spacer()
@@ -408,6 +412,7 @@ func (d *discussionView) confirmDelete(c *store.CommentRecord, panel ui.Element)
 func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 	t, w := d.theme, d.words
 	draft := ui.NewSignal(entry.Content)
+	ask := ui.NewSignal(false)
 	close := func() { d.editing.Set(nil) }
 	title, action := w.T("discussion.addThought.title"), w.T("discussion.addThought.add")
 	editing := entry.ID != ""
@@ -419,6 +424,12 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 		c := *entry
 		c.Content = draft.Peek()
 		if strings.TrimSpace(c.Content) == "" {
+			return
+		}
+		if ask.Peek() {
+			if d.askAssistants(c.Content) {
+				close()
+			}
 			return
 		}
 		if !d.save(c) {
@@ -438,12 +449,35 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 	})
 	ui.Column().Style(s.Padding(10), s.Gap(16)).Children(func() {
 		field := d.messageField(draft, w.T("discussion.addThought.selfPlaceholder"), post)
-		field.Lines(6, 12).Label(w.T("discussion.addThought.selfTextarea")).Style(s.Padding(0), s.MinHeight(150))
+		field.Lines(6, 12).Placeholder(func() string {
+			if ask.Get() {
+				return w.T("discussion.addThought.assistantPlaceholder")
+			}
+			return w.T("discussion.addThought.selfPlaceholder")
+		}).Label(func() string {
+			if ask.Get() {
+				return w.T("discussion.addThought.assistantTextarea")
+			}
+			return w.T("discussion.addThought.selfTextarea")
+		}).Style(s.Padding(0), s.MinHeight(150))
 		ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(10)).Children(func() {
+			if !editing {
+				ui.Dynamic(func() {
+					for _, mode := range []string{"self", "assistant"} {
+						selected := mode == "assistant"
+						b := ui.Button(w.T("discussion.addThought."+mode+"Mode")).KeepFocus().Style(d.buttonStyle(), s.Radius(16), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Padding(0, 14), s.Height(32), s.FontSize(12)).OnClick(func() { ask.Set(selected); field.Focus() })
+						if ask.Get() == selected {
+							b.Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color))
+						}
+					}
+				})
+			}
 			d.mentionButton(field)
 			ui.Text(failed.Get).Style(s.TextColor(t.Danger.Color))
 			ui.Spacer()
-			ui.Button(action).Style(d.primary(), s.Radius(16)).Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(post)
+			ui.Button(action).Style(d.primary(), s.Radius(16), s.FontSize(13), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool {
+				return strings.TrimSpace(draft.Get()) == "" || ask.Get() && len(d.chat.mentioned(draft.Get())) == 0
+			}).OnClick(post)
 		})
 		field.Focus()
 	})

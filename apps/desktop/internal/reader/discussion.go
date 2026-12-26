@@ -11,7 +11,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -260,44 +259,4 @@ func (v *View) mentionButton(field *ui.TextAreaElement) {
 			}
 		})
 	})
-}
-
-func (v *View) invite(id string, comment store.CommentRecord) {
-	if v.chat == nil || len(v.chat.agents) == 0 {
-		return
-	}
-	thread := comment.ID
-	rootAgent := ""
-	if comment.ReplyTo != "" {
-		thread = comment.ReplyTo
-		comments := ui.Untrack(func() []store.CommentRecord { return v.findMark(id).record.Comments })
-		for _, root := range comments {
-			if root.ID == thread {
-				rootAgent = root.Author.AgentID
-				break
-			}
-		}
-	}
-	targets := map[string]bool{}
-	for _, m := range mentionPattern.FindAllStringSubmatch(comment.Content, -1) {
-		for _, ag := range v.chat.agents {
-			if m[1] == ag.Username || m[1] == ag.Nickname {
-				targets[ag.ID] = true
-				break
-			}
-		}
-	}
-	if len(targets) == 0 && rootAgent != "" {
-		targets[rootAgent] = true
-	}
-	ctx := v.paper.ctx
-	for agent := range targets {
-		req := assistant.DeliveryRequest{ArticleID: v.opts.Article.ID, AgentID: agent, TriggerID: comment.ID,
-			Channel: assistant.Channel{Kind: "thread", AnnotationID: id, ThreadID: thread}}
-		go func() {
-			if _, err := v.opts.Invoke(context.Background(), "assistant:deliver", req); err != nil {
-				ctx.Post(func() { v.message.Set(v.chat.errorLabel(err.Error())) })
-			}
-		}()
-	}
 }

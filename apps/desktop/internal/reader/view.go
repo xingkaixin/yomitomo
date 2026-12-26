@@ -142,6 +142,12 @@ func (v *View) SetNavigation(annotationID string, open func(string, string)) {
 }
 
 func (v *View) ResumeAfterUnlock() {
+	if c := v.chat; c != nil {
+		for _, ev := range c.afterUnlock {
+			c.receive(ev)
+		}
+		c.afterUnlock = nil
+	}
 	target := v.viewport
 	if v.draftField != nil {
 		target = v.draftField.Element

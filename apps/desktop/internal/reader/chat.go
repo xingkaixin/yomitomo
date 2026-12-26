@@ -14,6 +14,8 @@ import (
 
 type readerChat struct {
 	*View
+	notes          *ui.Signal[[]noteRun]
+	afterUnlock    []assistant.RunEvent
 	agents         []store.Agent
 	state          *ui.Signal[*store.ReaderChatState]
 	run            *ui.Signal[*assistant.RunEvent]
@@ -34,6 +36,7 @@ func (v *View) askAbout(a *Anchor) {
 func (v *View) readerQuestions() {
 	c := &readerChat{View: v, run: ui.NewSignal[*assistant.RunEvent](nil), draft: ui.NewSignal(""), failure: ui.NewSignal(""), clear: ui.NewSignal(false)}
 	v.chat = c
+	c.notes = ui.NewSignalFunc([]noteRun(nil), nil)
 	for _, agent := range v.opts.Agents {
 		if agent.Enabled && agent.Kind != "review" {
 			c.agents = append(c.agents, agent)
@@ -134,13 +137,13 @@ func (c *readerChat) chosen(id string) store.Agent {
 }
 
 func (c *readerChat) receive(ev assistant.RunEvent) {
+	// The host denies article:get while locked, even for a reply already saved.
+	if ev.Status == "done" && c.windows.locked.Peek() {
+		c.afterUnlock = append(c.afterUnlock, ev)
+		return
+	}
 	if ev.Channel.Kind != "chat" {
-		if ev.Status == "done" {
-			c.reloadMarks()
-		}
-		if ev.Status == "failed" {
-			c.message.Set(c.errorLabel(ev.Error))
-		}
+		c.noteEvent(ev)
 		return
 	}
 	if ev.Status == "running" {
