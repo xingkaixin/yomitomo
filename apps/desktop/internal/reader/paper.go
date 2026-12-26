@@ -257,13 +257,12 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 				}
 				return ui.Text(para.text)
 			}
-			if b.article != nil {
+			if b.translation != nil {
+				el = v.translationElement(para)
+			} else if b.article != nil {
 				el = v.articleElement(b, para, render)
 			} else {
 				el = render().Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
-			}
-			if b.translation != nil {
-				v.styleTranslation(el, b.translation)
 			}
 			if b.muted {
 				el.Style(s.TextColor(v.theme.Muted.Color))

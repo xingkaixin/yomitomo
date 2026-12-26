@@ -108,7 +108,12 @@ func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32
 			}
 			style.margin, previous = max(0, previous-layoutUnit(.2*style.size)), style.margin
 			translation.block = &style
-			doc.paragraphs = append(doc.paragraphs, *shaper.wrap(&translation, style.available(width)))
+			wrapped := shaper.wrap(&translation, style.available(width)-style.translation.spaceX)
+			if v.opts.Settings.BilingualTranslationStyle == "border" && !strings.ContainsRune(wrapped.text, '\n') {
+				// A one-line inline-block shares the parent line's baseline.
+				style.margin += (layoutUnit(size*v.resources.LineHeight) - style.height) / 2
+			}
+			doc.paragraphs = append(doc.paragraphs, *wrapped)
 		}
 	}
 	// Only direct children lose their outer margins at the edge of the body.

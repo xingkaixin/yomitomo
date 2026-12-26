@@ -74,8 +74,8 @@ type Theme struct {
 }
 
 type paperColor struct {
-	Value, Ink color
-	Tone       string
+	Value, Ink, Muted color
+	Tone              string
 }
 
 type labels struct {

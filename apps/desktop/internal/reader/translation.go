@@ -346,6 +346,12 @@ func (v *View) translationButton() {
 	})
 }
 
+type translationBlockStyle struct {
+	*store.ArticleTranslationSegment
+	frame          s.Attr
+	spaceX, spaceY float32
+}
+
 func (v *View) translatedParagraph(seg store.ArticleTranslationSegment, at int, size float32) (paragraph, blockStyle) {
 	text := strings.Join(strings.Fields(seg.TranslatedText), " ")
 	if seg.Status == "failed" {
@@ -359,30 +365,47 @@ func (v *View) translatedParagraph(seg store.ArticleTranslationSegment, at int, 
 	for i := range offsets {
 		offsets[i] = at
 	}
-	style := blockStyle{start: at, size: size, height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: &seg,
+	tr := &translationBlockStyle{ArticleTranslationSegment: &seg}
+	// Only the text is selectable. Reserve the frame separately so the
+	// reader uses the same text origin for dragging, wrapping and highlights.
+	switch v.opts.Settings.BilingualTranslationStyle {
+	case "blockquote":
+		top, left, bottom := layoutUnit(size*.42), layoutUnit(size*.9), layoutUnit(size*.46)
+		tr.spaceX, tr.spaceY = left+3, top+bottom
+		tr.frame = s.Of(s.BorderWidth(0, 0, 0, 3), s.BorderColor(v.theme.Primary.Alpha(.68)), s.Padding(top, 0, bottom, left))
+	case "border":
+		x, y := layoutUnit(size*.42), layoutUnit(size*.18)
+		tr.spaceX, tr.spaceY = 2*(x+1), 2*(y+1)
+		tr.frame = s.Of(s.AlignSelf(s.Start), s.MaxWidth(s.Fill), s.BorderWidth(1), s.BorderColor(v.theme.Primary.Alpha(.45)), s.Radius(6), s.Padding(y, x))
+	}
+	style := blockStyle{start: at, size: size, height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: tr,
 		font: s.Of(s.Font(v.theme.UI), s.FontSize(size), s.LineHeight(1.72))}
 	return paragraph{text: text, offsets: offsets}, style
 }
 
-func (v *View) styleTranslation(el ui.Element, seg *store.ArticleTranslationSegment) {
-	t := v.theme
-	if seg.Status == "failed" {
-		el.Role(ui.RoleButton).Label(v.words.T("readerTranslation.common.retryTranslationSegment")).Style(s.Cursor(s.CursorPointer), s.TextColor(t.Primary.Color)).OnClick(func() {
-			v.translation.run("Translate", seg.SourceBlockID, nil)
-		})
-		return
-	}
-	el.Style(s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Alpha(.8) }))
-	switch v.opts.Settings.BilingualTranslationStyle {
-	case "blur":
-		el.Style(s.Blur(4), s.Opacity(.75), s.Hover(s.Blur(0), s.Opacity(1)))
-	case "blockquote":
-		el.Style(s.BorderWidth(0, 0, 0, 3), s.BorderColor(t.Link.Alpha(.68)), s.PaddingLeft(12))
-	case "border":
-		el.Style(s.BorderWidth(1), s.BorderColor(t.Link.Alpha(.45)), s.Radius(6), s.PaddingX(6))
-	case "weakened":
-		el.Style(s.TextColor(t.Muted.Color))
-	default:
-		el.Style(s.DottedUnderline(true), s.UnderlineOffset(5), s.DecorationColor(t.Link.Alpha(.72)))
-	}
+func (v *View) translationElement(para *paragraph) ui.Element {
+	b := para.block
+	var el ui.Element
+	ui.Column().Style(s.NoShrink(true), s.MarginTop(b.margin), s.MarginLeft(b.indent), b.translation.frame).Children(func() {
+		el = ui.Text(para.text).Style(b.font, s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+		if b.translation.Status == "failed" {
+			el.Role(ui.RoleButton).Label(v.words.T("readerTranslation.common.retryTranslationSegment")).Style(s.Cursor(s.CursorPointer), s.TextColor(v.theme.Primary.Color)).OnClick(func() {
+				v.translation.run("Translate", b.translation.SourceBlockID, nil)
+			})
+			return
+		}
+		el.Style(s.TextColor(func() s.Color {
+			paper := v.paperTone.Get()
+			return paper.Ink.Mix(paper.Muted.Color, .24)
+		}))
+		switch v.opts.Settings.BilingualTranslationStyle {
+		case "blur":
+			el.Style(s.Blur(4), s.Opacity(.75), s.Hover(s.Blur(0), s.Opacity(1)))
+		case "weakened":
+			el.Style(s.TextColor(func() s.Color { return v.paperTone.Get().Muted.Color }))
+		case "dashedLine", "":
+			el.Style(s.DottedUnderline(true), s.UnderlineOffset(5), s.DecorationColor(v.theme.Primary.Alpha(.72)))
+		}
+	})
+	return el
 }

@@ -67,7 +67,7 @@ type blockStyle struct {
 	article                *articleBlock
 	size                   float32
 	labelGap               float32
-	translation            *store.ArticleTranslationSegment
+	translation            *translationBlockStyle
 	picture                *picture
 	muted                  bool
 	font                   s.Attr
@@ -155,7 +155,11 @@ func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, me
 		}
 		appendText := func(original paragraph, block blockStyle) {
 			original.block = &block
-			para := shaper.wrap(&original, width-2*block.indent)
+			spaceX, spaceY := float32(0), float32(0)
+			if tr := block.translation; tr != nil {
+				spaceX, spaceY = tr.spaceX, tr.spaceY
+			}
+			para := shaper.wrap(&original, width-2*block.indent-spaceX)
 			text := []rune(para.text)
 			var ends []int
 			for k, r := range text {
@@ -167,7 +171,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, me
 			gap := max(margin, block.margin)
 			for line := 0; line < len(ends); {
 				left := len(ends) - line
-				fit := min(left, int((height-y-gap)/block.height))
+				fit := min(left, int((height-y-gap-spaceY)/block.height))
 				// Match the two-line widows and orphans used for columns.
 				if fit == left-1 && left > 2 {
 					fit--
@@ -188,7 +192,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, me
 				part := paragraph{text: string(text[from:to]), offsets: para.offsets[from : to+1], wrapped: true, block: &style}
 				page := &pages[len(pages)-1]
 				page.blocks = append(page.blocks, part)
-				y += gap + block.height*float32(fit)
+				y += gap + spaceY + block.height*float32(fit)
 				line += fit
 				if line < len(ends) {
 					newColumn()

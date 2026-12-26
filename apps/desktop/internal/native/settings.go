@@ -124,6 +124,26 @@ func (a *App) tabs(keys []string, current func() string, name func(string) strin
 	})
 }
 
+func (a *App) translationPreview(style, source, translation string) {
+	t := a.theme
+	ui.Column().Group().Style(s.Padding(12, 14), s.Gap(8), s.MarginY(8), s.Background(t.Well.Color), s.Radius(8), s.Font(t.Serif), s.Align(s.Start)).Children(func() {
+		ui.Text(source).Style(s.FontSize(14), s.LineHeight(22.0/14))
+		el := ui.Text(translation).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.LineHeight(22.0/13), s.MaxWidth(s.Fill), s.Padding(3, 8), s.BorderWidth(1), s.BorderColor(s.Transparent), s.Radius(8))
+		switch style {
+		case "blur":
+			el.Style(s.Blur(2.5), s.Opacity(.76), s.GroupHover(s.Blur(0), s.Opacity(1)))
+		case "blockquote":
+			el.Style(s.BorderWidth(0, 0, 0, 3), s.BorderColor(t.Primary.Alpha(.62)), s.Padding(4, 9, 4, 8), s.Radius(0))
+		case "weakened":
+			el.Style(s.TextColor(t.Muted.Alpha(.74)))
+		case "border":
+			el.Style(s.BorderColor(t.Primary.Alpha(.38)))
+		default:
+			el.Style(s.DottedUnderline(true), s.UnderlineOffset(5), s.DecorationColor(t.Primary.Alpha(.72)))
+		}
+	})
+}
+
 func (a *App) general(cfg store.ResolvedAppSettings) {
 	w := func(key string) string { return a.t("settings.general." + key) }
 	labels := map[string]string{"zh-CN": "Zh", "en": "En", "ja": "Ja"}
@@ -147,10 +167,7 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 				return w("translationStyle" + strings.ToUpper(k[:1]) + k[1:])
 			}, func(v string) { a.setting("bilingualTranslationStyle", v) })
 		})
-		ui.Column().Style(s.Padding(14), s.Gap(10), s.MarginY(8), s.Background(a.theme.Desk.Color), s.Radius(10), s.Font(a.theme.Serif)).Children(func() {
-			ui.Text(w("translationStylePreviewSource")).Style(s.FontSize(14))
-			ui.Text(w("translationStylePreviewTranslation")).Style(s.TextColor(a.theme.Muted.Color), s.MarginLeft(8), s.FontSize(13))
-		})
+		a.translationPreview(cfg.BilingualTranslationStyle, w("translationStylePreviewSource"), w("translationStylePreviewTranslation"))
 		a.toggle("agents", w("translationAiContextTitle"), w("translationAiContextDescription"), cfg.BilingualTranslationAiContextAware, func(v bool) bool { return a.setting("bilingualTranslationAiContextAware", v) })
 	})
 	a.group(w("soundGroup"), func() {
