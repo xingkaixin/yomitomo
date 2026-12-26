@@ -1,0 +1,35 @@
+{
+  "version": "0.19.1",
+  "highlights": [
+    {
+      "type": "new",
+      "title": "Overlay scrollbars, search track markers, and conversation turn rails",
+      "description": "Desktop views now use themed overlay scrollbars: in-document search highlights match positions along the scrollbar, reader Q&A and discussion threads add a turn quick-jump rail, wide tables scroll horizontally, and library and stats counters animate cleanly with tabular alignment.",
+      "audience": "reader"
+    },
+    {
+      "type": "changed",
+      "title": "Cleaner typography and softer reading sound cues",
+      "description": "Refined font weights, inline code sizing, and line measure across the reader, discussions, and Settings while removing the top-right page ribbon decoration. Assistant thought writing now plays a brief one-shot pencil cue alongside softer highlight and distillation sounds.",
+      "audience": "reader"
+    },
+    {
+      "type": "changed",
+      "title": "Faster search, EPUB/PDF reading, and large-library maintenance",
+      "description": "Cut latency across first-time long-article search, EPUB anchor matching, reader chat drafting, PDF text requests, quick search, and reading memory indexing. Re-importing an already saved exact URL reuses the local article without re-fetching, and idle hint animations stop after playback.",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "Fixed translation confirm dialog layering and reader Q&A header",
+      "description": "The bilingual translation confirmation dialog and popover now stay above the blurred reader surface instead of slipping behind it. Reader Q&A also aligns its header controls and hides New and Clear Session buttons while a session is empty.",
+      "audience": "reader"
+    },
+    {
+      "type": "fixed",
+      "title": "Reliable highlight recolor reindexing and large-library backfills",
+      "description": "Recoloring a highlight now updates search and reading memory indexes immediately without stale vector writes. Annotation backfills stay within SQLite parameter bounds, evidence batches yield cleanly, and DashScope deepseek-v4.1-flash matches models.dev output limits.",
+      "audience": "settings"
+    }
+  ]
+}
