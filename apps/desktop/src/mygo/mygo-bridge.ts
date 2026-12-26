@@ -163,10 +163,25 @@ async function migrateElectronReaderStorage(runtime: MyGoRuntime) {
   }
 }
 
+async function restoreNativeReaderAppearance(runtime: MyGoRuntime) {
+  try {
+    const saved = await runtime.call('DesktopIPC.NativeReaderAppearance');
+    if (!saved || typeof saved !== 'object') return;
+    const { backgrounds, pdfEyeCare, ...settings } = saved as Record<string, unknown>;
+    localStorage.setItem('yomitomo.desktop.readerSettings', JSON.stringify(settings));
+    localStorage.setItem('yomitomo.desktop.readerBackgroundsByTone', JSON.stringify(backgrounds));
+    localStorage.setItem('yomitomo.desktop.pdfEyeCareMode', pdfEyeCare ? '1' : '0');
+  } catch {
+    // Keep the WebView's own preferences when local storage is unavailable.
+  }
+}
+
 function installMyGoDesktopBridge() {
   if ((globalThis as { yomitomoDesktop?: unknown }).yomitomoDesktop) return;
   const runtime = window.mygo;
   if (!runtime) return;
+  const nativeReader = new URLSearchParams(window.location.search).has('native-article');
+  let restoredAppearance = false;
 
   function onRendererEvent<Channel extends DesktopIpcToRendererEventChannel>(
     channel: Channel,
@@ -199,6 +214,10 @@ function installMyGoDesktopBridge() {
       if (envelope.ok) {
         if (channel === 'store:get' || channel === 'appLock:unlock') {
           await migrateElectronReaderStorage(runtime!);
+          if (nativeReader && !restoredAppearance) {
+            restoredAppearance = true;
+            await restoreNativeReaderAppearance(runtime!);
+          }
         }
         if (channel === 'pdf:get-thumbnail' && !envelope.value && typeof args[0] === 'string') {
           const id = args[0];
@@ -266,8 +285,8 @@ function installMyGoDesktopBridge() {
       showMainWindow: () => {
         void runtime.call('DesktopIPC.RendererReady');
       },
-      returnToNativeLibrary: new URLSearchParams(window.location.search).has('native-article')
-        ? () => void runtime.call('DesktopIPC.ReturnToNativeLibrary')
+      returnToNativeLibrary: nativeReader
+        ? (appearance) => void runtime.call('DesktopIPC.ReturnToNativeLibrary', appearance)
         : undefined,
       onMenuCommand: (callback: (command: AppMenuCommand) => void) =>
         onRendererEvent('app-menu:command', (command) => {

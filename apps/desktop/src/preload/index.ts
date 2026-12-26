@@ -9,6 +9,7 @@ import type {
   DesktopStore,
   LibraryPinPatch,
 } from '@yomitomo/shared';
+import type { ReaderSettings } from '@yomitomo/reader-ui/reader-types';
 import type { AppMenuCommand } from '../app-menu-types';
 import type { AppUpdateState } from '../app-update-types';
 import type {
@@ -115,7 +116,12 @@ export type YomitomoDesktopApi = Omit<
   };
   app: DesktopIpcInvokeApi['app'] & {
     showMainWindow: () => void;
-    returnToNativeLibrary?: () => void;
+    returnToNativeLibrary?: (
+      appearance: ReaderSettings & {
+        pdfEyeCare: boolean;
+        backgrounds: Record<'light' | 'dark', string>;
+      },
+    ) => void;
     onMenuCommand: (callback: (command: AppMenuCommand) => void) => Unsubscribe;
   };
   store: DesktopIpcInvokeApi['store'] & {

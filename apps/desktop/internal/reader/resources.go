@@ -93,9 +93,11 @@ func (i *icon) UnmarshalJSON(data []byte) error {
 }
 
 type Preferences struct {
-	PDFEyeCare                         bool
-	FontSize, ContentWidth             float64
-	BackgroundColor, DistillationColor string
+	PDFEyeCare        bool    `json:"pdfEyeCare"`
+	FontSize          float64 `json:"fontSize"`
+	ContentWidth      float64 `json:"contentWidth"`
+	BackgroundColor   string  `json:"backgroundColor"`
+	DistillationColor string  `json:"distillationColor"`
 }
 
 type Words map[string]string

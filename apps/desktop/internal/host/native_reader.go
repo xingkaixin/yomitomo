@@ -93,6 +93,34 @@ func (h *Host) invokeNative(ctx context.Context, channel string, input ...any) (
 	return h.dispatch(ctx, channel, args)
 }
 
+type readerAppearance struct {
+	reader.Preferences
+	Backgrounds map[string]string `json:"backgrounds"`
+}
+
+func (h *Host) appearancePath() string {
+	return filepath.Join(h.store.UserDataDir(), "reader-preferences.json")
+}
+
+func (h *Host) saveAppearance(appearance readerAppearance) error {
+	raw, err := json.Marshal(appearance)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(h.appearancePath(), raw, 0600)
+}
+
+func (d *DesktopIPC) NativeReaderAppearance(ctx context.Context) *readerAppearance {
+	if d.host.assertAppLockUnlocked(ctx, "reader:appearance") != nil {
+		return nil
+	}
+	var saved readerAppearance
+	if raw, err := os.ReadFile(d.host.appearancePath()); err == nil && json.Unmarshal(raw, &saved) == nil {
+		return &saved
+	}
+	return nil
+}
+
 func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, article *store.ArticleRecord, back func()) (*reader.View, error) {
 	shell, err := h.store.ReadShellStore(ctx)
 	if err != nil {
@@ -117,18 +145,10 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerSettings"]), &preferences)
 	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerBackgroundsByTone"]), &backgrounds)
 
-	path := filepath.Join(h.store.UserDataDir(), "reader-preferences.json")
-	type savedAppearance struct {
-		reader.Preferences
-		Backgrounds map[string]string
-	}
-	if raw, err := os.ReadFile(path); err == nil {
-		saved := savedAppearance{Preferences: preferences}
-		if json.Unmarshal(raw, &saved) == nil {
-			preferences = saved.Preferences
-			if saved.Backgrounds != nil {
-				backgrounds = saved.Backgrounds
-			}
+	if saved := h.IPC().NativeReaderAppearance(ctx); saved != nil {
+		preferences = saved.Preferences
+		if saved.Backgrounds != nil {
+			backgrounds = saved.Backgrounds
 		}
 	}
 	dark := settings.ThemeID == "dark" || settings.ThemeID == "system" && mygo.Theme.IsDark()
@@ -141,11 +161,7 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	}
 	save := func(prefs reader.Preferences) error {
 		backgrounds[tone] = prefs.BackgroundColor
-		raw, err := json.Marshal(savedAppearance{prefs, backgrounds})
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, raw, 0600)
+		return h.saveAppearance(readerAppearance{prefs, backgrounds})
 	}
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
@@ -250,14 +266,18 @@ func (h *Host) newNativeAnnotationWindow(route, title string, render func(), min
 	return win
 }
 
-func (d *DesktopIPC) ReturnToNativeLibrary(ctx context.Context) {
+func (d *DesktopIPC) ReturnToNativeLibrary(ctx context.Context, appearance readerAppearance) {
 	h := d.host
 	h.mu.Lock()
-	back := h.nativeBack
+	back, mv := h.nativeBack, h.mainView
 	h.mu.Unlock()
-	if back != nil {
-		back(mygo.CallerPage(ctx))
+	if back == nil || mv == nil || mv.Page() != mygo.CallerPage(ctx) || h.assertAppLockUnlocked(ctx, "reader:appearance") != nil {
+		return
 	}
+	if err := h.saveAppearance(appearance); err != nil {
+		log.Printf("save reader appearance: %v", err)
+	}
+	back(mv.Page())
 }
 
 func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
