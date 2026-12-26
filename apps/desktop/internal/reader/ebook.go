@@ -458,10 +458,10 @@ func (v *View) bookWheel() func(ui.ScrollEvent) bool {
 func (v *View) bookControls() {
 	b := v.book
 	w, t, icons := v.words, v.theme, v.resources.Icons
-	v.iconButton(icons.Back, w.T("readerControls.previousPage")).Disabled(func() bool { return b.index.Get() == 0 }).OnClick(func() { v.turnTo(b.index.Peek() - 1) })
-	ui.Text(func() string { return fmt.Sprintf("%d / %d", b.index.Get()+1, len(b.pages.Get())) }).Style(s.FontSize(12), s.MinWidth(38), s.TextAlign(s.Center), s.TextColor(t.Muted.Color))
+	v.tool(icons.Back, 17, w.T("readerControls.previousPage")).OnClick(func() { v.turnTo(b.index.Peek() - 1) })
+	ui.Text(func() string { return fmt.Sprintf("%d / %d", b.index.Get()+1, len(b.pages.Get())) }).Style(s.FontSize(11), s.FontWeight(s.Medium), s.MinWidth(58), s.TextAlign(s.Center), s.TextColor(t.Muted.Color))
 	seek := ui.NewSignal(ui.Untrack(func() float64 { return b.page().fraction }))
-	ui.Slider(seek, 0, 1).Label(w.T("readerControls.jumpEbookProgress")).Style(s.Width(94)).Draw(v.seekBar(seek))
+	v.pageSlider(w.T("readerControls.jumpEbookProgress"), seek, 0, 1, 0).Style(s.Width(92))
 	ui.Watch(func() float64 { return b.page().fraction }, func(f, _ float64) { seek.Set(f) })
 	ui.Watch(seek.Get, func(f, _ float64) {
 		if f == b.page().fraction {
@@ -471,7 +471,7 @@ func (v *View) bookControls() {
 		page := sort.Search(len(pages), func(i int) bool { return pages[i].fraction >= f })
 		v.turnTo(min(page, len(pages)-1))
 	})
-	v.iconButton(icons.Back, w.T("readerControls.nextPage")).Style(s.Rotate(180)).Disabled(func() bool { return b.index.Get()+1 >= len(b.pages.Get()) }).OnClick(func() { v.turnTo(b.index.Peek() + 1) })
+	v.tool(icons.Back, 17, w.T("readerControls.nextPage")).Style(s.Rotate(180)).OnClick(func() { v.turnTo(b.index.Peek() + 1) })
 }
 
 func (p *paragraph) spans() []ui.Span {
@@ -524,19 +524,6 @@ func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
 	}
 	if at < len(text) {
 		visit(ui.Span{Text: string(text[at:])}, "")
-	}
-}
-
-func (v *View) seekBar(seek *ui.Signal[float64]) func(*ui.Painter, ui.Rect) {
-	return func(p *ui.Painter, r ui.Rect) {
-		t := v.theme
-		x, y := r.X+10+(r.W-20)*float32(seek.Peek()), r.Y+r.H/2
-		p.Fill(ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}, t.Ink.Alpha(.09), 2)
-		p.Fill(ui.Rect{X: r.X, Y: y - 2, W: x - r.X, H: 4}, t.Ink.Color, 2)
-		knob := ui.Rect{X: x - 6, Y: y - 6, W: 12, H: 12}
-		p.Shadow(knob, 6, 0, 2, 5, 0, t.Shadow.Alpha(.3))
-		p.Fill(knob, t.Ink.Color, 6)
-		p.Border(knob, t.Panel.Color, 1, 6)
 	}
 }
 

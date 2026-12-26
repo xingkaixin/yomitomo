@@ -30,18 +30,65 @@ func (v *View) iconButton(image icon, label string) ui.Element {
 	})
 }
 
-func (v *View) slider(image icon, name string, value *ui.Signal[float64], delta, lo, hi float64) {
+func (v *View) pageSlider(name string, value *ui.Signal[float64], lo, hi, step float64) ui.Element {
+	t := v.theme
+	bar := ui.SliderBase(value, lo, hi, ui.SliderOptions{Step: step}).Label(name).Style(s.Height(24), s.PaddingX(7), s.Cursor(s.CursorPointer))
+	bar.Draw(func(p *ui.Painter, r ui.Rect) {
+		f := float32(0)
+		if hi > lo {
+			f = float32((value.Peek() - lo) / (hi - lo))
+		}
+		x, y := r.X+7+(r.W-14)*f, r.Y+r.H/2
+		p.Fill(ui.Rect{X: r.X, Y: y - 2.5, W: r.W, H: 5}, t.Foreground.Alpha(.08), 2.5)
+		if f > 0 {
+			p.Fill(ui.Rect{X: r.X, Y: y - 2.5, W: r.W * f, H: 5}, t.Foreground.Color, 2.5)
+		}
+		knob := ui.Rect{X: x - 7, Y: y - 7, W: 14, H: 14}
+		p.Shadow(knob, 7, 0, 2, 8, 0, t.Shadow.Alpha(.24))
+		p.Fill(knob, t.Foreground.Color, 7)
+		p.Border(knob, t.Panel.Color, 2, 7)
+	})
+	ui.Effect(func() { value.Get(); bar.Repaint() })
+	return bar
+}
+
+func (v *View) toolbarPanel() s.Attr {
+	t := v.theme
+	return s.Of(v.panelStyle(), s.BorderColor(t.Stroke.Color), s.Background(t.Paper.Alpha(.92)), s.Radius(8), s.Shadow(s.BoxShadow{}), s.Font(t.UI))
+}
+
+func (v *View) slider(image icon, size float32, name string, value *ui.Signal[float64], delta, lo, hi float64) {
 	open := ui.NewSignal(false)
-	b := v.iconButton(image, name).OnClick(func() { open.Set(!open.Peek()) })
+	b := v.popoverButton(image, size, name, open)
 	ui.Popover(b, open, func(panel ui.Element) {
-		panel.Style(v.panelStyle(), s.Padding(6), s.Radius(8), s.Background(v.theme.Paper.Color))
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Button("−").Style(v.buttonStyle()).Disabled(func() bool { return value.Get() <= lo }).OnClick(func() { value.Set(max(lo, value.Peek()-delta)) })
-			ui.StepSlider(value, lo, hi, delta).Label(name).Style(s.Width(58))
-			ui.Button("+").Style(v.buttonStyle()).Disabled(func() bool { return value.Get() >= hi }).OnClick(func() { value.Set(min(hi, value.Peek()+delta)) })
-			ui.Text(func() string { return fmt.Sprintf("%.0fpx", value.Get()) }).Style(s.FontSize(12))
+		panel.Style(v.toolbarPanel(), s.Width(190), s.Padding(9))
+		v.sliderRow(name, value, lo, hi, delta, func() string { return fmt.Sprintf("%.0fpx", value.Get()) })
+	}, ui.Placement{Align: s.Center, Offset: 8})
+}
+
+func (v *View) sliderRow(name string, value *ui.Signal[float64], lo, hi, delta float64, label func() string) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Width(s.Fill)).Children(func() {
+		btn := s.Of(v.buttonStyle(), s.Width(24), s.Height(24), s.Padding(0), s.Radius(6), s.TextColor(v.theme.Foreground.Color))
+		ui.Button("−").Style(btn).Disabled(func() bool { return value.Get() <= lo }).OnClick(func() { value.Set(max(lo, value.Peek()-delta)) })
+		bar := ui.SliderBase(value, lo, hi, ui.SliderOptions{Step: delta}).Label(name).Style(s.Grow(1), s.MinWidth(0), s.Height(24), s.PaddingX(7.5), s.Cursor(s.CursorPointer))
+		bar.Draw(func(p *ui.Painter, r ui.Rect) {
+			f := float32((value.Peek() - lo) / (hi - lo))
+			x, y := r.X+7.5+(r.W-15)*f, r.Y+r.H/2
+			track := ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}
+			// Electron's floating controls use Chromium's default range accent.
+			blue := s.Hex("#0075ff")
+			p.Fill(track, v.theme.Foreground.Alpha(.05), 2)
+			p.Border(track, v.theme.Foreground.Alpha(.28), 1, 2)
+			track.W = x - r.X
+			p.Fill(track, blue, 2)
+			knob := ui.Rect{X: x - 7.5, Y: y - 7.5, W: 15, H: 15}
+			p.Shadow(knob, 7.5, 0, 2, 7, 0, v.theme.Shadow.Alpha(.16))
+			p.Fill(knob, blue, 7.5)
 		})
-	}, ui.Placement{Align: s.Center, Offset: 10})
+		ui.Effect(func() { value.Get(); bar.Repaint() })
+		ui.Button("+").Style(btn).Disabled(func() bool { return value.Get() >= hi }).OnClick(func() { value.Set(min(hi, value.Peek()+delta)) })
+		ui.Text(label).Style(s.FontSize(12), s.MinWidth(43.2), s.TextAlign(s.End), s.FontWeight(s.Semibold))
+	})
 }
 
 // Between highlights, Next visits the first one ahead. When it is

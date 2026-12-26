@@ -225,13 +225,16 @@ func drawUnderline(p *ui.Painter, b ui.Rect, color s.Color, active bool) {
 	} else {
 		color = color.Alpha(.62)
 	}
-	y := b.Y + b.H - 2
+	drawLine(p, b, b.Y+b.H-2, 1, scale, color)
+}
+
+func drawLine(p *ui.Painter, b ui.Rect, y, stretch, scale float32, color s.Color) {
 	var line ui.Path
 	line.MoveTo(b.X, y+.4*scale)
-	for x := b.X; x < b.X+b.W; x += 120 {
-		line.CubeTo(x+10, y-.4*scale, x+22, y-.6*scale, x+34, y+.1*scale)
-		line.CubeTo(x+46, y+.8*scale, x+58, y+1.3*scale, x+72, y+.6*scale)
-		line.CubeTo(x+86, y-.1*scale, x+100, y-.7*scale, x+120, y+.4*scale)
+	for x := b.X; x < b.X+b.W; x += 120 * stretch {
+		line.CubeTo(x+10*stretch, y-.4*scale, x+22*stretch, y-.6*scale, x+34*stretch, y+.1*scale)
+		line.CubeTo(x+46*stretch, y+.8*scale, x+58*stretch, y+1.3*scale, x+72*stretch, y+.6*scale)
+		line.CubeTo(x+86*stretch, y-.1*scale, x+100*stretch, y-.7*scale, x+120*stretch, y+.4*scale)
 	}
 	p.Clip(ui.Rect{X: b.X, Y: y - 4, W: b.W, H: 8}, 0, func() { p.StrokePath(&line, 3.4*scale, color) })
 }

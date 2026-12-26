@@ -11,65 +11,87 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (v *View) toolButton(label string) ui.Element {
+	t := v.theme
+	return ui.ButtonBase().Label(label).Tooltip(label).TooltipPlacement(ui.Placement{Side: ui.SideBottom, Align: s.Center, Offset: 6}).
+		Style(v.buttonStyle(), s.Width(30), s.Height(30), s.Padding(0), s.Radius(15), s.Cursor(s.CursorPointer), s.TextColor(t.MutedForeground.Color),
+			s.Hover(s.Background(t.Foreground.Alpha(.07)), s.TextColor(t.Foreground.Color)), s.Disabled(s.Opacity(.34)), s.Pressed(s.Scale(.96)))
+}
+
+func (v *View) tool(image icon, size float32, label string) ui.Element {
+	return v.toolButton(label).Children(func() { ui.Icon(image.SVG).Style(s.Width(size), s.Height(size)) })
+}
+
+func (v *View) popoverButton(image icon, size float32, name string, open *ui.Signal[bool]) ui.Element {
+	return v.tool(image, size, name).Checked(open).Style(s.Checked(s.Background(v.theme.Foreground.Alpha(.07)), s.TextColor(v.theme.Foreground.Color))).OnClick(func() { open.Set(!open.Peek()) })
+}
+
 func (v *View) toolbar(openSearch func()) {
 	ui.Watch(v.toc.Get, v.panelSound)
 	t, l, icons, symbols := v.theme, v.labels, v.resources.Icons, v.resources.Symbols
-	divider := func() { ui.Box().Style(s.Width(1), s.Height(17), s.MarginX(4), s.Background(t.Edge.Color)) }
-	width := float32(360)
+	divider := func() {
+		ui.Box().Style(s.Width(1), s.Height(18), s.MarginLeft(10), s.MarginRight(8), s.Background(t.Stroke.Color))
+	}
 	pdf := v.doc.pdf
-	if pdf != nil {
-		width = 546
-	}
-	if v.book != nil {
-		width = 580
-	}
-	ui.Row().Style(s.Width(width), s.Height(28), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
-		v.iconButton(symbols["toc"], v.words.T("readerUi.toggleToc")).Style(s.Background(func() s.Color {
+	ui.Row().Label(v.words.T("readerUi.readerControls")).Style(s.Height(30), s.Align(s.Center)).Children(func() {
+		v.toolButton(v.words.T("readerUi.toggleToc")).Tooltip(v.words.T("readerUi.toc")).Style(s.Background(func() s.Color {
 			if v.toc.Get() {
-				return t.Ink.Alpha(.1)
+				return t.Well.Color
 			}
 			return s.Transparent
-		})).Disabled(pdf != nil && len(pdf.file.Bookmarks) == 0).OnClick(func() { v.toc.Set(!v.toc.Peek()) })
-		divider()
-		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.TextColor(t.Muted.Color)).Children(func() {
-			ui.Icon(symbols["edit"].SVG).Style(s.Width(16), s.Height(16))
-			v.iconButton(icons.Previous, l.Previous).Style(s.Width(24)).Disabled(func() bool { return v.markIndex(-1) < 0 }).OnClick(func() { v.navigate(v.markIndex(-1)) })
-			ui.Text(func() string { return fmt.Sprintf("%d/%d", v.markIndex(0)+1, len(v.marks.Get())) }).Style(s.MinWidth(34), s.TextAlign(s.Center), s.FontSize(12))
-			v.iconButton(icons.Next, l.Next).Style(s.Width(24)).Disabled(func() bool { return v.markIndex(1) >= len(v.marks.Get()) || len(v.marks.Get()) == 0 }).OnClick(func() { v.navigate(v.markIndex(1)) })
+		})).Disabled(pdf != nil && len(pdf.file.Bookmarks) == 0).OnClick(func() { v.toc.Set(!v.toc.Peek()) }).Children(func() {
+			ui.Box().Style(s.Width(13.3), s.Height(13.3), s.Radius(3.65), s.BorderColor(t.MutedForeground.Color), s.BorderWidth(1.8), s.Padding(1.1)).Children(func() {
+				ui.Box().Style(s.Width(func() float32 {
+					if v.toc.Get() {
+						return 5
+					}
+					return 2.4
+				}), s.Height(7.5), s.Background(t.MutedForeground.Color), s.Radius(1.2))
+			})
 		})
 		divider()
-		v.iconButton(icons.Search, l.Search).OnClick(openSearch)
+		nav := s.Of(s.Width(24), s.Height(28))
+		ui.Row().Style(s.Gap(2), s.Padding(0, 4, 0, 1), s.Align(s.Center), s.TextColor(t.Muted.Color)).Children(func() {
+			ui.Icon(symbols["edit"].SVG).Style(s.Width(16), s.Height(16))
+			v.tool(icons.Previous, 17, l.Previous).Style(nav).Disabled(func() bool { return v.markIndex(-1) < 0 }).OnClick(func() { v.navigate(v.markIndex(-1)) })
+			ui.Text(func() string { return fmt.Sprintf("%d/%d", v.markIndex(0)+1, len(v.marks.Get())) }).Style(s.MinWidth(34), s.TextAlign(s.Center), s.FontSize(11), s.FontWeight(s.Medium))
+			v.tool(icons.Next, 17, l.Next).Style(nav).Disabled(func() bool { return v.markIndex(1) >= len(v.marks.Get()) }).OnClick(func() { v.navigate(v.markIndex(1)) })
+		})
 		divider()
-		if v.book != nil {
-			v.bookControls()
-		}
-		if pdf != nil {
-			pdf.pageControls()
-		}
-		v.translationButton()
-		if pdf != nil {
-			pdf.zoomControls()
-		} else {
-			v.slider(icons.FontSize, l.FontSize, v.fontSize, 1, 16, 28)
-			v.slider(icons.Width, l.Width, v.width, 40, 600, 1080)
-		}
-		v.appearance()
+		v.tool(icons.Search, 17, l.Search).OnClick(openSearch)
+		divider()
+		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			if v.book != nil || pdf != nil {
+				ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
+					if pdf != nil {
+						pdf.pageControls()
+					} else {
+						v.bookControls()
+					}
+				})
+			}
+			v.translationButton()
+			if pdf != nil {
+				pdf.zoomControls()
+			} else {
+				v.slider(icons.FontSize, 17, l.FontSize, v.fontSize, 1, 16, 28)
+				v.slider(icons.Width, 16, l.Width, v.width, 40, 600, 1080)
+			}
+			v.appearance()
+		})
 	})
 }
 
 func (v *View) colorChoices(label string, selected func() string, change func(string)) {
-	ui.Row().Style(s.Gap(2), s.Justify(s.SpaceBetween)).Children(func() {
+	t := v.theme
+	ui.Row().Role(ui.RoleRadioGroup).Label(label).Style(s.Gap(6)).Children(func() {
 		for i, hex := range v.resources.Colors {
 			color := s.Hex(hex)
-			ui.Button("").Label(fmt.Sprintf("%s %d", label, i+1)).Style(v.buttonStyle(), s.Grow(1), s.MinWidth(28), s.Height(26), s.Padding(0), s.Radius(6),
-				s.BorderWidth(1), s.BorderColor(func() s.Color {
-					if strings.EqualFold(selected(), hex) {
-						return v.theme.Edge.Color
-					}
-					return s.Transparent
-				})).OnClick(func() { change(hex) }).Children(func() {
-				ui.Box().Style(s.Width(20), s.Height(8)).Draw(func(p *ui.Painter, b ui.Rect) {
-					drawUnderline(p, ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 6}, color, true)
+			ui.ButtonBase().Role(ui.RoleRadio).Label(fmt.Sprintf("%s %d", label, i+1)).Checked(func() bool { return strings.EqualFold(selected(), hex) }).
+				Style(v.buttonStyle(), s.Width(40), s.Height(28), s.Padding(0), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Transparent),
+					s.Checked(s.BorderColor(t.Stroke.Color), s.Background(t.Panel.Alpha(.45)))).OnClick(func() { change(hex) }).Children(func() {
+				ui.Box().Style(s.Width(28), s.Height(6)).Draw(func(p *ui.Painter, b ui.Rect) {
+					drawLine(p, b, b.Y+b.H/2, b.W/120, b.H/8, color)
 				})
 			})
 		}
@@ -80,34 +102,34 @@ func (v *View) appearance() {
 	t, l := v.theme, v.labels
 	open := ui.NewSignal(false)
 	ui.Watch(open.Get, v.panelSound)
-	b := v.iconButton(v.resources.Icons.Paper, v.words.T("readerUi.readerAppearance")).OnClick(func() { open.Set(!open.Peek()) })
+	b := v.popoverButton(v.resources.Icons.Paper, 16, v.words.T("readerUi.readerAppearance"), open)
 	ui.Popover(b, open, func(panel ui.Element) {
-		panel.Style(v.panelStyle(), s.Background(t.Paper.Color), s.Align(s.Stretch), s.Padding(12), s.Radius(8), s.Gap(11), s.Width(210), s.Font(t.UI))
-		title := func(text string) { ui.Text(text).Style(s.FontSize(12), s.FontWeight(s.Semibold)) }
-		if pdf := v.doc.pdf; pdf != nil {
-			title(v.words.T("readerControls.pdfEyeCare"))
-			pdf.eyeControls()
+		panel.Style(v.toolbarPanel(), s.Align(s.Stretch), s.Padding(12), s.Gap(8), s.MinWidth(210))
+		first := true
+		title := func(text string) {
+			el := ui.Text(text).Style(s.Height(18), s.LineHeight(1.5), s.TextColor(t.Foreground.Color), s.FontSize(12), s.FontWeight(s.Medium))
+			if !first {
+				el.Style(s.MarginTop(6))
+			}
+			first = false
 		}
-		title(l.Paper)
-		ui.Row().Style(s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Dynamic(func() {
-				tone := v.paperTone.Get().Tone
-				for i, p := range v.resources.Papers {
-					if p.Tone != tone {
-						continue
+		if v.doc.pdf == nil {
+			title(l.Paper)
+			ui.Row().Role(ui.RoleRadioGroup).Label(l.Paper).Style(s.Gap(6)).Children(func() {
+				ui.Dynamic(func() {
+					tone := v.paperTone.Get().Tone
+					for i, p := range v.resources.Papers {
+						if p.Tone != tone {
+							continue
+						}
+						ui.Button("文").Role(ui.RoleRadio).Label(l.PaperNames[i]).Tooltip(l.PaperNames[i]).Checked(func() bool { return v.paperTone.Get() == p }).Style(
+							s.Width(32), s.Height(32), s.Padding(0), s.Radius(8), s.Font(t.Serif), s.FontSize(14), s.TextColor(p.Ink.Color), s.Background(p.Value.Color), s.BorderWidth(1),
+							s.BorderColor(t.Stroke.Color), s.Hover(s.Translate(0, -1)), s.Checked(s.Shadow(s.BoxShadow{Spread: 3.5, Color: t.Ink.Color}, s.BoxShadow{Spread: 2, Color: t.Paper.Color})),
+						).OnClick(func() { v.paperTone.Set(p) })
 					}
-					ui.Button("文").Label(l.PaperNames[i]).Tooltip(l.PaperNames[i]).Style(
-						s.Width(32), s.Height(32), s.Padding(0), s.Radius(8), s.Font(t.Serif), s.TextColor(p.Ink.Color), s.Background(p.Value.Color), s.BorderWidth(1),
-						s.BorderColor(func() s.Color {
-							if v.paperTone.Get() == p {
-								return t.Ink.Color
-							}
-							return t.Ink.Alpha(.12)
-						}),
-					).OnClick(func() { v.paperTone.Set(p) })
-				}
+				})
 			})
-		})
+		}
 		title(v.words.T("readerUi.annotationLineColor"))
 		v.colorChoices(v.words.T("readerUi.highlightColor"), v.color.Get, func(hex string) {
 			user := v.opts.User
@@ -121,7 +143,11 @@ func (v *View) appearance() {
 		})
 		title(v.words.T("readerUi.distillationColor"))
 		v.colorChoices(v.words.T("readerUi.distillationColor"), v.distillationColor.Get, func(hex string) { v.distillationColor.Set(hex) })
-	}, ui.Placement{Align: s.Center, Offset: 10})
+		if pdf := v.doc.pdf; pdf != nil {
+			title(v.words.T("readerControls.pdfEyeCare"))
+			pdf.eyeControls()
+		}
+	}, ui.Placement{Align: s.Center, Offset: 8})
 }
 
 func (v *View) rememberAppearance(ctx *ui.Context) {

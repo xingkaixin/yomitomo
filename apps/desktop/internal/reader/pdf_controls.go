@@ -14,7 +14,7 @@ func (p *pdfView) stepZoom(delta float32) {
 
 func (p *pdfView) setZoom(scale float32) {
 	previous := p.layout.Peek()
-	next := min(2, max(.5, float32(math.Round(float64(scale)*100)/100)))
+	next := min(2, max(.5, float32(math.Round(float64(scale*100))/100)))
 	viewport := p.viewport.Bounds()
 	page := p.current.Peek()
 	r := previous.pages[page]
@@ -35,43 +35,40 @@ func (p *pdfView) setZoom(scale float32) {
 func (p *pdfView) pageControls() {
 	icons, w, t := p.resources.Icons, p.words, p.theme
 	count := len(p.file.Pages)
-	p.iconButton(icons.Back, w.T("readerControls.previousPage")).Disabled(func() bool { return p.current.Get() == 0 }).OnClick(func() { p.jump(p.current.Peek() - 1) })
-	ui.Text(func() string { return fmt.Sprintf("%d / %d", p.current.Get()+1, count) }).Style(s.MinWidth(38), s.TextColor(t.Muted.Color), s.FontSize(12), s.TextAlign(s.Center))
-	seek := ui.NewSignal(ui.Untrack(p.progress))
-	ui.Slider(seek, 0, 1).Label(w.T("readerControls.jumpPdfPage")).Style(s.Width(94)).Disabled(count == 1).Draw(p.seekBar(seek))
-	ui.Watch(p.progress, func(f, _ float64) { seek.Set(f) })
+	p.tool(icons.Back, 16, w.T("readerControls.previousPage")).Disabled(func() bool { return p.current.Get() == 0 }).OnClick(func() { p.jump(p.current.Peek() - 1) })
+	ui.Text(func() string { return fmt.Sprintf("%d / %d", p.current.Get()+1, count) }).Style(s.MinWidth(58), s.TextColor(t.Muted.Color), s.FontSize(11), s.FontWeight(s.Medium), s.TextAlign(s.Center))
+	seek := ui.NewSignal(float64(p.current.Peek() + 1))
+	p.pageSlider(w.T("readerControls.jumpPdfPage"), seek, 1, float64(count), 1).Style(s.Width(92)).Disabled(count == 1)
+	ui.Watch(p.current.Get, func(page, _ int) { seek.Set(float64(page + 1)) })
 	ui.Watch(seek.Get, func(f, _ float64) {
-		page := int(math.Round(f * float64(count-1)))
+		page := int(f) - 1
 		if p.current.Peek() != page {
 			p.jump(page)
 		}
 	})
-	p.iconButton(icons.Back, w.T("readerControls.nextPage")).Style(s.Rotate(180)).Disabled(func() bool { return p.current.Get() == count-1 }).OnClick(func() { p.jump(p.current.Peek() + 1) })
+	p.tool(icons.Back, 16, w.T("readerControls.nextPage")).Style(s.Rotate(180)).Disabled(func() bool { return p.current.Get() == count-1 }).OnClick(func() { p.jump(p.current.Peek() + 1) })
 }
 
 func (p *pdfView) zoomControls() {
 	w, t := p.words, p.theme
 	open := ui.NewSignal(false)
 	name := w.T("readerControls.pdfZoom")
-	b := p.iconButton(p.resources.Symbols["zoom"], name).OnClick(func() { open.Set(!open.Peek()) })
+	b := p.popoverButton(p.resources.Symbols["zoom"], 16, name, open)
 	ui.Popover(b, open, func(panel ui.Element) {
-		panel.Style(p.panelStyle(), s.Radius(8), s.Align(s.Stretch), s.Background(t.Paper.Color), s.Padding(8), s.Gap(7))
-		zoom := ui.NewSignal(float64(p.layout.Peek().scale))
-		ui.Watch(func() float32 { return p.layout.Get().scale }, func(f, _ float32) { zoom.Set(float64(f)) })
+		panel.Style(p.toolbarPanel(), s.Width(190), s.Align(s.Stretch), s.Padding(9), s.Gap(10))
+		percent := func() float64 { return math.Round(float64(p.layout.Get().scale * 100)) }
+		zoom := ui.NewSignal(ui.Untrack(percent))
+		ui.Watch(percent, func(f, _ float64) { zoom.Set(f) })
 		ui.Watch(zoom.Get, func(f, _ float64) {
-			if float32(f) != p.layout.Peek().scale {
-				p.setZoom(float32(f))
+			if f != percent() {
+				p.setZoom(float32(f) / 100)
 			}
 		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Button("−").Style(p.buttonStyle()).OnClick(func() { p.stepZoom(-.05) })
-			ui.StepSlider(zoom, .5, 2, .05).Label(name).Style(s.Width(72))
-			ui.Button("+").Style(p.buttonStyle()).OnClick(func() { p.stepZoom(.05) })
-			ui.Text(func() string { return fmt.Sprintf("%d%%", int(math.Round(zoom.Get()*100))) }).Style(s.MinWidth(34), s.FontSize(12))
-		})
-		ui.Row().Style(s.Gap(5), s.PaddingTop(7), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Edge.Color)).Children(func() {
+		p.sliderRow(name, zoom, 50, 200, 5, func() string { return fmt.Sprintf("%.0f%%", zoom.Get()) })
+		ui.Row().Style(s.Gap(6), s.Align(s.Stretch), s.PaddingTop(10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Faint.Color)).Children(func() {
 			for _, mode := range []string{"pdfFitWidth", "pdfFitPage", "pdfActualSize"} {
-				ui.Button(w.T("readerControls."+mode)).Style(p.buttonStyle(), s.Width(61), s.Height(42), s.Radius(6), s.Padding(5), s.FontSize(11), s.TextAlign(s.Center), s.BorderWidth(1), s.BorderColor(t.Edge.Color)).OnClick(func() {
+				label := w.T("readerControls." + mode)
+				ui.ButtonBase().Label(label).Style(p.buttonStyle(), s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(28), s.Radius(7), s.Padding(3), s.Background(t.Panel.Alpha(.75)), s.FontSize(12), s.LineHeight(1.5), s.FontWeight(s.Medium), s.TextAlign(s.Center), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.TextColor(t.Foreground.Color)).OnClick(func() {
 					viewport := p.viewport.Bounds()
 					size := p.file.Pages[p.current.Peek()]
 					scale := (viewport.W - 48) / size.Width
@@ -82,23 +79,24 @@ func (p *pdfView) zoomControls() {
 						scale = 1
 					}
 					p.setZoom(scale)
-				})
+				}).Children(func() { ui.Text(label).Style(s.Width(s.Fill), s.TextAlign(s.Center)) })
 			}
 		})
-	}, ui.Placement{Align: s.Center, Offset: 10})
+	}, ui.Placement{Align: s.Center, Offset: 8})
 }
 
 func (p *pdfView) eyeControls() {
 	t := p.theme
-	ui.Row().Style(s.Gap(6)).Children(func() {
-		for i, key := range []string{"pdfEyeCareOriginal", "pdfEyeCareDark"} {
+	labels := []string{p.words.T("readerControls.pdfEyeCareOriginal"), p.words.T("readerControls.pdfEyeCareDark")}
+	font := s.Of(s.Font(t.UI), s.FontSize(12), s.FontWeight(s.Medium))
+	width := max(ui.ShapeText(labels[0], font, 0).Width, ui.ShapeText(labels[1], font, 0).Width) + 18
+	ui.Row().Role(ui.RoleRadioGroup).Label(p.words.T("readerControls.pdfEyeCare")).Style(s.Gap(6)).Children(func() {
+		for i, label := range labels {
 			dark := i == 1
-			ui.Button(p.words.T("readerControls."+key)).Style(p.buttonStyle(), s.Grow(1), s.FontSize(12), s.Radius(7), s.Background(func() s.Color {
-				if p.eye.Get() == dark {
-					return t.Ink.Alpha(.1)
-				}
-				return s.Transparent
-			})).OnClick(func() { p.eye.Set(dark) })
+			ui.Button(label).Role(ui.RoleRadio).Checked(func() bool { return p.eye.Get() == dark }).
+				Style(p.buttonStyle(), font, s.Grow(1), s.Basis(0), s.MinWidth(width), s.Height(28), s.Padding(0, 8), s.Radius(7),
+					s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.TextColor(t.Foreground.Color), s.Background(t.Panel.Alpha(.75)),
+					s.Checked(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color))).OnClick(func() { p.eye.Set(dark) })
 		}
 	})
 }

@@ -306,16 +306,16 @@ func (v *View) translationButton() {
 	icons, t := v.resources.Symbols, v.theme
 	tr := v.translation
 	if tr == nil {
-		v.iconButton(icons["translate"], v.words.T("readerTranslation.article.translate")).Disabled(true)
+		v.tool(icons["translate"], 18, v.words.T("readerTranslation.article.translate")).Disabled(true)
 		return
 	}
 	ui.Dynamic(func() {
 		if tr.busy.Get() {
-			v.iconButton(icons["refresh"], tr.label("translating")).Disabled(true)
+			v.tool(icons["refresh"], 18, tr.label("translating")).Disabled(true)
 			return
 		}
 		if tr.saved.Get() == nil {
-			v.iconButton(icons["translate"], tr.label("translate")).OnClick(func() { tr.pending.Set("Translate") })
+			v.tool(icons["translate"], 18, tr.label("translate")).OnClick(func() { tr.pending.Set("Translate") })
 			return
 		}
 		state := "showTranslation"
@@ -324,7 +324,7 @@ func (v *View) translationButton() {
 		}
 		name := tr.label(state)
 		open := ui.NewSignal(false)
-		b := v.iconButton(icons[state], name).OnClick(func() { open.Set(!open.Peek()) })
+		b := v.popoverButton(icons[state], 18, name, open)
 		if tr.visible.Get() {
 			b.Style(s.Background(t.Ink.Alpha(.1)), s.TextColor(t.Ink.Color))
 		}

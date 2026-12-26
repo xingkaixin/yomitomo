@@ -300,7 +300,7 @@ func (v *View) showReader() {
 				})
 			})
 		}
-		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Gap(3)).Children(func() {
+		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Padding(3, 6), s.BorderColor(t.Stroke.Color), s.Gap(4)).Children(func() {
 			ui.Dynamic(func() {
 				if finding.Get() {
 					searchInput = v.search(finding, query, current, found)
