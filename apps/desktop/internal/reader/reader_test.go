@@ -382,7 +382,7 @@ func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const path = "testdata/river.pdf"
+	const path = "../testdata/river.pdf"
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

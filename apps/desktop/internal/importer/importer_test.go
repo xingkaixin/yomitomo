@@ -115,36 +115,20 @@ func TestKindlePalmDOCImportAndDRMDetection(t *testing.T) {
 	})
 }
 
-func TestPDFThumbnailAndRealElectronPDFs(t *testing.T) {
+func TestPDFThumbnail(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("CoreGraphics PDF thumbnail test runs on darwin")
 	}
-	home, _ := os.UserHomeDir()
-	pdfDir := filepath.Join(home, "Library", "Application Support", "@yomitomo", "desktop-dev", "pdf")
-	entries, err := os.ReadDir(pdfDir)
-	if err != nil || len(entries) == 0 {
-		t.Skip("no local Electron dev PDFs available")
-	}
-	var samplePath string
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".pdf") {
-			samplePath = filepath.Join(pdfDir, e.Name())
-			break
-		}
-	}
-	if samplePath == "" {
-		t.Skip("no .pdf file found")
-	}
+	const samplePath = "../testdata/river.pdf"
 	raw, err := os.ReadFile(samplePath)
 	if err != nil {
 		t.Fatalf("read sample pdf: %v", err)
 	}
-	rec, thumb, err := ImportPDF(filepath.Base(samplePath), raw)
+	_, thumb, err := ImportPDF(filepath.Base(samplePath), raw)
 	if err != nil {
 		t.Fatalf("ImportPDF failed: %v", err)
 	}
 	if len(thumb) < 1000 || thumb[0] != 0xff || thumb[1] != 0xd8 {
 		t.Fatalf("expected valid JPEG thumbnail from CoreGraphics, got %d bytes", len(thumb))
 	}
-	t.Logf("CoreGraphics rendered real PDF %s: title=%q thumb=%d bytes", filepath.Base(samplePath), rec.Title, len(thumb))
 }

@@ -124,12 +124,12 @@ func TestStoreFullContractRoundTrip(t *testing.T) {
 	}
 }
 
-func TestReadRealElectronDevDatabaseFullContract(t *testing.T) {
-	profile := ResolveProfile(false)
-	srcDB := filepath.Join(profile.UserDataDir, DBFileName)
-	if _, err := os.Stat(srcDB); err != nil {
-		t.Skipf("no local Electron dev database at %s", srcDB)
+func TestReadElectronLibrary(t *testing.T) {
+	dir := os.Getenv("YOMITOMO_ELECTRON_TEST_DIR")
+	if dir == "" {
+		t.Skip("set YOMITOMO_ELECTRON_TEST_DIR to a test library exported by Electron")
 	}
+	srcDB := filepath.Join(dir, DBFileName)
 	tmpDir := t.TempDir()
 	dstDB := filepath.Join(tmpDir, DBFileName)
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -141,15 +141,14 @@ func TestReadRealElectronDevDatabaseFullContract(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	st, err := Open(ctx, dstDB, profile.UserDataDir, true)
+	st, err := Open(ctx, dstDB, tmpDir, true)
 	if err != nil {
-		t.Fatalf("Open real Electron DB copy: %v", err)
+		t.Fatalf("Open Electron DB copy: %v", err)
 	}
 	defer st.Close()
 
-	shell, err := st.ReadShellStore(ctx)
-	if err != nil {
-		t.Fatalf("ReadShellStore on real DB: %v", err)
+	if _, err := st.ReadShellStore(ctx); err != nil {
+		t.Fatalf("ReadShellStore: %v", err)
 	}
 	cat, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{
 		Scope:    LibraryCatalogScope{Kind: "library"},
@@ -157,43 +156,30 @@ func TestReadRealElectronDevDatabaseFullContract(t *testing.T) {
 		PageSize: 12,
 	})
 	if err != nil {
-		t.Fatalf("ListLibraryCatalog on real DB: %v", err)
+		t.Fatalf("ListLibraryCatalog: %v", err)
 	}
-	weread, err := st.ReadWeReadState(ctx)
-	if err != nil {
-		t.Fatalf("ReadWeReadState on real DB: %v", err)
+	if _, err := st.ReadWeReadState(ctx); err != nil {
+		t.Fatalf("ReadWeReadState: %v", err)
 	}
-	stats, err := st.ReadStatsSnapshot(ctx)
-	if err != nil {
-		t.Fatalf("ReadStatsSnapshot on real DB: %v", err)
+	if _, err := st.ReadStatsSnapshot(ctx); err != nil {
+		t.Fatalf("ReadStatsSnapshot: %v", err)
 	}
 
-	t.Logf("Real Electron DB verified! user=%q lang=%s theme=%s providers=%d agents=%d collections=%d pins=%d catalogTotal=%d counts=%+v wereadBooks=%d statsTotal=%+v",
-		shell.User.Nickname, shell.Settings.UILanguage, shell.Settings.ThemeID,
-		len(shell.Providers), len(shell.Agents), len(shell.Collections), len(shell.Pins),
-		cat.TotalCount, cat.ItemCounts, len(weread.Books), stats.Stats.Total)
-
-	// Hydrate one real article and verify JSON round-trip matches frontend expectations.
 	for _, e := range cat.Entities {
 		if e.Article != nil {
 			full, err := st.GetArticle(ctx, e.Article.ID)
 			if err != nil || full == nil {
-				t.Fatalf("GetArticle(%s): %v", e.Article.ID, err)
+				t.Fatalf("GetArticle: %v", err)
 			}
-			b, err := json.Marshal(full)
-			if err != nil {
+			if _, err := json.Marshal(full); err != nil {
 				t.Fatalf("json.Marshal(full): %v", err)
 			}
-			t.Logf("Hydrated real %s article %q (%d bytes JSON, %d annotations)",
-				full.SourceType, full.Title, len(b), len(full.Annotations))
 			if toks := strings.Fields(full.Title); len(toks) > 0 {
 				q := strings.Trim(toks[0], ":：,.!?()[]{}\"'")
 				if q != "" {
-					hits, err := st.QuickSearch(ctx, q, 10)
-					if err != nil {
-						t.Fatalf("QuickSearch(%q): %v", q, err)
+					if _, err := st.QuickSearch(ctx, q, 10); err != nil {
+						t.Fatalf("QuickSearch: %v", err)
 					}
-					t.Logf("QuickSearch(%q) returned %d hits", q, len(hits))
 				}
 			}
 			break
