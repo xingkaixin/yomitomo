@@ -3,14 +3,18 @@ package reader
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
+
+type chatSize struct{ width, height float32 }
 
 type readerChat struct {
 	*View
@@ -22,11 +26,14 @@ type readerChat struct {
 	draft, failure *ui.Signal[string]
 	clear          *ui.Signal[bool]
 	field          *ui.TextAreaElement
+	size           *ui.Signal[chatSize]
+	keyboard       bool
 }
 
 func (v *View) askAbout(a *Anchor) {
 	v.dismiss()
 	v.askQuote.Set(a)
+	v.chat.keyboard = false
 	if v.ask.Peek() {
 		v.chat.field.Focus()
 	}
@@ -36,6 +43,7 @@ func (v *View) askAbout(a *Anchor) {
 func (v *View) readerQuestions() {
 	c := &readerChat{View: v, run: ui.NewSignal[*assistant.RunEvent](nil), draft: ui.NewSignal(""), failure: ui.NewSignal(""), clear: ui.NewSignal(false)}
 	v.chat = c
+	c.size = ui.NewSignal(chatSize{410, 640})
 	c.notes = ui.NewSignalFunc([]noteRun(nil), nil)
 	for _, agent := range v.opts.Agents {
 		if agent.Enabled && agent.Kind != "review" {
@@ -66,10 +74,10 @@ func (v *View) readerQuestions() {
 	}
 	t, w := v.theme, v.words
 	ui.Show(func() bool { return !v.ask.Get() }, func() {
-		ui.Button("").Label(w.T("readerUi.openReaderChat")).Tooltip(w.T("readerUi.openReaderChat")).Style(v.buttonStyle(), v.panelStyle(), s.Position(s.Absolute), s.Right(24), s.Bottom(22), s.Width(46), s.Height(46), s.Radius(14), s.Background(t.Panel.Color)).OnClick(func() { v.ask.Set(true) }).Children(func() {
-			ui.Icon(v.resources.Symbols["ask"].SVG).Style(s.Width(22), s.Height(22))
-			if key := v.opts.Settings.SelectionActionShortcuts.ReaderChat; key != "" {
-				ui.Text(key).Style(s.Position(s.Absolute), s.Right(-5), s.Top(-6), s.TextAlign(s.Center), s.MinWidth(22), s.FontSize(11), s.Padding(4, 6), s.Background(t.Ink.Color), s.TextColor(t.Panel.Color), s.Radius(10))
+		ui.Button("").Label(w.T("readerUi.openReaderChat")).Tooltip(w.T("readerUi.openReaderChat")).Style(v.buttonStyle(), v.panelStyle(), s.Position(s.Absolute), s.Right(22), s.Bottom(22), s.Width(46), s.Height(46), s.Radius(14), s.BorderColor(t.Stroke.Color), s.TextColor(t.Foreground.Color), s.Background(s.Transparent), s.Pressed(s.Scale(.96))).Draw(c.surface(14)).OnClick(func() { c.keyboard = false; v.ask.Set(true) }).Children(func() {
+			ui.Icon(v.resources.Symbols["ask"].SVG).Style(s.Width(20), s.Height(20))
+			if key := v.opts.Settings.SelectionActionShortcuts.ReaderChat; len([]rune(key)) == 1 {
+				ui.Text(key).Style(s.Position(s.Absolute), s.Right(-5), s.Top(-6), s.TextAlign(s.Center), s.MinWidth(22), s.Height(20), s.Font("JetBrains Mono"), s.FontSize(11), s.FontWeight(s.Medium), s.LineHeight(20.0/11), s.PaddingX(5), s.Background(t.Foreground.Color), s.TextColor(t.Paper.Color), s.Radius(10), s.Shadow(s.BoxShadow{Spread: 2, Color: t.Panel.Color}, s.BoxShadow{Y: 6, Blur: 14, Color: t.Ink.Alpha(.2)}))
 			}
 		})
 	})
@@ -291,10 +299,61 @@ func (c *readerChat) sessions() {
 		})
 	})
 }
+func (c *readerChat) surface(radius float32) func(*ui.Painter, ui.Rect) {
+	return func(p *ui.Painter, b ui.Rect) {
+		p.FillGradient(b, ui.LinearGradient{From: c.theme.SurfaceTop.Color, To: c.theme.SurfaceBottom.Color, Angle: 180}, radius)
+	}
+}
+
+func (c *readerChat) fit(size chatSize) chatSize {
+	viewport := c.paper.ctx.Size().Get()
+	return chatSize{
+		width:  min(max(1, viewport.Width-32), max(320, float32(math.Round(float64(size.width))))),
+		height: min(max(1, viewport.Height-112), max(360, float32(math.Round(float64(size.height))))),
+	}
+}
+
+func (c *readerChat) resizeHandles() {
+	handle := func(left, top bool, attrs ...s.Attr) {
+		var start ui.Point
+		var initial chatSize
+		ui.Box().Style(s.Position(s.Absolute), s.Of(attrs...)).OnPointer(func(e ui.PointerEvent) {
+			if e.Button != 0 {
+				return
+			}
+			switch e.Kind {
+			case ui.PointerPress:
+				start, initial = e.Window, c.fit(c.size.Peek())
+			case ui.PointerMove:
+				next := initial
+				if left {
+					next.width += start.X - e.Window.X
+				}
+				if top {
+					next.height += start.Y - e.Window.Y
+				}
+				c.size.Set(c.fit(next))
+			}
+		})
+	}
+	handle(true, false, s.Left(0), s.Top(18), s.Bottom(18), s.Width(8), s.Cursor(s.CursorResizeEW))
+	handle(false, true, s.Left(18), s.Right(18), s.Top(0), s.Height(8), s.Cursor(s.CursorResizeNS))
+	handle(true, true, s.Left(0), s.Top(0), s.Width(24), s.Height(24), s.Cursor(s.CursorResizeNWSE))
+}
+
 func (c *readerChat) panel() {
 	t, w, symbols := c.theme, c.words, c.resources.Symbols
 	close := func() { c.ask.Set(false); c.dismiss() }
-	ui.Column().Style(c.panelStyle(), s.Position(s.Absolute), s.Bottom(22), s.Right(23), s.Width(410), s.Height(640), s.MaxHeight(func() float32 { return c.paper.ctx.Size().Get().Height - 110 }), s.Radius(18), s.Align(s.Stretch), s.Padding(0), s.Background(t.Panel.Color)).Children(func() {
+	panel := ui.Column().Role(ui.RoleGroup).Label(w.T("readerUi.readerChat")).Style(c.panelStyle(),
+		s.Position(s.Absolute), s.Bottom(22), s.Right(22), s.Width(func() float32 { return c.fit(c.size.Get()).width }),
+		s.Height(func() float32 { return c.fit(c.size.Get()).height }), s.Radius(18), s.Align(s.Stretch), s.Padding(0),
+		s.Background(s.Transparent), s.TextColor(t.Foreground.Color), s.BorderColor(t.Stroke.Color), s.Origin(1, 1),
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: t.Shadow.Alpha(.08)}, s.BoxShadow{Y: 12, Blur: 28, Spread: -8, Color: t.Shadow.Alpha(.2)}))
+	if !c.keyboard && !ui.Untrack(func() bool { return ui.Current().Preferences().ReduceMotion }) {
+		off := s.Of(s.Opacity(0), s.Translate(16, 0), s.Scale(.98))
+		panel.Style(s.Enter(off), s.Exit(off), ui.Animate(&ui.Transition{Pose: true, Opacity: true, Animation: ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(.22, 1, .36, 1)}, ExitDuration: 150 * time.Millisecond}))
+	}
+	panel.Draw(c.surface(18)).Children(func() {
 		ui.Row().Style(s.Padding(8, 12, 8, 16), s.Height(46), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Edge.Color)).Children(func() {
 			ui.Text(w.T("readerUi.readerChat")).Style(s.FontWeight(s.Semibold), s.FontSize(14))
 			ui.Spacer()
@@ -421,5 +480,6 @@ func (c *readerChat) panel() {
 				})
 			})
 		})
+		c.resizeHandles()
 	})
 }

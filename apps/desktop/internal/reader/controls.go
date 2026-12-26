@@ -274,6 +274,7 @@ func (v *View) key(k ui.KeyEvent) bool {
 	}
 	if a == nil {
 		if chat, err := parseShortcut(keys.ReaderChat); err == nil && shortcut == chat && !v.ask.Peek() {
+			v.chat.keyboard = true
 			v.ask.Set(true)
 			return true
 		}
