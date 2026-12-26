@@ -49,35 +49,26 @@ assets             Project static assets
 
 - Package manager: `pnpm@12.x`
 - Build orchestration: Turbo
-- Language: TypeScript, ESM
-- Desktop: Electron 45, electron-vite, React 19, Vite 8, Tailwind CSS 4
+- Language: Go, TypeScript, ESM
+- Desktop: MyGo (native WebView host in Go), React 19, Vite 8, Tailwind CSS 4
 - Website: Astro 7, React 19, Vite 8, Tailwind CSS 4
-- Local database: SQLite, better-sqlite3, Drizzle ORM
-- Tests: Vitest
+- Local database: SQLite (modernc/sqlite via MyGo plugin)
+- Tests: Vitest, Go `testing`
 - Lint / format: oxlint and oxfmt through Turbo
 
 ## Run from source
 
 ### Prerequisites
 
-- Node.js
+- Go 1.27.5 (`mise` manages Go, Node.js, and pnpm versions via `mise.toml`)
+- Node.js 24
 - pnpm 12
-- macOS desktop development environment
-- Xcode Command Line Tools for `better-sqlite3` native rebuilds
 
 Install dependencies:
 
 ```bash
 pnpm install
 ```
-
-Verify the desktop native dependency boundary:
-
-```bash
-pnpm --filter @yomitomo/desktop native:verify
-```
-
-Run this command after upgrading Electron or `better-sqlite3` to confirm that plain Node/Vitest and the Electron app use their own `better-sqlite3` native roots.
 
 ### Run the desktop app
 
@@ -87,7 +78,7 @@ pnpm --filter @yomitomo/desktop dev
 
 After startup, the desktop app will:
 
-- Store `yomitomo.sqlite` under Electron's `userData` directory.
+- Store `yomitomo.sqlite` under the app's `userData` directory (`@yomitomo/desktop-dev` in dev, `@yomitomo/desktop` in packaged builds).
 - Provide user, provider, assistant, reading library, statistics, and log views.
 - Support importing web URLs, local EPUB/AZW3/MOBI files, or local PDF files from the reading library.
 
@@ -107,7 +98,7 @@ Build the default release artifact from the repository root:
 pnpm make
 ```
 
-`pnpm make` generates the macOS arm64 desktop installer under `dist/app/mac-arm64`, including the `dmg` and `zip` produced by electron-builder.
+`pnpm make` generates the macOS arm64 desktop app bundle and `.dmg` under `apps/desktop/build/darwin-arm64`.
 
 You can also package individual targets:
 
@@ -116,7 +107,7 @@ pnpm make:app:mac-arm
 pnpm make:app:win-x64
 ```
 
-`pnpm make:app:win-x64` generates the Windows x64 NSIS installer under `dist/app/win-x64`. Configure macOS signing, notarization, and Windows signing policies for your release channel before public distribution.
+`pnpm make:app:win-x64` generates the Windows x64 NSIS installer under `apps/desktop/build/windows-amd64`. Configure macOS signing, notarization, and Windows signing policies for your release channel before public distribution.
 
 Pushing a `vX.Y.Z` tag triggers the GitHub Release workflow, which builds and uploads macOS `.dmg` / `.zip`, Windows `.exe`, blockmap files, and `latest*.yml` update metadata.
 
@@ -165,7 +156,7 @@ pnpm build
 - `packages/core` contains pure logic for annotations, comments, reading statistics, EPUB/PDF indexing, and reader DOM behavior.
 - `packages/ai` contains pi-ai provider calls, the single-shot generation runtime, model input budgeting, assistant and distillation review prompts, translation, and reading memory judgment.
 - `packages/reader-ui` contains the desktop reader React UI, styles, utilities, and hooks.
-- `apps/desktop/src/main` contains the Electron main process, SQLite store, LLM calls, article/ebook/PDF import, WeRead sync, and logging.
+- `apps/desktop/cmd` and `apps/desktop/internal` contain the MyGo Go host, SQLite store, OS keyring vault, LLM calls, article/ebook/PDF import, WeRead sync, Reading Memory engine, and logging.
 - `apps/desktop/src/renderer/src/reading-library`, `apps/desktop/src/renderer/src/reading-stats`, `apps/desktop/src/renderer/src/settings`, `apps/desktop/src/renderer/src/shell`, and `apps/desktop/src/renderer/src/source` contain the desktop library, statistics, settings, application shell/log UI, and Web/EPUB/PDF reader surfaces.
 - `apps/web/src` contains Astro website pages, product carousel, and global styles. Download links are generated from the version in `apps/desktop/package.json`.
 - `apps/download/src` contains the Cloudflare Worker that serves installers, update manifests, and blockmap files for `download.yomitomo.app` from Cloudflare R2 with GitHub Releases fallback.

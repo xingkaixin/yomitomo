@@ -15,17 +15,14 @@ run = "pnpm typecheck"
 [tasks."test"]
 run = "pnpm test"
 
+[tasks."test:go"]
+run = "pnpm test:go"
+
 [tasks."test:changed"]
 run = "pnpm test:changed"
 
 [tasks."test:since-last-run"]
 run = "pnpm test:since-last-run"
-
-[tasks."test:app:e2e"]
-run = "pnpm test:app:e2e"
-
-[tasks."test:app:e2e:from-dist"]
-run = "pnpm test:app:e2e:from-dist"
 
 [tasks."build"]
 run = "pnpm build"
@@ -46,6 +43,7 @@ run = [
   { task = "format:check" },
   { task = "typecheck" },
   { task = "test" },
+  { task = "test:go" },
 ]
 
 [tasks."check"]
@@ -54,6 +52,6 @@ run = [
   { task = "format:check" },
   { task = "typecheck" },
   { task = "test" },
+  { task = "test:go" },
   { task = "build" },
-  { task = "test:app:e2e:from-dist" },
 ]

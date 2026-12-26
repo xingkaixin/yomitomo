@@ -2,252 +2,48 @@ name: Reading Memory Model
 
 on:
   workflow_dispatch:
-    inputs:
-      include_macos:
-        description: Include macOS arm64 jobs
-        type: boolean
-        default: true
   pull_request:
     paths:
-      - '.gitattributes'
-      - '.github/actions/setup-workspace/**'
       - '.github/workflows/reading-memory-model.yml'
-      - 'apps/desktop/electron-builder.config.cjs'
-      - 'apps/desktop/electron.vite.config.ts'
-      - 'apps/desktop/package.json'
-      - 'apps/desktop/scripts/smoke-packaged-embedding.mjs'
-      - 'apps/desktop/scripts/verify-desktop-dist.mjs'
-      - 'apps/desktop/scripts/verify-native-roots.mjs'
-      - 'apps/desktop/scripts/reading-memory-acceptance.mjs'
-      - 'apps/desktop/scripts/evaluate-reading-memory-quality.mjs'
-      - 'apps/desktop/e2e/packaged/**'
-      - 'apps/desktop/e2e/helpers/e2e-data.ts'
-      - 'apps/desktop/e2e/ui/helpers/electron-app.ts'
-      - 'apps/desktop/e2e/ui/helpers/reading-*.ts'
-      - 'apps/desktop/e2e/ui/tests/reading-*.test.ts'
-      - 'apps/desktop/src/reading-memory-release.ts'
-      - 'apps/desktop/src/reading-memory-model-sources.ts'
-      - 'apps/desktop/src/main/index.ts'
-      - 'apps/desktop/src/main/app/main-process-runtime.ts'
-      - 'apps/desktop/src/ipc/reading-memory*'
-      - 'apps/desktop/src/main/ipc/ipc-reading-memory.ts'
-      - 'apps/desktop/src/renderer/src/reading-memory/**'
-      - 'apps/desktop/src/renderer/src/reading-library/**'
-      - 'apps/desktop/src/renderer/src/source/**'
-      - 'apps/desktop/src/renderer/src/settings/app-settings-provider-panel.tsx'
-      - 'apps/desktop/src/renderer/src/shell/app-reading-types.ts'
-      - 'apps/desktop/src/main/reading-memory/**'
-      - 'apps/desktop/src/main/db/migrations.ts'
-      - 'apps/desktop/src/main/db/schema.ts'
+      - 'apps/desktop/internal/memory/**'
+      - 'apps/desktop/native/yomitomo-embed/**'
       - 'apps/desktop/model-releases/**'
       - 'packages/core/src/reading-memory/**'
       - 'packages/shared/src/reading-memory/**'
       - 'packages/ai/src/reading-memory/**'
       - 'packages/ai/evaluation/semantic-retrieval/**'
-      - 'packages/ai/scripts/evaluate-semantic-retrieval.js'
-      - 'packages/ai/src/evaluation/semantic-retrieval-*.ts'
-      - 'packages/ai/package.json'
-      - 'packages/ai/tsconfig.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
 
-# Manual runs get their own group so a later dispatch never cancels them.
 concurrency:
   group: reading-memory-model-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-defaults:
-  run:
-    shell: bash
+env:
+  CI: true
+  TZ: Asia/Shanghai
 
 jobs:
-  configure:
-    name: Select target runners
+  reading-memory-go-and-rust:
+    name: Reading Memory (Go + Rust ONNX bridge)
     runs-on: ubuntu-latest
-    outputs:
-      selected-model-matrix: ${{ steps.matrix.outputs.selected-model }}
-      formal-package-matrix: ${{ steps.matrix.outputs.formal-package }}
-      fixture-gui-matrix: ${{ steps.matrix.outputs.fixture-gui }}
     steps:
-      # PR runs stay on Windows to avoid competing for macOS runners; manual dispatch can opt into macOS.
-      - name: Build runner matrices
-        id: matrix
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: apps/desktop/go.sum
+
+      - name: Build Rust ONNX embedding bridge
+        working-directory: apps/desktop/native/yomitomo-embed
+        run: cargo build --release
+
+      - name: Run Reading Memory Go tests
+        working-directory: apps/desktop
         env:
-          INCLUDE_MACOS: ${{ github.event_name == 'workflow_dispatch' && inputs.include_macos }}
-        run: |
-          if [ "$INCLUDE_MACOS" = "true" ]; then
-            selected_model='{"include":[{"name":"macOS arm64 smoke","os":"macos-15","expectedPlatform":"darwin-arm64","mode":"smoke","minimumCpuThreads":1,"minimumMemoryBytes":1},{"name":"Windows x64 benchmark","os":"windows-latest","expectedPlatform":"win32-x64","mode":"benchmark","minimumCpuThreads":4,"minimumMemoryBytes":16000000000}]}'
-            formal_package='{"include":[{"os":"macos-15","platform":"darwin-arm64","packageArguments":"--mac --arm64"},{"os":"windows-latest","platform":"win32-x64","packageArguments":"--win --x64"}]}'
-            fixture_gui='{"include":[{"os":"macos-15","platform":"darwin-arm64"},{"os":"windows-latest","platform":"win32-x64"}]}'
-          else
-            selected_model='{"include":[{"name":"Windows x64 benchmark","os":"windows-latest","expectedPlatform":"win32-x64","mode":"benchmark","minimumCpuThreads":4,"minimumMemoryBytes":16000000000}]}'
-            formal_package='{"include":[{"os":"windows-latest","platform":"win32-x64","packageArguments":"--win --x64"}]}'
-            fixture_gui='{"include":[{"os":"windows-latest","platform":"win32-x64"}]}'
-          fi
-          echo "selected-model=$selected_model" >>"$GITHUB_OUTPUT"
-          echo "formal-package=$formal_package" >>"$GITHUB_OUTPUT"
-          echo "fixture-gui=$fixture_gui" >>"$GITHUB_OUTPUT"
-
-  selected-model:
-    name: Selected model (${{ matrix.name }})
-    needs: configure
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.configure.outputs.selected-model-matrix) }}
-
-    env:
-      CI: true
-      TZ: Asia/Shanghai
-      EXPECTED_PLATFORM: ${{ matrix.expectedPlatform }}
-      MINIMUM_CPU_THREADS: ${{ matrix.minimumCpuThreads }}
-      MINIMUM_MEMORY_BYTES: ${{ matrix.minimumMemoryBytes }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      - name: Build desktop application
-        run: pnpm --filter @yomitomo/desktop build
-
-      - name: Restore selected model cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/reading-memory-model-cache
-          key: reading-memory-model-${{ matrix.expectedPlatform }}-${{ hashFiles('packages/ai/evaluation/semantic-retrieval/candidates-v1.json', 'packages/ai/evaluation/semantic-retrieval/selection-v1.json') }}
-
-      - name: Assert runner architecture
-        run: node -e "const os = require('node:os'); const actual = process.platform + '-' + process.arch; const cpuThreads = os.availableParallelism(); const memoryBytes = os.totalmem(); console.log(JSON.stringify({ actual, cpuThreads, memoryBytes })); if (actual !== process.env.EXPECTED_PLATFORM) throw new Error('Expected ' + process.env.EXPECTED_PLATFORM + ', received ' + actual); if (cpuThreads < Number(process.env.MINIMUM_CPU_THREADS)) throw new Error('Runner has too few CPU threads'); if (memoryBytes < Number(process.env.MINIMUM_MEMORY_BYTES)) throw new Error('Runner has too little memory')"
-
-      - name: Validate selected model
-        run: pnpm --filter @yomitomo/ai evaluate:semantic --candidate=selected --mode=${{ matrix.mode }} --iterations=100 --cache-dir="${{ runner.temp }}/reading-memory-model-cache" --output="${{ runner.temp }}/reading-memory-model-${{ matrix.expectedPlatform }}.json"
-
-      - name: Benchmark real-model hybrid search over 10000 SQLite vectors
-        env:
-          YOMITOMO_READING_MEMORY_BENCHMARK_MODEL_CACHE: ${{ runner.temp }}/reading-memory-model-cache
-          YOMITOMO_READING_MEMORY_BENCHMARK_OUTPUT: ${{ runner.temp }}/reading-memory-hybrid-search-${{ matrix.expectedPlatform }}.json
-        run: pnpm --filter @yomitomo/desktop exec vitest run src/main/reading-memory/reading-memory-semantic-search.benchmark.test.ts
-
-      - name: Strict production retrieval quality (synthetic engineering regression)
-        continue-on-error: ${{ matrix.expectedPlatform == 'win32-x64' }}
-        run: node apps/desktop/scripts/evaluate-reading-memory-quality.mjs --model-cache="${{ runner.temp }}/reading-memory-model-cache" --output="${{ runner.temp }}/reading-memory-production-quality-${{ matrix.expectedPlatform }}.json"
-
-      - name: Upload validation report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reading-memory-model-${{ matrix.expectedPlatform }}
-          path: |
-            ${{ runner.temp }}/reading-memory-model-${{ matrix.expectedPlatform }}.json
-            ${{ runner.temp }}/reading-memory-hybrid-search-${{ matrix.expectedPlatform }}.json
-          if-no-files-found: error
-
-      - name: Upload strict synthetic engineering quality report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reading-memory-production-quality-${{ matrix.expectedPlatform }}
-          path: ${{ runner.temp }}/reading-memory-production-quality-${{ matrix.expectedPlatform }}.json
-          if-no-files-found: error
-
-  formal-package:
-    name: Formal package (${{ matrix.platform }})
-    needs: configure
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.configure.outputs.formal-package-matrix) }}
-
-    env:
-      CI: true
-      TZ: Asia/Shanghai
-      EXPECTED_PLATFORM: ${{ matrix.platform }}
-      CSC_IDENTITY_AUTO_DISCOVERY: false
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      - name: Assert package runner architecture
-        run: node -e "const actual = process.platform + '-' + process.arch; if (actual !== process.env.EXPECTED_PLATFORM) throw new Error('Expected ' + process.env.EXPECTED_PLATFORM + ', received ' + actual)"
-
-      - name: Restore selected model cache
-        id: model-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/reading-memory-model-cache
-          key: reading-memory-model-${{ matrix.platform }}-${{ hashFiles('packages/ai/evaluation/semantic-retrieval/candidates-v1.json', 'packages/ai/evaluation/semantic-retrieval/selection-v1.json') }}
-
-      - name: Download selected model
-        if: steps.model-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter @yomitomo/ai evaluate:semantic --prepare --candidate=selected --cache-dir="${{ runner.temp }}/reading-memory-model-cache"
-
-      - name: Build desktop application
-        run: pnpm --filter @yomitomo/desktop build
-
-      - name: Make isolated release package
-        run: pnpm --filter @yomitomo/desktop exec electron-builder --config electron-builder.config.cjs --config.directories.output="${{ runner.temp }}/reading-memory-package" ${{ matrix.packageArguments }} --publish never
-
-      - name: Smoke original formal package with real model
-        run: pnpm --filter @yomitomo/desktop embedding:smoke:packaged --package-output="${{ runner.temp }}/reading-memory-package" --model-cache="${{ runner.temp }}/reading-memory-model-cache" --output="${{ runner.temp }}/reading-memory-package-${{ matrix.platform }}.json"
-
-      - name: Upload package report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reading-memory-package-${{ matrix.platform }}
-          path: ${{ runner.temp }}/reading-memory-package-${{ matrix.platform }}.json
-          if-no-files-found: error
-
-  fixture-gui:
-    name: Fixture package GUI (${{ matrix.platform }})
-    needs: configure
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.configure.outputs.fixture-gui-matrix) }}
-    env:
-      CI: true
-      TZ: Asia/Shanghai
-      EXPECTED_PLATFORM: ${{ matrix.platform }}
-      CSC_IDENTITY_AUTO_DISCOVERY: false
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-
-      - name: Assert fixture runner architecture
-        run: node -e "const actual = process.platform + '-' + process.arch; if (actual !== process.env.EXPECTED_PLATFORM) throw new Error('Expected ' + process.env.EXPECTED_PLATFORM + ', received ' + actual)"
-
-      - name: Verify isolated fixture dependencies
-        run: pnpm --filter @yomitomo/desktop reading-memory:test-fixtures
-
-      - name: Prepare Electron native dependencies
-        run: pnpm --filter @yomitomo/desktop native:verify
-
-      - name: Build non-publishable fixture package and run GUI acceptance
-        run: pnpm --filter @yomitomo/desktop reading-memory:acceptance --package-output="${{ runner.temp }}/reading-memory-fixture-package" --report="${{ runner.temp }}/reading-memory-fixture-gui-${{ matrix.platform }}.json"
-
-      - name: Upload fixture GUI report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reading-memory-fixture-gui-${{ matrix.platform }}
-          path: |
-            ${{ runner.temp }}/reading-memory-fixture-gui-${{ matrix.platform }}.json
-            ${{ runner.temp }}/reading-memory-fixture-package/gui-artifacts/**
-          if-no-files-found: error
+          CGO_ENABLED: '0'
+        run: go test -v -count=1 ./internal/memory/...

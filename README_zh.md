@@ -49,36 +49,26 @@ assets             项目静态资源
 
 - 包管理器：`pnpm@12.x`
 - 构建编排：Turbo
-- 语言：TypeScript，ESM
-- 桌面端：Electron 45、electron-vite、React 19、Vite 8、Tailwind CSS 4
+- 语言：Go、TypeScript，ESM
+- 桌面端：MyGo（Go 原生 WebView 宿主）、React 19、Vite 8、Tailwind CSS 4
 - 官网：Astro 7、React 19、Vite 8、Tailwind CSS 4
-- 本地数据库：SQLite、better-sqlite3、Drizzle ORM
-- 测试：Vitest
+- 本地数据库：SQLite（MyGo sqlite 插件）
+- 测试：Vitest、Go `testing`
 - Lint / Format：通过 Turbo 运行 oxlint、oxfmt
 
 ## 从源码运行
 
 ### 环境准备
 
-- Node.js
+- Go 1.27.5（仓库根目录 `mise.toml` 统一管理 Go、Node.js、pnpm 版本）
+- Node.js 24
 - pnpm 12
-- macOS 桌面开发环境
-- Xcode Command Line Tools，供 `better-sqlite3` native rebuild 使用
 
 安装依赖：
 
 ```bash
 pnpm install
 ```
-
-验证桌面端 native 依赖边界：
-
-```bash
-pnpm --filter @yomitomo/desktop native:verify
-```
-
-升级 Electron 或 `better-sqlite3` 后运行该命令，确认普通 Node/Vitest 与
-Electron 应用分别使用各自的 `better-sqlite3` native root。
 
 ### 运行桌面端
 
@@ -88,7 +78,7 @@ pnpm --filter @yomitomo/desktop dev
 
 桌面端启动后会：
 
-- 在 Electron `userData` 目录保存 `yomitomo.sqlite`。
+- 在应用 `userData` 目录保存 `yomitomo.sqlite`（开发态 `@yomitomo/desktop-dev`，正式包 `@yomitomo/desktop`）。
 - 提供用户、provider、助手、阅读库、统计和日志视图。
 - 支持从阅读库导入网页 URL、本地 EPUB/AZW3/MOBI 文件或本地 PDF 文件。
 
@@ -108,7 +98,7 @@ pnpm --filter @yomitomo/web dev
 pnpm make
 ```
 
-`pnpm make` 会生成 macOS arm64 桌面端安装包，产物输出到 `dist/app/mac-arm64`，包含 electron-builder 生成的 `dmg` 和 `zip`。
+`pnpm make` 会生成 macOS arm64 桌面端 `.app` 与 `.dmg`，产物输出到 `apps/desktop/build/darwin-arm64`。
 
 也可以按目标单独打包：
 
@@ -117,7 +107,7 @@ pnpm make:app:mac-arm
 pnpm make:app:win-x64
 ```
 
-`pnpm make:app:win-x64` 会生成 Windows x64 NSIS 安装包，产物输出到 `dist/app/win-x64`。公开分发前需要按发布渠道配置 macOS 签名、公证和 Windows 签名策略。
+`pnpm make:app:win-x64` 会生成 Windows x64 NSIS 安装包，产物输出到 `apps/desktop/build/windows-amd64`。公开分发前需要按发布渠道配置 macOS 签名、公证和 Windows 签名策略。
 
 推送 `vX.Y.Z` tag 会触发 GitHub Release 工作流，构建并上传 macOS `.dmg` / `.zip`、Windows `.exe`、blockmap 和 `latest*.yml` 更新元数据。
 
@@ -166,7 +156,7 @@ pnpm build
 - `packages/core` 放批注、评论、阅读统计、EPUB/PDF 索引和阅读器 DOM 相关纯逻辑。
 - `packages/ai` 放 pi-ai provider 调用、单次生成运行时、模型输入预算、助手与沉淀审阅提示词、翻译和阅读记忆判断。
 - `packages/reader-ui` 放桌面阅读器 React UI、样式、工具和 hooks。
-- `apps/desktop/src/main` 放 Electron 主进程、SQLite store、LLM 调用、文章/电子书/PDF 导入、微信读书同步和日志。
+- `apps/desktop/cmd` 与 `apps/desktop/internal` 放 MyGo 宿主、SQLite store、系统密钥库、LLM 调用、文章/电子书/PDF 导入、微信读书同步、阅读记忆引擎和日志。
 - `apps/desktop/src/renderer/src/reading-library`、`apps/desktop/src/renderer/src/reading-stats`、`apps/desktop/src/renderer/src/settings`、`apps/desktop/src/renderer/src/shell` 和 `apps/desktop/src/renderer/src/source` 分别放桌面端阅读库、统计、设置、应用外壳/日志 UI，以及 Web/EPUB/PDF 阅读器界面。
 - `apps/web/src` 放 Astro 官网页面、产品轮播和全局样式，下载链接从 `apps/desktop/package.json` 的版本号生成。
 - `apps/download/src` 放 Cloudflare Worker，为 `download.yomitomo.app` 提供基于 Cloudflare R2（缺失时回退 GitHub Release）的安装包、更新 manifest 和 blockmap 分发。
