@@ -411,7 +411,7 @@ func (c *readerChat) resizeHandles() {
 	handle(true, true, s.Left(0), s.Top(0), s.Width(24), s.Height(24), s.Cursor(s.CursorResizeNWSE))
 }
 
-func (c *readerChat) chatMessage(m store.ReaderChatMessage, streaming bool) {
+func (c *readerChat) chatMessage(m store.ReaderChatMessage, streaming bool) ui.Element {
 	t, w := c.theme, c.words
 	me := m.Role == "user"
 	colors, tail := t.BubbleThem, s.Radius(14, 14, 14, 6)
@@ -423,7 +423,7 @@ func (c *readerChat) chatMessage(m store.ReaderChatMessage, streaming bool) {
 	if me {
 		row.Style(s.AlignSelf(s.End))
 	}
-	row.Children(func() {
+	return row.Children(func() {
 		if !me {
 			c.avatar(agent, 28, true)
 		}
@@ -471,21 +471,18 @@ func (c *readerChat) chatMessage(m store.ReaderChatMessage, streaming bool) {
 
 func (c *readerChat) history() {
 	t, w := c.theme, c.words
-	scroll := ui.NewScrollState()
-	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Padding(12, 14), s.Gap(11)).Children(func() {
-		ui.Dynamic(func() {
-			messages := c.activeSession().Messages
-			if len(messages) == 0 {
-				ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(50)), s.TranslatePercent(0, -50), s.MarginTop(-8),
-					s.Align(s.Center), s.Gap(10), s.TextColor(t.MutedForeground.Color)).Children(func() {
-					ui.Box().Style(s.Padding(9), s.Radius(10), s.Background(t.Ink.Alpha(.08))).Children(func() { ui.Icon(c.resources.Symbols["ask"].SVG).Style(s.Width(18), s.Height(18)) })
-					ui.Text(w.T("readerUi.readerChatEmpty")).Style(s.FontSize(13), s.LineHeight(1.5))
-				})
-			}
-			for _, m := range messages {
-				c.chatMessage(m, false)
-			}
-		})
+	scroll := c.messageList(s.Of(s.Padding(12, 14), s.Gap(11)), func(list *turns) {
+		messages := c.activeSession().Messages
+		if len(messages) == 0 {
+			ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(50)), s.TranslatePercent(0, -50), s.MarginTop(-8),
+				s.Align(s.Center), s.Gap(10), s.TextColor(t.MutedForeground.Color)).Children(func() {
+				ui.Box().Style(s.Padding(9), s.Radius(10), s.Background(t.Ink.Alpha(.08))).Children(func() { ui.Icon(c.resources.Symbols["ask"].SVG).Style(s.Width(18), s.Height(18)) })
+				ui.Text(w.T("readerUi.readerChatEmpty")).Style(s.FontSize(13), s.LineHeight(1.5))
+			})
+		}
+		for _, m := range messages {
+			list.add(c.chatMessage(m, false), m.Role == "user", m.Content, "")
+		}
 		ui.Dynamic(func() {
 			if run := c.run.Get(); run != nil {
 				c.chatMessage(store.ReaderChatMessage{AssistantID: run.AgentID, Content: run.Text}, true)

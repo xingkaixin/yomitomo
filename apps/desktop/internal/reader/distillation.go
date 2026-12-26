@@ -63,7 +63,7 @@ func (v *View) distillation(id string) {
 				p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.Panel.Color, Angle: 180}, 12)
 			}).Children(d.editor)
 		})
-		ui.Column().Style(s.Width(func() float32 { return min(380, size.Get().Width*.44) }), s.MinHeight(0), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12)).Draw(func(p *ui.Painter, b ui.Rect) {
+		ui.Column().Style(s.Width(func() float32 { return max(340, (size.Get().Width-16)*.45) }), s.MinHeight(0), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12)).Draw(func(p *ui.Painter, b ui.Rect) {
 			p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.SurfaceBottom.Color, Angle: 180}, 12)
 		}).Children(d.reviewPanel)
 	})

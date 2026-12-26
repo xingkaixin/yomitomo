@@ -30,34 +30,35 @@ func (d *distillationView) reviewPanel() {
 	ui.Row().Style(s.Height(52), s.Align(s.Center), s.PaddingX(20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Faint.Color)).Children(func() {
 		ui.Text(w.T("sedimentation.reviewTitle")).Style(s.FontWeight(s.Semibold), s.FontSize(14))
 	})
-	scroll := ui.NewScrollState()
-	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Padding(16, 20), s.Gap(14)).Children(func() {
-		ui.Dynamic(func() {
-			timeline := d.timeline()
-			organization := d.organization.Get()
-			if len(timeline) == 0 && organization == nil {
-				ui.Column().Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Top(s.Percent(50)), s.TranslatePercent(0, -50), s.Align(s.Center), s.Gap(11), s.TextColor(t.Muted.Color)).Children(func() {
-					ui.Icon(symbols["ask"].SVG).Style(s.Width(20), s.Height(20))
-					ui.Text(w.T("sedimentation.noReviewTitle")).Style(s.TextColor(t.Ink.Color), s.FontWeight(s.Semibold))
-					ui.Text(w.T("sedimentation.noReviewDescription")).Style(s.FontSize(12), s.TextAlign(s.Center))
-				})
+	scroll := d.messageList(s.Of(s.Padding(18, 20, 10, 20), s.Gap(22)), func(list *turns) {
+		timeline := d.timeline()
+		organization := d.organization.Get()
+		if len(timeline) == 0 && organization == nil {
+			ui.Column().Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Top(s.Percent(50)), s.TranslatePercent(0, -50), s.Align(s.Center), s.Gap(11), s.TextColor(t.Muted.Color)).Children(func() {
+				ui.Icon(symbols["ask"].SVG).Style(s.Width(20), s.Height(20))
+				ui.Text(w.T("sedimentation.noReviewTitle")).Style(s.TextColor(t.Ink.Color), s.FontWeight(s.Semibold))
+				ui.Text(w.T("sedimentation.noReviewDescription")).Style(s.FontSize(12), s.TextAlign(s.Center))
+			})
+		}
+		for _, m := range timeline {
+			badge := ""
+			if n := len(m.Proposals); n > 0 {
+				badge = w.T("sedimentation.proposals") + " · " + strconv.Itoa(n)
 			}
-			for _, m := range timeline {
-				d.reviewBubble(m, false)
-			}
-			if organization != nil {
-				d.reviewBubble(organization, true)
-			}
-		})
+			list.add(d.reviewBubble(m, false), m.Author.Kind == "user", m.Content, badge)
+		}
+		if organization != nil {
+			d.reviewBubble(organization, true)
+		}
 	})
 	ui.Watch(scroll.MaxY, func(y, _ float32) { scroll.ScrollTo(0, y) })
 	send := func() { d.runReview(false) }
-	ui.Column().Style(s.Margin(0, 20, 20, 20), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.Radius(12), s.Padding(0, 0, 10, 0)).Children(func() {
-		d.messageField(d.request, w.T("sedimentation.reviewPlaceholder"), send).Lines(2, 5).Style(s.FontSize(13), s.MinHeight(72))
-		ui.Row().Style(s.PaddingX(10), s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Column().Style(s.Margin(0, 20, 18, 20), s.MinHeight(124), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Radius(12), s.Padding(10), s.Gap(8)).Draw(chatSurface(t.Field, t.FieldBottom, 12)).Children(func() {
+		d.messageField(d.request, w.T("sedimentation.reviewPlaceholder"), send).Lines(1, 5).Style(s.FontSize(13), s.LineHeight(1.5), s.Padding(0), s.MinHeight(40), s.Grow(1))
+		ui.Row().Style(s.Height(30), s.Align(s.Center), s.Gap(8)).Children(func() {
 			d.reviewAgents()
 			ui.Spacer()
-			d.menuItem(symbols["send"], w.T("sedimentation.send"), send).Tooltip(w.T("sedimentation.sendReviewRequest")).Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.Padding(0, 13), s.Radius(17), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return len(d.reviewers) == 0 || d.unavailable() })
+			d.menuItem(symbols["send"], w.T("sedimentation.send"), send).Tooltip(w.T("sedimentation.sendReviewRequest")).Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.Height(30), s.Padding(0, 13), s.Radius(15), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return len(d.reviewers) == 0 || d.unavailable() })
 		})
 	})
 }
@@ -102,10 +103,10 @@ func (d *distillationView) reviewAgents() {
 	})
 }
 
-func (d *distillationView) reviewBubble(m *reviewMessage, organize bool) {
+func (d *distillationView) reviewBubble(m *reviewMessage, organize bool) ui.Element {
 	w, t := d.words, d.theme
 	comment := store.CommentRecord{Author: m.Author}
-	ui.Row().Style(s.Gap(9), s.Align(s.Start)).Children(func() {
+	return ui.Row().Style(s.Gap(9), s.Align(s.Start), s.NoShrink(true)).Children(func() {
 		d.avatar(comment, 30, true)
 		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(8), s.FontSize(13)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(7), s.TextColor(t.Muted.Color), s.FontSize(12)).Children(func() {

@@ -77,7 +77,7 @@ func (v *View) thread(id string) {
 	})
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		d.sidebar()
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(14)).Draw(func(p *ui.Painter, b ui.Rect) {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(func(p *ui.Painter, b ui.Rect) {
 			p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.SurfaceBottom.Color, Angle: 180}, 12)
 		}).Children(d.conversation)
 	})
@@ -283,28 +283,29 @@ func (d *discussionView) conversation() {
 			})
 			return
 		}
-		scroll := ui.NewScrollState()
-		ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(16), s.Padding(0, 6, 0, 2)).Children(func() {
-			ui.Dynamic(func() {
-				for _, group := range d.threads.Get() {
-					if group[0].ID == id {
-						for i, c := range group {
-							d.bubble(c, i > 0)
-						}
+		scroll := d.messageList(s.Of(s.Gap(16), s.Padding(2, 6, 10, 2)), func(list *turns) {
+			for _, group := range d.threads.Get() {
+				if group[0].ID == id {
+					for i, c := range group {
+						list.add(d.bubble(c, i > 0), c.Author.Kind == "user", c.Content, "")
 					}
 				}
-			})
+			}
 			d.activity(id)
 		})
-		ui.Watch(scroll.MaxY, func(y, _ float32) { scroll.ScrollTo(0, y) })
-		d.composer(id)
+		ui.Watch(scroll.MaxY, func(y, previous float32) {
+			if previous-scroll.Y() <= 56 {
+				scroll.ScrollTo(0, y)
+			}
+		})
+		d.composer(id, scroll)
 	})
 	ui.Show(func() bool { return d.failure.Get() != "" }, func() {
 		ui.Text(d.failure.Get).Style(s.TextColor(t.Danger.Color), s.FontSize(12), s.TextAlign(s.Center))
 	})
 }
 
-func (d *discussionView) bubble(c store.CommentRecord, reply bool) {
+func (d *discussionView) bubble(c store.CommentRecord, reply bool) ui.Element {
 	t, w, symbols := d.theme, d.words, d.resources.Symbols
 	right := !d.left.Get() && c.Author.Kind == "user"
 	hover := ui.NewSignal(false)
@@ -324,7 +325,7 @@ func (d *discussionView) bubble(c store.CommentRecord, reply bool) {
 			}
 		})
 	}
-	ui.Row().OnHover(func(on bool) { hover.Set(on) }).Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true)).Children(func() {
+	return ui.Row().OnHover(func(on bool) { hover.Set(on) }).Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true)).Children(func() {
 		if right {
 			ui.Spacer()
 			actions()
@@ -358,7 +359,7 @@ func (d *discussionView) bubble(c store.CommentRecord, reply bool) {
 	})
 }
 
-func (d *discussionView) composer(id string) {
+func (d *discussionView) composer(id string, scroll *ui.ScrollState) {
 	t, w := d.theme, d.words
 	if d.replies[id] == nil {
 		d.replies[id] = ui.NewSignal("")
@@ -379,9 +380,13 @@ func (d *discussionView) composer(id string) {
 			draft.Set("")
 		}
 	}
-	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(16), s.Padding(14, 14, 12, 14), s.BorderColor(t.Edge.Color), s.BorderWidth(1), s.Radius(15), s.Background(t.Panel.Color)).Children(func() {
+	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(10), s.Padding(12, 14), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(16)).Draw(chatSurface(t.Field, t.FieldBottom, 16)).Children(func() {
+		ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 56 }, func() {
+			d.tool(d.resources.Icons.Next, 16, w.T("discussion.threadView.scrollBottom")).Style(d.panelStyle(), s.Position(s.Absolute), s.AlignSelf(s.Center),
+				s.Bottom(s.Percent(100)), s.MarginBottom(10), s.Width(34), s.Height(34), s.Radius(17)).KeepFocus().OnClick(func() { scrollConversation(scroll, scroll.MaxY()) })
+		})
 		field := d.messageField(draft, placeholder, post)
-		field.Lines(minLines, 6).Style(s.Padding(0), s.MinHeight(float32(minLines*20)), s.FontSize(15), s.LineHeight(20.0/15))
+		field.Lines(1, 6).Style(s.Padding(0), s.MinHeight(float32(minLines*20)), s.MarginBottom(6.5), s.FontSize(15), s.LineHeight(24.0/15))
 		ui.Row().Style(s.Height(32), s.Align(s.Center)).Children(func() {
 			d.mentionButton(field)
 			ui.Spacer()
