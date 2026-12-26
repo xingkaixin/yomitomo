@@ -96,16 +96,12 @@ func (v *View) Show() {
 	ctx := ui.Current()
 	size := ctx.Size()
 	finding, query, current := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
-	found := &ui.TextHighlight{
-		Terms: func() []string {
-			if !finding.Get() {
-				return nil
-			}
-			return []string{strings.TrimSpace(query.Get())}
-		},
-		Current: current.Get,
-		Color:   v.resources.Line.Alpha(.35), CurrentColor: v.resources.Line.Alpha(.8),
-	}
+	found := ui.NewMemoFunc(func() []Anchor {
+		if !finding.Get() {
+			return nil
+		}
+		return v.doc.find(query.Get())
+	}, slices.Equal[[]Anchor])
 	ui.Watch(query.Get, func(_, _ string) { current.Set(0) })
 	var searchInput *ui.TextInputElement
 	openSearch := func() {
@@ -159,7 +155,7 @@ func (v *View) Show() {
 						s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
 						s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
 						s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: t.Shadow.Alpha(.18)}, s.BoxShadow{Y: 28, Blur: 56, Spread: -28, Color: t.Shadow.Alpha(.2)}),
-					).Children(func() { v.body(found) })
+					).Children(func() { v.body(found, current) })
 					v.rail()
 				})
 			})
@@ -177,6 +173,17 @@ func (v *View) Show() {
 		ui.Show(func() bool { return v.saveFailed.Get() && !v.composing.Get() }, func() {
 			ui.Text(v.labels.SaveFailed).Style(s.Position(s.Absolute), s.AlignSelf(s.Center), s.Bottom(18), s.Background(t.Panel.Color), s.Padding(10, 18), s.Radius(14), s.TextColor(t.Primary.Color))
 		})
+	})
+	ui.Watch(func() Anchor {
+		results := found.Get()
+		if i := current.Get(); i < len(results) {
+			return results[i]
+		}
+		return Anchor{}
+	}, func(next, _ Anchor) {
+		if next.End > 0 {
+			v.reveal(next)
+		}
 	})
 	v.trackProgress(ctx)
 }

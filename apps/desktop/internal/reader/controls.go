@@ -86,7 +86,11 @@ func (v *View) index() int {
 func (v *View) navigate(i int) {
 	m := v.marks.Peek()[i]
 	v.active.Set(m.record.ID)
-	first, last := v.paper.bounds(m.anchor)
+	v.reveal(m.anchor)
+}
+
+func (v *View) reveal(a Anchor) {
+	first, last := v.paper.bounds(a)
 	middle := (first.Y + last.Y + last.H) / 2
 	viewportCenter := (v.paper.ctx.Size().Get().Height + 66) / 2
 	v.scroll.ScrollTo(0, max(0, v.scroll.Y()+middle-viewportCenter), ui.Smooth)
@@ -429,11 +433,11 @@ func (v *View) actions() {
 	})
 }
 
-func (v *View) search(open *ui.Signal[bool], query *ui.Signal[string], current *ui.Signal[int], found *ui.TextHighlight) *ui.TextInputElement {
+func (v *View) search(open *ui.Signal[bool], query *ui.Signal[string], current *ui.Signal[int], found *ui.Memo[[]Anchor]) *ui.TextInputElement {
 	icons, l := v.resources.Icons, v.labels
 	closeSearch := func() { open.Set(false); v.dismiss() }
 	step := func(delta int) {
-		if n := found.Count(); n > 0 {
+		if n := len(found.Get()); n > 0 {
 			current.Set((current.Peek() + delta + n) % n)
 		}
 	}
@@ -464,10 +468,10 @@ func (v *View) search(open *ui.Signal[bool], query *ui.Signal[string], current *
 		if query.Get() == "" {
 			return ""
 		}
-		count := found.Count()
+		count := len(found.Get())
 		return fmt.Sprintf("%d/%d", min(current.Get()+1, count), count)
 	}).Style(s.FontSize(12), s.TextColor(v.theme.Muted.Color), s.MinWidth(38))
-	disabled := func() bool { return found.Count() == 0 }
+	disabled := func() bool { return len(found.Get()) == 0 }
 	v.iconButton(icons.Previous, l.PreviousMatch).KeepFocus().Disabled(disabled).OnClick(func() { step(-1) })
 	v.iconButton(icons.Next, l.NextMatch).KeepFocus().Disabled(disabled).OnClick(func() { step(1) })
 	v.iconButton(icons.Close, l.CloseSearch).OnClick(closeSearch)

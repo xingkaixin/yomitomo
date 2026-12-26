@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,25 @@ func TestReadingProgressOnCloseAndReopen(t *testing.T) {
 	reopened, _ := openReader(t, opts)
 	if position == 0 || math.Abs(float64(reopened.scroll.Y()-position)) > .5 {
 		t.Fatalf("last reading position changed from %g to %g", position, reopened.scroll.Y())
+	}
+}
+
+func TestSearchAndCopyAcrossSoftWraps(t *testing.T) {
+	text := strings.Repeat("桥边的花开了。The old bridge was quiet.  ", 6) + "📚"
+	a := importer.BuildTextArticle("Book", "", "plain", text, nil)
+	v, window := openReader(t, Options{Article: &a, Settings: store.DefaultSettings(),
+		Preferences: Preferences{FontSize: 28, ContentWidth: 600}})
+	window.Key(ui.Cmd, ui.KeyF)
+	window.Type(text)
+	window.Advance(time.Second)
+	if !slices.Contains(window.Texts(), "1/1") {
+		t.Fatal("a phrase spanning multiple lines could not be found")
+	}
+	window.Key(0, ui.KeyEscape)
+	window.ClickAt(caret(v, 0, 1))
+	window.Key(ui.Cmd, ui.KeyA)
+	window.Key(ui.Cmd, ui.KeyC)
+	if got := window.Clipboard(); got != text {
+		t.Fatalf("reflow changed the copied text: %q", got)
 	}
 }

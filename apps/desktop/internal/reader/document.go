@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"unicode/utf16"
 
@@ -18,6 +19,7 @@ var ErrUnsupported = errors.New("native reading requires a plain-text article")
 // The saved offsets count UTF-16 units in textContent. Paragraph boundaries
 // and <br> have no units there, even though the latter draws a newline.
 type paragraph struct {
+	wrapped bool
 	text    string
 	offsets []int
 }
@@ -128,4 +130,35 @@ func (d *Document) anchor(start, end int) (Anchor, bool) {
 	return Anchor{Start: start, End: end, Exact: exact,
 		Prefix: d.slice(max(0, start-48), start), Suffix: d.slice(end, min(len(d.source), end+48)),
 		QuoteHash: importer.HashText(normalized)}, true
+}
+
+// Search the same source used for quotes. Soft line breaks and collapsed
+// spaces in the rendered paragraphs must not alter a match or its offsets.
+func (d *Document) find(query string) []Anchor {
+	words := strings.Fields(query)
+	if len(words) == 0 {
+		return nil
+	}
+	for i, word := range words {
+		words[i] = regexp.QuoteMeta(word)
+	}
+	re, err := regexp.Compile("(?i)" + strings.Join(words, `[\s\pZ]+`))
+	if err != nil {
+		return nil
+	}
+	source := d.slice(0, len(d.source))
+	var matches []Anchor
+	cursor, offset := 0, 0
+	advance := func(end int) int {
+		for _, r := range source[cursor:end] {
+			offset += utf16.RuneLen(r)
+		}
+		cursor = end
+		return offset
+	}
+	for _, m := range re.FindAllStringIndex(source, 500) {
+		start, end := advance(m[0]), advance(m[1])
+		matches = append(matches, Anchor{Start: start, End: end})
+	}
+	return matches
 }

@@ -5,8 +5,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
-	"unicode"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -44,9 +42,11 @@ type paper struct {
 	ctx      *ui.Context
 	doc      *Document
 	elements []ui.Element
+	display  []*ui.Memo[*paragraph]
 	byID     map[uint64]int
 	scope    ui.Element
 	font     s.Attr
+	size     float32
 }
 
 func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
@@ -62,47 +62,14 @@ func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
 	if !ok {
 		return Anchor{}, false
 	}
-	return p.doc.anchor(p.doc.paragraphs[f].offsets[first.Start], p.doc.paragraphs[l].offsets[last.End])
+	return p.doc.anchor(p.display[f].Get().offsets[first.Start], p.display[l].Get().offsets[last.End])
 }
 
-func cjk(r rune) bool {
-	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
-}
-
-func (p *paper) layout(text string, width float32) *ui.TextLayout {
-	if strings.ContainsFunc(text, cjk) {
-		return p.ctx.ShapeText(text, p.font, width)
+func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
+	if para.wrapped {
+		width = 0
 	}
-	return ui.ShapeRichTextWith([]ui.Span{{Text: text}}, p.font, ui.TextShape{Width: width, Pretty: true})
-}
-
-// MyGo counts whitespace-separated words for pretty wrapping. For CJK
-// carry one more character instead of pulling back a whole run of text.
-func (p *paper) paragraphWidth(text string) s.Length {
-	width := p.scope.Size().Get().Width
-	if width == 0 {
-		return s.Fill
-	}
-	layout := p.ctx.ShapeText(text, p.font, width)
-	lines := layout.Lines
-	for i := 1; i < len(lines); i++ {
-		prev, last := lines[i-1], lines[i]
-		if i+1 < len(lines) && lines[i+1].Start == last.End {
-			continue
-		}
-		tail := layout.Runes[last.Start:last.End]
-		if prev.End != last.Start || len(tail) == 0 || len(tail) > 2 || !cjk(tail[0]) || len(tail) == 2 && !unicode.IsPunct(tail[1]) {
-			continue
-		}
-		narrow := prev.Width - 1
-		for j, line := range lines {
-			if j != i-1 && line.Width > narrow {
-				return s.Fill
-			}
-		}
-		return s.Px(narrow)
-	}
-	return s.Fill
+	return p.ctx.ShapeText(para.text, p.font, width)
 }
 
 func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
@@ -111,7 +78,7 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 		return offsets[len(offsets)-1] > anchor.Start
 	})
 	for ; i < len(p.doc.paragraphs); i++ {
-		para := p.doc.paragraphs[i]
+		para := p.display[i].Get()
 		if para.offsets[0] >= anchor.End {
 			break
 		}
@@ -120,7 +87,7 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 			continue
 		}
 		box := p.elements[i].Bounds()
-		layout := p.layout(para.text, box.W)
+		layout := p.layout(para, box.W)
 		for _, part := range layout.Selection(start, end) {
 			if part.W > 0 {
 				visit(ui.Rect{X: box.X + part.X, Y: box.Y + part.Y, W: part.W, H: part.H})
@@ -145,8 +112,8 @@ func (p *paper) offsetAt(point ui.Point) int {
 		return point.Y < (b.Y+b.H+p.elements[i+1].Bounds().Y)/2
 	})
 	b := p.elements[i].Bounds()
-	para := &p.doc.paragraphs[i]
-	pos := p.layout(para.text, b.W).PositionAt(point.X-b.X, point.Y-b.Y)
+	para := p.display[i].Get()
+	pos := p.layout(para, b.W).PositionAt(point.X-b.X, point.Y-b.Y)
 	return para.offsets[pos.Index]
 }
 
@@ -174,12 +141,13 @@ func drawUnderline(p *ui.Painter, b ui.Rect, color s.Color, active bool) {
 	p.Clip(ui.Rect{X: b.X, Y: y - 4, W: b.W, H: 8}, 0, func() { p.StrokePath(&line, 3.4*scale, color) })
 }
 
-func (v *View) body(find *ui.TextHighlight) {
+func (v *View) body(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	p := &paper{ctx: ui.Current(), doc: v.doc, byID: map[uint64]int{}}
 	v.paper = p
 	size := float32(v.fontSize.Get())
+	p.size = size
 	p.font = s.Of(s.Font(v.theme.Serif), s.FontSize(size), s.LineHeight(layoutUnit(size*v.resources.LineHeight)/size))
-	p.scope = ui.Column().Selectable().HighlightText(find).Style(
+	p.scope = ui.Column().Selectable().Style(
 		s.Gap(layoutUnit(size*1.05)), s.Width(s.Fill), s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Color }),
 		s.SelectionColor(func() s.Color {
 			if v.selection.Get() != nil {
@@ -195,13 +163,11 @@ func (v *View) body(find *ui.TextHighlight) {
 		return transfer.TextData(anchor.Exact)
 	})
 	p.scope.Children(func() {
-		for i, para := range p.doc.paragraphs {
-			el := ui.Text(para.text).Style(p.font, s.Width(s.Fill))
-			if strings.ContainsFunc(para.text, cjk) {
-				el.Style(s.Width(func() s.Length { return p.paragraphWidth(para.text) }))
-			} else {
-				el.Style(s.Pretty(true))
-			}
+		for i := range p.doc.paragraphs {
+			original := &p.doc.paragraphs[i]
+			display := ui.NewMemo(func() *paragraph { return p.wrap(original, p.scope.Size().Get().Width) })
+			p.display = append(p.display, display)
+			el := ui.Text(func() string { return display.Get().text }).Style(p.font, s.Width(s.Fill), s.NoWrap(func() bool { return display.Get().wrapped }))
 			p.byID[el.ID()] = i
 			p.elements = append(p.elements, el)
 		}
@@ -226,6 +192,13 @@ func (v *View) body(find *ui.TextHighlight) {
 		v.active.Set("")
 	})
 	p.scope.Draw(func(painter *ui.Painter, _ ui.Rect) {
+		for i, a := range found.Peek() {
+			alpha := float32(.35)
+			if current.Peek() == i {
+				alpha = .8
+			}
+			p.boxes(a, func(b ui.Rect) { painter.Fill(b, v.resources.Line.Alpha(alpha), 3) })
+		}
 		// The selection can outlive native focus and move when a handle is dragged.
 		if a := v.selection.Peek(); a != nil {
 			p.boxes(*a, func(b ui.Rect) {
@@ -259,6 +232,8 @@ func (v *View) body(find *ui.TextHighlight) {
 		v.marks.Get()
 		v.active.Get()
 		v.selection.Get()
+		found.Get()
+		current.Get()
 		p.scope.Repaint()
 	})
 	ui.Watch(func() *Anchor {
