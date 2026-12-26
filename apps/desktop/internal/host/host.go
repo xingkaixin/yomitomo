@@ -83,6 +83,7 @@ type Host struct {
 	weread    *weread.ReaderManager
 	logPath   string
 
+	maintenance            sync.RWMutex
 	mu                     sync.Mutex
 	mainWin                *mygo.Window
 	mainView               *mygo.WebView
@@ -357,6 +358,12 @@ func decodeBytesField(raw json.RawMessage) ([]byte, error) {
 }
 
 func (h *Host) dispatch(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+	if channel != "data:database-restore" && channel != "data:full-restore" && channel != "data:full-backup" {
+		if !h.maintenance.TryRLock() {
+			return nil, fmt.Errorf("DATA_MANAGEMENT_DATABASE_REPLACING")
+		}
+		defer h.maintenance.RUnlock()
+	}
 	if err := h.assertAppLockUnlocked(ctx, channel); err != nil {
 		return nil, err
 	}

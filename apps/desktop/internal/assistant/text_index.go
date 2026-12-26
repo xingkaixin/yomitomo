@@ -611,3 +611,10 @@ func tokenizeLexical(q string) []string {
 func isCJK(r rune) bool {
 	return (r >= 0x4E00 && r <= 0x9FFF) || (r >= 0x3400 && r <= 0x4DBF) || (r >= 0x3040 && r <= 0x30FF)
 }
+
+func (ts *TextStore) ClearCache() {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	ts.order = nil
+	clear(ts.cache)
+}
