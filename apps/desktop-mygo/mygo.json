@@ -1,0 +1,28 @@
+{
+  "name": "Yomitomo",
+  "slug": "yomitomo",
+  "identifier": "app.yomitomo.desktop",
+  "version": "0.19.1",
+  "copyright": "Copyright © 2026 Yomitomo",
+  "publisher": "Yomitomo",
+  "main": "./cmd/yomitomo",
+  "out": "build",
+  "icon": "../desktop/resources/icon.png",
+  "buildCommand": "node scripts/prepare-resources.mjs",
+  "macos": {
+    "icon": "../desktop/resources/icon.icns",
+    "minimumSystemVersion": "13.0",
+    "formats": ["dmg"],
+    "infoPlist": {
+      "CFBundleDisplayName": "Yomitomo",
+      "LSApplicationCategoryType": "public.app-category.productivity",
+      "NSHighResolutionCapable": true
+    }
+  },
+  "windows": {
+    "icon": "../desktop/resources/icon.ico",
+    "displayName": "Yomitomo",
+    "installDirName": "Yomitomo",
+    "installerInclude": "packaging/windows/electron-migration.nsh"
+  }
+}
