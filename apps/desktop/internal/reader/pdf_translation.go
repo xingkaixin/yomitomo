@@ -119,7 +119,7 @@ func (p *pdfView) translationOverlay(page int) {
 			ui.Column().Style(s.Position(s.Absolute), s.Left(float32(x)*r.W), s.Top(float32(y)*r.H), s.Width(max(.12, float32(right-x))*r.W), s.MinHeight(float32(bottom-y)*r.H), s.FontSize(min(18, max(10, r.W*.0175))), s.LineHeight(1.42), s.Padding(3, 8), s.Radius(4), s.Background(t.Paper.Alpha(.94)), s.BorderWidth(0, 0, 0, 2.5), s.BorderColor(t.Primary.Color)).Children(func() {
 				switch seg.Status {
 				case "failed":
-					ui.Button(p.words.T("readerTranslation.common.retryTranslationSegment")).Style(p.buttonStyle(), s.FontSize(12)).OnClick(func() { p.translation.run("Translate", seg.SourceBlockID) })
+					ui.Button(p.words.T("readerTranslation.common.retryTranslationSegment")).Style(p.buttonStyle(), s.FontSize(12)).OnClick(func() { p.translation.run("Translate", seg.SourceBlockID, nil) })
 				case "translating":
 					ui.Text(p.translation.label("translating")).Style(s.TextColor(t.Muted.Color))
 				default:

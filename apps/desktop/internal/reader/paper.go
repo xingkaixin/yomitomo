@@ -22,7 +22,19 @@ func (d *Document) marks(records []store.AnnotationRecord) ([]mark, error) {
 	var marks []mark
 	for _, rec := range records {
 		var a Anchor
-		if json.Unmarshal(rec.Anchor, &a) != nil || !d.validAnchor(a) {
+		if json.Unmarshal(rec.Anchor, &a) != nil {
+			return nil, ErrUnsupported
+		}
+		if a.onTranslation() {
+			if d.article == nil || a.Start < 0 || a.End <= a.Start {
+				return nil, ErrUnsupported
+			}
+			i := slices.IndexFunc(d.article.translations, func(b translationBlock) bool { return b.ID == a.SegmentID })
+			if i < 0 {
+				return nil, ErrUnsupported
+			}
+			a.translationAt = d.article.translations[i].End - 1
+		} else if !d.validAnchor(a) {
 			return nil, ErrUnsupported
 		}
 		marks = append(marks, mark{rec, a})
@@ -47,6 +59,25 @@ type paper struct {
 	scope    ui.Element
 }
 
+// Translated quotes use offsets within a single segment. Keep the source
+// position for navigation without including translation text in that source.
+func (p paragraph) endOffset() int {
+	if p.block.translation != nil {
+		return p.block.start
+	}
+	return p.offsets[len(p.offsets)-1]
+}
+
+func (p paragraph) translatedAnchor(start, end int) (Anchor, bool) {
+	b := p.block
+	if b.article == nil || b.article.local == nil {
+		return Anchor{}, false
+	}
+	a, ok := b.article.local.anchor(start, end)
+	a.SegmentID, a.translationAt = b.translation.SourceBlockID, b.start-1
+	return a, ok
+}
+
 func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
 	if len(parts) == 0 {
 		return Anchor{}, false
@@ -60,12 +91,16 @@ func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
 	if !ok {
 		return Anchor{}, false
 	}
+	start, end := p.doc.paragraphs[f].offsets[first.Start], p.doc.paragraphs[l].offsets[last.End]
+	if f == l && p.doc.paragraphs[f].block.translation != nil {
+		return p.doc.paragraphs[f].translatedAnchor(start, end)
+	}
 	for _, para := range p.doc.paragraphs[f : l+1] {
 		if para.block.translation != nil {
 			return Anchor{}, false
 		}
 	}
-	return p.doc.anchor(p.doc.paragraphs[f].offsets[first.Start], p.doc.paragraphs[l].offsets[last.End])
+	return p.doc.anchor(start, end)
 }
 
 func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
@@ -84,15 +119,23 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 		return
 	}
 	i := sort.Search(len(p.doc.paragraphs), func(i int) bool {
-		offsets := p.doc.paragraphs[i].offsets
-		return offsets[len(offsets)-1] > anchor.Start
+		return p.doc.paragraphs[i].endOffset() > anchor.position()
 	})
 	for ; i < len(p.doc.paragraphs); i++ {
 		para := &p.doc.paragraphs[i]
-		if para.block.translation != nil {
+		if anchor.onTranslation() {
+			if para.endOffset() > anchor.translationAt+1 {
+				break
+			}
+			if seg := para.block.translation; seg == nil || seg.SourceBlockID != anchor.SegmentID {
+				continue
+			}
+			if local := para.block.article.local; local == nil || !local.validAnchor(anchor) {
+				return
+			}
+		} else if para.block.translation != nil {
 			continue
-		}
-		if para.offsets[0] >= anchor.End {
+		} else if para.offsets[0] >= anchor.End {
 			break
 		}
 		start, end := para.span(anchor)
@@ -119,18 +162,29 @@ func (p *paper) bounds(anchor Anchor) (first, last ui.Rect) {
 	return first, last
 }
 
-func (p *paper) offsetAt(point ui.Point) int {
+func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
 	i := sort.Search(len(p.elements)-1, func(i int) bool {
 		b := p.elements[i].Bounds()
 		return point.Y < (b.Y+b.H+p.elements[i+1].Bounds().Y)/2
 	})
 	b := p.elements[i].Bounds()
 	para := &p.doc.paragraphs[i]
-	if len(para.offsets) == 1 {
-		return max(0, min(len(p.doc.source), para.offsets[0]))
+	offset := para.offsets[0]
+	if len(para.offsets) > 1 {
+		pos := p.layout(para, b.W).PositionAt(point.X-b.X, point.Y-b.Y)
+		offset = para.offsets[pos.Index]
 	}
-	pos := p.layout(para, b.W).PositionAt(point.X-b.X, point.Y-b.Y)
-	return para.offsets[pos.Index]
+	if a.onTranslation() {
+		if seg := para.block.translation; seg == nil || seg.SourceBlockID != a.SegmentID {
+			return Anchor{}, false
+		}
+		return para.translatedAnchor(min(fixed, offset), max(fixed, offset))
+	}
+	if para.block.translation != nil {
+		return Anchor{}, false
+	}
+	offset = max(0, min(len(p.doc.source), offset))
+	return p.doc.anchor(min(fixed, offset), max(fixed, offset))
 }
 
 func (v *View) badge(last ui.Rect, index int) (ui.Rect, *ui.TextLayout) {
@@ -238,18 +292,36 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		v.hitMark(e.Window)
 	})
 	v.paintMarks(found, current)
-	ui.Watch(func() *Anchor {
+	type selected struct {
+		anchor  *Anchor
+		warning string
+	}
+	ui.Watch(func() selected {
 		if p.scope.Selecting() {
-			return nil
+			return selected{}
 		}
-		a, ok := p.selection(p.scope.SelectedTexts())
-		if !ok {
-			return nil
+		parts := p.scope.SelectedTexts()
+		if len(parts) == 0 {
+			return selected{}
 		}
-		return &a
-	}, func(a, _ *Anchor) {
-		if !v.composing.Peek() {
-			v.selection.Set(a)
+		if tr := v.translation; tr != nil && p.doc.article != nil && tr.visible.Peek() && tr.busy.Peek() {
+			return selected{warning: tr.label("translationSelectionDisabledToast")}
+		}
+		if a, ok := p.selection(parts); ok {
+			return selected{anchor: &a}
+		}
+		if len(parts) > 1 && p.doc.article != nil && len(v.translated.Peek()) > 0 {
+			return selected{warning: v.words.T("source.mixedSelectionToast")}
+		}
+		return selected{}
+	}, func(next, _ selected) {
+		if v.composing.Peek() {
+			return
+		}
+		v.selection.Set(next.anchor)
+		if next.warning != "" {
+			v.dismiss()
+			v.message.Set(next.warning)
 		}
 	})
 }

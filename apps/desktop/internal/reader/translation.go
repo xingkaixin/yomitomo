@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
+	"unicode/utf16"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -37,14 +37,22 @@ func (v *View) initTranslation(scope string, source func() string, blocks func()
 	if v.opts.Invoke == nil {
 		return
 	}
-	tr := &translations{View: v, scope: "readerTranslation." + scope + ".", source: source, blocks: blocks,
-		saved: ui.NewSignal[*store.ArticleTranslation](nil), visible: ui.NewSignal(false), pending: ui.NewSignal(""), busy: ui.NewSignal(false)}
+	tr := &translations{View: v, scope: "readerTranslation." + scope + ".", source: source, blocks: blocks, pending: ui.NewSignal("")}
 	v.translation = tr
 	ui.OnCleanup(func() { tr.closed = true })
-	ui.Watch(source, func(id, _ string) {
-		tr.pending.Set("")
-		tr.reload(id)
-	})
+	var current *store.ArticleTranslation
+	if v.doc.article != nil {
+		current = tr.read(source())
+	}
+	tr.saved = ui.NewSignal(current)
+	tr.visible = ui.NewSignal(current != nil)
+	tr.busy = ui.NewSignal(current != nil && current.Status == "translating")
+	if v.doc.article == nil {
+		ui.Watch(source, func(id, _ string) {
+			tr.pending.Set("")
+			tr.show(tr.read(id))
+		})
+	}
 	// Reflowing a chapter under an active drag would move the quote before
 	// the reader releases the pointer. Apply completed paragraphs afterwards.
 	ui.Watch(func() *store.ArticleTranslation {
@@ -80,7 +88,7 @@ func (v *View) initTranslation(scope string, source func() string, blocks func()
 			cancel = ctx.After(180*time.Millisecond, func() {
 				cancel = nil
 				if source() == id && tr.busy.Peek() {
-					tr.reload(id)
+					tr.show(tr.read(id))
 				}
 			})
 		})
@@ -93,13 +101,32 @@ func (v *View) initTranslation(scope string, source func() string, blocks func()
 	})
 }
 
-func (tr *translations) reload(id string) {
+func (tr *translations) read(id string) *store.ArticleTranslation {
 	value, err := tr.opts.Invoke(context.Background(), "article-translation:get-current", tr.request(id))
 	if err != nil {
-		tr.message.Set(tr.label("translationFailed"))
+		ui.Current().Post(func() { tr.message.Set(tr.label("translationFailed")) })
 	}
 	current, _ := value.(*store.ArticleTranslation)
-	tr.show(current)
+	return current
+}
+
+func translationTag(tag string) bool {
+	switch tag {
+	case "p", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6":
+		return true
+	}
+	return false
+}
+
+func translationSource(index int, tag, text string, offset int) (translationBlock, bool) {
+	text = strings.Join(strings.Fields(text), " ")
+	heading := tag[0] == 'h'
+	length := len(utf16.Encode([]rune(text)))
+	url := (strings.HasPrefix(text, "http://") || strings.HasPrefix(text, "https://")) && !strings.Contains(text, " ")
+	if url || heading && length < 2 || !heading && length < 12 && !strings.ContainsFunc(text, func(r rune) bool { return r >= 0x3400 && r <= 0x9fff }) {
+		return translationBlock{}, false
+	}
+	return translationBlock{ID: fmt.Sprintf("block_%d_%s", index, importer.HashText(text)), Text: text, Offset: offset}, true
 }
 
 func (v *View) bookTranslation() {
@@ -116,18 +143,16 @@ func (v *View) bookTranslation() {
 			if p.ChapterID != ch.ID {
 				continue
 			}
-			switch p.Tag {
-			case "p", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6":
-				index++
-			default:
+			if !translationTag(p.Tag) {
 				continue
 			}
-			heading := p.Tag[0] == 'h'
-			url := (strings.HasPrefix(p.Text, "http://") || strings.HasPrefix(p.Text, "https://")) && !strings.Contains(p.Text, " ")
-			if url || p.HasCode || heading && p.TextLength < 2 || !heading && p.TextLength < 12 && !strings.ContainsFunc(p.Text, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			index++
+			if p.HasCode {
 				continue
 			}
-			blocks = append(blocks, translationBlock{ID: fmt.Sprintf("block_%d_%s", index, importer.HashText(p.Text)), Text: p.Text, Offset: p.TextStart})
+			if block, ok := translationSource(index, p.Tag, p.Text, p.TextStart); ok {
+				blocks = append(blocks, block)
+			}
 		}
 		return blocks
 	})
@@ -165,7 +190,7 @@ func (tr *translations) render(value *store.ArticleTranslation) {
 	tr.translated.Set(shown)
 }
 
-func (tr *translations) run(action, retry string) {
+func (tr *translations) run(action, retry string, replaced []string) {
 	if tr.busy.Peek() {
 		return
 	}
@@ -190,6 +215,20 @@ func (tr *translations) run(action, retry string) {
 	ctx := ui.Current()
 	go func() {
 		result, err := tr.opts.Invoke(context.Background(), command, input)
+		// A missing model can reject a retranslation before it replaces
+		// anything. Keep the old notes until the replacement succeeds.
+		removed := true
+		if err == nil {
+			for _, annotationID := range replaced {
+				out, deleteErr := tr.opts.Invoke(context.Background(), "article:delete-annotation", map[string]string{
+					"articleId": tr.opts.Article.ID, "annotationId": annotationID,
+				})
+				if deleteErr != nil || out == nil {
+					removed = false
+					break
+				}
+			}
+		}
 		ctx.Post(func() {
 			if tr.closed {
 				return
@@ -217,6 +256,14 @@ func (tr *translations) run(action, retry string) {
 			case nil:
 				tr.show(nil)
 			}
+			if len(replaced) > 0 {
+				if !tr.reloadMarks() || !removed {
+					tr.message.Set(tr.words.T("discussion.deleteFailed"))
+				}
+				if tr.findMark(tr.active.Peek()).record.ID == "" {
+					tr.active.Set("")
+				}
+			}
 		})
 	}()
 }
@@ -224,9 +271,29 @@ func (tr *translations) run(action, retry string) {
 func (tr *translations) confirmAction() {
 	ui.DialogFor(tr.pending, func(action string, panel ui.Element) {
 		close := func() { tr.pending.Set("") }
-		tr.confirm(panel, tr.label("confirm"+action+"Title"), tr.label("confirm"+action+"Description"), tr.label("confirm"+action), close, func() {
+		var replaced []string
+		if current := tr.saved.Peek(); tr.doc.article != nil && current != nil && action != "Translate" {
+			blocks := map[string]bool{}
+			for _, seg := range current.Segments {
+				blocks[seg.SourceBlockID] = true
+			}
+			for _, m := range tr.marks.Peek() {
+				if m.anchor.onTranslation() && blocks[m.anchor.SegmentID] {
+					replaced = append(replaced, m.record.ID)
+				}
+			}
+		}
+		detail := tr.label("confirm" + action + "Description")
+		if n := len(replaced); n > 0 {
+			key := tr.scope + "translationAnnotationsRemovalNotice"
+			if n > 1 && tr.words.T(key+"_other") != "" {
+				key += "_other"
+			}
+			detail += "\n\n" + tr.words.T(key, "count", n)
+		}
+		tr.confirm(panel, tr.label("confirm"+action+"Title"), detail, tr.label("confirm"+action), close, func() {
 			close()
-			tr.run(action, "")
+			tr.run(action, "", replaced)
 		})
 	})
 }
@@ -247,15 +314,19 @@ func (v *View) translationButton() {
 			v.iconButton(icons["translate"], tr.label("translate")).OnClick(func() { tr.pending.Set("Translate") })
 			return
 		}
-		name := tr.label("showTranslation")
+		state := "showTranslation"
 		if tr.visible.Get() {
-			name = tr.label("hideTranslation")
+			state = "hideTranslation"
 		}
+		name := tr.label(state)
 		open := ui.NewSignal(false)
-		b := v.iconButton(icons["translate"], name).OnClick(func() { open.Set(!open.Peek()) })
+		b := v.iconButton(icons[state], name).OnClick(func() { open.Set(!open.Peek()) })
+		if tr.visible.Get() {
+			b.Style(s.Background(t.Ink.Alpha(.1)), s.TextColor(t.Ink.Color))
+		}
 		ui.Popover(b, open, func(panel ui.Element) {
 			panel.Style(v.panelStyle(), s.Align(s.Stretch), s.Radius(10), s.Background(t.Paper.Color), s.FontSize(13))
-			v.menuItem(icons["translate"], name, func() {
+			v.menuItem(icons[state], name, func() {
 				open.Set(false)
 				if tr.visible.Peek() {
 					tr.visible.Set(false)
@@ -282,7 +353,7 @@ func (v *View) translatedParagraph(seg store.ArticleTranslationSegment, at int, 
 	for i := range offsets {
 		offsets[i] = at
 	}
-	style := blockStyle{size: size, height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: &seg,
+	style := blockStyle{start: at, size: size, height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: &seg,
 		font: s.Of(s.Font(v.theme.UI), s.FontSize(size), s.LineHeight(1.72))}
 	return paragraph{text: text, offsets: offsets}, style
 }
@@ -291,7 +362,7 @@ func (v *View) styleTranslation(el ui.Element, seg *store.ArticleTranslationSegm
 	t := v.theme
 	if seg.Status == "failed" {
 		el.Role(ui.RoleButton).Label(v.words.T("readerTranslation.common.retryTranslationSegment")).Style(s.Cursor(s.CursorPointer), s.TextColor(t.Primary.Color)).OnClick(func() {
-			v.translation.run("Translate", seg.SourceBlockID)
+			v.translation.run("Translate", seg.SourceBlockID, nil)
 		})
 		return
 	}

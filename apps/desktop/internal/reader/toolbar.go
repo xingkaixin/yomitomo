@@ -261,7 +261,7 @@ func (v *View) chapters() {
 						break
 					}
 				}
-				item(h.title, h.depth, func() bool { return active.Get() == i }, func(a Anchor) bool { return a.Start >= h.start && a.Start < end }, func() { v.scrollToSection(h.start, 18) })
+				item(h.title, h.depth, func() bool { return active.Get() == i }, func(a Anchor) bool { return a.position() >= h.start && a.position() < end }, func() { v.scrollToSection(h.start, 18) })
 			}
 			return
 		}

@@ -193,6 +193,9 @@ func (v *View) showReader() {
 	if p := v.doc.pdf; p != nil {
 		p.setup(ctx, finding)
 	}
+	if v.opts.Article.SourceType == "web" {
+		v.initTranslation("article", func() string { return "article" }, func() []translationBlock { return v.doc.article.translations })
+	}
 	if v.doc.book != nil {
 		v.openBook(ctx, articleWidth)
 		v.bookTranslation()
@@ -245,7 +248,6 @@ func (v *View) showReader() {
 				ui.Dynamic(func() {
 					ui.Row().Style(s.Align(s.Start), s.NoShrink(true), s.PaddingLeft(left), s.Gap(20)).Children(func() {
 						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true),
-							s.PaddingX(padding),
 							s.PaddingY(func() float32 { return paperPadding(size.Get().Width) }),
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
 							s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
@@ -254,7 +256,7 @@ func (v *View) showReader() {
 							// Restore progress against the fully wrapped paper on its first layout.
 							doc, bottom := v.articleLayout(ctx, articleWidth()-2-2*padding())
 							v.body(doc, found, current)
-							v.paper.scope.Style(s.PaddingBottom(bottom))
+							v.paper.scope.Style(s.PaddingX(padding), s.PaddingBottom(bottom))
 						})
 						v.rail()
 					})

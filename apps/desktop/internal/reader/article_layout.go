@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 )
 
 func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32) {
@@ -12,6 +13,7 @@ func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32
 	doc.paragraphs = nil
 	size := float32(v.fontSize.Get())
 	shaper := paper{ctx: ctx}
+	translated := v.translated.Get()
 	labelWidth := float32(0)
 	meta := s.Of(s.Font(v.theme.Serif), s.FontSize(.82*size), s.FontWeight(s.Semibold))
 	for _, p := range v.doc.paragraphs {
@@ -90,6 +92,24 @@ func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32
 		previous = layoutUnit(bottom)
 		p.block = &b
 		doc.paragraphs = append(doc.paragraphs, *shaper.wrap(&p, b.available(width)))
+		if seg, ok := translated[p.offsets[0]]; ok {
+			translation, style := v.translatedParagraph(seg, p.offsets[len(p.offsets)-1], size)
+			style.article = &articleBlock{tag: "translation", nested: info.nested}
+			if seg.Status == "ready" {
+				local := &Document{}
+				parser := articleParser{doc: local}
+				parser.append(strings.TrimSpace(seg.TranslatedText), importer.TextRun{}, false)
+				translation.text = parser.text.String()
+				translation.offsets = append(parser.offsets, len(local.source))
+				style.article.local = local
+			}
+			if info.list > 0 {
+				style.indent = b.indent
+			}
+			style.margin, previous = max(0, previous-layoutUnit(.2*style.size)), style.margin
+			translation.block = &style
+			doc.paragraphs = append(doc.paragraphs, *shaper.wrap(&translation, style.available(width)))
+		}
 	}
 	// Only direct children lose their outer margins at the edge of the body.
 	if !doc.paragraphs[len(doc.paragraphs)-1].block.article.nested {

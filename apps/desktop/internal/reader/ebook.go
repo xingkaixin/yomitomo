@@ -16,7 +16,6 @@ import (
 
 type BookAnchor struct {
 	ChapterID            string `json:"chapterId"`
-	SegmentID            string `json:"segmentId"`
 	ParagraphID          string `json:"paragraphId"`
 	TextStartInParagraph int    `json:"textStartInParagraph"`
 	TextEndInParagraph   int    `json:"textEndInParagraph,omitempty"`
@@ -24,18 +23,19 @@ type BookAnchor struct {
 	TextEndInBook        int    `json:"textEndInBook"`
 }
 
-func bookAnchor(book *importer.EpubBookIndex, start, end int) *BookAnchor {
+func (a *Anchor) locateBook(book *importer.EpubBookIndex) {
+	start, end := a.Start, a.End
 	i := sort.Search(len(book.Paragraphs), func(i int) bool { return book.Paragraphs[i].TextEnd > start })
 	if i == len(book.Paragraphs) {
-		return nil
+		return
 	}
 	p := book.Paragraphs[i]
-	a := &BookAnchor{ChapterID: p.ChapterID, SegmentID: p.SegmentID, ParagraphID: p.ID,
+	a.SegmentID = p.SegmentID
+	a.BookAnchor = &BookAnchor{ChapterID: p.ChapterID, ParagraphID: p.ID,
 		TextStartInParagraph: start - p.TextStart, TextStartInBook: start, TextEndInBook: end}
 	if end <= p.TextEnd {
 		a.TextEndInParagraph = end - p.TextStart
 	}
-	return a
 }
 
 func parseBook(article *store.ArticleRecord) (*Document, error) {

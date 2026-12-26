@@ -35,12 +35,25 @@ type Document struct {
 type Anchor struct {
 	*BookAnchor
 	*PDFAnchor
-	Start     int    `json:"start"`
-	End       int    `json:"end"`
-	Exact     string `json:"exact"`
-	Prefix    string `json:"prefix"`
-	Suffix    string `json:"suffix"`
-	QuoteHash string `json:"quoteHash"`
+	SegmentID     string `json:"segmentId,omitempty"`
+	translationAt int
+	Start         int    `json:"start"`
+	End           int    `json:"end"`
+	Exact         string `json:"exact"`
+	Prefix        string `json:"prefix"`
+	Suffix        string `json:"suffix"`
+	QuoteHash     string `json:"quoteHash"`
+}
+
+func (a Anchor) onTranslation() bool {
+	return a.SegmentID != "" && a.BookAnchor == nil
+}
+
+func (a Anchor) position() int {
+	if a.onTranslation() {
+		return a.translationAt
+	}
+	return a.Start
 }
 
 func IsPlainText(sourceType string, data json.RawMessage) bool {
@@ -78,7 +91,7 @@ func (d *Document) anchor(start, end int) (Anchor, bool) {
 		Prefix: d.slice(max(0, start-48), start), Suffix: d.slice(end, min(len(d.source), end+48)),
 		QuoteHash: importer.HashText(normalized)}
 	if d.book != nil {
-		a.BookAnchor = bookAnchor(d.book, start, end)
+		a.locateBook(d.book)
 	}
 	return a, true
 }

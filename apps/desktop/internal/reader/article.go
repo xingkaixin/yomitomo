@@ -15,7 +15,8 @@ import (
 )
 
 type articleContent struct {
-	targets map[string]int
+	targets      map[string]int
+	translations []translationBlock
 }
 
 type heading struct {
@@ -24,6 +25,7 @@ type heading struct {
 }
 
 type articleBlock struct {
+	local        *Document
 	tag          string
 	nested       bool
 	quote        bool
@@ -36,11 +38,13 @@ type articleBlock struct {
 }
 
 type articleParser struct {
-	doc     *Document
-	text    strings.Builder
-	offsets []int
-	runs    []importer.TextRun
-	space   bool
+	doc                   *Document
+	text                  strings.Builder
+	offsets               []int
+	runs                  []importer.TextRun
+	space                 bool
+	web, inBlock, hasCode bool
+	blockIndex            int
 }
 
 var chapterPattern = regexp.MustCompile(`^(?:第?[一二三四五六七八九十百]+|[0-9]+)[、.．]`)
@@ -60,7 +64,7 @@ func parseArticle(article *store.ArticleRecord) (*Document, error) {
 	}
 	body := &articleContent{targets: map[string]int{}}
 	doc := &Document{article: body}
-	parser := articleParser{doc: doc}
+	parser := articleParser{doc: doc, web: article.SourceType == "web"}
 	if !parser.visit(root, articleBlock{}, importer.TextRun{}) || len(doc.paragraphs) == 0 {
 		return nil, ErrUnsupported
 	}
@@ -188,6 +192,14 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 	default:
 		return false
 	}
+	source := a.web && !a.inBlock && translationTag(name)
+	if source {
+		a.inBlock, a.hasCode = true, false
+		a.blockIndex++
+	} else if name == "pre" || name == "code" || name == "kbd" || name == "samp" {
+		a.hasCode = true
+	}
+	from := len(a.doc.source)
 	start := len(a.doc.paragraphs)
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if !a.visit(c, block, run) {
@@ -196,6 +208,19 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 	}
 	if separate {
 		a.flush(block)
+		if source {
+			a.inBlock = false
+			if !a.hasCode && len(a.doc.paragraphs) > start {
+				// A blockquote or list item can contain several paragraphs. Its
+				// translation follows the last one, with a single shared block ID.
+				last := a.doc.paragraphs[len(a.doc.paragraphs)-1]
+				text := a.doc.slice(from, len(a.doc.source))
+				if entry, ok := translationSource(a.blockIndex, name, text, last.offsets[0]); ok {
+					entry.End = last.offsets[len(last.offsets)-1]
+					a.doc.article.translations = append(a.doc.article.translations, entry)
+				}
+			}
+		}
 		if (name == "ol" || name == "ul" || name == "dl" || name == "figure") && len(a.doc.paragraphs) > start {
 			a.doc.paragraphs[start].block.article.first = true
 			a.doc.paragraphs[len(a.doc.paragraphs)-1].block.article.last = true
@@ -240,8 +265,7 @@ func (doc *Document) inferHeadings() {
 func (v *View) articleTop(offset int) float32 {
 	p := v.paper
 	i := sort.Search(len(p.doc.paragraphs), func(i int) bool {
-		offsets := p.doc.paragraphs[i].offsets
-		return offsets[len(offsets)-1] > offset
+		return p.doc.paragraphs[i].endOffset() > offset
 	})
 	return p.elements[min(i, len(p.elements)-1)].Bounds().Y
 }

@@ -27,6 +27,9 @@ func compareAnchors(a, b Anchor) int {
 	if a.PDFAnchor != nil && b.PDFAnchor != nil && a.PageIndex != b.PageIndex {
 		return a.PageIndex - b.PageIndex
 	}
+	if a.position() != b.position() {
+		return a.position() - b.position()
+	}
 	return a.Start - b.Start
 }
 

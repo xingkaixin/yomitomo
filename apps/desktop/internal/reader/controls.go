@@ -85,6 +85,10 @@ func (v *View) reveal(a Anchor) {
 		return
 	}
 	first, last := v.paper.bounds(a)
+	if first.W == 0 && a.onTranslation() {
+		v.scrollToSection(a.position(), 18)
+		return
+	}
 	middle := (first.Y + last.Y + last.H) / 2
 	viewportCenter := (v.paper.ctx.Size().Get().Height + 66) / 2
 	v.scroll.ScrollTo(0, max(0, v.scroll.Y()+middle-viewportCenter), ui.Smooth)
@@ -163,7 +167,9 @@ func (v *View) rail() {
 			firstIndex, lastIndex := len(marks), -1
 			for i, m := range marks {
 				first, _ := p.bounds(m.anchor)
-				if first.W == 0 {
+				if first.W == 0 && m.anchor.onTranslation() {
+					first.Y = v.articleTop(m.anchor.position())
+				} else if first.W == 0 {
 					continue
 				}
 				firstIndex = min(firstIndex, i)
@@ -221,7 +227,12 @@ func (v *View) rail() {
 								}
 							})
 						}
-						v.card(marks[selected], selected, stack)
+						m := marks[selected]
+						if m.anchor.onTranslation() && v.translated.Get() == nil {
+							ui.Column().Style(s.Opacity(.5)).Children(func() { v.card(m, selected, stack) })
+						} else {
+							v.card(m, selected, stack)
+						}
 					})
 				})
 				size := card.Size()
@@ -370,9 +381,8 @@ func (v *View) selectionHandle(start bool, adjusting *ui.Signal[bool]) {
 					return
 				}
 				next, ok = p.anchor(a.PageIndex, min(fixed, offset), max(fixed, offset))
-			} else {
-				offset := v.paper.offsetAt(e.Window)
-				next, ok = v.doc.anchor(min(fixed, offset), max(fixed, offset))
+			} else if a := v.selection.Peek(); a != nil {
+				next, ok = v.paper.adjust(*a, fixed, e.Window)
 			}
 			if ok {
 				v.selection.Set(&next)
