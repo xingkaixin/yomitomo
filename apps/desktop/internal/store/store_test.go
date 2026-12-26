@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStoreFullContractRoundTrip(t *testing.T) {
@@ -251,4 +252,42 @@ func copyFile(src, dst string) error {
 	defer out.Close()
 	_, err = io.Copy(out, in)
 	return err
+}
+
+func TestStatsUseLocalMondayAndSeparateThoughtsFromReplies(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), DBFileName), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	db, err := st.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO articles (id,url,canonical_url,title,content_hash,created_at,updated_at)
+  VALUES ('book','test','test','Book','a','2026-08-15T08:00:00Z','2026-12-20T16:10:00Z')`,
+		`INSERT INTO annotations (id,article_id,anchor,author,color,created_at,updated_at,distillation_review_sessions)
+  VALUES ('note','book','{}','user','yellow','2026-12-20T15:30:00Z','2026-12-20T15:30:00Z','[{"messages":[{"author":"ai","createdAt":"2026-12-20T16:01:00Z"}]}]')`,
+		`INSERT INTO comments (id,annotation_id,author,content,created_at,reply_to) VALUES
+  ('thought','note','user','first','2026-12-20T15:30:00Z',NULL),
+  ('answer','note','ai','second','2026-12-20T16:30:00Z','thought')`,
+	} {
+		if _, err := db.Execute(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	monday := time.Date(2026, 12, 21, 8, 0, 0, 0, time.FixedZone("UTC+8", 8*3600))
+	snap, err := st.statsAt(ctx, monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	week := ReadingStatsPeriod{Articles: 1, Comments: 1, AIComments: 2}
+	if snap.Stats.Week != week || snap.Stats.Today != week || snap.Stats.Total.Thoughts != 1 || snap.Stats.Total.Comments != 1 || snap.ActivityStartDate != "2026-08-15" {
+		t.Fatalf("incorrect local stats: %+v", snap.Stats)
+	}
+	if len(snap.ActivityDays) != 70 || snap.ActivityDays[68].Level != 2 || snap.ActivityDays[69].Level != 4 || snap.ActivityDays[69].Score != 2 {
+		t.Fatalf("unexpected heatmap: %+v", snap.ActivityDays)
+	}
 }

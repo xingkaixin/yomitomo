@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/plugins/sqlite"
 )
@@ -145,7 +144,10 @@ func (s *Store) GetArticleSummary(ctx context.Context, articleID string) (*Artic
 	if err != nil || len(rows.Values) == 0 {
 		return nil, err
 	}
-	counts, _ := s.readArticleCounts(ctx, articleID)
+	counts, err := s.readArticleCounts(ctx, articleID)
+	if err != nil {
+		return nil, err
+	}
 	rec := rowToArticleSummary(rows.Values[0], counts)
 	return &rec, nil
 }
@@ -1085,214 +1087,6 @@ func rowToArticleSummary(r []any, counts ArticleCounts) ArticleSummaryRecord {
 		}
 	}
 	return rec
-}
-
-func (s *Store) readAllArticleCounts(ctx context.Context) (map[string]ArticleCounts, error) {
-	db, err := s.conn()
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]ArticleCounts{}
-	if !s.objectExists(ctx, "annotations") {
-		return out, nil
-	}
-	rows, err := db.Query(ctx, `
-		SELECT article_id,
-		       count(*) AS ann_cnt,
-		       sum(CASE WHEN distillation_status = 'published' THEN 1 ELSE 0 END) AS dist_cnt
-		FROM annotations GROUP BY article_id
-	`)
-	if err == nil {
-		for _, r := range rows.Values {
-			id := asString(r[0])
-			c := out[id]
-			c.AnnotationCount = int(asInt64(r[1]))
-			c.DistillationCount = int(asInt64(r[2]))
-			out[id] = c
-		}
-	}
-	if s.objectExists(ctx, "comments") {
-		cRows, err := db.Query(ctx, `
-			SELECT a.article_id,
-			       sum(CASE WHEN c.author != 'ai' AND (c.reply_to IS NULL OR c.reply_to = '') THEN 1 ELSE 0 END) AS thought_cnt,
-			       sum(CASE WHEN c.author != 'ai' AND c.reply_to IS NOT NULL AND c.reply_to != '' THEN 1 ELSE 0 END) AS reply_cnt,
-			       sum(CASE WHEN c.author = 'ai' THEN 1 ELSE 0 END) AS ai_cnt
-			FROM comments c
-			INNER JOIN annotations a ON a.id = c.annotation_id
-			GROUP BY a.article_id
-		`)
-		if err == nil {
-			for _, r := range cRows.Values {
-				id := asString(r[0])
-				c := out[id]
-				c.ThoughtCount = int(asInt64(r[1]))
-				c.DiscussionCommentCount = int(asInt64(r[2]))
-				c.AICommentCount = int(asInt64(r[3]))
-				out[id] = c
-			}
-		}
-	}
-	return out, nil
-}
-
-func (s *Store) readArticleCounts(ctx context.Context, articleID string) (ArticleCounts, error) {
-	all, err := s.readAllArticleCounts(ctx)
-	if err != nil {
-		return ArticleCounts{}, err
-	}
-	return all[articleID], nil
-}
-
-func (s *Store) ReadStatsSummaries(ctx context.Context) ([]ArticleStatsRecord, error) {
-	summaries, err := s.ListAllArticleSummaries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	datesByArticle := make(map[string]*ArticleActivityDates, len(summaries))
-	getDates := func(id string) *ArticleActivityDates {
-		d, ok := datesByArticle[id]
-		if !ok {
-			d = &ArticleActivityDates{
-				Annotations:        []string{},
-				Thoughts:           []string{},
-				DiscussionComments: []string{},
-				AIComments:         []string{},
-				Distillations:      []string{},
-			}
-			datesByArticle[id] = d
-		}
-		return d
-	}
-	if db, dbErr := s.conn(); dbErr == nil && s.objectExists(ctx, "annotations") {
-		if rows, qErr := db.Query(ctx, `SELECT article_id, created_at, distillation_status, coalesce(distillation_published_at, updated_at) FROM annotations`); qErr == nil {
-			for _, r := range rows.Values {
-				d := getDates(asString(r[0]))
-				if ts := asString(r[1]); ts != "" {
-					d.Annotations = append(d.Annotations, ts)
-				}
-				if asString(r[2]) == "published" {
-					if ts := asString(r[3]); ts != "" {
-						d.Distillations = append(d.Distillations, ts)
-					}
-				}
-			}
-		}
-		if s.objectExists(ctx, "comments") {
-			if rows, qErr := db.Query(ctx, `SELECT a.article_id, c.author, coalesce(c.reply_to,''), c.created_at FROM comments c INNER JOIN annotations a ON a.id = c.annotation_id`); qErr == nil {
-				for _, r := range rows.Values {
-					d := getDates(asString(r[0]))
-					ts := asString(r[3])
-					if ts == "" {
-						continue
-					}
-					switch {
-					case asString(r[1]) == "ai":
-						d.AIComments = append(d.AIComments, ts)
-					case asString(r[2]) == "":
-						d.Thoughts = append(d.Thoughts, ts)
-					default:
-						d.DiscussionComments = append(d.DiscussionComments, ts)
-					}
-				}
-			}
-		}
-	}
-	out := make([]ArticleStatsRecord, 0, len(summaries))
-	for _, sm := range summaries {
-		out = append(out, ArticleStatsRecord{
-			ArticleSummaryRecord: sm,
-			ActivityDates:        *getDates(sm.ID),
-		})
-	}
-	return out, nil
-}
-
-func (s *Store) ReadStatsSnapshot(ctx context.Context) (ReadingStatsSnapshot, error) {
-	db, err := s.conn()
-	if err != nil {
-		return ReadingStatsSnapshot{}, err
-	}
-	now := time.Now()
-	todayStr := now.Format("2006-01-02")
-	weekAgo := now.AddDate(0, 0, -6).Format("2006-01-02")
-	startDate := now.AddDate(0, 0, -83)
-	dayMap := make(map[string]*ReadingActivityDay, 84)
-	days := make([]ReadingActivityDay, 0, 84)
-	for i := 0; i < 84; i++ {
-		d := startDate.AddDate(0, 0, i)
-		ds := d.Format("2006-01-02")
-		days = append(days, ReadingActivityDay{Date: ds, Label: d.Format("01/02")})
-		dayMap[ds] = &days[len(days)-1]
-	}
-
-	var snap ReadingStatsSnapshot
-	snap.ActivityStartDate = startDate.Format("2006-01-02")
-
-	apply := func(iso string, fn func(p *ReadingStatsPeriod)) {
-		if len(iso) < 10 {
-			return
-		}
-		day := iso[:10]
-		fn(&snap.Stats.Total)
-		if day >= weekAgo {
-			fn(&snap.Stats.Week)
-		}
-		if day == todayStr {
-			fn(&snap.Stats.Today)
-		}
-		if cell, ok := dayMap[day]; ok {
-			fn(&cell.ReadingStatsPeriod)
-		}
-	}
-
-	if rows, err := db.Query(ctx, `SELECT created_at FROM articles`); err == nil {
-		for _, r := range rows.Values {
-			apply(asString(r[0]), func(p *ReadingStatsPeriod) { p.Articles++ })
-		}
-	}
-	if rows, err := db.Query(ctx, `SELECT created_at, distillation_status, coalesce(distillation_published_at, updated_at) FROM annotations`); err == nil {
-		for _, r := range rows.Values {
-			apply(asString(r[0]), func(p *ReadingStatsPeriod) { p.Annotations++ })
-			if asString(r[1]) == "published" {
-				apply(asString(r[2]), func(p *ReadingStatsPeriod) { p.Distillations++ })
-			}
-		}
-	}
-	if rows, err := db.Query(ctx, `SELECT author, reply_to, created_at FROM comments`); err == nil {
-		for _, r := range rows.Values {
-			author := asString(r[0])
-			replyTo := asString(r[1])
-			created := asString(r[2])
-			apply(created, func(p *ReadingStatsPeriod) {
-				if author == "ai" {
-					p.AIComments++
-				} else if replyTo == "" {
-					p.Thoughts++
-				} else {
-					p.Comments++
-				}
-			})
-		}
-	}
-
-	for i := range days {
-		score := days[i].Articles*2 + days[i].Annotations + days[i].Thoughts*2 + days[i].Comments + days[i].Distillations*3
-		days[i].Score = score
-		switch {
-		case score == 0:
-			days[i].Level = 0
-		case score <= 2:
-			days[i].Level = 1
-		case score <= 5:
-			days[i].Level = 2
-		case score <= 10:
-			days[i].Level = 3
-		default:
-			days[i].Level = 4
-		}
-	}
-	snap.ActivityDays = days
-	return snap, nil
 }
 
 // sanitizeAssistantProgress drops empty or malformed progress payloads (such as {"steps":null})
