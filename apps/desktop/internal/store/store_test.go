@@ -345,3 +345,28 @@ func TestReaderChatKeepsOtherSessionsOnSaveAndClear(t *testing.T) {
 		t.Fatalf("clear changed the wrong messages: %+v", got)
 	}
 }
+
+func TestWeReadCatalogUsesLastReadAndDoesNotCountHighlightsTwice(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	st, err := Open(ctx, filepath.Join(dir, DBFileName), dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	first, last := int64(1700000000000), int64(1710000000)
+	if err := st.UpsertWeReadBooks(ctx, []WeReadBookRecord{
+		{BookID: "a", Title: "Later sync", LastReadAt: &first, UpdatedAt: "2026-03-01T00:00:00.000Z", NoteCount: 5, BookmarkCount: 4},
+		{BookID: "b", Title: "More notes", LastReadAt: &last, UpdatedAt: "2026-01-01T00:00:00.000Z", NoteCount: 6, BookmarkCount: 1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, order := range []string{"recent", "annotations"} {
+		list, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Sort: order})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Entities) != 2 || list.Entities[0].Title() != "More notes" || list.Entities[1].Annotations() != 5 {
+			t.Errorf("unexpected order or note count when sorting by %s: %+v", order, list.Entities)
+		}
+	}
+}

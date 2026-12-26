@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"time"
 )
 
 func (s *Store) ReadRecentReading(ctx context.Context) (*ArticleSummaryRecord, error) {
@@ -125,7 +126,7 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 					bCopy := b
 					scopeEntities = append(scopeEntities, LibraryCatalogEntity{
 						Kind: "item", Source: "weread", Weread: &bCopy,
-						SortTime: b.UpdatedAt, Pinned: pinSet["weread:"+b.BookID] != "",
+						SortTime: b.libraryDate(), Pinned: pinSet["weread:"+b.BookID] != "",
 					})
 				}
 			}
@@ -152,7 +153,7 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 			bCopy := b
 			scopeEntities = append(scopeEntities, LibraryCatalogEntity{
 				Kind: "item", Source: "weread", Weread: &bCopy,
-				SortTime: b.UpdatedAt, Pinned: pinSet["weread:"+b.BookID] != "",
+				SortTime: b.libraryDate(), Pinned: pinSet["weread:"+b.BookID] != "",
 			})
 		}
 	default: // "library"
@@ -179,7 +180,7 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 					if b, ok := wereadByID[m.Member.ID]; ok {
 						bCopy := b
 						coverMembers = append(coverMembers, LibraryCatalogEntity{
-							Kind: "item", Source: "weread", Weread: &bCopy, SortTime: b.UpdatedAt,
+							Kind: "item", Source: "weread", Weread: &bCopy, SortTime: b.libraryDate(),
 						})
 					}
 				}
@@ -207,7 +208,7 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 			bCopy := b
 			scopeEntities = append(scopeEntities, LibraryCatalogEntity{
 				Kind: "item", Source: "weread", Weread: &bCopy,
-				SortTime: b.UpdatedAt, Pinned: pinSet["weread:"+b.BookID] != "",
+				SortTime: b.libraryDate(), Pinned: pinSet["weread:"+b.BookID] != "",
 			})
 		}
 	}
@@ -489,9 +490,20 @@ func (e LibraryCatalogEntity) Progress() float64 {
 	return 0
 }
 
+func (b WeReadBookRecord) libraryDate() string {
+	if b.LastReadAt == nil || *b.LastReadAt <= 0 {
+		return b.UpdatedAt
+	}
+	seconds := *b.LastReadAt
+	if seconds >= 1_000_000_000_000 {
+		seconds /= 1000
+	}
+	return time.Unix(seconds, 0).UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
 func (e LibraryCatalogEntity) Annotations() int {
 	if e.Weread != nil {
-		return e.Weread.BookmarkCount + e.Weread.NoteCount
+		return e.Weread.NoteCount
 	}
 	if e.Article != nil {
 		return e.Article.Counts.AnnotationCount
