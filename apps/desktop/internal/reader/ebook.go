@@ -527,27 +527,6 @@ func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
 	}
 }
 
-func (v *View) bookHeader() {
-	t := v.theme
-	article := v.opts.Article
-	ui.Row().Style(s.Translate(34, 0), s.Align(s.Center), s.Gap(26), s.MaxWidth(s.Percent(60))).Children(func() {
-		if cover := DataImage(article.LeadImageURL); cover != nil {
-			w, h := cover.Size()
-			ui.Image(cover).Fit(ui.Contain).Style(s.Height(40), s.Width(min(140, 40*float32(w)/float32(h))), s.Radius(4))
-		} else {
-			ui.Box().Style(s.Width(32), s.Height(40), s.Radius(4), s.Background(s.Hex("#284371")), s.Padding(5, 4)).Children(func() {
-				ui.Text(article.DisplayTitle()).Style(s.FontSize(5), s.TextColor(s.Hex("#ffffff")), s.TextAlign(s.Center), s.FontWeight(s.Bold), s.MaxLines(3))
-			})
-		}
-		ui.Column().Style(s.Gap(6)).Children(func() {
-			ui.Text(article.DisplayTitle()).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxLines(1))
-			if article.Byline != "" {
-				ui.Text(article.Byline).Style(s.FontSize(12), s.TextColor(t.Muted.Color), s.MaxLines(1))
-			}
-		})
-	})
-}
-
 func (v *View) seekBar(seek *ui.Signal[float64]) func(*ui.Painter, ui.Rect) {
 	return func(p *ui.Painter, r ui.Rect) {
 		t := v.theme

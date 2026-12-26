@@ -62,7 +62,7 @@ func (v *View) missingSource() {
 			}
 			var saved bookPosition
 			_ = json.Unmarshal(v.opts.Article.ReadingProgress, &saved)
-			v.header(82, back, func() float64 { return min(1, max(0, saved.BookProgress)) })
+			v.header(func() float64 { return min(1, max(0, saved.BookProgress)) })
 			ui.Column().Style(s.Grow(1), s.Margin(42, 0, 84), s.MarginX(func() float32 { return ctx.Size().Get().Width * .04 }), s.Align(s.Start)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Width(float32(v.width.Peek())), s.MaxWidth(s.Percent(100)), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.BorderWidth(1), s.BorderColor(t.Ink.Alpha(.07)), s.Background(v.paperTone.Peek().Value.Color), s.Radius(6), s.Font(t.Serif), s.FontSize(13)).Children(func() {
 					ui.Text(w.T(prefix+"sourceMissing")).Style(s.TextColor(t.Muted.Color), s.LineHeight(1.74))

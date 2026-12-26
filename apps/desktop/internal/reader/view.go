@@ -183,31 +183,6 @@ func (v *View) openSource() {
 	v.showReader()
 }
 
-func (v *View) header(headerHeight float32, back string, progress func() float64) {
-	size, t := ui.Current().Size(), v.theme
-	ui.Row().DragWindow().Style(s.Height(headerHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Track.Color)).Children(func() {
-		ui.Button("").Label(back).Style(v.buttonStyle(), s.Position(s.Absolute), s.Left(78), s.Top((headerHeight-32)/2), s.Height(32)).OnClick(v.opts.Back).Children(func() {
-			ui.Icon(v.resources.Icons.Back.SVG).Style(s.Width(16), s.Height(16))
-			ui.Text(v.labels.Library)
-		})
-		v.headerActions(headerHeight)
-		if v.doc.book != nil {
-			v.bookHeader()
-		} else {
-			ui.Column().Style(s.MaxWidth(s.Percent(60)), s.Align(s.Center), s.Gap(5), s.Translate(28, 0)).Children(func() {
-				ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Semibold), s.FontSize(16), s.LineHeight(22.0/16), s.MaxLines(1))
-				if v.opts.Article.Byline != "" && v.doc.pdf == nil {
-					ui.Text(v.opts.Article.Byline).Style(s.FontSize(12), s.TextColor(t.Muted.Color), s.MaxLines(1))
-				}
-			})
-		}
-
-		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
-			s.Width(func() float32 { return size.Get().Width * float32(progress()) }))
-	})
-}
-
 func (v *View) showReader() {
 	t := v.theme
 	ctx := ui.Current()
@@ -260,10 +235,6 @@ func (v *View) showReader() {
 		}
 		return 0
 	}
-	headerHeight := float32(66)
-	if v.opts.Article.Byline != "" && v.doc.pdf == nil {
-		headerHeight = 2*12 + 22 + 5 + layoutUnit(12*1.4)
-	}
 	if p := v.doc.pdf; p != nil {
 		p.setup(ctx, finding)
 	} else {
@@ -275,10 +246,9 @@ func (v *View) showReader() {
 	if v.doc.book != nil {
 		v.openBook(ctx, articleWidth, spread)
 		v.bookTranslation()
-		headerHeight = 82
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14)).OnKey(v.key).Children(func() {
-		v.header(headerHeight, v.labels.Library, v.progress)
+		v.header(v.progress)
 		if p := v.doc.pdf; p != nil {
 			p.canvas(found, current)
 		} else if v.book != nil {

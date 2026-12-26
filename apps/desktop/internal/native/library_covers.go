@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -95,51 +93,11 @@ func (a *App) shelfAuthor(e store.LibraryCatalogEntity) string {
 		if article.Pdf != nil {
 			_ = json.Unmarshal(article.Pdf.Metadata, &meta)
 		}
-		return a.pdfAuthors(cmp.Or(article.Byline, meta.Author))
+		return a.words.PDFAuthors(cmp.Or(article.Byline, meta.Author), 3, 42)
 	case "web":
 		return cmp.Or(article.Byline, sourceHost(article), article.SiteName, a.t("library.meta.unknownAuthor"))
 	default:
 		return article.Byline
-	}
-}
-
-var pdfAuthorSeparator = regexp.MustCompile(`(?i);|；|\band\b|&`)
-var pdfAuthorWord = regexp.MustCompile(`[^\s'-]+`)
-
-func (a *App) pdfAuthors(byline string) string {
-	var names []string
-	cjk := func(r rune) bool { return r >= 0x3400 && r <= 0x9fff }
-	for _, part := range pdfAuthorSeparator.Split(byline, -1) {
-		name := strings.Join(strings.Fields(part), " ")
-		if name == "" {
-			continue
-		}
-		if strings.IndexFunc(name, cjk) < 0 {
-			name = pdfAuthorWord.ReplaceAllStringFunc(name, func(word string) string {
-				if strings.ToUpper(word) != word {
-					return word
-				}
-				_, size := utf8.DecodeRuneInString(word)
-				return word[:size] + strings.ToLower(word[size:])
-			})
-		}
-		names = append(names, name)
-	}
-	if len(names) == 0 {
-		return ""
-	}
-	sep, extra := "; ", "et al."
-	if strings.IndexFunc(names[0], cjk) >= 0 {
-		sep, extra = "、", a.t("common.cjkEtAl")
-	}
-	for n := min(len(names), 3); ; n-- {
-		title := strings.Join(names[:n], sep)
-		if n < len(names) {
-			title += " " + extra
-		}
-		if n == 1 || utf8.RuneCountInString(title) <= 42 {
-			return title
-		}
 	}
 }
 
@@ -307,16 +265,8 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		}
 	} else if e.Article != nil {
 		ratio = .8167
-		// The renderer chooses its generated cover over UTF-16 code units.
 		article := e.Article
-		hash := uint32(2166136261)
-		for _, u := range utf16.Encode([]rune(strings.Join([]string{article.ID, article.CanonicalURL, title, article.ContentHash}, "|"))) {
-			hash = (hash ^ uint32(u)) * 16777619
-		}
-		if len(colors.Generated) > 0 {
-			palette := colors.Generated[hash%uint32(len(colors.Generated))]
-			bg, fg = palette.Color.Color, palette.Text.Color
-		}
+		bg, fg = a.resources.BookColors(article.ID, article.CanonicalURL, title, article.ContentHash)
 		switch length := utf8.RuneCountInString(title); {
 		case length <= 6:
 			size = 16.7

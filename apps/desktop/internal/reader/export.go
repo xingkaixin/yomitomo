@@ -15,11 +15,15 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
-func (v *View) headerActions(height float32) {
+func (v *View) headerActions(height, right float32) {
 	t, w, symbols := v.theme, v.words, v.resources.Symbols
-	ui.Row().Style(s.Position(s.Absolute), s.Top((height-30)/2), s.Right(22), s.Gap(6)).Children(func() {
+	button := s.Of(s.Width(30), s.Height(30), s.Radius(6), s.TextColor(t.Foreground.Color), s.Hover(s.Background(t.Foreground.Alpha(.08)), s.TextColor(t.Foreground.Color)))
+	ui.Row().Style(s.Position(s.Absolute), s.Top((height-30)/2), s.Right(right), s.Gap(6)).Children(func() {
 		open := ui.NewSignal(false)
-		b := v.iconButton(symbols["export"], w.T("markdownExport.menuAria")).Disabled(func() bool { return len(v.marks.Get()) == 0 }).OnClick(func() { open.Set(!open.Peek()) })
+		b := v.iconButton(symbols["export"], w.T("markdownExport.menuAria")).Style(button).Disabled(func() bool { return len(v.marks.Get()) == 0 }).OnClick(func() { open.Set(!open.Peek()) })
+		if v.doc.book != nil {
+			b.Style(s.BorderWidth(1), s.BorderColor(t.Border.Alpha(.88)), s.Radius(0), s.Background(t.Panel.Color), s.Hover(s.Background(t.Foreground.Color), s.TextColor(t.Panel.Color), s.BorderColor(t.Foreground.Color)))
+		}
 		ui.Popover(b, open, func(panel ui.Element) {
 			panel.Style(v.panelStyle(), s.Align(s.Stretch), s.Radius(10), s.Background(t.Paper.Color), s.Font(t.UI), s.FontSize(13))
 			v.menuItem(v.resources.Icons.Copy, w.T("markdownExport.copyAction"), func() {
@@ -45,7 +49,7 @@ func (v *View) headerActions(height float32) {
 			return
 		}
 		url := v.sourceURL()
-		v.iconButton(symbols["external"], w.T("common.openOriginalLink")).Disabled(url == "").OnClick(func() {
+		v.iconButton(symbols["external"], w.T("common.openOriginalLink")).Style(button).Disabled(url == "").OnClick(func() {
 			if _, err := v.opts.Invoke(context.Background(), "url:open", url); err != nil {
 				v.message.Set(w.T("common.originalLinkUnavailable"))
 			}

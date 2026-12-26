@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math"
 	"strings"
+	"unicode/utf16"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -60,7 +61,7 @@ func (c *color) UnmarshalJSON(b []byte) error {
 
 type Theme struct {
 	Card, Distill                                                                                                     struct{ Top, Bottom, Edge color }
-	Background                                                                                                        color
+	Background, Foreground, MutedForeground, Border                                                                   color
 	BubbleMe, BubbleThem                                                                                              struct{ Top, Bottom, Edge, Foreground color }
 	Crate                                                                                                             struct{ Top, Bottom, Edge, Inner color }
 	CodeBackground, CodeForeground                                                                                    color
@@ -70,7 +71,7 @@ type Theme struct {
 	Serif, UI                                                                                                         string
 	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                                           color
 	Paper, Accent, AccentStrong, Selected, SelectedBorder                                                             color
-	Track, Progress, Shadow                                                                                           color
+	Progress, Shadow                                                                                                  color
 }
 
 type paperColor struct {
@@ -152,6 +153,19 @@ type Resources struct {
 	Papers              []paperColor
 	Light, Dark, System Theme
 	Labels              map[string]labels
+}
+
+func (r *Resources) BookColors(id, canonical, title, contentHash string) (s.Color, s.Color) {
+	if len(r.Books.Generated) == 0 {
+		return r.Books.Shell.Color, s.Hex("#ffffff")
+	}
+	// The renderer seeds its generated cover with UTF-16 code units.
+	hash := uint32(2166136261)
+	for _, u := range utf16.Encode([]rune(strings.Join([]string{id, canonical, title, contentHash}, "|"))) {
+		hash = (hash ^ uint32(u)) * 16777619
+	}
+	palette := r.Books.Generated[hash%uint32(len(r.Books.Generated))]
+	return palette.Color.Color, palette.Text.Color
 }
 
 func (r *Resources) Theme(preference string) Theme {

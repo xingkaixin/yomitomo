@@ -80,7 +80,8 @@ func (p *pdfView) open() {
 		}
 		t := p.theme
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Muted.Color), s.Font(t.UI), s.FontSize(14), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Button(p.labels.Library).Style(p.buttonStyle(), s.Position(s.Absolute), s.Left(78), s.Top(17)).OnClick(p.opts.Back)
+			left, _ := readerInsets()
+			p.backButton(66, left)
 			if failed.Get() {
 				ui.Text(p.words.T("pdfReader.readFailed"))
 			} else {
