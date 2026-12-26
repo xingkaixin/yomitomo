@@ -94,17 +94,28 @@ function dropEmbedPdfFallbackWasm(): Plugin {
 function runtimeAssetsPlugin(): Plugin {
   return {
     name: 'copy-runtime-assets-for-mygo',
-    async generateBundle() {
+    async generateBundle(_options, bundle) {
       const {
         module: { nativeReaderResources },
       } = await runnerImport<typeof import('./src/mygo/native-reader-resources')>(
         resolve(root, 'src/mygo/native-reader-resources.ts'),
         { ssr: { noExternal: [/^@yomitomo\//] } },
       );
+      const logos: Record<string, string> = {};
+      const covers: Record<string, string> = {};
+      for (const asset of Object.values(bundle)) {
+        if (asset.type !== 'asset') continue;
+        for (const path of asset.originalFileNames) {
+          const match = path.match(/agent-personas\/([^/]+)\/[^/]+\/(.+)-cover\.webp$/);
+          if (match) covers[match[1] + '/' + match[2]] = asset.fileName;
+          const logo = path.match(/assets\/providers\/([^/]+)$/);
+          if (logo) logos[logo[1]] = asset.fileName;
+        }
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'native-reader.json',
-        source: JSON.stringify(nativeReaderResources),
+        source: JSON.stringify({ ...nativeReaderResources, covers, logos }),
       });
       this.emitFile({
         type: 'asset',

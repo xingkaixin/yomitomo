@@ -120,7 +120,10 @@ func (v *View) rememberAppearance(ctx *ui.Context) {
 	ui.Watch(func() Preferences {
 		c := v.paperTone.Get().Value
 		return Preferences{FontSize: v.fontSize.Get(), ContentWidth: v.width.Get(), BackgroundColor: fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B), DistillationColor: v.distillationColor.Get()}
-	}, func(next, _ Preferences) {
+	}, func(next, prev Preferences) {
+		if prev == (Preferences{}) {
+			return
+		}
 		pending = next
 		if cancel != nil {
 			cancel()

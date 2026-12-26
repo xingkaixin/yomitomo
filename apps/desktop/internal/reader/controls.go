@@ -208,6 +208,10 @@ func (v *View) copy(a Anchor) {
 	v.dismiss()
 }
 
+func parseShortcut(key string) (ui.KeyShortcut, error) {
+	return ui.ParseKeyShortcut(strings.NewReplacer("Mod+", "CmdOrCtrl+", "Meta+", "Super+").Replace(key))
+}
+
 func (v *View) key(k ui.KeyEvent) bool {
 	a := v.selection.Peek()
 	if k.Key == ui.KeyEscape && v.toc.Peek() {
@@ -225,13 +229,13 @@ func (v *View) key(k ui.KeyEvent) bool {
 		return true
 	}
 	if a == nil {
-		if chat, err := ui.ParseKeyShortcut(keys.ReaderChat); err == nil && shortcut == chat && !v.ask.Peek() {
+		if chat, err := parseShortcut(keys.ReaderChat); err == nil && shortcut == chat && !v.ask.Peek() {
 			v.ask.Set(true)
 			return true
 		}
 		return false
 	}
-	if ask, err := ui.ParseKeyShortcut(keys.Ask); err == nil && shortcut == ask {
+	if ask, err := parseShortcut(keys.Ask); err == nil && shortcut == ask {
 		v.askAbout(a)
 		return true
 	}
@@ -239,11 +243,11 @@ func (v *View) key(k ui.KeyEvent) bool {
 		v.dismiss()
 		return true
 	}
-	if copyKey, err := ui.ParseKeyShortcut(keys.Copy); err == nil && shortcut == copyKey {
+	if copyKey, err := parseShortcut(keys.Copy); err == nil && shortcut == copyKey {
 		v.copy(*a)
 		return true
 	}
-	if annotate, err := ui.ParseKeyShortcut(keys.Annotate); err == nil && shortcut == annotate {
+	if annotate, err := parseShortcut(keys.Annotate); err == nil && shortcut == annotate {
 		v.composing.Set(true)
 		return true
 	}

@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+	_ "golang.org/x/image/webp"
 )
 
 type color struct{ s.Color }
@@ -27,16 +30,33 @@ func (c *color) UnmarshalJSON(b []byte) error {
 		c.Color = s.RGBA(r, g, b, alpha)
 		return nil
 	}
+	if strings.HasPrefix(str, "hsl(") {
+		var h, sat, l float64
+		if _, err := fmt.Sscanf(str, "hsl(%f %f%% %f%%)", &h, &sat, &l); err != nil {
+			return err
+		}
+		l /= 100
+		a := sat / 100 * min(l, 1-l)
+		rgb := func(n float64) uint8 {
+			k := math.Mod(n+h/30, 12)
+			return uint8(math.Round((l - a*max(-1, min(k-3, 9-k, 1))) * 255))
+		}
+		c.Color = s.RGBA(rgb(0), rgb(8), rgb(4), 1)
+		return nil
+	}
 	v, err := s.ParseHex(str)
 	c.Color = v
 	return err
 }
 
 type Theme struct {
-	Serif, UI                                               string
-	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection color
-	Paper, Accent, AccentStrong                             color
-	Track, Progress, Shadow                                 color
+	Chart                                                                                                             [3]color
+	HalftonePaper, HalftoneInk                                                                                        color
+	SurfaceTop, SurfaceBottom, Well, Field, Stroke, Faint, ShelfTop, ShelfBottom, Contrast, OnContrast, Scrim, Danger color
+	Serif, UI                                                                                                         string
+	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                                           color
+	Paper, Accent, AccentStrong                                                                                       color
+	Track, Progress, Shadow                                                                                           color
 }
 
 type paperColor struct {
@@ -89,7 +109,16 @@ func (r *Resources) Locale(lang string) Words {
 	return r.Words["en"]
 }
 
+type Persona struct {
+	ID, Kind, Name, Username, Role, Description, Introduction string
+}
+
 type Resources struct {
+	Logos       map[string]string
+	Files       fs.FS `json:"-"`
+	Providers   []store.LlmProvider
+	Personas    map[string][]Persona
+	Covers      map[string]string
 	Words       map[string]Words
 	Symbols     map[string]icon
 	Colors      []string
@@ -107,7 +136,7 @@ func Load(files fs.FS) (*Resources, error) {
 	if err != nil {
 		return nil, err
 	}
-	var r Resources
+	r := Resources{Files: files}
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, err
 	}

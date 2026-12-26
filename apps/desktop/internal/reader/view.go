@@ -34,6 +34,7 @@ type Options struct {
 }
 
 type View struct {
+	initialAnnotation                   string
 	words                               Words
 	toc, ask, translationOpen           *ui.Signal[bool]
 	discuss, related, deleting, message *ui.Signal[string]
@@ -67,6 +68,14 @@ func New(resources *Resources, opts Options) (*View, error) {
 	marks, err := doc.marks(opts.Article.Annotations)
 	if err != nil {
 		return nil, err
+	}
+	for i, agent := range opts.Agents {
+		for _, info := range resources.Personas[opts.Settings.UILanguage] {
+			if agent.PresetID == info.ID && info.Name != "" {
+				opts.Agents[i].Nickname, opts.Agents[i].Username = info.Name, info.Username
+				break
+			}
+		}
 	}
 	lang, _, _ := strings.Cut(opts.Settings.UILanguage, "-")
 	theme, mode := resources.Light, "light"
@@ -114,6 +123,11 @@ func New(resources *Resources, opts Options) (*View, error) {
 		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil),
 		composing: ui.NewSignal(false), saveFailed: ui.NewSignal(false),
 	}, nil
+}
+
+func (v *View) SetNavigation(annotationID string, open func(string, string)) {
+	v.initialAnnotation = annotationID
+	v.opts.OpenEvidence = open
 }
 
 func (v *View) Show() {
@@ -267,6 +281,13 @@ func (v *View) trackProgress(ctx *ui.Context) {
 	ui.OnFrame(func(ui.Frame) bool {
 		if v.paper.scope.Bounds().H == 0 {
 			return true
+		}
+		if id := v.initialAnnotation; id != "" {
+			v.initialAnnotation = ""
+			if i := slices.IndexFunc(v.marks.Peek(), func(m mark) bool { return m.record.ID == id }); i >= 0 {
+				v.navigate(i)
+				return false
+			}
 		}
 		limit := math.Round(float64(v.scroll.MaxY()))
 		if limit <= 0 {

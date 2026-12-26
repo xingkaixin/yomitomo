@@ -236,7 +236,7 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 	qLower := strings.ToLower(query)
 	filtered := make([]LibraryCatalogEntity, 0, len(scopeEntities))
 	for _, e := range scopeEntities {
-		if len(typeAllowed) > 0 && !typeAllowed[entityCatalogType(e)] {
+		if len(typeAllowed) > 0 && !typeAllowed[e.CatalogType()] {
 			continue
 		}
 		if statusFilter != "all" && !entityMatchesStatus(e, statusFilter) {
@@ -255,15 +255,15 @@ func (s *Store) ListLibraryCatalog(ctx context.Context, input LibraryCatalogList
 		}
 		switch sortMode {
 		case "title":
-			return strings.ToLower(entityTitle(a)) < strings.ToLower(entityTitle(b))
+			return strings.ToLower(a.Title()) < strings.ToLower(b.Title())
 		case "progress":
-			pa, pb := entityProgress(a), entityProgress(b)
+			pa, pb := a.Progress(), b.Progress()
 			if pa != pb {
 				return pa > pb
 			}
 			return a.SortTime > b.SortTime
 		case "annotations":
-			ca, cb := entityAnnotations(a), entityAnnotations(b)
+			ca, cb := a.Annotations(), b.Annotations()
 			if ca != cb {
 				return ca > cb
 			}
@@ -431,7 +431,7 @@ func (s *Store) ListDistillations(ctx context.Context, input DistillationLibrary
 	}, nil
 }
 
-func entityCatalogType(e LibraryCatalogEntity) string {
+func (e LibraryCatalogEntity) CatalogType() string {
 	if e.Kind == "col" {
 		return "collection"
 	}
@@ -444,7 +444,7 @@ func entityCatalogType(e LibraryCatalogEntity) string {
 	return "web"
 }
 
-func entityTitle(e LibraryCatalogEntity) string {
+func (e LibraryCatalogEntity) Title() string {
 	if e.Collection != nil {
 		return e.Collection.Name
 	}
@@ -457,7 +457,7 @@ func entityTitle(e LibraryCatalogEntity) string {
 	return ""
 }
 
-func entityProgress(e LibraryCatalogEntity) float64 {
+func (e LibraryCatalogEntity) Progress() float64 {
 	if e.Weread != nil {
 		return float64(e.Weread.ReadingProgress) / 100.0
 	}
@@ -489,7 +489,7 @@ func entityProgress(e LibraryCatalogEntity) float64 {
 	return 0
 }
 
-func entityAnnotations(e LibraryCatalogEntity) int {
+func (e LibraryCatalogEntity) Annotations() int {
 	if e.Weread != nil {
 		return e.Weread.BookmarkCount + e.Weread.NoteCount
 	}
@@ -503,7 +503,7 @@ func entityMatchesStatus(e LibraryCatalogEntity, status string) bool {
 	if e.Kind == "col" {
 		return false
 	}
-	prog := entityProgress(e)
+	prog := e.Progress()
 	complete := 0.99
 	if e.Source == "pdf" {
 		complete = 1
@@ -516,7 +516,7 @@ func entityMatchesStatus(e LibraryCatalogEntity, status string) bool {
 	case "completed":
 		return prog >= complete
 	case "annotated":
-		return entityAnnotations(e) > 0
+		return e.Annotations() > 0
 	default:
 		return true
 	}

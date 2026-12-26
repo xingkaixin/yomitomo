@@ -1,4 +1,28 @@
 import {
+  ComputerIcon,
+  Sun03Icon,
+  Moon02Icon,
+  Globe02Icon,
+  BookOpen01Icon,
+  Book02Icon,
+  File02Icon,
+  Pdf01Icon,
+  TextIcon,
+  Folder01Icon,
+  PinIcon,
+  FilterIcon,
+  CheckListIcon,
+  QuoteUpIcon,
+  ArrowReloadHorizontalIcon,
+  Database02Icon,
+  KeyboardIcon,
+  InformationCircleIcon,
+  UserIcon,
+  AiBrain01Icon,
+  ChartBarLineIcon,
+  VolumeHighIcon,
+  LockIcon,
+  Upload01Icon,
   SidebarLeft01Icon,
   PencilEdit01Icon,
   LanguageCircleIcon,
@@ -31,6 +55,12 @@ import {
   Search01Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
+import {
+  agentPersonalities,
+  providerPresets,
+  resolveAgentPersonalityPresentation,
+  type UiLanguage,
+} from '@yomitomo/shared';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -44,9 +74,24 @@ import { jaResources } from '../renderer/src/i18n/locales/ja';
 import { zhCNResources, type AppLocaleResource } from '../renderer/src/i18n/locales/zh-CN';
 import { darkTheme, lightTheme, type AppTheme } from '../renderer/src/theme/app-theme';
 
-function readerTheme({ reader, effect, font, surface, interactive }: AppTheme) {
+function readerTheme({ reader, effect, font, surface, interactive, dataColor }: AppTheme) {
   return {
     desk: effect.shellBackground,
+    chart: [dataColor.chart3, dataColor.chart2, dataColor.chart1],
+    halftonePaper: surface.halftone.paper,
+    halftoneInk: surface.halftone.ink,
+    surfaceTop: surface.panel.top,
+    surfaceBottom: surface.panel.bottom,
+    well: surface.well.top,
+    field: surface.field.top,
+    stroke: surface.edge,
+    faint: surface.edgeSoft,
+    shelfTop: surface.shelf.top,
+    shelfBottom: surface.shelf.bottom,
+    contrast: surface.ink.bottom,
+    onContrast: surface.ink.foreground,
+    scrim: effect.overlayScrim,
+    danger: reader.danger,
     paper: reader.paper,
     accent: reader.accent,
     accentStrong: reader.accentStrong,
@@ -110,7 +155,32 @@ function strings(app: AppLocaleResource['app']) {
   return words;
 }
 
+function personas(locale: UiLanguage) {
+  return agentPersonalities.map(({ id, kind }) => {
+    const info = resolveAgentPersonalityPresentation(id, locale);
+    return {
+      id,
+      kind,
+      name: info?.name,
+      username: info?.username,
+      role: info?.roleTitle,
+      description: info?.description,
+      introduction: info?.selfIntroduction || info?.introduction,
+    };
+  });
+}
+
 export const nativeReaderResources = {
+  providers: providerPresets.map(({ id, name, type, baseUrl, modelName, modelNames, logo }) => ({
+    presetId: id,
+    name,
+    type,
+    baseUrl,
+    modelName,
+    modelNames,
+    logo,
+  })),
+  personas: { 'zh-CN': personas('zh-CN'), en: personas('en'), ja: personas('ja') },
   words: {
     en: strings(enResources.app),
     zh: strings(zhCNResources.app),
@@ -118,6 +188,30 @@ export const nativeReaderResources = {
   },
   colors: readerLineColorOptions,
   symbols: {
+    system: renderIcon(ComputerIcon),
+    light: renderIcon(Sun03Icon),
+    dark: renderIcon(Moon02Icon),
+    web: renderIcon(Globe02Icon),
+    reading: renderIcon(BookOpen01Icon),
+    ebook: renderIcon(Book02Icon),
+    file: renderIcon(File02Icon),
+    pdf: renderIcon(Pdf01Icon),
+    text: renderIcon(TextIcon),
+    collection: renderIcon(Folder01Icon),
+    pin: renderIcon(PinIcon),
+    filter: renderIcon(FilterIcon),
+    select: renderIcon(CheckListIcon),
+    quote: renderIcon(QuoteUpIcon),
+    refresh: renderIcon(ArrowReloadHorizontalIcon),
+    data: renderIcon(Database02Icon),
+    keyboard: renderIcon(KeyboardIcon),
+    about: renderIcon(InformationCircleIcon),
+    profile: renderIcon(UserIcon),
+    agents: renderIcon(AiBrain01Icon),
+    stats: renderIcon(ChartBarLineIcon),
+    volume: renderIcon(VolumeHighIcon),
+    lock: renderIcon(LockIcon),
+    upload: renderIcon(Upload01Icon),
     toc: renderIcon(SidebarLeft01Icon),
     edit: renderIcon(PencilEdit01Icon),
     translate: renderIcon(LanguageCircleIcon),
