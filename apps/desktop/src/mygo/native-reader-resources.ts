@@ -78,6 +78,8 @@ import {
 import { enResources } from '../renderer/src/i18n/locales/en';
 import { jaResources } from '../renderer/src/i18n/locales/ja';
 import { zhCNResources, type AppLocaleResource } from '../renderer/src/i18n/locales/zh-CN';
+
+export { recordedSoundEffects } from '../renderer/src/sound/app-sound-effects';
 import { darkTheme, lightTheme, type AppTheme } from '../renderer/src/theme/app-theme';
 
 function readerTheme({ reader, effect, font, surface, interactive, dataColor }: AppTheme) {

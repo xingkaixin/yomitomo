@@ -300,7 +300,7 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 		if pending.Peek() {
 			return
 		}
-		run(remote, func(data map[string]any) { result.Set(data) })
+		run(remote, func(data map[string]any) { result.Set(data); a.sound("assistant.reply_ready") })
 	}
 	compare := func() {
 		if pending.Peek() {

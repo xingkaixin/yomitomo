@@ -17,5 +17,8 @@ require (
 require (
 	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/golang/snappy v0.0.0-20180518054509-2e65f85255db // indirect
+	github.com/tphakala/go-aac v0.7.1 // indirect
+	github.com/tphakala/go-mp3 v0.4.0 // indirect
+	github.com/tphakala/simd v1.16.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 )

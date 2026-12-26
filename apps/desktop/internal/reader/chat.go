@@ -154,6 +154,8 @@ func (c *readerChat) receive(ev assistant.RunEvent) {
 		art, ok := out.(*store.ArticleRecord)
 		if err != nil || !ok || art == nil || !c.load(art.ReaderChatState) {
 			c.failure.Set(c.labels.SaveFailed)
+		} else {
+			c.sound("assistant.reply_ready")
 		}
 	}
 	if run := c.run.Peek(); run != nil && run.RunKey == ev.RunKey {
@@ -225,6 +227,7 @@ func (c *readerChat) send() {
 		return
 	}
 	c.draft.Set("")
+	c.sound("action.send_message")
 	c.askQuote.Set(nil)
 	c.deliver(assistant.DeliveryRequest{ArticleID: state.ArticleID, AgentID: agent.ID, TriggerID: message.ID, Channel: assistant.Channel{Kind: "chat", SessionID: state.ActiveSessionID}})
 }

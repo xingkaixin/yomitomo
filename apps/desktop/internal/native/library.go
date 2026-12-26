@@ -125,7 +125,7 @@ func (a *App) libraryHeader() {
 			field := ui.TextInputBase(a.query).Placeholder(a.t("library.searchPlaceholder"))
 			field.Label(a.t("library.searchLabel")).Style(s.Grow(1), s.MinWidth(0), s.Height(30), s.TextColor(t.Ink.Color), s.CaretColor(t.Ink.Color), s.FontSize(14))
 			ui.Show(func() bool { return a.query.Get() != "" }, func() {
-				a.iconButton("close", a.t("library.clearSearch"), func() { a.query.Set(""); field.Focus() }).Style(s.Width(22))
+				a.iconButton("close", a.t("library.clearSearch"), func() { a.sound("search.clear_dissolve"); a.query.Set(""); field.Focus() }).Style(s.Width(22))
 			})
 		})
 		a.choice(a.t("library.statusFilter.label"), 104, []string{"all", "unread", "reading", "completed", "annotated"}, func() string { return a.catalog.Get().Status }, func(v string) string { return a.t("library.statusFilter." + v) }, func(v string) { a.changeCatalog(func(q *catalogQuery) { q.Status = v }) })

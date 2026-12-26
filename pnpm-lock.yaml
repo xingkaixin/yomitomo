@@ -189,6 +189,9 @@ catalogs:
     '@cloudflare/workers-types':
       specifier: ^5.20261223.1
       version: 5.20261223.1
+    '@descript/web-audio-js':
+      specifier: 0.15.3-patched.6
+      version: 0.15.3-patched.6
     '@earendil-works/chord':
       specifier: 1.12.0
       version: 1.12.0
@@ -332,6 +335,9 @@ importers:
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@descript/web-audio-js':
+        specifier: 'catalog:'
+        version: 0.15.3-patched.6
       '@dnd-kit/collision':
         specifier: 0.5.4
         version: 0.5.4
@@ -1147,6 +1153,10 @@ packages:
 
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
+
+  '@descript/web-audio-js@0.15.3-patched.6':
+    resolution: {integrity: sha512-HL7+OwBxctjtI4l/o9mrxEdKB105LW+p4EC+6FxElSWAKTdjrxiK6kJ7G25xHdvke7U0+pOXoGTiVcyPg2X+GA==}
+    engines: {node: '>= 12.0.0'}
 
   '@dnd-kit/abstract@0.5.4':
     resolution: {integrity: sha512-5lrYqX/AI86jI2xoSdWET2fmGNkOpS7h59fRNSE8QxL4r1b0dFHkDpvgOZSY1hz66haBJHr/2QClWcGhdy8euA==}
@@ -3091,6 +3101,11 @@ packages:
       '@astrojs/markdown-remark':
         optional: true
 
+  audio-type@1.0.2:
+    resolution: {integrity: sha512-vEbOFc2+he+/b5tLmnBINnHUYb3GDzW5tNPa9DHdyKdyLxO0w3V1Dtr9wjLswPXByCCt9uTRu6IzHZ/J/Om4uw==}
+    engines: {node: '>=4'}
+    hasBin: true
+
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
     engines: {node: '>= 0.4'}
@@ -3115,6 +3130,15 @@ packages:
 
   bignumber.js@9.3.1:
     resolution: {integrity: sha512-Ko0uX15oIUS7wJ3Rb30Fs6SkVbLmPBAKdlm7q9+ak9bbIeFf0MwuBsQV6z7+X768/cHsfg+WlysDWJcmthjsjQ==}
+
+  biquad-coeffs-webaudio-v1@1.2.0:
+    resolution: {integrity: sha512-ozb34pekehZ8XmQFv4se+osI4GZYICOxkjgfD3YG0uxfvWmbZp4FSInNBZfTDTam7Sd3Chq2exlqasX+df14Tg==}
+
+  biquad-coeffs-webaudio-v2@1.2.0:
+    resolution: {integrity: sha512-xdK2tWv6AKab8sqnCgFBleJaxOHpW1HeY2tManUU2bpYYJFE2xhNHVVmKhroXZq2lfy7rjNNJOHK4Gm2y7LgIQ==}
+
+  biquad-coeffs-webaudio@1.2.0:
+    resolution: {integrity: sha512-wLvCRy6dt5/KJBiViyzqFn2zf/mQnXvSfUbAXnD1U2sC+AG3AQY29N3dHJgnoDBytQMcjkuYguV/90m0BTcUOg==}
 
   boolbase@1.0.0:
     resolution: {integrity: sha512-JZOSA7Mo9sNGB8+UjSgzdLtokWAky1zbztM3WRLCbZ70/3cTANmQmOdR7y2g+J0e2WXywy1yS468tY+IruqEww==}
@@ -3562,6 +3586,9 @@ packages:
     resolution: {integrity: sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g==}
     engines: {node: '>=12.20.0'}
 
+  fourier-transform@1.1.2:
+    resolution: {integrity: sha512-TjdHddt7Wul3RXvm3O5euI64aAzUPhE1rqzuAFsIu7Puyny6CNLgL8bbKtYoIK71HSF90o+9WjUmRsXmYGYD0Q==}
+
   framer-motion@15.0.3:
     resolution: {integrity: sha512-JTZdDOaGU8bSoBSuZfgd6ChDjS69q3ikNblzl0BCzYAT54thl14AO3/l8vzJDZljazP1/Kf7AviquG89TkpJVA==}
     peerDependencies:
@@ -3763,8 +3790,24 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
+  is-flac@1.1.3:
+    resolution: {integrity: sha512-6tkSCHA0gLSL3x5kMwbrfrG6HVWn9tWnhgOccc2GjWg7WT6LoaX/2yW2NXQjuNyUwOnRuG1MTx1iGRw66q9LLA==}
+    engines: {node: '>=4'}
+
   is-hexadecimal@2.0.1:
     resolution: {integrity: sha512-DgZQp241c8oO6cA1SbTEWiXeoxV42vlcJxgH+B3hi1AiqqKruZR3ZGF8In3fj4+/y/7rHvlOZLZtgJ/4ttYGZg==}
+
+  is-m4a@1.1.1:
+    resolution: {integrity: sha512-Avv6n972chuHNXbB32W5zB4DIRi/JiZMjySToKHTfAYmK4wOYrLFIJ98J9F2IYClamtU0ytm4lngVYqb46P1Sg==}
+    engines: {node: '>=4'}
+
+  is-mp3@1.1.4:
+    resolution: {integrity: sha512-qufa5BQ1Q3qYPVvf1m+P+fEs1FZeZRYbqFUy1b5WCz+pr2Qnn4bFLTRUYxhhVn0Iwke2odiWG4pPEZmeqmHEXg==}
+    engines: {node: '>=4'}
+
+  is-ogg@1.1.3:
+    resolution: {integrity: sha512-xrAzy3FyDhEybbfFbHEgSNdLt6IMnGnvHqJAFyt7cU0riuVnt/p+ve6Z5UjC6u7hTeCz4jzihdXxgTuA0aO9/w==}
+    engines: {node: '>=4'}
 
   is-plain-obj@4.1.0:
     resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
@@ -3775,6 +3818,10 @@ packages:
 
   is-reference@3.0.3:
     resolution: {integrity: sha512-ixkJoqQvAP88E6wLydLGGqCJsrFUnqoH6HnaczB8XmDH1oaWU+xxdptvikTgaEhtZ53Ky6YXiBuUI2WXLMCwjw==}
+
+  is-wav@1.1.3:
+    resolution: {integrity: sha512-DORUItB3VpzeNCNKJfLoHRaoI+9Kc63cc6dd5qwzPjTc+A4AZ1FHCxmT/9txWacpa+J3gQqYrjvbVXDnLwkwnA==}
+    engines: {node: '>=4'}
 
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
@@ -4254,6 +4301,10 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  pify@3.0.0:
+    resolution: {integrity: sha512-C3FsVNH1udSEX48gGX1xfvwTWfsYWj5U+8/uK15BGzIGrKoUpghX8hWZwa/OFnakBiiVNmBvemTJR5mcy7iPcg==}
+    engines: {node: '>=4'}
+
   platform@1.3.6:
     resolution: {integrity: sha512-fnWVljUchTro6RiCFvCXBbNhJc2NijN7oIQxbwsyL0buWJPG85v81ehlHI9fXrJsMNgTofEoWIQeClKpgxFLrg==}
 
@@ -4374,6 +4425,10 @@ packages:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
 
+  read-chunk@2.1.0:
+    resolution: {integrity: sha512-QQqB2O9KX/BnztP1xkTRsBxABcWHCXTqQYmEm/DdNId1nw+leKkZvV/g5oCKUrXolGtU3zouoIxMLToAYyDgDw==}
+    engines: {node: '>=4'}
+
   readdirp@5.1.1:
     resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
     engines: {node: '>= 20.19.0'}
@@ -4472,6 +4527,10 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  scijs-window-functions@2.0.2:
+    resolution: {integrity: sha512-VpMbP/mqbwOqZgSdkNRQgn/0sPrx0r5yhG99lyenoYFaw45vKN3BmTLNSaTaEV7d7s6s8viSaKR4uhOa+lsbFg==}
+    deprecated: This package has been renamed 'window-function'. The API is otherwise the same. Please switch.
 
   semver-compare@1.0.0:
     resolution: {integrity: sha512-YM3/ITh2MJ5MtzaM429anh+x2jiLVjqILF4m4oyQB18W7Ggea7BfqdH/wGMK7dDiMghv/6WG7znWMwUDzJiXow==}
@@ -5027,6 +5086,12 @@ packages:
   w3c-xmlserializer@6.0.0:
     resolution: {integrity: sha512-4Nsy8K5Tr6SPDH9jhKJOHf7ChDrc1zufZTVSF7x72hwuEXBqxqk9G6cK+K2NRUtB3iELRJqjXb4JPDMBjMTl2Q==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
+
+  wav-decoder@1.3.0:
+    resolution: {integrity: sha512-4U6O/JNb1dPO90CO2YMTQ5N2plJcntm39vNMvRq9VZ4Vy5FzS7Lnx95N2QcYUyKYcZfCbhI//W3dSHA8YnOQyQ==}
+
+  wav-encoder@1.3.0:
+    resolution: {integrity: sha512-FXJdEu2qDOI+wbVYZpu21CS1vPEg5NaxNskBr4SaULpOJMrLE6xkH8dECa7PiS+ZoeyvP7GllWUAxPN3AvFSEw==}
 
   wawoff2@2.0.1:
     resolution: {integrity: sha512-r0CEmvpH63r4T15ebFqeOjGqU4+EgTx4I510NtK35EMciSdcTxCw3Byy3JnBonz7iyIFZ0AbVo0bbFpEVuhCYA==}
@@ -5753,6 +5818,15 @@ snapshots:
   '@ctrl/tinycolor@4.2.0': {}
 
   '@date-fns/tz@1.5.0': {}
+
+  '@descript/web-audio-js@0.15.3-patched.6':
+    dependencies:
+      audio-type: 1.0.2
+      biquad-coeffs-webaudio: 1.2.0
+      fourier-transform: 1.1.2
+      scijs-window-functions: 2.0.2
+      wav-decoder: 1.3.0
+      wav-encoder: 1.3.0
 
   '@dnd-kit/abstract@0.5.4':
     dependencies:
@@ -7361,6 +7435,15 @@ snapshots:
       - uploadthing
       - yaml
 
+  audio-type@1.0.2:
+    dependencies:
+      is-flac: 1.1.3
+      is-m4a: 1.1.1
+      is-mp3: 1.1.4
+      is-ogg: 1.1.3
+      is-wav: 1.1.3
+      read-chunk: 2.1.0
+
   axobject-query@4.1.0: {}
 
   bail@2.0.2: {}
@@ -7384,6 +7467,16 @@ snapshots:
       is-decimal: 2.0.1
 
   bignumber.js@9.3.1: {}
+
+  biquad-coeffs-webaudio-v1@1.2.0: {}
+
+  biquad-coeffs-webaudio-v2@1.2.0:
+    dependencies:
+      biquad-coeffs-webaudio-v1: 1.2.0
+
+  biquad-coeffs-webaudio@1.2.0:
+    dependencies:
+      biquad-coeffs-webaudio-v2: 1.2.0
 
   boolbase@1.0.0: {}
 
@@ -7797,6 +7890,8 @@ snapshots:
     dependencies:
       fetch-blob: 3.2.0
 
+  fourier-transform@1.1.2: {}
+
   framer-motion@15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       motion-dom: 15.0.3
@@ -8066,7 +8161,15 @@ snapshots:
 
   is-docker@4.0.0: {}
 
+  is-flac@1.1.3: {}
+
   is-hexadecimal@2.0.1: {}
+
+  is-m4a@1.1.1: {}
+
+  is-mp3@1.1.4: {}
+
+  is-ogg@1.1.3: {}
 
   is-plain-obj@4.1.0: {}
 
@@ -8075,6 +8178,8 @@ snapshots:
   is-reference@3.0.3:
     dependencies:
       '@types/estree': 1.0.9
+
+  is-wav@1.1.3: {}
 
   jiti@2.7.0: {}
 
@@ -8662,6 +8767,8 @@ snapshots:
 
   picomatch@4.0.7: {}
 
+  pify@3.0.0: {}
+
   platform@1.3.6: {}
 
   playwright-core@1.66.1: {}
@@ -8759,6 +8866,11 @@ snapshots:
       redux: 5.0.1
 
   react@19.3.1: {}
+
+  read-chunk@2.1.0:
+    dependencies:
+      pify: 3.0.0
+      safe-buffer: 5.1.2
 
   readdirp@5.1.1: {}
 
@@ -8929,6 +9041,8 @@ snapshots:
       xmlchars: 2.2.0
 
   scheduler@0.28.0: {}
+
+  scijs-window-functions@2.0.2: {}
 
   semver-compare@1.0.0: {}
 
@@ -9457,6 +9571,10 @@ snapshots:
   w3c-xmlserializer@6.0.0:
     dependencies:
       xml-name-validator: 5.0.0
+
+  wav-decoder@1.3.0: {}
+
+  wav-encoder@1.3.0: {}
 
   wawoff2@2.0.1:
     dependencies:

@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "catalog:",
+    "@descript/web-audio-js": "catalog:",
     "@dnd-kit/collision": "0.5.4",
     "@dnd-kit/dom": "0.5.4",
     "@dnd-kit/react": "0.5.4",

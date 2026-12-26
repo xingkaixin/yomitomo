@@ -12,6 +12,7 @@ import (
 )
 
 func (v *View) toolbar(openSearch func()) {
+	ui.Watch(v.toc.Get, v.panelSound)
 	t, l, icons, symbols := v.theme, v.labels, v.resources.Icons, v.resources.Symbols
 	divider := func() { ui.Box().Style(s.Width(1), s.Height(17), s.MarginX(4), s.Background(t.Edge.Color)) }
 	width := float32(360)
@@ -78,6 +79,7 @@ func (v *View) colorChoices(label string, selected func() string, change func(st
 func (v *View) appearance() {
 	t, l := v.theme, v.labels
 	open := ui.NewSignal(false)
+	ui.Watch(open.Get, v.panelSound)
 	b := v.iconButton(v.resources.Icons.Paper, v.words.T("readerUi.readerAppearance")).OnClick(func() { open.Set(!open.Peek()) })
 	ui.Popover(b, open, func(panel ui.Element) {
 		panel.Style(v.panelStyle(), s.Background(t.Paper.Color), s.Align(s.Stretch), s.Padding(12), s.Radius(8), s.Gap(11), s.Width(210), s.Font(t.UI))

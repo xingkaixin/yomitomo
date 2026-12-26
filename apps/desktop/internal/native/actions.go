@@ -170,6 +170,7 @@ func (a *App) dialogView(name string, panel ui.Element) {
 			}
 			a.selection.Set(nil)
 			a.refresh()
+			a.sound("library.delete_item")
 		})
 	case "create", "rename", "move":
 		a.collectionForm(name)
@@ -237,6 +238,7 @@ func (a *App) collectionForm(mode string) {
 				for _, col := range cols {
 					a.menuItem("collection", col.Name, func() {
 						if a.save("library-collection:add-members", map[string]any{"collectionId": col.ID, "members": a.targets}) {
+							a.sound("library.collection_drop")
 							a.close()
 							a.selection.Set(nil)
 						}
@@ -290,6 +292,7 @@ func (a *App) collectionPicker() {
 			for _, e := range result.Entities {
 				a.menuItem("add", e.Title(), func() {
 					if a.save("library-collection:add-members", map[string]any{"collectionId": id, "members": []store.ContentRef{ref(e)}}) {
+						a.sound("library.collection_drop")
 						a.close()
 					}
 				})

@@ -123,6 +123,7 @@ type Resources struct {
 	Personas    map[string][]Persona
 	Covers      map[string]string
 	Media       map[string]string
+	Sounds      map[string]*soundEffect
 	Words       map[string]Words
 	Symbols     map[string]icon
 	Colors      []string

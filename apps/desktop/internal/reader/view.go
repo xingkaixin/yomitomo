@@ -408,6 +408,7 @@ func (v *View) save(a Anchor, text string) {
 		return
 	}
 	v.saveFailed.Set(false)
+	v.sound("reader.annotation_created")
 	marks := slices.Clone(v.marks.Peek())
 	i, _ := slices.BinarySearchFunc(marks, a, func(m mark, anchor Anchor) int { return compareAnchors(m.anchor, anchor) })
 	v.marks.Set(slices.Insert(marks, i, mark{rec, a}))

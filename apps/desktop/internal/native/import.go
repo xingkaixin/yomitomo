@@ -93,6 +93,14 @@ func (a *App) importForm(kind string, panel ui.Element) {
 	}
 }
 
+func (a *App) importSound(added int) {
+	if added > 1 {
+		a.sound("library.import_success_multiple")
+	} else if added == 1 {
+		a.sound("library.import_success_single")
+	}
+}
+
 func (a *App) importBooks(paths []string) {
 	ctx := ui.Current()
 	a.notice.Set(a.t("library.import.dropImporting", "count", len(paths)))
@@ -138,6 +146,7 @@ func (a *App) importBooks(paths []string) {
 				a.refresh()
 			}
 			a.notice.Set(strings.Join(summary, " · "))
+			a.importSound(added)
 		})
 	}()
 }
@@ -188,6 +197,7 @@ func (a *App) webImport(w func(string) string) {
 					a.notice.Set(w("duplicate"))
 				} else {
 					a.notice.Set(w("imported"))
+					a.importSound(1)
 				}
 			})
 		}()
@@ -305,6 +315,7 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 		a.collection("")
 		a.refresh()
 		a.notice.Set(a.t("library.import.dropSuccess", "count", len(items)))
+		a.importSound(len(items))
 	}
 	ui.Show(func() bool { return failed.Get() != "" }, func() { ui.Text(failed.Get).Style(s.TextColor(t.Danger.Color)) })
 	ui.Dynamic(func() {

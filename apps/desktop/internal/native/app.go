@@ -168,7 +168,14 @@ func (a *App) shell(data *store.DesktopStore) {
 			if a.collapsed.Get() {
 				label = "nav.expandSidebar"
 			}
-			a.iconButton("toc", a.t(label), func() { a.collapsed.Set(!a.collapsed.Peek()) }).Style(s.Width(28), s.Height(28))
+			a.iconButton("toc", a.t(label), func() {
+				if a.collapsed.Peek() {
+					a.sound("ui.panel_open")
+				} else {
+					a.sound("ui.panel_close")
+				}
+				a.collapsed.Set(!a.collapsed.Peek())
+			}).Style(s.Width(28), s.Height(28))
 		})
 	})
 }
@@ -260,6 +267,8 @@ func (a *App) setting(name string, value any) bool {
 
 func (a *App) t(key string, args ...any) string { return a.words.T(key, args...) }
 
+func (a *App) sound(id string) { a.resources.PlaySound(id, a.data.Peek().Settings) }
+
 func shortcutModifier() string {
 	if runtime.GOOS == "darwin" {
 		return "⌘"
@@ -270,7 +279,7 @@ func shortcutModifier() string {
 func (a *App) sidebar(data *store.DesktopStore) {
 	t := a.theme
 	ui.Column().Style(s.Width(216), s.NoShrink(true), s.Padding(36, 4, 0, 4), s.Gap(2)).Children(func() {
-		ui.Text("Yomitomo").Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.Height(28), s.FontSize(16), s.LineHeight(1.75), s.MarginLeft(8), s.MarginBottom(18))
+		ui.Text("Yomitomo").Role(ui.RoleButton).Focusable().Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.Height(28), s.FontSize(16), s.LineHeight(1.75), s.MarginLeft(8), s.MarginBottom(18), s.AlignSelf(s.Start), s.Cursor(s.CursorPointer)).OnClick(func() { a.sound("brand.pronunciation") })
 		ui.Button("").Label(a.t("quickSearch.title")).Style(a.raised(), s.Height(34), s.Padding(0, 10), s.Gap(10), s.MarginBottom(6), s.TextColor(t.Muted.Color), s.Justify(s.Start)).OnClick(func() { a.search.Set(true) }).Children(func() {
 			a.icon("search", 16)
 			ui.Text(a.t("quickSearch.title")).Style(s.FontSize(13))
@@ -291,7 +300,16 @@ func (a *App) sidebar(data *store.DesktopStore) {
 			ui.Spacer()
 			ui.Row().Style(s.Padding(2), s.Background(t.Well.Color), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(15)).Children(func() {
 				for _, tone := range []string{"system", "light", "dark"} {
-					a.iconButton(tone, a.t("theme."+tone), func() { a.setting("themeId", tone) }).Style(a.tab(func() bool { return data.Settings.ThemeID == tone }), s.Width(28), s.Height(26), s.Radius(12), s.Padding(0))
+					a.iconButton(tone, a.t("theme."+tone), func() {
+						if data.Settings.ThemeID == tone || !a.setting("themeId", tone) {
+							return
+						}
+						if tone == "dark" || tone == "system" && mygo.Theme.IsDark() {
+							a.sound("ui.theme_to_dark")
+						} else {
+							a.sound("ui.theme_to_light")
+						}
+					}).Style(a.tab(func() bool { return data.Settings.ThemeID == tone }), s.Width(28), s.Height(26), s.Radius(12), s.Padding(0))
 				}
 			})
 			if data.Settings.AppLockEnabled {

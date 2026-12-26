@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -85,13 +86,20 @@ func (a *App) settingRow(icon, label, help string, control func()) {
 	})
 }
 
-func (a *App) toggle(icon, label, help string, on bool, set func(bool)) {
+func (a *App) toggle(icon, label, help string, on bool, set func(bool) bool) {
 	a.settingRow(icon, label, help, func() {
 		value := ui.NewSignal(on)
 		ui.Switch(value, "").Label(label)
 		ui.Watch(value.Get, func(next, _ bool) {
 			if next != on {
-				set(next)
+				settings := a.data.Peek().Settings
+				if !set(next) {
+					value.Set(on)
+				} else if next {
+					a.resources.PlaySound("ui.toggle_on", settings)
+				} else {
+					a.resources.PlaySound("ui.toggle_off", settings)
+				}
 			}
 		})
 	})
@@ -100,7 +108,12 @@ func (a *App) toggle(icon, label, help string, on bool, set func(bool)) {
 func (a *App) tabs(keys []string, current func() string, name func(string) string, choose func(string)) {
 	ui.Row().Style(s.Align(s.Center), s.Padding(3), s.Radius(10), s.Background(a.theme.Well.Color)).Children(func() {
 		for _, item := range keys {
-			ui.Button(name(item)).Style(a.tab(func() bool { return current() == item }), s.Height(30), s.Padding(2, 13), s.FontSize(13), s.Radius(8)).OnClick(func() { choose(item) })
+			ui.Button(name(item)).Style(a.tab(func() bool { return current() == item }), s.Height(30), s.Padding(2, 13), s.FontSize(13), s.Radius(8)).OnClick(func() {
+				if current() != item {
+					a.sound("ui.segment_switch")
+					choose(item)
+				}
+			})
 		}
 	})
 }
@@ -113,8 +126,8 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 		a.settingRow("translate", w("languageTitle"), w("languageDescription"), func() {
 			a.tabs(keys, func() string { return cfg.UILanguage }, func(key string) string { return w("language" + labels[key]) }, func(next string) { a.setting("uiLanguage", next) })
 		})
-		a.toggle("file", w("saveImagesTitle"), w("saveImagesDescription"), cfg.SaveArticleImages, func(v bool) { a.setting("saveArticleImages", v) })
-		a.toggle("stats", w("telemetryTitle"), w("telemetryDescription"), cfg.TelemetryEnabled, func(v bool) { a.setting("telemetryEnabled", v) })
+		a.toggle("file", w("saveImagesTitle"), w("saveImagesDescription"), cfg.SaveArticleImages, func(v bool) bool { return a.setting("saveArticleImages", v) })
+		a.toggle("stats", w("telemetryTitle"), w("telemetryDescription"), cfg.TelemetryEnabled, func(v bool) bool { return a.setting("telemetryEnabled", v) })
 	})
 	a.group(w("translationGroup"), func() {
 		a.settingRow("translate", w("translationTargetTitle"), w("translationTargetDescription"), func() {
@@ -132,23 +145,46 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 			ui.Text(w("translationStylePreviewSource")).Style(s.FontSize(14))
 			ui.Text(w("translationStylePreviewTranslation")).Style(s.TextColor(a.theme.Muted.Color), s.MarginLeft(8), s.FontSize(13))
 		})
-		a.toggle("agents", w("translationAiContextTitle"), w("translationAiContextDescription"), cfg.BilingualTranslationAiContextAware, func(v bool) { a.setting("bilingualTranslationAiContextAware", v) })
+		a.toggle("agents", w("translationAiContextTitle"), w("translationAiContextDescription"), cfg.BilingualTranslationAiContextAware, func(v bool) bool { return a.setting("bilingualTranslationAiContextAware", v) })
 	})
 	a.group(w("soundGroup"), func() {
-		a.toggle("volume", w("soundEffectsTitle"), w("soundEffectsDescription"), cfg.SoundEffectsEnabled, func(v bool) { a.setting("soundEffectsEnabled", v) })
+		a.toggle("volume", w("soundEffectsTitle"), w("soundEffectsDescription"), cfg.SoundEffectsEnabled, func(v bool) bool {
+			saved := a.setting("soundEffectsEnabled", v)
+			if saved && v {
+				a.sound("settings.sound_preview")
+			}
+			return saved
+		})
 		a.settingRow("volume", w("soundVolumeTitle"), w("soundVolumeDescription"), func() {
 			volume := ui.NewSignal(math.Round(100 * cfg.SoundEffectsVolume))
-			ui.StepSlider(volume, 0, 100, 1).Label(w("soundVolumeTitle")).Style(s.Width(148))
+			dragging := ui.NewSignal(false)
+			ui.StepSlider(volume, 0, 100, 5).Label(w("soundVolumeTitle")).Style(s.Width(148)).Disabled(!cfg.SoundEffectsEnabled).OnPress(dragging.Set)
 			ui.Text(func() string { return a.t("settings.general.soundVolumeValue", "value", int(volume.Get())) }).Style(s.MinWidth(36))
 			saved := volume.Peek()
+			var lastTick time.Time
 			ui.Watch(volume.Get, func(v, _ float64) {
-				if v == saved {
+				if dragging.Peek() && time.Since(lastTick) >= 30*time.Millisecond {
+					cfg.SoundEffectsVolume = v / 100
+					a.resources.PlaySound("ui.slider_tick", cfg)
+					lastTick = time.Now()
+				}
+			})
+			ui.Watch(func() float64 {
+				if dragging.Get() {
+					return -1
+				}
+				return volume.Get()
+			}, func(v, _ float64) {
+				if v < 0 || v == saved {
 					return
 				}
 				if _, err := a.invoke("settings:save", map[string]float64{"soundEffectsVolume": v / 100}); err != nil {
+					volume.Set(saved)
 					a.notice.Set(a.t("common.saveFailed"))
 				} else {
 					saved = v
+					a.data.Peek().Settings.SoundEffectsVolume = v / 100
+					a.sound("settings.sound_preview")
 				}
 			})
 		})
@@ -163,10 +199,10 @@ func (a *App) sources(cfg store.ResolvedAppSettings) {
 			if icon == "weread" {
 				icon = "reading"
 			}
-			a.toggle(icon, a.t("library.sources."+p.ID), a.t("library.sourceDescriptions."+p.ID), p.Enabled, func(on bool) {
+			a.toggle(icon, a.t("library.sources."+p.ID), a.t("library.sourceDescriptions."+p.ID), p.Enabled, func(on bool) bool {
 				next := slices.Clone(cfg.LibraryContentSources)
 				next[i].Enabled = on
-				a.setting("libraryContentSources", next)
+				return a.setting("libraryContentSources", next)
 			})
 		}
 		a.menuItem("settings", a.t("library.weReadSetupTitle"), func() { a.web("settings", "dataSources") })
@@ -254,6 +290,7 @@ func (a *App) dataCommand(command string) {
 				}
 				a.refresh()
 				a.notice.Set(a.t("library.weReadSyncSuccess"))
+				a.sound("sync.complete")
 			})
 		}()
 	case "check-updates":
@@ -293,6 +330,7 @@ func (a *App) runBackup(command string) {
 		a.notice.Set(a.t("settings.data.restoreDone", "path", path))
 	} else {
 		a.notice.Set(a.t("settings.data.backupDone", "path", details["filePath"]))
+		a.sound("sync.complete")
 	}
 }
 

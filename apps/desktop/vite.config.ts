@@ -1,8 +1,15 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OfflineAudioContext, encoder } from '@descript/web-audio-js';
 import react from '@vitejs/plugin-react';
 import { agentPersonalities } from '@yomitomo/shared/agent-presets';
+import {
+  createInteractionSoundSynth,
+  INTERACTION_SOUND_IDS,
+  type InteractionSoundId,
+  type MinimalAudioContext,
+} from '@yomitomo/shared/sound-synth';
 import { defineConfig, runnerImport, type Plugin } from 'vite';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -91,12 +98,40 @@ function dropEmbedPdfFallbackWasm(): Plugin {
   };
 }
 
+async function renderEffect(id: InteractionSoundId) {
+  const sampleRate = 44100;
+  let render!: OfflineAudioContext['startRendering'];
+  // Fix the synth's pitch and noise variation so identical builds emit identical audio.
+  let seed = 2933;
+  const synth = createInteractionSoundSynth({
+    random: () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    },
+    // The engine declares both channel indices as required on connect(),
+    // though it defaults them to zero like the browser.
+    getAudioContextConstructor: () =>
+      class extends OfflineAudioContext {
+        constructor() {
+          super(1, sampleRate, sampleRate);
+          render = () => this.startRendering();
+        }
+      } as unknown as new () => MinimalAudioContext,
+  });
+  if (!synth.play(id, { volume: 1 })) throw new Error(`Failed to render ${id}`);
+  const samples: Float32Array = (await render()).getChannelData(0);
+  const end = samples.findLastIndex((sample) => Math.abs(sample) > 1 / 32768);
+  if (end < 0) throw new Error(`Silent effect: ${id}`);
+  const buffer = await encoder.encode({ sampleRate, channelData: [samples.subarray(0, end + 1)] });
+  return new Uint8Array(buffer);
+}
+
 function runtimeAssetsPlugin(): Plugin {
   return {
     name: 'copy-runtime-assets-for-mygo',
     async generateBundle(_options, bundle) {
       const {
-        module: { nativeReaderResources },
+        module: { nativeReaderResources, recordedSoundEffects },
       } = await runnerImport<typeof import('./src/mygo/native-reader-resources')>(
         resolve(root, 'src/mygo/native-reader-resources.ts'),
         { ssr: { noExternal: [/^@yomitomo\//] } },
@@ -117,10 +152,22 @@ function runtimeAssetsPlugin(): Plugin {
           if (logo) logos[logo[1]] = asset.fileName;
         }
       }
+      const sounds = Object.fromEntries(
+        Object.entries(recordedSoundEffects).map(([key, effect]) => [
+          key,
+          { ...effect, urls: effect.urls.map((url) => media[url.slice(url.lastIndexOf('/') + 1)]) },
+        ]),
+      );
+      for (const id of INTERACTION_SOUND_IDS) {
+        if (id.startsWith('web.')) continue;
+        const fileName = `sounds/${id}.wav`;
+        this.emitFile({ type: 'asset', fileName, source: await renderEffect(id) });
+        sounds[id] = { urls: [fileName], baseVolume: 1 };
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'native-reader.json',
-        source: JSON.stringify({ ...nativeReaderResources, covers, logos, media }),
+        source: JSON.stringify({ ...nativeReaderResources, covers, logos, media, sounds }),
       });
       this.emitFile({
         type: 'asset',
@@ -167,6 +214,7 @@ export default defineConfig({
   },
   build: {
     outDir: mygoDistDir,
+    assetsInlineLimit: (path) => (path.endsWith('.mp3') ? false : undefined),
     emptyOutDir: true,
     minify: true,
     rollupOptions: {

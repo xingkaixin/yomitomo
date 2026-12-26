@@ -144,11 +144,13 @@ func (a *App) lock() {
 		return
 	}
 	a.locked.Set(true)
+	a.sound("app_lock.locked")
 }
 
 func (a *App) unlock(pin string) string {
 	result, err := a.invoke("appLock:unlock", map[string]string{"pin": pin})
 	if err != nil {
+		a.sound("island.error")
 		return a.pinError(err, a.t("appLock.verifyFailed"))
 	}
 	if a.data.Peek().Settings.AppLockLocked {
@@ -156,6 +158,7 @@ func (a *App) unlock(pin string) string {
 		a.data.Set(&data)
 	}
 	a.locked.Set(false)
+	a.sound("app_lock.unlocked")
 	if view := a.current.Peek(); view != nil {
 		view.ResumeAfterUnlock()
 	}

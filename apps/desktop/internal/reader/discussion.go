@@ -278,6 +278,7 @@ func (v *View) thread(id string, panel ui.Element) {
 			return
 		}
 		if edit.Peek() == "" {
+			v.sound("action.send_message")
 			v.invite(id, comment)
 			ui.OnFrame(func(ui.Frame) bool { scroll.ScrollTo(0, scroll.MaxY()); return false })
 		}

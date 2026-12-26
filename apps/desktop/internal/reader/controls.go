@@ -275,6 +275,7 @@ func (v *View) dismiss() {
 
 func (v *View) copy(a Anchor) {
 	v.paper.ctx.Clipboard().SetText(a.Exact)
+	v.sound("action.copy_success")
 	v.message.Set(v.words.T("readerUi.copiedSelection"))
 	v.dismiss()
 }

@@ -211,6 +211,7 @@ func (tr *translations) run(action, retry string, replaced []string) {
 			input["sourceBlockIds"] = []string{retry}
 		}
 	}
+	opening := action != "DeleteTranslation" && !tr.visible.Peek()
 	tr.busy.Set(true)
 	ctx := ui.Current()
 	go func() {
@@ -247,6 +248,9 @@ func (tr *translations) run(action, retry string, replaced []string) {
 				}
 				tr.message.Set(msg)
 				return
+			}
+			if opening && result != nil {
+				tr.sound("reader.translation_on")
 			}
 			switch value := result.(type) {
 			case store.ArticleTranslation:
@@ -330,8 +334,10 @@ func (v *View) translationButton() {
 				open.Set(false)
 				if tr.visible.Peek() {
 					tr.visible.Set(false)
+					tr.sound("reader.translation_off")
 				} else {
 					tr.visible.Set(true)
+					tr.sound("reader.translation_on")
 				}
 			})
 			v.menuItem(icons["refresh"], tr.label("retranslate"), func() { open.Set(false); tr.pending.Set("Retranslate") })

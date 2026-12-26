@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/audio"
-	_ "github.com/egoist/mygo/audio/aac"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"

@@ -39,7 +39,7 @@ type SoundEffectDefinition = {
   urls: string[];
 };
 
-const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefinition> = {
+export const recordedSoundEffects: Record<RecordedAppSoundEffectId, SoundEffectDefinition> = {
   'brand.pronunciation': {
     baseVolume: 1,
     replayBehavior: 'skip_while_playing',
