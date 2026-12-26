@@ -77,7 +77,13 @@ func (a *App) Show() {
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.Command("import-web") })
 	ui.Watch(a.query.Get, func(next, _ string) { a.changeCatalog(func(q *catalogQuery) { q.Query = next }) })
 	ui.Dynamic(func() {
-		data := a.data.Get()
+		// A background import refreshes the library. Remounting the active
+		// reader here would discard its open file and selection.
+		view := a.current.Get()
+		data := a.data.Peek()
+		if view == nil {
+			data = a.data.Get()
+		}
 		cfg := data.Settings
 		a.words = a.resources.Locale(cfg.UILanguage)
 		a.theme = a.resources.Light
@@ -86,13 +92,11 @@ func (a *App) Show() {
 		}
 		t := a.theme
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
-			ui.Dynamic(func() {
-				if v := a.current.Get(); v != nil {
-					v.Show()
-					return
-				}
+			if view != nil {
+				view.Show()
+			} else {
 				a.shell(data)
-			})
+			}
 			a.quickSearch()
 			ui.DialogFor(a.dialog, a.dialogView)
 			ui.Show(func() bool { return a.notice.Get() != "" }, func() {
