@@ -29,7 +29,7 @@ func TestReplyLinkResolutionAndSpoilerGuard(t *testing.T) {
 		Annotations: []store.AnnotationRecord{
 			{
 				ID:     "annotation_abc",
-				Anchor: json.RawMessage(`{"exact":"第一章引言内容"}`),
+				Anchor: json.RawMessage(`{"exact":"第一章引言内容","start":0,"end":7}`),
 				Comments: []store.CommentRecord{
 					{ID: "comment_xyz", Content: "读者的思考"},
 				},
@@ -260,5 +260,42 @@ func TestReplyLinksUseReaderOffsetsAfterEmojiAndWrappedLines(t *testing.T) {
 	got := ResolveReplyLinks("[河流](#b2) [风](#b3)", nil, bi, nil)
 	if got != "[河流](#passage:7-27) [风](#passage:30-34)" {
 		t.Fatalf("links no longer point to the displayed text: %s", got)
+	}
+}
+
+func TestEbookReadingToolsRespectProgressAndSelectedChapter(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "book.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rt := NewRuntime(st, nil, nil, nil, nil)
+	art := &store.ArticleRecord{ID: "book", SourceType: "ebook", Ebook: &store.EbookFull{Index: json.RawMessage(`{"textLength":15,"chapters":[{"id":"a","indexInBook":0,"textStart":0,"textEnd":9,"textLength":9},{"id":"b","indexInBook":1,"textStart":11,"textEnd":15,"textLength":4}]}`)},
+		Annotations: []store.AnnotationRecord{{ID: "annotation_later", Anchor: json.RawMessage(`{"chapterId":"b","start":11,"end":15,"exact":"隐藏结局"}`), Comments: []store.CommentRecord{{ID: "comment_later", Content: "这就是结局。"}}}}}
+	snap := &ArticleTextSnapshot{Text: "📖abcde末尾\n\n隐藏结局"}
+	if blocks := BuildBlockIndex(snap, ComputeVisibleRanges(art, nil)).Blocks; len(blocks) != 0 {
+		t.Errorf("no progress, but the agent can read %v", blocks)
+	}
+	art.ReadingProgress = json.RawMessage(`{"kind":"chapter","chapterIndex":0,"chapterProgress":0.55}`)
+	if b := BuildBlockIndex(snap, ComputeVisibleRanges(art, nil)).Blocks; len(b) != 1 || b[0].Text != "📖abc" {
+		t.Errorf("read beyond the current page: %v", b)
+	}
+	art.ReadingProgress = json.RawMessage(`{"kind":"chapter","chapterIndex":1,"chapterProgress":1}`)
+	visible := ComputeVisibleRanges(art, json.RawMessage(`{"chapterId":"a","start":2,"end":3}`))
+	bi := BuildBlockIndex(snap, visible)
+	if len(bi.Blocks) != 1 || bi.Blocks[0].Text != "📖abcde末尾" {
+		t.Errorf("wrong selection scope: %v", bi.Blocks)
+	}
+	for tool, args := range map[string]string{"search_reading_memory": `{"query":"结局"}`, "read_thread": `{"annotationId":"annotation_later"}`} {
+		answer, _ := rt.executeReadingTool(ctx, tool, args, art, "helper", bi, visible)
+		if strings.Contains(answer, "这就是结局") {
+			t.Errorf("%s returned a later discussion", tool)
+		}
+	}
+	got := ResolveReplyLinks("[讨论](#comment_later) [选段](#passage:8-15)", art, bi, visible)
+	if strings.Contains(got, "(#") {
+		t.Errorf("linked to unread text or discussion: %s", got)
 	}
 }

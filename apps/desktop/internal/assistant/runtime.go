@@ -957,6 +957,9 @@ func (r *Runtime) executeReadingTool(
 		}
 		var lines []string
 		for _, ann := range latest.Annotations {
+			if !readableAnnotation(ann.Anchor, visible) {
+				continue
+			}
 			quote := anchorQuote(ann.Anchor)
 			for _, c := range ann.Comments {
 				if c.Pending || strings.TrimSpace(c.Content) == "" {
@@ -1006,7 +1009,7 @@ func (r *Runtime) executeReadingTool(
 			latest = art
 		}
 		for _, ann := range latest.Annotations {
-			if ann.ID != args.AnnotationID {
+			if ann.ID != args.AnnotationID || !readableAnnotation(ann.Anchor, visible) {
 				continue
 			}
 			var sb strings.Builder

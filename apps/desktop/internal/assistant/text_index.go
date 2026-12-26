@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -268,78 +269,81 @@ func normalizePlainText(raw string) string {
 	return strings.Join(out, "\n\n")
 }
 
-// ComputeVisibleRanges enforces EPUB spoiler protection so the assistant cannot read
-// beyond the reader's progress or highlighted chapter. Returns nil when the full article is readable.
+type readingAnchor struct {
+	ChapterID                      string
+	Start, End                     int
+	TextStartInBook, TextEndInBook *int
+}
+
+func (a readingAnchor) offsets() (int, int) {
+	if a.TextStartInBook != nil {
+		a.Start = *a.TextStartInBook
+	}
+	if a.TextEndInBook != nil {
+		a.End = *a.TextEndInBook
+	}
+	return a.Start, a.End
+}
+
+// A nil scope allows the whole article. An empty scope is a book that
+// has no reading progress yet, so it must not unlock the last chapter.
 func ComputeVisibleRanges(art *store.ArticleRecord, anchor json.RawMessage) []TextRange {
 	if art == nil || art.SourceType != "ebook" || art.Ebook == nil || len(art.Ebook.Index) == 0 {
 		return nil
 	}
 	var idx struct {
-		TextLength int `json:"textLength"`
-		Chapters   []struct {
-			ID         string `json:"id"`
-			TextStart  int    `json:"textStart"`
-			TextEnd    int    `json:"textEnd"`
-			TextLength int    `json:"textLength"`
-		} `json:"chapters"`
+		Chapters []struct {
+			ID                              string
+			IndexInBook, TextStart, TextEnd int
+		}
 	}
 	if json.Unmarshal(art.Ebook.Index, &idx) != nil || len(idx.Chapters) == 0 {
-		return nil
+		return []TextRange{}
 	}
-	maxEnd := 0
-	if len(art.ReadingProgress) > 0 {
-		var prog struct {
-			ChapterIndex    int     `json:"chapterIndex"`
-			ChapterProgress float64 `json:"chapterProgress"`
-			Progress        float64 `json:"progress"`
+	var a *readingAnchor
+	_ = json.Unmarshal(anchor, &a)
+	if a != nil {
+		start, end := a.offsets()
+		for _, ch := range idx.Chapters {
+			byID := a.ChapterID != "" && ch.ID == a.ChapterID
+			byOffset := a.ChapterID == "" && end > start && ch.TextStart <= start && start < ch.TextEnd
+			if byID || byOffset {
+				return []TextRange{{End: ch.TextEnd}}
+			}
 		}
-		if json.Unmarshal(art.ReadingProgress, &prog) == nil {
-			if prog.ChapterIndex >= 0 && prog.ChapterIndex < len(idx.Chapters) {
-				ch := idx.Chapters[prog.ChapterIndex]
-				part := ch.TextStart + int(float64(ch.TextEnd-ch.TextStart)*clamp01(prog.ChapterProgress))
-				if part < ch.TextStart+500 && ch.TextEnd > ch.TextStart {
-					part = minInt(ch.TextEnd, ch.TextStart+1200)
-				}
-				if part > maxEnd {
-					maxEnd = part
-				}
-			} else if prog.Progress > 0 && idx.TextLength > 0 {
-				maxEnd = int(float64(idx.TextLength) * clamp01(prog.Progress))
+		if end > start && start >= 0 {
+			return []TextRange{{Start: start, End: end}}
+		}
+		return []TextRange{}
+	}
+	var progress struct {
+		Kind            string
+		ChapterIndex    int
+		ChapterProgress float64
+	}
+	if json.Unmarshal(art.ReadingProgress, &progress) == nil && progress.Kind == "chapter" {
+		for _, ch := range idx.Chapters {
+			if ch.IndexInBook == progress.ChapterIndex {
+				part := min(1, max(0, progress.ChapterProgress))
+				end := ch.TextStart + int(math.Round(part*float64(ch.TextEnd-ch.TextStart)))
+				return []TextRange{{End: end}}
 			}
 		}
 	}
-	if len(anchor) > 0 {
-		var anc struct {
-			ChapterID     string `json:"chapterId"`
-			TextEndInBook int    `json:"textEndInBook"`
-		}
-		if json.Unmarshal(anchor, &anc) == nil {
-			if anc.TextEndInBook > maxEnd {
-				maxEnd = anc.TextEndInBook
-			}
-			if anc.ChapterID != "" {
-				for _, ch := range idx.Chapters {
-					if ch.ID == anc.ChapterID && ch.TextEnd > maxEnd {
-						maxEnd = ch.TextEnd
-					}
-				}
-			}
-		}
-	}
-	if maxEnd <= 0 || (idx.TextLength > 0 && maxEnd >= idx.TextLength) {
-		return nil
-	}
-	return []TextRange{{Start: 0, End: maxEnd}}
+	return []TextRange{}
 }
 
-func clamp01(v float64) float64 {
-	if v < 0 {
-		return 0
+func readableAnnotation(raw json.RawMessage, visible []TextRange) bool {
+	if visible == nil {
+		return true
 	}
-	if v > 1 {
-		return 1
+	var a readingAnchor
+	if json.Unmarshal(raw, &a) != nil {
+		return false
 	}
-	return v
+	start, end := a.offsets()
+	left, right, ok := RangeVisible(start, end, visible)
+	return ok && left == start && right == end
 }
 
 func minInt(a, b int) int {
@@ -377,7 +381,7 @@ func MergeRanges(ranges []TextRange) []TextRange {
 }
 
 func RangeVisible(start, end int, visible []TextRange) (int, int, bool) {
-	if len(visible) == 0 {
+	if visible == nil {
 		return start, end, end > start
 	}
 	for _, r := range MergeRanges(visible) {

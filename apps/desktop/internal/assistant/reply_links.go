@@ -18,7 +18,7 @@ var (
 	idInLabelRe      = regexp.MustCompile(`(?i)(?:^|[^\w])(?:b\d+(?:\s*[-–—]\s*b?\d+)?|(?:comment|annotation)_\w+)(?:$|[^\w])`)
 	blockRangeRe     = regexp.MustCompile(`(?i)^b(\d+)(?:\s*[-–—]\s*b?(\d+))?$`)
 	savedPassageRe   = regexp.MustCompile(`^passage:(\d+)-(\d+)$`)
-	savedDiscussRe   = regexp.MustCompile(`^discussion:(\w+)$`)
+	savedDiscussRe   = regexp.MustCompile(`^discussion:([\w-]+)$`)
 )
 
 // ResolveReplyLinks rewrites block IDs (b12, b12-b15) and discussion IDs
@@ -32,6 +32,9 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 	annByComment := map[string]string{}
 	if art != nil {
 		for _, a := range art.Annotations {
+			if !readableAnnotation(a.Anchor, visible) {
+				continue
+			}
 			annByID[a.ID] = a
 			for _, c := range a.Comments {
 				annByComment[c.ID] = a.ID
@@ -48,13 +51,13 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 			if blockIdx != nil && blockIdx.Snapshot != nil {
 				textLen := len(blockIdx.units)
 				if s >= 0 && e > s && e <= textLen {
-					if cs, ce, ok := RangeVisible(s, e, visible); ok {
+					if cs, ce, ok := RangeVisible(s, e, visible); ok && cs == s && ce == e {
 						shown := pickLinkLabel(label, string(utf16.Decode(blockIdx.units[cs:ce])))
 						return fmt.Sprintf("[%s](#passage:%d-%d)", shown, cs, ce)
 					}
 				}
 			}
-			if len(visible) == 0 && label != "" {
+			if visible == nil && label != "" {
 				return fmt.Sprintf("[%s](#%s)", label, ref)
 			}
 			return label
