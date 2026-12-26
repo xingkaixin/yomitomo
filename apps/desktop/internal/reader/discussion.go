@@ -367,19 +367,21 @@ func (v *View) messageField(draft *ui.Signal[string], placeholder string, post f
 	field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(placeholder).OnSubmit(post)
 	v.retainFocus(field)
 	field.Label(placeholder).Style(s.Padding(12), s.LineHeight(1.6), s.MinHeight(80), s.CaretColor(v.theme.Ink.Color), s.TextColor(v.theme.Ink.Color))
-	field.OnTextKey(func(k ui.TextKey) bool {
-		if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {
-			return false
-		}
-		post()
-		return true
-	})
+	field.OnTextKey(func(k ui.TextKey) bool { return v.submitMessage(k, field, post) })
 	return field
+}
+
+func (v *View) submitMessage(k ui.TextKey, field *ui.TextAreaElement, post func()) bool {
+	if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {
+		return false
+	}
+	post()
+	return true
 }
 
 var mentionPattern = regexp.MustCompile("@([\\p{L}\\p{N}_-]+)")
 
-func (v *View) mentionButton(field *ui.TextAreaElement) {
+func (v *View) mentionButton(field *ui.TextAreaElement, draft *ui.Signal[string]) {
 	if v.chat == nil || len(v.chat.agents) == 0 {
 		return
 	}
@@ -391,9 +393,7 @@ func (v *View) mentionButton(field *ui.TextAreaElement) {
 			for _, ag := range v.chat.agents {
 				ui.Button(ag.Nickname+" @"+ag.Username).Style(v.buttonStyle(), s.Radius(6), s.Justify(s.Start)).OnClick(func() {
 					open.Set(false)
-					start, end := field.TextSelection()
-					field.ReplaceText(start, end, "@"+ag.Username+" ")
-					field.Focus()
+					insertMention(field, draft.Peek(), ag.Username)
 				})
 			}
 		})

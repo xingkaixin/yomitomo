@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -523,61 +522,15 @@ func (c *readerChat) quote(a *Anchor) {
 }
 
 func (c *readerChat) agentPicker() {
-	if len(c.agents) == 0 {
-		return
-	}
-	t := c.theme
-	agents := c.agents
 	active := c.chosen(c.state.Get().SelectedAssistantID)
-	if len(agents) > 5 && agents[0].ID != active.ID {
-		agents = []store.Agent{active}
-		for _, a := range c.agents {
+	c.agentStack(c.agents, agentStack{
+		label: c.words.T("readerUi.readerChatAssistantPicker"), active: active.ID, compact: true,
+		choose: func(a store.Agent) {
 			if a.ID != active.ID {
-				agents = append(agents, a)
+				c.update(func(state *store.ReaderChatState, _ *store.ReaderChatSession) { state.SelectedAssistantID = a.ID })
 			}
-		}
-	}
-	choose := func(a store.Agent) {
-		if a.ID != active.ID {
-			c.update(func(state *store.ReaderChatState, _ *store.ReaderChatSession) { state.SelectedAssistantID = a.ID })
-		}
-		c.field.Focus()
-	}
-	avatar := func(a store.Agent) {
-		c.avatar(store.CommentRecord{Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: a.ID, Nickname: a.Nickname}}, 24, true)
-	}
-	ui.Row().Role(ui.RoleGroup).Label(c.words.T("readerUi.readerChatAssistantPicker")).Style(s.Align(s.Center), s.Height(42)).Children(func() {
-		for i, a := range agents[:min(5, len(agents))] {
-			left := float32(-8)
-			if i == 0 {
-				left = 0
-			}
-			ui.ButtonBase().Label("@"+a.Nickname).Tooltip(a.Nickname).Checked(a.ID == active.ID).
-				Style(c.buttonStyle(), s.Width(28), s.Height(30), s.Radius(15), s.Padding(0), s.MarginLeft(left), s.Background(t.Panel.Color),
-					s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: t.Ink.Alpha(.12)}), s.Hover(s.Translate(0, -5), s.Scale(1.08), s.ZIndex(3)),
-					s.Checked(s.Translate(0, -6), s.Scale(1.12), s.ZIndex(2), s.Shadow(s.BoxShadow{Y: 8, Blur: 18, Color: t.Ink.Alpha(.16)})),
-					ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: 160 * time.Millisecond}})).
-				OnClick(func() { choose(a) }).Children(func() { avatar(a) })
-		}
-		if len(agents) <= 5 {
-			return
-		}
-		open := ui.NewSignal(false)
-		more := ui.Button("+"+strconv.Itoa(len(agents)-5)).Style(c.buttonStyle(), s.MarginLeft(4), s.FontSize(11), s.TextColor(t.MutedForeground.Color),
-			s.Radius(13), s.PaddingX(4), s.MinWidth(26), s.Height(26), s.Background(t.Field.Color), s.BorderColor(t.Stroke.Color), s.BorderWidth(1)).
-			OnClick(func() { open.Set(!open.Peek()) })
-		ui.Popover(more, open, func(panel ui.Element) {
-			panel.Style(c.panelStyle(), s.Width(200), s.Radius(10), s.Align(s.Stretch), s.Font(t.UI), s.FontSize(13))
-			ui.ScrollView().Style(s.MaxHeight(248), s.Gap(2)).Children(func() {
-				for _, a := range agents[5:] {
-					ui.ButtonBase().Label(a.Nickname).Style(c.buttonStyle(), s.Gap(8), s.Height(34), s.Radius(8), s.Justify(s.Start), s.TextColor(t.Foreground.Color)).
-						OnClick(func() { open.Set(false); choose(a) }).Children(func() {
-						avatar(a)
-						ui.Text(a.Nickname).Style(s.Grow(1), s.MinWidth(0), s.MaxLines(1))
-					})
-				}
-			})
-		}, ui.Placement{Side: ui.SideTop, Align: s.End})
+			c.field.Focus()
+		},
 	})
 }
 

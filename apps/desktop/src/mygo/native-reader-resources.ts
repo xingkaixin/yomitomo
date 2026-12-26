@@ -215,6 +215,7 @@ function personas(locale: UiLanguage) {
       kind,
       name: info?.name,
       username: info?.username,
+      pinyin: info?.pinyin,
       role: info?.roleTitle,
       description: info?.description,
       introduction: info?.selfIntroduction || info?.introduction,

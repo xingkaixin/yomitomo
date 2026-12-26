@@ -2,6 +2,7 @@ package reader
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,7 +57,7 @@ func (d *distillationView) reviewPanel() {
 	ui.Column().Style(s.Margin(0, 20, 18, 20), s.MinHeight(124), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Radius(12), s.Padding(10), s.Gap(8)).Draw(chatSurface(t.Field, t.FieldBottom, 12)).Children(func() {
 		d.messageField(d.request, w.T("sedimentation.reviewPlaceholder"), send).Lines(1, 5).Style(s.FontSize(13), s.LineHeight(1.5), s.Padding(0), s.MinHeight(40), s.Grow(1))
 		ui.Row().Style(s.Height(30), s.Align(s.Center), s.Gap(8)).Children(func() {
-			d.reviewAgents()
+			ui.Dynamic(d.reviewAgents)
 			ui.Spacer()
 			d.menuItem(symbols["send"], w.T("sedimentation.send"), send).Tooltip(w.T("sedimentation.sendReviewRequest")).Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.Height(30), s.Padding(0, 13), s.Radius(15), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return len(d.reviewers) == 0 || d.unavailable() })
 		})
@@ -64,42 +65,19 @@ func (d *distillationView) reviewPanel() {
 }
 
 func (d *distillationView) reviewAgents() {
-	t, w := d.theme, d.words
-	choose := func(i int) {
-		if d.reviewer.Peek() == i {
-			d.notice.Set(w.T("sedimentation.selectReviewerRequired"))
-			return
-		}
-		d.reviewer.Set(i)
-	}
 	if len(d.reviewers) == 0 {
 		return
 	}
-	ui.Row().Label(w.T("sedimentation.reviewAgents")).Style(s.Align(s.Center)).Children(func() {
-		for i, ag := range d.reviewers[:min(len(d.reviewers), 5)] {
-			margin := float32(-7)
-			if i == 0 {
-				margin = 0
+	current := d.reviewer.Get()
+	d.agentStack(d.reviewers, agentStack{
+		label: d.words.T("sedimentation.reviewAgents"), active: d.reviewers[current].ID, disabled: d.unavailable,
+		choose: func(a store.Agent) {
+			if i := slices.Index(d.reviewers, a); i == current {
+				d.notice.Set(d.words.T("sedimentation.selectReviewerRequired"))
+			} else {
+				d.reviewer.Set(i)
 			}
-			ui.Button("").Label(ag.Nickname).Tooltip(ag.Nickname).Style(d.buttonStyle(), s.MarginLeft(margin), s.Padding(1), s.Background(t.Panel.Color), s.Width(30), s.Height(30), s.Radius(15), s.Opacity(func() float32 {
-				if d.reviewer.Get() == i {
-					return 1
-				}
-				return .48
-			}), s.Hover(s.Opacity(1))).Disabled(d.unavailable).OnClick(func() { choose(i) }).Children(func() {
-				d.avatar(store.CommentRecord{Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: ag.ID, Nickname: ag.Nickname, Username: ag.Username}}, 28, true)
-			})
-		}
-		if len(d.reviewers) > 5 {
-			open := ui.NewSignal(false)
-			b := ui.Button("+"+strconv.Itoa(len(d.reviewers)-5)).Label(w.T("sedimentation.reviewAgents")).Style(d.buttonStyle(), s.Padding(2), s.FontSize(12)).Disabled(d.unavailable).OnClick(func() { open.Set(!open.Peek()) })
-			ui.Popover(b, open, func(panel ui.Element) {
-				panel.Style(d.panelStyle(), s.Font(t.UI), s.FontSize(13), s.Align(s.Stretch), s.Radius(10))
-				for i, agent := range d.reviewers {
-					ui.Button(agent.Nickname).Style(d.buttonStyle(), s.Justify(s.Start), s.Radius(7)).OnClick(func() { open.Set(false); choose(i) })
-				}
-			})
-		}
+		},
 	})
 }
 

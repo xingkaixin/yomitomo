@@ -439,7 +439,7 @@ func (v *View) actions() {
 		field.Label(l.Thought).Style(s.Padding(14), s.MinHeight(100))
 		field.Focus()
 		ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(8), s.Padding(12, 14), s.FontSize(12)).Children(func() {
-			v.mentionButton(field)
+			v.mentionButton(field, draft)
 			ui.Spacer()
 			ui.Show(v.saveFailed, func() { ui.Text(l.SaveFailed).Style(s.TextColor(t.Primary.Color)) })
 			ui.Button(l.Cancel).Style(btn, s.Height(32), s.Background(t.Ink.Alpha(.07)), s.TextColor(t.Ink.Color)).OnClick(func() { v.composing.Set(false) })

@@ -385,10 +385,10 @@ func (d *discussionView) composer(id string, scroll *ui.ScrollState) {
 			d.tool(d.resources.Icons.Next, 16, w.T("discussion.threadView.scrollBottom")).Style(d.panelStyle(), s.Position(s.Absolute), s.AlignSelf(s.Center),
 				s.Bottom(s.Percent(100)), s.MarginBottom(10), s.Width(34), s.Height(34), s.Radius(17)).KeepFocus().OnClick(func() { scrollConversation(scroll, scroll.MaxY()) })
 		})
-		field := d.messageField(draft, placeholder, post)
+		field := d.mentionField(draft, placeholder, post)
 		field.Lines(1, 6).Style(s.Padding(0), s.MinHeight(float32(minLines*20)), s.MarginBottom(6.5), s.FontSize(15), s.LineHeight(24.0/15))
 		ui.Row().Style(s.Height(32), s.Align(s.Center)).Children(func() {
-			d.mentionButton(field)
+			d.mentionStack(field, draft, w.T("discussion.threadView.mentionableAssistants"))
 			ui.Spacer()
 			d.menuItem(d.resources.Symbols["send"], w.T("discussion.threadView.reply"), post).Style(d.buttonStyle(), s.Padding(6, 15), s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.Radius(16), s.FontSize(13), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" })
 		})
@@ -484,7 +484,7 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 		d.iconButton(d.resources.Icons.Close, w.T("discussion.addThought.close")).OnClick(close)
 	})
 	ui.Column().Style(s.Padding(10), s.Gap(16)).Children(func() {
-		field := d.messageField(draft, w.T("discussion.addThought.selfPlaceholder"), post)
+		field := d.mentionField(draft, w.T("discussion.addThought.selfPlaceholder"), post)
 		field.Lines(6, 12).Placeholder(func() string {
 			if ask.Get() {
 				return w.T("discussion.addThought.assistantPlaceholder")
@@ -508,7 +508,7 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 					}
 				})
 			}
-			d.mentionButton(field)
+			d.mentionStack(field, draft, w.T("discussion.addThought.insertMention"))
 			ui.Text(failed.Get).Style(s.TextColor(t.Danger.Color))
 			ui.Spacer()
 			ui.Button(action).Style(d.primary(), s.Radius(16), s.FontSize(13), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool {

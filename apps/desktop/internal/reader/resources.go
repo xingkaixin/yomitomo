@@ -134,7 +134,7 @@ func (r *Resources) Locale(lang string) Words {
 }
 
 type Persona struct {
-	ID, Kind, Name, Username, Role, Description, Introduction string
+	ID, Kind, Name, Username, Pinyin, Role, Description, Introduction string
 }
 
 type Resources struct {
