@@ -200,6 +200,15 @@ function installMyGoDesktopBridge() {
         if (channel === 'store:get' || channel === 'appLock:unlock') {
           await migrateElectronReaderStorage(runtime!);
         }
+        if (channel === 'pdf:get-thumbnail' && !envelope.value && typeof args[0] === 'string') {
+          const id = args[0];
+          const { renderPdfThumbnail } = await import('./pdf-thumbnail');
+          const jpeg = await renderPdfThumbnail(() => fetchBinaryMedia('pdf', id));
+          if (!jpeg) return '';
+          const data = arrayBufferToBase64(jpeg);
+          await runtime!.call('DesktopIPC.Invoke', 'pdf:cache-thumbnail', [id, data]);
+          return `data:image/jpeg;base64,${data}`;
+        }
         return decodeResultFromGo(channel, envelope.value);
       }
       throw desktopIpcErrorFromSerialized(envelope.error);

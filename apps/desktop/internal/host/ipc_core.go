@@ -1,12 +1,13 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"image/jpeg"
 	"log"
 	"os"
 	"path/filepath"
@@ -425,23 +426,22 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 
 	case "pdf:get-thumbnail":
 		id, _ := decodeArg[string](args, 0)
-		if cached := h.store.ReadPDFThumbnailDataURL(id); cached != "" {
-			return cached, nil
+		return h.store.ReadPDFThumbnailDataURL(id), nil
+
+	case "pdf:cache-thumbnail":
+		id, _ := decodeArg[string](args, 0)
+		if _, err := h.store.ResolvePDFPath(id); err != nil {
+			return nil, err
 		}
-		pdfPath, err := h.store.ResolvePDFPath(id)
-		if err != nil || pdfPath == "" {
-			return "", nil
+		thumb, err := decodeArg[[]byte](args, 1)
+		if err != nil {
+			return nil, err
 		}
-		raw, err := os.ReadFile(pdfPath)
-		if err != nil || len(raw) == 0 {
-			return "", nil
+		if _, err := jpeg.DecodeConfig(bytes.NewReader(thumb)); err != nil {
+			return nil, err
 		}
-		thumb, _ := importer.RenderPDFThumbnail(raw)
-		if len(thumb) == 0 {
-			return "", nil
-		}
-		_, _ = h.store.WritePDFThumbnail(id, thumb)
-		return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(thumb), nil
+		_, err = h.store.WritePDFThumbnail(id, thumb)
+		return nil, err
 
 	case "article:list-library":
 		input, _ := decodeArg[struct {
