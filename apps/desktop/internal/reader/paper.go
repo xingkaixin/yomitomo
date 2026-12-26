@@ -110,7 +110,7 @@ func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
 	if para.wrapped {
 		width = 0
 	}
-	if len(para.block.runs) > 0 {
+	if len(para.block.runs) > 0 || para.block.emojiSpacing != 0 {
 		return p.ctx.ShapeRichText(para.spans(), para.block.font, width)
 	}
 	return p.ctx.ShapeText(para.text, para.block.font, width)
@@ -285,13 +285,13 @@ func (v *View) body(doc *Document, match *ui.Memo[Anchor]) {
 			return
 		}
 		render := func() ui.Element {
-			if len(b.runs) > 0 {
+			if len(b.runs) > 0 || b.emojiSpacing != 0 {
 				return ui.Spans(para.spans)
 			}
 			return ui.Text(para.text)
 		}
 		if b.translation != nil {
-			el = v.translationElement(para)
+			el = v.translationElement(para, render)
 		} else if b.article != nil && b.article.table != nil {
 			el = render().Style(b.font, s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
 			if b.article.tag == "th" {

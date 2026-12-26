@@ -2,10 +2,12 @@ package reader
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 )
@@ -17,30 +19,19 @@ type wordEnd struct {
 
 // Natural breaks include trailing whitespace, which the browser omits
 // when measuring what fits on a line.
-func breaks(layout *ui.TextLayout, size float32, anywhere bool) []wordEnd {
+func breaks(layout *ui.TextLayout, anywhere bool) []wordEnd {
 	text := layout.Runes
 	var seg segmenter.Segmenter
 	seg.Init(text)
 	words := []wordEnd{{}}
-	glyphs := layout.Lines[0].Glyphs
-	g, trim := 0, float32(0)
 	add := func(i int) {
-		for g < len(glyphs) && glyphs[g].Cluster < i {
-			gl := glyphs[g]
-			// Apple Color Emoji's optical size can exceed the one-em
-			// advance used by the reader's browser text layout.
-			if ch := text[gl.Cluster]; ch >= 0x1f000 && ch <= 0x1faff && gl.Advance > size {
-				trim += gl.Advance - size
-			}
-			g++
-		}
 		x, _, _ := layout.Caret(i)
 		j := i
 		for j > 0 && text[j-1] == ' ' {
 			j--
 		}
 		ink, _, _ := layout.Caret(j)
-		words = append(words, wordEnd{i, x - trim, ink - trim})
+		words = append(words, wordEnd{i, x, ink})
 	}
 	if anywhere {
 		for it := seg.GraphemeIterator(); it.Next(); {
@@ -128,7 +119,50 @@ func wrapLines(words []wordEnd, width float32) []int {
 	return lines
 }
 
+func emojiRune(r rune) bool {
+	return r >= 0x1f000 && r <= 0x1faff || r == 0xfe0f
+}
+
+// Apple Color Emoji can advance more than one em. Apply the correction
+// to whole graphemes so wrapping, painting and selection use the same width.
+func (p *paragraph) measureEmoji(ctx *ui.Context) {
+	if strings.IndexFunc(p.text, emojiRune) >= 0 {
+		b := p.block
+		b.emojiSpacing = min(0, b.size-ctx.ShapeText("📖", b.font, 0).Width)
+	}
+}
+
+func (p *paragraph) spans() []ui.Span {
+	var out []ui.Span
+	p.eachSpan(func(span ui.Span, _ string) {
+		if p.block.emojiSpacing == 0 || strings.IndexFunc(span.Text, emojiRune) < 0 {
+			out = append(out, span)
+			return
+		}
+		text := []rune(span.Text)
+		var seg segmenter.Segmenter
+		seg.Init(text)
+		start := 0
+		for it := seg.GraphemeIterator(); it.Next(); {
+			g := it.Grapheme()
+			if !slices.ContainsFunc(g.Text, emojiRune) {
+				continue
+			}
+			if start < g.Offset {
+				out = append(out, ui.Span{Text: string(text[start:g.Offset]), Style: span.Style})
+			}
+			out = append(out, ui.Span{Text: string(g.Text), Style: s.Of(span.Style, s.LetterSpacing(p.block.emojiSpacing))})
+			start = g.Offset + len(g.Text)
+		}
+		if start < len(text) {
+			out = append(out, ui.Span{Text: string(text[start:]), Style: span.Style})
+		}
+	})
+	return out
+}
+
 func (p *paper) wrap(original *paragraph, width float32) *paragraph {
+	original.measureEmoji(p.ctx)
 	if width <= 0 || original.wrapped {
 		return original
 	}
@@ -150,10 +184,10 @@ func (p *paper) wrap(original *paragraph, width float32) *paragraph {
 			var words []wordEnd
 			var lines []int
 			if !rtl {
-				words = breaks(layout, original.block.size, false)
+				words = breaks(layout, false)
 				lines = wrapLines(words, width)
 				if len(lines) == 0 {
-					words = breaks(layout, original.block.size, true)
+					words = breaks(layout, true)
 					lines = wrapLines(words, width)
 				}
 			}

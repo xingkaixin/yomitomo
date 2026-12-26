@@ -94,6 +94,7 @@ func (v *View) tableLayout(shaper *paper, source []paragraph, width, size float3
 			b.font = s.Of(b.font, s.FontWeight(s.Bold))
 		}
 		p.block = &b
+		p.measureEmoji(shaper.ctx)
 		cells[i] = p
 		r := request{tableArea: table.cells[i]}
 		for _, line := range shaper.layout(&p, 0).Lines {

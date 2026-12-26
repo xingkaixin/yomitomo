@@ -66,7 +66,7 @@ func parseBook(article *store.ArticleRecord) (*Document, error) {
 type blockStyle struct {
 	article                *articleBlock
 	size                   float32
-	labelGap               float32
+	labelGap, emojiSpacing float32
 	columns                s.TrackList
 	translation            *translationBlockStyle
 	picture                *picture
@@ -473,12 +473,6 @@ func (v *View) bookControls() {
 		v.turnTo(min(page, len(pages)-1))
 	})
 	v.tool(icons.Back, 17, w.T("readerControls.nextPage")).Style(s.Rotate(180)).OnClick(func() { v.turnTo(b.index.Peek() + 1) })
-}
-
-func (p *paragraph) spans() []ui.Span {
-	var spans []ui.Span
-	p.eachSpan(func(span ui.Span, _ string) { spans = append(spans, span) })
-	return spans
 }
 
 func (p *paragraph) eachSpan(visit func(ui.Span, string)) {

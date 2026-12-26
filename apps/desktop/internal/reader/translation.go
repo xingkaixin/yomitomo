@@ -383,11 +383,11 @@ func (v *View) translatedParagraph(seg store.ArticleTranslationSegment, at int, 
 	return paragraph{text: text, offsets: offsets}, style
 }
 
-func (v *View) translationElement(para *paragraph) ui.Element {
+func (v *View) translationElement(para *paragraph, render func() ui.Element) ui.Element {
 	b := para.block
 	var el ui.Element
 	ui.Column().Style(s.NoShrink(true), s.MarginTop(b.margin), s.MarginLeft(b.indent), b.translation.frame).Children(func() {
-		el = ui.Text(para.text).Style(b.font, s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+		el = render().Style(b.font, s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
 		if b.translation.Status == "failed" {
 			el.Role(ui.RoleButton).Label(v.words.T("readerTranslation.common.retryTranslationSegment")).Style(s.Cursor(s.CursorPointer), s.TextColor(v.theme.Primary.Color)).OnClick(func() {
 				v.translation.run("Translate", b.translation.SourceBlockID, nil)
