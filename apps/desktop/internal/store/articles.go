@@ -568,7 +568,7 @@ func (s *Store) SaveAnnotation(ctx context.Context, articleID string, ann Annota
 		distContent = nullString(ann.Distillation.Content)
 		distPub = nullString(ann.Distillation.PublishedAt)
 		distUpd = nullString(ann.Distillation.UpdatedAt)
-		distSessions = nullRawJSON(ann.Distillation.ReviewSessions)
+		distSessions = nullRawJSON(reviewAuthors(ann.Distillation.ReviewSessions, true))
 	}
 	var shouldShow any
 	if ann.ShouldShow != nil {
@@ -704,7 +704,7 @@ func (s *Store) SaveAnnotationDistillation(ctx context.Context, articleID, annot
 		if dist.UpdatedAt == "" {
 			updAt = now
 		}
-		sessions = nullRawJSON(dist.ReviewSessions)
+		sessions = nullRawJSON(reviewAuthors(dist.ReviewSessions, true))
 	}
 	var conflictErr error
 	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
@@ -972,7 +972,7 @@ func (s *Store) readArticleAnnotations(ctx context.Context, articleID string) ([
 				Content:        dContent,
 				PublishedAt:    asString(r[23]),
 				UpdatedAt:      asString(r[24]),
-				ReviewSessions: asRawJSON(r[25]),
+				ReviewSessions: reviewAuthors(asRawJSON(r[25]), false),
 			}
 		}
 		byID[id] = len(out)
@@ -1089,6 +1089,58 @@ func rowToArticleSummary(r []any, counts ArticleCounts) ArticleSummaryRecord {
 		}
 	}
 	return rec
+}
+
+// Electron stores a flat "ai"/"user" discriminator. Both clients expect an
+// author object in memory, and the stats queries count "ai" on disk.
+func reviewAuthors(raw json.RawMessage, toDisk bool) json.RawMessage {
+	var sessions []map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &sessions) != nil {
+		return raw
+	}
+	fields := map[string]string{"agentId": "agentId", "username": "agentUsername", "nickname": "agentNickname", "avatar": "agentAvatar"}
+	for _, session := range sessions {
+		messages, _ := session["messages"].([]any)
+		for _, value := range messages {
+			msg, ok := value.(map[string]any)
+			if !ok {
+				continue
+			}
+			author, nested := msg["author"].(map[string]any)
+			if nested != toDisk {
+				continue
+			}
+			if toDisk {
+				msg["author"] = "user"
+				if author["kind"] == "agent" {
+					msg["author"] = "ai"
+					for key, column := range fields {
+						if v, ok := author[key]; ok {
+							msg[column] = v
+						}
+					}
+				}
+			} else if msg["author"] == "ai" {
+				agent := map[string]any{"kind": "agent", "username": "assistant"}
+				for key, column := range fields {
+					if value := asString(msg[column]); value != "" {
+						agent[key] = value
+					} else if value := asString(session[column]); value != "" {
+						agent[key] = value
+					}
+					delete(msg, column)
+				}
+				msg["author"] = agent
+			} else {
+				msg["author"] = AnnotationAuthorRef{Kind: "user", Username: "reader"}
+			}
+		}
+	}
+	result, err := json.Marshal(sessions)
+	if err != nil {
+		return raw
+	}
+	return result
 }
 
 // sanitizeAssistantProgress drops empty or malformed progress payloads (such as {"steps":null})

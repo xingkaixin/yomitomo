@@ -59,6 +59,10 @@ func TestStoreFullContractRoundTrip(t *testing.T) {
 			Content:     "本地 SQLite 是唯一事实来源",
 			PublishedAt: now,
 			UpdatedAt:   now,
+			ReviewSessions: json.RawMessage(`[{"id":"s","agentId":"reviewer","messages":[
+				{"id":"ask","author":{"kind":"user","username":"reader"},"content":"可行吗？"},
+				{"id":"reply","author":{"kind":"agent","agentId":"reviewer","username":"editor"},"content":"可行。","createdAt":"2026-12-20T16:00:00Z"}
+			]}]`),
 		},
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -84,6 +88,10 @@ func TestStoreFullContractRoundTrip(t *testing.T) {
 	}
 	if full.Annotations[0].Distillation == nil || full.Annotations[0].Distillation.Status != "published" {
 		t.Fatalf("expected published distillation")
+	}
+	var review []struct{ Messages []CommentRecord }
+	if err := json.Unmarshal(full.Annotations[0].Distillation.ReviewSessions, &review); err != nil || len(review) != 1 || len(review[0].Messages) != 2 || review[0].Messages[0].Author.Kind != "user" || review[0].Messages[1].Author.AgentID != "reviewer" {
+		t.Fatalf("review authors lost on reopen: %+v, %v", review, err)
 	}
 
 	// Catalog, collections, pins, distillations, stats
@@ -111,7 +119,7 @@ func TestStoreFullContractRoundTrip(t *testing.T) {
 	}
 
 	stats, err := st.ReadStatsSnapshot(ctx)
-	if err != nil || stats.Stats.Total.Articles != 1 || stats.Stats.Total.Annotations != 1 || stats.Stats.Total.Thoughts != 1 {
+	if err != nil || stats.Stats.Total.Articles != 1 || stats.Stats.Total.Annotations != 1 || stats.Stats.Total.Thoughts != 1 || stats.Stats.Total.AIComments != 1 {
 		t.Fatalf("ReadStatsSnapshot: err=%v stats=%+v", err, stats.Stats)
 	}
 }
