@@ -17,8 +17,9 @@ import (
 
 type picture struct {
 	importer.EpubImage
-	file *zip.File
-	w, h float32
+	file   *zip.File
+	vector *ui.SVG
+	w, h   float32
 }
 
 type bookMedia struct {
@@ -74,8 +75,7 @@ func (v *View) openMedia() *bookMedia {
 	return media
 }
 
-// Import strips image URLs. Read only entries in the book's own archive,
-// keeping their encoded bytes on disk until a page is shown.
+// Import strips image URLs. Read only entries in the book's own archive.
 func (m *bookMedia) illustrations(file *zip.File, files map[string]*zip.File, ch importer.EpubChapterIndex, paragraphs []importer.EpubParaIndex) {
 	r, err := file.Open()
 	if err != nil {
@@ -108,31 +108,57 @@ func (m *bookMedia) illustrations(file *zip.File, files map[string]*zip.File, ch
 		if entry == nil {
 			continue
 		}
-		input, err := entry.Open()
-		if err != nil {
-			continue
-		}
-		info, _, err := image.DecodeConfig(input)
-		input.Close()
-		if err != nil || info.Width <= 0 || info.Height <= 0 {
+		img := &picture{EpubImage: ref, file: entry}
+		if !img.measure() {
 			continue
 		}
 		at := ch.TextEnd + 1
 		if ref.Before < len(paragraphs) {
 			at = paragraphs[ref.Before].TextStart - 1
 		}
-		m.pictures[at] = append(m.pictures[at], &picture{ref, entry, float32(info.Width), float32(info.Height)})
+		m.pictures[at] = append(m.pictures[at], img)
 	}
+}
+
+func (img *picture) measure() bool {
+	input, err := img.file.Open()
+	if err != nil {
+		return false
+	}
+	defer input.Close()
+	if strings.EqualFold(path.Ext(img.file.Name), ".svg") {
+		data, err := io.ReadAll(io.LimitReader(input, 16<<20))
+		if err != nil {
+			return false
+		}
+		img.vector, err = ui.ParseSVG(data)
+		if err != nil {
+			return false
+		}
+		img.w, img.h = img.vector.Size()
+	} else {
+		info, _, err := image.DecodeConfig(input)
+		if err != nil {
+			return false
+		}
+		img.w, img.h = float32(info.Width), float32(info.Height)
+	}
+	return img.w > 0 && img.h > 0
 }
 
 func (img *picture) element(b *blockStyle) ui.Element {
 	box := ui.Row().Role(ui.RoleImage).Label(img.Alt).Style(s.Height(b.height), s.MarginTop(b.margin), s.MarginX(b.indent), s.NoShrink(true))
 	box.Children(func() {
+		size := s.Of(s.Width(b.height*img.w/img.h), s.Height(b.height))
+		if img.vector != nil {
+			ui.Image(img.vector).Fit(ui.Contain).Style(size)
+			return
+		}
 		if r, err := img.file.Open(); err == nil {
 			defer r.Close()
 			if data, err := io.ReadAll(io.LimitReader(r, 16<<20)); err == nil {
 				if bmp, err := ui.DecodeBitmapScaled(data, 2400); err == nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(s.Width(b.height*img.w/img.h), s.Height(b.height))
+					ui.Image(bmp).Fit(ui.Contain).Style(size)
 					return
 				}
 			}
