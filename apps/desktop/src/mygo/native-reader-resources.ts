@@ -40,6 +40,8 @@ import {
   BulbIcon,
   Delete02Icon,
   MessageQuestionIcon,
+  GitPullRequestDraftIcon,
+  TextAlignLeftIcon,
   MinusSignIcon,
   Add01Icon,
   SentIcon,
@@ -89,9 +91,12 @@ import {
   type AppTheme,
 } from '../renderer/src/theme/app-theme';
 
-function readerTheme({ reader, effect, font, surface, interactive, dataColor }: AppTheme) {
+function readerTheme({ reader, effect, font, surface, interactive, dataColor, palette }: AppTheme) {
   return {
     desk: effect.shellBackground,
+    background: `hsl(${palette.background})`,
+    bubbleMe: surface.bubbleMe,
+    bubbleThem: surface.bubbleThem,
     chart: [dataColor.chart3, dataColor.chart2, dataColor.chart1],
     halftonePaper: surface.halftone.paper,
     halftoneInk: surface.halftone.ink,
@@ -248,6 +253,8 @@ export const nativeReaderResources = {
     bulb: renderIcon(BulbIcon),
     remove: renderIcon(Delete02Icon),
     ask: renderIcon(MessageQuestionIcon),
+    split: renderIcon(GitPullRequestDraftIcon),
+    left: renderIcon(TextAlignLeftIcon),
     minimize: renderIcon(MinusSignIcon),
     add: renderIcon(Add01Icon),
     send: renderIcon(SentIcon),
