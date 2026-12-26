@@ -175,4 +175,41 @@ describe('ReaderChatPanel', () => {
     fireEvent.click(getByRole('button', { name: '清空会话' }));
     expect(onClearSession).toHaveBeenCalledOnce();
   });
+
+  it('hides new and clear session actions when the active session is empty', () => {
+    const { getByRole, queryByRole } = render(
+      <ReaderChatPanel
+        agents={[agent('agent_2', '周砚')]}
+        messageSendShortcut="enter"
+        open
+        selectedAssistantId="agent_2"
+        shortcutModifier="⌘"
+        state={{
+          articleId: 'article_1',
+          activeSessionId: 'session_1',
+          selectedAssistantId: 'agent_2',
+          sessions: [
+            {
+              id: 'session_1',
+              articleId: 'article_1',
+              createdAt: now,
+              updatedAt: now,
+              messages: [],
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        }}
+        onClearSession={vi.fn()}
+        onClose={vi.fn()}
+        onNewSession={vi.fn()}
+        onOpen={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(queryByRole('button', { name: '新建会话' })).toBeNull();
+    expect(queryByRole('button', { name: '清空当前会话' })).toBeNull();
+    expect(getByRole('button', { name: '收起阅读问答' })).toBeTruthy();
+  });
 });

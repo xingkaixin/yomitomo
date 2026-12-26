@@ -468,6 +468,9 @@ export function ReaderChatPanel({
     ? sessionDisplayTitle(activeSession, labels.readerChatUntitledSession)
     : labels.readerChat;
   const canStop = sending && Boolean(onStop);
+  const showNewSession = Boolean(onNewSession) && hasMessages;
+  const showClearSession = Boolean(onClearSession) && hasMessages;
+  const showSessionActions = showNewSession || showClearSession;
 
   return (
     <>
@@ -539,29 +542,33 @@ export function ReaderChatPanel({
             )}
           </div>
           <div className="reader-chat-header-actions">
-            {onNewSession ? (
+            {showNewSession ? (
               <ReaderTooltip content={labels.readerChatNewSession} side="bottom">
                 <button
                   type="button"
-                  disabled={sending || !hasMessages}
+                  disabled={sending}
                   aria-label={labels.readerChatNewSession}
-                  onClick={() => void onNewSession()}
+                  onClick={() => void onNewSession?.()}
                 >
                   <HugeiconsIcon icon={Add01Icon} size={15} />
                 </button>
               </ReaderTooltip>
             ) : null}
-            {onClearSession ? (
+            {showClearSession ? (
               <ReaderTooltip content={labels.readerChatClearSession} side="bottom">
                 <button
+                  className="is-danger"
                   type="button"
-                  disabled={sending || !hasMessages}
+                  disabled={sending}
                   aria-label={labels.readerChatClearSession}
                   onClick={() => dispatch({ type: 'clearRequested' })}
                 >
-                  <HugeiconsIcon icon={Delete02Icon} size={15} />
+                  <HugeiconsIcon icon={Delete02Icon} size={14} />
                 </button>
               </ReaderTooltip>
+            ) : null}
+            {showSessionActions ? (
+              <span className="reader-chat-header-separator" aria-hidden="true" />
             ) : null}
             <ReaderTooltip
               content={
@@ -581,7 +588,7 @@ export function ReaderChatPanel({
                 aria-label={labels.collapseReaderChat}
                 onClick={() => onClose('pointer')}
               >
-                <HugeiconsIcon icon={MinusSignIcon} size={16} />
+                <HugeiconsIcon icon={MinusSignIcon} size={15} />
               </button>
             </ReaderTooltip>
           </div>
@@ -786,9 +793,11 @@ const ReaderChatHistory = React.memo(function ReaderChatHistory({
     return turns;
   }, [messages]);
 
+  const isEmpty = messages.length === 0 && !error;
+
   return (
     <div className="ym-turn-rail-host">
-      <div className="reader-chat-messages" ref={attachMessages}>
+      <div className={`reader-chat-messages${isEmpty ? ' is-empty' : ''}`} ref={attachMessages}>
         {messages.length ? (
           messages.map((message) => (
             <ReaderChatMessageView
@@ -802,7 +811,12 @@ const ReaderChatHistory = React.memo(function ReaderChatHistory({
             />
           ))
         ) : (
-          <div className="reader-chat-empty">{labels.readerChatEmpty}</div>
+          <div className="reader-chat-empty">
+            <span className="reader-chat-empty-icon" aria-hidden="true">
+              <HugeiconsIcon icon={MessageQuestionIcon} size={18} strokeWidth={1.9} />
+            </span>
+            <p>{labels.readerChatEmpty}</p>
+          </div>
         )}
         {error ? (
           <div className="reader-chat-error" role="alert">
