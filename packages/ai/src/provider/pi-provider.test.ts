@@ -78,8 +78,8 @@ describe('piProviderFor', () => {
   it.each([
     ['gemini-4-hydrogen', 'none', 'LOW', 65_536],
     ['gemini-4-hydrogen', 'xhigh', 'XHIGH', 65_536],
-    ['gemini-4-carbon', 'none', 'LOW', 32_768],
-    ['gemini-4-carbon', 'xhigh', 'HIGH', 32_768],
+    ['gemini-4-carbon', 'none', 'LOW', 65_536],
+    ['gemini-4-carbon', 'xhigh', 'HIGH', 65_536],
   ] as const)(
     'sends supported %s thinking %s',
     async (modelName, effort, thinkingLevel, maxOutputTokens) => {
