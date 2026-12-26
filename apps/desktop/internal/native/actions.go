@@ -57,53 +57,100 @@ func (a *App) bookActions(e store.LibraryCatalogEntity, hover *ui.Signal[bool]) 
 
 func (a *App) bulkBar(items []store.LibraryCatalogEntity) {
 	selected := a.selection.Get()
-	var local, members []store.ContentRef
-	allPinned := true
+	var local, members, unpinned []store.ContentRef
+	page := map[store.ContentRef]bool{}
 	for _, e := range items {
+		if e.Collection != nil {
+			continue
+		}
 		id := ref(e)
+		page[id] = true
 		if !selected[id] {
 			continue
 		}
+		members = append(members, id)
 		if !e.Pinned {
-			allPinned = false
-		}
-		if id.Kind != "collection" {
-			members = append(members, id)
+			unpinned = append(unpinned, id)
 		}
 		if id.Kind == "article" {
 			local = append(local, id)
 		}
 	}
-	ui.Text(a.t("library.bulk.selectedCount", "count", len(selected)))
-	selectLabel := "library.bulk.selectAllOnPage"
-	if len(selected) == len(items) {
-		selectLabel = "library.bulk.deselectAllOnPage"
+	if len(members) == 0 {
+		return
 	}
-	a.iconButton("select", a.t(selectLabel), func() {
-		next := map[store.ContentRef]bool{}
-		if len(selected) != len(items) {
-			for _, item := range items {
-				next[ref(item)] = true
+	t := a.theme
+	command := func(icon, key string, run func()) ui.Element {
+		label := a.t(key)
+		return ui.ButtonBase().Label(label).Style(a.flat(), s.FontSize(13), s.FontWeight(s.Medium), s.Gap(6), s.TextColor(t.Ink.Color)).OnClick(run).Children(func() {
+			if icon != "" {
+				a.icon(icon, 15)
 			}
+			ui.Text(label)
+		})
+	}
+	divider := func() { ui.Box().Style(s.Height(18), s.Width(1), s.Background(t.Stroke.Color), s.MarginX(2)) }
+	ui.Row().Label(a.t("library.bulk.toolbarLabel")).Style(a.panel(), s.Position(s.Absolute), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Bottom(68), s.MaxWidth(s.Percent(96)), s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Padding(6, 8, 6, 14), s.Radius(14)).Children(func() {
+		ui.Text(a.t("library.bulk.selectedCount", "count", len(members))).Style(s.FontSize(13), s.FontWeight(s.Medium))
+		if len(members) == len(page) {
+			command("", "library.bulk.deselectAllOnPage", func() { a.selection.Set(map[store.ContentRef]bool{}) })
+		} else {
+			command("", "library.bulk.selectAllOnPage", func() { a.selection.Set(page) })
 		}
-		a.selection.Set(next)
+		divider()
+		command("collection", "library.collection.addToCollection", func() { a.targets = members; a.dialog.Set("move") })
+		if len(unpinned) > 0 {
+			command("pin", "library.actions.pin", func() { a.bulkChange("pin", unpinned) })
+		} else {
+			command("pin", "library.actions.unpin", func() { a.bulkChange("unpin", members) })
+		}
+		if a.catalog.Peek().Collection != "" {
+			command("back", "library.collection.removeMember", func() { a.bulkChange("removeFromCollection", members) })
+		}
+		del := command("remove", "library.actions.deleteArticle", func() { a.targets = local; a.dialog.Set("bulk-delete") }).Style(s.TextColor(t.Danger.Color))
+		if len(local) == 0 {
+			del.Disabled(true).Tooltip(a.t("library.bulk.deleteLocalOnlyHint"))
+		}
+		divider()
+		command("close", "library.bulk.cancelSelect", func() { a.selection.Set(nil) }).Style(s.TextColor(t.Muted.Color))
 	})
-	pin := "library.actions.pin"
-	if allPinned {
-		pin = "library.actions.unpin"
-	}
-	a.iconButton("pin", a.t(pin), func() {
-		for id := range selected {
-			if _, err := a.invoke("library-pin:set", map[string]any{"target": id, "pinned": !allPinned}); err != nil {
-				a.notice.Set(a.t("common.saveFailed"))
-				break
-			}
+}
+
+func (a *App) bulkChange(action string, targets []store.ContentRef) {
+	succeeded := 0
+	for _, id := range targets {
+		var err error
+		switch action {
+		case "pin", "unpin":
+			_, err = a.invoke("library-pin:set", map[string]any{"target": id, "pinned": action == "pin"})
+		case "removeFromCollection":
+			_, err = a.invoke("library-collection:remove-member", map[string]any{"collectionId": a.catalog.Peek().Collection, "member": id})
+		case "delete":
+			_, err = a.invoke("article:delete", id.ID)
 		}
-		a.selection.Set(nil)
-		a.refresh()
-	}).Disabled(len(selected) == 0)
-	a.iconButton("collection", a.t("library.collection.addToCollection"), func() { a.targets = members; a.dialog.Set("move") }).Disabled(len(members) == 0)
-	a.iconButton("remove", a.t("library.actions.deleteArticle"), func() { a.targets = local; a.dialog.Set("bulk-delete") }).Disabled(len(local) == 0)
+		if err == nil {
+			succeeded++
+		}
+	}
+	if succeeded == 0 {
+		if action == "pin" || action == "unpin" {
+			a.notice.Set(a.t("library.collection.pinSaveFailed"))
+		} else {
+			a.notice.Set(a.t("library.bulk."+action+"FailedToast", "count", len(targets)))
+		}
+		return
+	}
+	if action == "delete" {
+		a.sound("library.delete_item")
+	}
+	if failed := len(targets) - succeeded; failed > 0 {
+		a.notice.Set(a.t("library.bulk."+action+"PartialToast", "succeeded", succeeded, "failed", failed))
+	} else {
+		key := map[string]string{"pin": "pinned", "unpin": "unpinned", "removeFromCollection": "removedFromCollection", "delete": "deleted"}[action]
+		a.notice.Set(a.t("library.bulk."+key+"Toast", "count", succeeded))
+	}
+	a.selection.Set(nil)
+	a.refresh()
 }
 
 func (a *App) dialogView(name string, panel ui.Element) {
@@ -137,7 +184,11 @@ func (a *App) dialogView(name string, panel ui.Element) {
 		channel := "article:delete"
 		if name == "bulk-delete" {
 			title = a.t("library.bulk.deleteConfirmTitle", "count", len(a.targets))
-			detail = a.t("library.bulk.deleteConfirmDescription", "count", len(a.targets))
+			if skipped := len(a.selection.Peek()) - len(a.targets); skipped > 0 {
+				detail = a.t("library.bulk.deleteConfirmDescriptionWithSkipped", "count", len(a.targets), "skipped", skipped)
+			} else {
+				detail = a.t("library.bulk.deleteConfirmDescription", "count", len(a.targets))
+			}
 			label = a.t("library.bulk.deleteConfirmAction", "count", len(a.targets))
 		} else if name == "delete-collection" {
 			title = a.t("library.collection.deleteConfirmTitle", "name", a.target.Title())
@@ -149,13 +200,14 @@ func (a *App) dialogView(name string, panel ui.Element) {
 		a.hint(detail)
 		a.submitRow(label, nil, func() {
 			a.close()
-			for _, id := range a.targets {
-				if _, err := a.invoke(channel, id.ID); err != nil {
-					a.notice.Set(a.t("library.actions.deleteArticleFailed"))
-					break
-				}
+			if name == "bulk-delete" {
+				a.bulkChange("delete", a.targets)
+				return
 			}
-			a.selection.Set(nil)
+			if _, err := a.invoke(channel, a.targets[0].ID); err != nil {
+				a.notice.Set(a.t("library.actions.deleteArticleFailed"))
+				return
+			}
 			a.refresh()
 			a.sound("library.delete_item")
 		})

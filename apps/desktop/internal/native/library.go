@@ -39,9 +39,15 @@ func (a *App) library() {
 	t := a.theme
 	out, _ := a.invoke("weread:get-settings")
 	weRead, _ := out.(store.WeReadSettings)
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if a.dialog.Peek() == "" && !a.search.Peek() {
+			a.selection.Set(nil)
+		}
+	})
 	hasItems := ui.NewSignal(false)
+	selectable := ui.NewSignal(false)
 	showWeRead := ui.NewSignal(weRead.Configured)
-	a.libraryHeader(hasItems, showWeRead, weRead.Configured)
+	a.libraryHeader(hasItems, selectable, showWeRead, weRead.Configured)
 	catalog := ui.NewAsync(a.catalog.Get, func(ctx context.Context, q catalogQuery) (*store.LibraryCatalogListResult, error) {
 		req := store.LibraryCatalogListInput{Page: q.Page, PageSize: q.PageSize, Sort: q.Sort, Query: q.Query, Status: q.Status, Types: strings.Fields(q.Types)}
 		if q.Collection != "" {
@@ -57,6 +63,7 @@ func (a *App) library() {
 				return
 			}
 			hasItems.Set(result.TotalCount > 0)
+			selectable.Set(slices.ContainsFunc(result.Entities, func(e store.LibraryCatalogEntity) bool { return e.Collection == nil }))
 			showWeRead.Set(weRead.Configured || result.ItemCounts.Weread > 0)
 			if result.Page > 1 && len(result.Entities) == 0 {
 				a.changeCatalog(func(q *catalogQuery) { q.Page = max(1, (result.TotalCount+q.PageSize-1)/q.PageSize) })
@@ -65,7 +72,12 @@ func (a *App) library() {
 		ui.Dynamic(func() {
 			result := catalog.Get()
 			q := a.catalog.Get()
-			view := ui.ScrollView().TrackScroll(a.shelvesScroll).Style(s.Grow(1), s.MinHeight(0), s.PaddingX(34), s.PaddingBottom(24))
+			view := ui.ScrollView().TrackScroll(a.shelvesScroll).Style(s.Grow(1), s.MinHeight(0), s.PaddingX(34), s.PaddingBottom(func() float32 {
+				if len(a.selection.Get()) > 0 {
+					return 96
+				}
+				return 24
+			}))
 			view.Children(func() {
 				if result.TotalCount > 0 {
 					ui.Box().Style(s.Height(4))
@@ -100,11 +112,6 @@ func (a *App) library() {
 					ui.Text(a.t(key, "count", result.TotalCount))
 				}
 				ui.Spacer()
-				ui.Dynamic(func() {
-					if a.selection.Get() != nil {
-						a.bulkBar(result.Entities)
-					}
-				})
 				pages := (result.TotalCount + result.PageSize - 1) / result.PageSize
 				if pages > 1 {
 					step := func(delta int) { a.changeCatalog(func(q *catalogQuery) { q.Page = result.Page + delta }) }
@@ -123,11 +130,17 @@ func (a *App) library() {
 					}
 				})
 			})
+			ui.Dynamic(func() {
+				if len(a.selection.Get()) > 0 {
+					a.bulkBar(result.Entities)
+				}
+			})
+
 		})
 	})
 }
 
-func (a *App) libraryHeader(hasItems, showWeRead *ui.Signal[bool], configured bool) {
+func (a *App) libraryHeader(hasItems, selectable, showWeRead *ui.Signal[bool], configured bool) {
 	t := a.theme
 	ui.Row().DragWindow().Style(s.NoShrink(true), s.Height(84), s.Padding(18, 34, 22, 34), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Show(func() bool { return a.catalog.Get().Collection != "" }, func() {
@@ -162,7 +175,11 @@ func (a *App) libraryHeader(hasItems, showWeRead *ui.Signal[bool], configured bo
 			if selecting {
 				label = a.t("library.bulk.cancelSelect")
 			}
-			ui.Button("").Label(label).Style(a.raised(), s.Width(85), s.PaddingX(8)).OnClick(func() {
+			button := ui.Button("").Label(label).Style(a.raised(), s.MinWidth(85), s.PaddingX(10), s.FontSize(13)).Disabled(func() bool { return !selecting && !selectable.Get() })
+			if selecting {
+				button.Style(s.Background(t.Link.Alpha(.08)), s.BorderColor(t.Link.Alpha(.4)), s.TextColor(t.Link.Color))
+			}
+			button.OnClick(func() {
 				if selecting {
 					a.selection.Set(nil)
 				} else {
@@ -345,13 +362,19 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 		}
 		a.selection.Set(selection)
 	}
-	ui.Column().Style(s.Width(s.Percent(100/float32(cols))), s.Height(304), s.Radius(12), s.Background(func() s.Color {
+	ui.Column().Style(s.Width(s.Percent(100/float32(cols))), s.Height(304), s.Radius(12), s.Opacity(func() float32 {
+		if e.Collection != nil && a.selection.Get() != nil {
+			return .6
+		}
+		return 1
+	}), s.Background(func() s.Color {
 		if selected() {
 			return t.Link.Alpha(.07)
 		}
 		return s.Transparent
 	})).OnHover(func(on bool) { hovered.Set(on) }).Children(func() {
-		ui.Column().Style(s.Height(s.Fill), s.PaddingX(14), s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(label).TabStop(true).OnClick(func() {
+		ui.ButtonBase().Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Height(s.Fill), s.PaddingX(14), s.Cursor(s.CursorPointer), s.Radius(12), s.FocusVisible(s.Background(t.Link.Alpha(.06)))).
+			Disabled(func() bool { return e.Collection != nil && a.selection.Get() != nil }).Label(label).OnClick(func() {
 			if a.selection.Peek() != nil {
 				toggle()
 				return
@@ -375,12 +398,30 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 			})
 			a.shelfLabel(e, title)
 			if e.Pinned {
-				ui.Box().Style(s.Position(s.Absolute), s.Left(9), s.Top(9), s.TextColor(t.Link.Color)).Children(func() { a.icon("pin", 14) })
+				ui.Box().Style(s.Position(s.Absolute), s.Left(func() float32 {
+					if e.Collection == nil && (a.selection.Get() != nil || hovered.Get()) {
+						return 40
+					}
+					return 9
+				}), s.Top(9), s.TextColor(t.Link.Color)).Children(func() { a.icon("pin", 14) })
 			}
 		})
-		ui.Show(func() bool { return a.selection.Get() != nil || hovered.Get() }, func() {
-			ui.Button("").Label(a.t("library.bulk.selectItem", "title", title)).Style(a.raised(), s.Position(s.Absolute), s.Left(10), s.Top(6), s.Width(24), s.Height(24), s.Radius(12), s.Padding(0)).OnClick(toggle).Children(func() { ui.Show(selected, func() { a.icon("tick", 16) }) })
-		})
-		a.bookActions(e, hovered)
+		if e.Collection == nil {
+			ui.Show(func() bool { return a.selection.Get() != nil || hovered.Get() }, func() {
+				ui.Dynamic(func() {
+					key, style := "library.bulk.selectItem", a.raised()
+					if selected() {
+						key, style = "library.bulk.deselectItem", a.primary()
+					}
+					ui.ButtonBase().Label(a.t(key, "title", title)).Style(style, s.Position(s.Absolute), s.Left(10), s.Top(6), s.Width(24), s.Height(24), s.Radius(7), s.Padding(0)).OnClick(toggle).Children(func() {
+						if selected() {
+							a.icon("tick", 13)
+						}
+					})
+				})
+			})
+		}
+		ui.Show(func() bool { return a.selection.Get() == nil }, func() { a.bookActions(e, hovered) })
+
 	})
 }
