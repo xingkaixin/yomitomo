@@ -32,7 +32,7 @@ func (c *color) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-type theme struct {
+type Theme struct {
 	Serif, UI                                               string
 	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection color
 	Paper, Accent, AccentStrong                             color
@@ -67,17 +67,38 @@ func (i *icon) UnmarshalJSON(data []byte) error {
 }
 
 type Preferences struct {
-	FontSize, ContentWidth float64
-	BackgroundColor        string
+	FontSize, ContentWidth             float64
+	BackgroundColor, DistillationColor string
+}
+
+type Words map[string]string
+
+func (w Words) T(key string, fields ...any) string {
+	text := w[key]
+	for i := 0; i+1 < len(fields); i += 2 {
+		text = strings.ReplaceAll(text, "{{"+fmt.Sprint(fields[i])+"}}", fmt.Sprint(fields[i+1]))
+	}
+	return text
+}
+
+func (r *Resources) Locale(lang string) Words {
+	key, _, _ := strings.Cut(lang, "-")
+	if w := r.Words[key]; w != nil {
+		return w
+	}
+	return r.Words["en"]
 }
 
 type Resources struct {
+	Words       map[string]Words
+	Symbols     map[string]icon
+	Colors      []string
 	Icons       struct{ Back, Previous, Next, FontSize, Width, Paper, Copy, Highlight, Thought, Search, Close icon }
 	Defaults    Preferences
 	LineHeight  float32
 	Line        color
 	Papers      []paperColor
-	Light, Dark theme
+	Light, Dark Theme
 	Labels      map[string]labels
 }
 

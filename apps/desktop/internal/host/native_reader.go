@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -42,47 +44,18 @@ func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) err
 	if article == nil {
 		return reader.ErrUnsupported
 	}
-	user, err := h.store.ReadUser(ctx)
-	if err != nil {
-		return err
-	}
 	resources, err := reader.Load(files)
 	if err != nil {
 		return err
 	}
 
-	storage, _ := h.IPC().ElectronReaderStorage(ctx)
-	var preferences reader.Preferences
-	var backgrounds map[string]string
-	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerSettings"]), &preferences)
-	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerBackgroundsByTone"]), &backgrounds)
 	var win *mygo.Window
-	view, err := reader.New(resources, reader.Options{
-		Article: article, User: user, Settings: settings,
-		Preferences: preferences, Backgrounds: backgrounds,
-		Dark: settings.ThemeID == "dark" || settings.ThemeID == "system" && mygo.Theme.IsDark(),
-		SaveAnnotation: func(record store.AnnotationRecord) error {
-			patch, err := h.saveAnnotation(ctx, id, record)
-			if err == nil && patch == nil {
-				return errors.New("article not found")
-			}
-			return err
-		},
-		SaveProgress: func(progress float64) error {
-			raw, err := json.Marshal(map[string]any{"kind": "scroll", "progress": progress, "updatedAt": store.NowISO()})
-			if err != nil {
-				return err
-			}
-			_, err = h.saveReadingProgress(ctx, id, raw)
-			return err
-		},
-		Back: func() {
-			if err := h.AttachMainWindow(win); err != nil {
-				log.Printf("open library: %v", err)
-				return
-			}
-			h.InstallAppMenu()
-		},
+	view, err := h.nativeArticle(ctx, resources, article, func() {
+		if err := h.AttachMainWindow(win); err != nil {
+			log.Printf("open library: %v", err)
+			return
+		}
+		h.InstallAppMenu()
 	})
 	if err != nil {
 		return err
@@ -100,4 +73,82 @@ func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) err
 	win = mygo.NewWindow(opts)
 	win.Show()
 	return nil
+}
+
+// Use the same command handlers and application lock as the renderer.
+func (h *Host) invokeNative(ctx context.Context, channel string, input ...any) (any, error) {
+	args := make([]json.RawMessage, len(input))
+	for i, value := range input {
+		data, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		args[i] = data
+	}
+	return h.dispatch(ctx, channel, args)
+}
+
+func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, article *store.ArticleRecord, back func()) (*reader.View, error) {
+	shell, err := h.store.ReadShellStore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, settings := article.ID, shell.Settings
+	storage, _ := h.IPC().ElectronReaderStorage(ctx)
+	var preferences reader.Preferences
+	var backgrounds map[string]string
+	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerSettings"]), &preferences)
+	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerBackgroundsByTone"]), &backgrounds)
+
+	path := filepath.Join(h.store.UserDataDir(), "reader-preferences.json")
+	type savedAppearance struct {
+		reader.Preferences
+		Backgrounds map[string]string
+	}
+	if raw, err := os.ReadFile(path); err == nil {
+		var saved savedAppearance
+		if json.Unmarshal(raw, &saved) == nil {
+			preferences = saved.Preferences
+			if saved.Backgrounds != nil {
+				backgrounds = saved.Backgrounds
+			}
+		}
+	}
+	dark := settings.ThemeID == "dark" || settings.ThemeID == "system" && mygo.Theme.IsDark()
+	tone := "light"
+	if dark {
+		tone = "dark"
+	}
+	if backgrounds == nil {
+		backgrounds = map[string]string{}
+	}
+	save := func(prefs reader.Preferences) error {
+		backgrounds[tone] = prefs.BackgroundColor
+		raw, err := json.Marshal(savedAppearance{prefs, backgrounds})
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, raw, 0600)
+	}
+	return reader.New(resources, reader.Options{
+		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
+		SavePreferences: save,
+		Preferences:     preferences, Backgrounds: backgrounds,
+		Dark: dark,
+		SaveAnnotation: func(record store.AnnotationRecord) error {
+			patch, err := h.saveAnnotation(ctx, id, record)
+			if err == nil && patch == nil {
+				return errors.New("article not found")
+			}
+			return err
+		},
+		SaveProgress: func(progress float64) error {
+			raw, err := json.Marshal(map[string]any{"kind": "scroll", "progress": progress, "updatedAt": store.NowISO()})
+			if err != nil {
+				return err
+			}
+			_, err = h.saveReadingProgress(ctx, id, raw)
+			return err
+		},
+	})
 }

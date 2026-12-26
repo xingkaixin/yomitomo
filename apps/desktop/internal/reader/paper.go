@@ -210,7 +210,11 @@ func (v *View) body(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	})
 	p.scope.DrawOver(func(painter *ui.Painter, _ ui.Rect) {
 		for i, m := range v.marks.Peek() {
-			color, err := s.ParseHex(m.record.Color)
+			hex := m.record.Color
+			if d := m.record.Distillation; d != nil && d.Status == "published" {
+				hex = v.distillationColor.Peek()
+			}
+			color, err := s.ParseHex(hex)
 			if err != nil {
 				color = v.resources.Line.Color
 			}
@@ -230,6 +234,7 @@ func (v *View) body(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	})
 	ui.Effect(func() {
 		v.marks.Get()
+		v.distillationColor.Get()
 		v.active.Get()
 		v.selection.Get()
 		found.Get()

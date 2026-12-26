@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"slices"
@@ -12,24 +13,37 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
+type Invoke func(context.Context, string, ...any) (any, error)
+
 type Options struct {
-	Article        *store.ArticleRecord
-	User           store.UserProfile
-	Settings       store.ResolvedAppSettings
-	Preferences    Preferences
-	Backgrounds    map[string]string
-	Dark           bool
-	Back           func()
-	SaveAnnotation func(store.AnnotationRecord) error
-	SaveProgress   func(float64) error
+	Invoke          Invoke
+	OpenEvidence    func(articleID, annotationID string)
+	SavePreferences func(Preferences) error
+	Agents          []store.Agent
+	Article         *store.ArticleRecord
+	User            store.UserProfile
+	Settings        store.ResolvedAppSettings
+	Preferences     Preferences
+	Backgrounds     map[string]string
+	Dark            bool
+	Back            func()
+	SaveAnnotation  func(store.AnnotationRecord) error
+	SaveProgress    func(float64) error
 }
 
 type View struct {
+	words                               Words
+	toc, ask, translationOpen           *ui.Signal[bool]
+	discuss, related, deleting, message *ui.Signal[string]
+	color, distillationColor            *ui.Signal[string]
+	translated                          *ui.Signal[map[int]string]
+	askQuote                            *ui.Signal[string]
+
 	opts            Options
 	resources       *Resources
 	doc             *Document
 	paper           *paper
-	theme           theme
+	theme           Theme
 	labels          labels
 	fontSize, width *ui.Signal[float64]
 	paperTone       *ui.Signal[paperColor]
@@ -82,7 +96,15 @@ func New(resources *Resources, opts Options) (*View, error) {
 	if !ok {
 		l = resources.Labels["en"]
 	}
+	distColor := opts.Preferences.DistillationColor
+	if distColor == "" {
+		distColor = resources.Defaults.DistillationColor
+	}
 	return &View{
+		words: resources.Locale(opts.Settings.UILanguage), toc: ui.NewSignal(false), ask: ui.NewSignal(false), askQuote: ui.NewSignal(""),
+		discuss: ui.NewSignal(""), related: ui.NewSignal(""), deleting: ui.NewSignal(""), message: ui.NewSignal(""),
+		color: ui.NewSignal(opts.User.AnnotationColor), distillationColor: ui.NewSignal(distColor),
+		translationOpen: ui.NewSignal(false), translated: ui.NewSignalFunc[map[int]string](nil, nil),
 		opts: opts, doc: doc, resources: resources, theme: theme, labels: l,
 		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
 		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
@@ -137,6 +159,7 @@ func (v *View) Show() {
 				ui.Icon(v.resources.Icons.Back.SVG).Style(s.Width(16), s.Height(16))
 				ui.Text(v.labels.Library)
 			})
+			v.headerActions()
 			ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxWidth(s.Percent(60)), s.MaxLines(1), s.Translate(28, 0))
 			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
 				s.Width(func() float32 { return size.Get().Width * float32(v.progress()) }))
@@ -169,7 +192,11 @@ func (v *View) Show() {
 				v.toolbar(openSearch)
 			})
 		})
+		v.tableOfContents()
 		v.actions()
+		v.discussion()
+		ui.DialogFor(v.related, v.relations)
+		v.notifications()
 		ui.Show(func() bool { return v.saveFailed.Get() && !v.composing.Get() }, func() {
 			ui.Text(v.labels.SaveFailed).Style(s.Position(s.Absolute), s.AlignSelf(s.Center), s.Bottom(18), s.Background(t.Panel.Color), s.Padding(10, 18), s.Radius(14), s.TextColor(t.Primary.Color))
 		})
@@ -186,6 +213,7 @@ func (v *View) Show() {
 		}
 	})
 	v.trackProgress(ctx)
+	v.rememberAppearance(ctx)
 }
 
 // Match the legacy reader's subpixel rounding before line heights and
@@ -258,11 +286,10 @@ func (v *View) trackProgress(ctx *ui.Context) {
 }
 
 func (v *View) save(a Anchor, text string) {
-	user := v.opts.User
-	author := store.AnnotationAuthorRef{Kind: "user", UserID: user.ID, Username: user.Username, Nickname: user.Nickname, AnnotationColor: user.AnnotationColor}
+	author := v.author()
 	now := store.NowISO()
 	raw, _ := json.Marshal(a)
-	rec := store.AnnotationRecord{ID: store.RandomID("annotation"), Anchor: raw, Author: author, Color: user.AnnotationColor, CreatedAt: now, UpdatedAt: now, Comments: []store.CommentRecord{}}
+	rec := store.AnnotationRecord{ID: store.RandomID("annotation"), Anchor: raw, Author: author, Color: v.color.Peek(), CreatedAt: now, UpdatedAt: now, Comments: []store.CommentRecord{}}
 	if strings.TrimSpace(text) != "" {
 		rec.Comments = append(rec.Comments, store.CommentRecord{ID: store.RandomID("comment"), Author: author, Content: text, CreatedAt: now})
 	}
@@ -271,7 +298,7 @@ func (v *View) save(a Anchor, text string) {
 		return
 	}
 	v.saveFailed.Set(false)
-	marks := v.marks.Peek()
+	marks := slices.Clone(v.marks.Peek())
 	i, _ := slices.BinarySearchFunc(marks, a.Start, func(m mark, start int) int { return m.anchor.Start - start })
 	v.marks.Set(slices.Insert(marks, i, mark{rec, a}))
 	v.active.Set(rec.ID)

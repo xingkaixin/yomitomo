@@ -1,4 +1,23 @@
 import {
+  SidebarLeft01Icon,
+  PencilEdit01Icon,
+  LanguageCircleIcon,
+  Download04Icon,
+  LinkSquare02Icon,
+  BubbleChatIcon,
+  MoreHorizontalIcon,
+  BulbIcon,
+  Delete02Icon,
+  MessageQuestionIcon,
+  MinusSignIcon,
+  Add01Icon,
+  SentIcon,
+  StopIcon,
+  Settings02Icon,
+  Layers02Icon,
+  Tick01Icon,
+  ArrowRight01Icon,
+  Clock01Icon,
   ArrowDown01Icon,
   ArrowHorizontalIcon,
   ArrowLeft01Icon,
@@ -79,7 +98,46 @@ function renderIcon(icon: typeof Copy01Icon, strokeWidth = 1.8) {
   return renderToStaticMarkup(createElement(HugeiconsIcon, { icon, size: 24, strokeWidth }));
 }
 
+function strings(app: AppLocaleResource['app']) {
+  const words: Record<string, string> = {};
+  function visit(value: unknown, path: string) {
+    if (typeof value === 'string') words[path] = value;
+    else if (value && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) visit(item, path ? path + '.' + key : key);
+    }
+  }
+  visit(app, '');
+  return words;
+}
+
 export const nativeReaderResources = {
+  words: {
+    en: strings(enResources.app),
+    zh: strings(zhCNResources.app),
+    ja: strings(jaResources.app),
+  },
+  colors: readerLineColorOptions,
+  symbols: {
+    toc: renderIcon(SidebarLeft01Icon),
+    edit: renderIcon(PencilEdit01Icon),
+    translate: renderIcon(LanguageCircleIcon),
+    export: renderIcon(Download04Icon),
+    external: renderIcon(LinkSquare02Icon),
+    discussion: renderIcon(BubbleChatIcon),
+    more: renderIcon(MoreHorizontalIcon),
+    bulb: renderIcon(BulbIcon),
+    remove: renderIcon(Delete02Icon),
+    ask: renderIcon(MessageQuestionIcon),
+    minimize: renderIcon(MinusSignIcon),
+    add: renderIcon(Add01Icon),
+    send: renderIcon(SentIcon),
+    stop: renderIcon(StopIcon),
+    settings: renderIcon(Settings02Icon),
+    layers: renderIcon(Layers02Icon),
+    tick: renderIcon(Tick01Icon),
+    reply: renderIcon(ArrowRight01Icon),
+    time: renderIcon(Clock01Icon),
+  },
   icons: {
     back: renderIcon(ArrowLeft01Icon),
     previous: renderIcon(ArrowUp01Icon),

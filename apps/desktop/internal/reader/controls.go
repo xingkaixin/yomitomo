@@ -29,49 +29,18 @@ func (v *View) iconButton(image icon, label string) ui.Element {
 	})
 }
 
-func (v *View) toolbar(openSearch func()) {
-	l, icons := v.labels, v.resources.Icons
-	v.iconButton(icons.Previous, l.Previous).Disabled(func() bool { return v.index() <= 0 }).OnClick(func() { v.navigate(v.index() - 1) })
-	ui.Text(func() string { return fmt.Sprintf("%d/%d", v.index()+1, len(v.marks.Get())) }).Style(
-		s.Width(30), s.TextAlign(s.Center), s.FontSize(12), s.TextColor(v.theme.Muted.Color))
-	v.iconButton(icons.Next, l.Next).Disabled(func() bool { return v.index()+1 >= len(v.marks.Get()) }).OnClick(func() { v.navigate(v.index() + 1) })
-	ui.Divider().Style(s.Margin(5, 7), s.Background(v.theme.Edge.Color))
-	v.iconButton(icons.Search, l.Search).OnClick(openSearch)
-	ui.Divider().Style(s.Margin(5, 7), s.Background(v.theme.Edge.Color))
-	v.slider(icons.FontSize, l.FontSize, v.fontSize, 1, 16, 28)
-	v.slider(icons.Width, l.Width, v.width, 40, 600, 1080)
-	open := ui.NewSignal(false)
-	button := v.iconButton(icons.Paper, l.Paper).OnClick(func() { open.Set(!open.Peek()) })
-	ui.Popover(button, open, func(panel ui.Element) {
-		panel.Style(v.panelStyle(), s.Padding(10))
-		ui.Row().Style(s.Gap(6)).Children(func() {
-			for i, p := range v.resources.Papers {
-				ui.Button("").Label(l.PaperNames[i]).Tooltip(l.PaperNames[i]).Style(
-					s.Width(24), s.Height(24), s.Padding(0), s.Radius(12), s.Background(p.Value.Color), s.BorderWidth(1),
-					s.BorderColor(func() s.Color {
-						if v.paperTone.Get() == p {
-							return v.theme.Primary.Color
-						}
-						return v.theme.Edge.Color
-					}),
-				).OnClick(func() { v.paperTone.Set(p); open.Set(false) })
-			}
-		})
-	})
-}
-
 func (v *View) slider(image icon, name string, value *ui.Signal[float64], delta, lo, hi float64) {
 	open := ui.NewSignal(false)
 	b := v.iconButton(image, name).OnClick(func() { open.Set(!open.Peek()) })
 	ui.Popover(b, open, func(panel ui.Element) {
-		panel.Style(v.panelStyle(), s.Padding(8), s.Radius(12))
+		panel.Style(v.panelStyle(), s.Padding(6), s.Radius(8), s.Background(v.theme.Paper.Color))
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Button("−").Style(v.buttonStyle()).Disabled(func() bool { return value.Get() <= lo }).OnClick(func() { value.Set(max(lo, value.Peek()-delta)) })
-			ui.StepSlider(value, lo, hi, delta).Label(name).Style(s.Width(140))
-			ui.Text(func() string { return fmt.Sprintf("%.0f px", value.Get()) }).Style(s.FontSize(12))
+			ui.StepSlider(value, lo, hi, delta).Label(name).Style(s.Width(58))
 			ui.Button("+").Style(v.buttonStyle()).Disabled(func() bool { return value.Get() >= hi }).OnClick(func() { value.Set(min(hi, value.Peek()+delta)) })
+			ui.Text(func() string { return fmt.Sprintf("%.0fpx", value.Get()) }).Style(s.FontSize(12))
 		})
-	})
+	}, ui.Placement{Align: s.Center, Offset: 10})
 }
 
 func (v *View) index() int {
@@ -165,7 +134,7 @@ func (v *View) rail() {
 				prev := bottom
 				top := ui.NewMemo(func() float32 { return max(prev(), positions[start]) })
 				card := ui.Column().Style(
-					s.MarginTop(func() float32 { return top.Get() - prev() }), s.Padding(14),
+					s.MarginTop(func() float32 { return top.Get() - prev() }), s.Padding(14, 14, 12, 14),
 					s.Radius(12), s.Gap(8), s.Background(t.Panel.Color), s.BorderWidth(1),
 					s.BorderColor(t.Ink.Alpha(.1)),
 					s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: t.Shadow.Alpha(.09)}),
@@ -202,30 +171,6 @@ func (v *View) rail() {
 	})
 }
 
-func (v *View) card(m mark, index int, stack bool) {
-	t := v.theme
-	muted := t.Muted.Color
-	if v.active.Get() != m.record.ID {
-		muted = muted.Alpha(.6)
-	}
-	ui.Row().Style(s.Align(s.Center), s.FontSize(12), s.TextColor(muted), s.Gap(7)).Children(func() {
-		if !stack {
-			ui.Textf("%d", index+1).Style(s.Font(t.Serif), s.TextColor(t.Link.Color))
-		}
-		ui.Text(v.labels.timestamp(m.record.CreatedAt))
-		ui.Spacer()
-		v.iconButton(v.resources.Icons.Copy, v.labels.Copy).Style(s.Height(20)).OnClick(func() { v.copy(m.anchor) })
-	})
-	ui.Column().Style(s.Gap(8)).OnClick(func() { v.navigate(index) }).Children(func() {
-		if len(m.record.Comments) == 0 {
-			ui.Text(m.anchor.Exact).Style(s.TextColor(muted), s.Font(t.Serif), s.FontSize(15), s.LineHeight(26.0/15), s.Pretty(true), s.MaxLines(2))
-		}
-		for _, c := range m.record.Comments {
-			ui.Text(c.Content).Style(s.FontSize(15), s.LineHeight(26.0/15))
-		}
-	})
-}
-
 func (l labels) timestamp(raw string) string {
 	t, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
@@ -259,11 +204,16 @@ func (v *View) dismiss() {
 
 func (v *View) copy(a Anchor) {
 	v.paper.ctx.Clipboard().SetText(a.Exact)
+	v.message.Set(v.words.T("readerUi.copiedSelection"))
 	v.dismiss()
 }
 
 func (v *View) key(k ui.KeyEvent) bool {
 	a := v.selection.Peek()
+	if k.Key == ui.KeyEscape && v.toc.Peek() {
+		v.toc.Set(false)
+		return true
+	}
 	if a == nil || v.composing.Peek() {
 		return false
 	}
@@ -381,6 +331,7 @@ func (v *View) actions() {
 			action(icons.Copy, l.Copy, keys.Copy, func() { v.copy(*a) })
 			action(icons.Highlight, l.Highlight, "", func() { v.save(*a, "") })
 			action(icons.Thought, l.Thought, keys.Annotate, func() { v.composing.Set(true) })
+			action(icons.Search, v.words.T("readerUi.findRelated"), "", func() { v.dismiss(); v.related.Set(a.Exact) })
 		})
 	})
 	ui.DialogBase(v.composing, func(_, panel ui.Element) {
@@ -403,15 +354,8 @@ func (v *View) actions() {
 		ui.Text(l.Thought).Style(s.Padding(12, 14), s.FontWeight(s.Semibold), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Edge.Color))
 		draft := ui.NewSignal("")
 		post := func() { v.save(*a, draft.Peek()) }
-		field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(l.Placeholder).OnSubmit(post)
-		field.Label(l.Thought).Style(s.Padding(14), s.LineHeight(1.6), s.MinHeight(100), s.CaretColor(t.Ink.Color), s.TextColor(t.Ink.Color))
-		field.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {
-				return false
-			}
-			post()
-			return true
-		})
+		field := v.messageField(draft, l.Placeholder, post)
+		field.Label(l.Thought).Style(s.Padding(14), s.MinHeight(100))
 		field.Focus()
 		ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(8), s.Padding(12, 14), s.FontSize(12)).Children(func() {
 			ui.Show(v.saveFailed, func() { ui.Text(l.SaveFailed).Style(s.TextColor(t.Primary.Color)) })
