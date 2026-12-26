@@ -164,6 +164,16 @@ func (a *App) shell(data *store.DesktopStore) {
 		return inset()
 	}
 	radius := func() float32 { return 12 * slide.Get() }
+	recede := ui.NewAnimated(float32(0), ui.Animation{Duration: 340 * time.Millisecond, Ease: ui.CubicBezier(.2, .9, .1, 1)})
+	ui.Watch(func() bool {
+		return !a.ctx.Preferences().ReduceMotion && (a.search.Get() || a.dialog.Get() != "")
+	}, func(open, _ bool) {
+		if open {
+			recede.Set(1)
+		} else {
+			recede.Set(0)
+		}
+	})
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).OnFileDrop(a.dropFiles).Children(func() {
 		ui.Box().Hidden(func() bool { return slide.Get() == 0 }).AccessHidden(a.collapsed).IgnoreInput(a.collapsed).Style(s.Position(s.Absolute), s.Top(top), s.Bottom(8), s.Left(8), s.Width(216)).Children(func() { a.sidebar(data) })
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginLeft(func() float32 { return 232 * slide.Get() }), s.MarginTop(panelTop), s.MarginRight(inset), s.MarginBottom(inset), s.BorderColor(func() s.Color {
@@ -171,7 +181,8 @@ func (a *App) shell(data *store.DesktopStore) {
 				return s.Transparent
 			}
 			return t.Faint.Color
-		}), s.BorderWidth(1), s.Radius(radius), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.04)})).
+		}), s.BorderWidth(1), s.Radius(radius), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.04)}),
+			s.Scale(func() float32 { return 1 - .015*recede.Get() }), s.Blur(func() float32 { return 2.5 * recede.Get() })).
 			Draw(func(p *ui.Painter, b ui.Rect) {
 				p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.SurfaceBottom.Color, Angle: 180}, radius())
 			}).Children(func() {
@@ -229,7 +240,9 @@ func (a *App) Command(command string) {
 			a.refresh()
 		}
 	case "quick-search":
-		a.search.Set(true)
+		if a.dialog.Peek() == "" {
+			a.search.Set(true)
+		}
 	case "open-settings", "open-model-settings", "open-about":
 		a.current.Set(nil)
 		a.section.Set(map[string]string{"open-settings": "general", "open-model-settings": "models", "open-about": "about"}[command])

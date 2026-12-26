@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,23 +15,27 @@ func (a *App) quickSearch() {
 	window := ui.Current().Size()
 	ui.DialogBase(a.search, func(back, panel ui.Element) {
 		back.Style(s.Background(t.Scrim.Color), s.Align(s.Center), s.Justify(s.Start), s.PaddingTop(func() float32 { return window.Get().Height * .16 }))
-		panel.Style(a.panel(), s.Width(620), s.Padding(0), s.Radius(16), s.MaxHeight(s.Percent(72)))
-		query, index := ui.NewSignal(""), ui.NewSignal(0)
-		type matches struct {
-			query string
-			rows  []store.QuickSearchResult
-		}
-		result := ui.NewAsync(query.Get, func(ctx context.Context, q string) (matches, error) {
-			if strings.TrimSpace(q) == "" {
-				return matches{query: q}, nil
+		panel.Style(a.panel(), s.Width(620), s.Padding(0), s.Radius(14), s.MaxHeight(func() float32 { return window.Get().Height * .68 }),
+			s.FontSize(12), s.LineHeight(1.5), s.TextColor(t.MutedForeground.Color), s.BorderColor(t.Stroke.Color)).Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 14))
+		text, index := ui.NewSignal(""), ui.NewSignal(0)
+		query := ui.NewMemo(func() string { return strings.TrimSpace(text.Get()) })
+		result := ui.NewAsync(query.Get, func(ctx context.Context, q string) ([]store.QuickSearchResult, error) {
+			if q == "" {
+				return nil, nil
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(180 * time.Millisecond):
 			}
 			out, err := a.opts.Invoke(ctx, "library:quick-search", q)
 			rows, _ := out.([]store.QuickSearchResult)
-			return matches{q, rows}, err
+			return rows, err
 		})
 		ui.Watch(query.Get, func(_, _ string) { index.Set(0) })
+		closeSearch := func() { a.search.Set(false) }
 		open := func(r store.QuickSearchResult) {
-			a.search.Set(false)
+			closeSearch()
 			switch r.Source {
 			case "collection":
 				a.current.Set(nil)
@@ -46,29 +51,35 @@ func (a *App) quickSearch() {
 				a.open(r.SourceID, id)
 			}
 		}
-		scroll := ui.NewScrollState()
-		ui.Row().Style(s.Height(56), s.Align(s.Center), s.PaddingX(18), s.Gap(12), s.TextColor(t.Muted.Color), s.NoShrink(true)).Children(func() {
-			a.icon("search", 19)
-			field := ui.TextInputBase(query).Placeholder(a.t("quickSearch.placeholder"))
-			field.Label(a.t("quickSearch.title")).Style(s.Grow(1), s.MinWidth(0), s.Height(46), s.FontSize(15), s.CaretColor(t.Ink.Color), s.TextColor(t.Ink.Color))
+		keycap := func(key string) ui.Element {
+			return ui.Text(key).Style(s.FontSize(11), s.LineHeight(18.0/11), s.Height(20), s.MinWidth(23), s.TextAlign(s.Center),
+				s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Background(t.Ink.Alpha(.04)), s.PaddingX(5), s.Radius(4))
+		}
+		const inset = 6
+		var rows []ui.Element
+		var list ui.Element
+		var scroll *ui.ScrollState
+		ui.Row().Style(s.Height(56), s.Align(s.Center), s.PaddingX(18), s.Gap(12), s.NoShrink(true)).Children(func() {
+			a.icon("search", 20)
+			field := ui.TextInputBase(text).MaxLength(500).Placeholder(a.t("quickSearch.placeholder"))
+			field.Label(a.t("quickSearch.title")).Style(s.Grow(1), s.MinWidth(0), s.Height(24), s.FontSize(15), s.LineHeight(1.6), s.CaretColor(t.Foreground.Color), s.TextColor(t.Foreground.Color))
 			field.Focus()
 			field.OnTextKey(func(k ui.TextKey) bool {
 				if field.Composing() {
 					return false
 				}
 				if k.Key == ui.KeyEscape {
-					a.search.Set(false)
+					closeSearch()
 					return true
 				}
-				hits := result.Peek()
-				n := len(hits.rows)
-				if hits.query != query.Peek() || n == 0 {
+				n := len(rows)
+				if n == 0 {
 					return false
 				}
-				i := min(n-1, index.Peek())
+				i := index.Peek()
 				switch k.Key {
 				case ui.KeyEnter:
-					open(hits.rows[i])
+					open(result.Peek()[i])
 					return true
 				case ui.KeyDown:
 					i = (i + 1) % n
@@ -78,48 +89,100 @@ func (a *App) quickSearch() {
 					return false
 				}
 				index.Set(i)
-				scroll.ScrollTo(0, max(0, float32(i-3)*59))
+				row := rows[i].Bounds()
+				top := row.Y - rows[0].Bounds().Y
+				height := list.Bounds().H - 2*inset - 1
+				scroll.ScrollTo(0, max(top+row.H-height, min(scroll.Y(), top)))
 				return true
 			})
-			a.keycap("Esc")
+			ui.ButtonBase().Label(a.t("discussion.close")).OnClick(closeSearch).Children(func() { keycap("Esc") })
 		})
-		ui.Errored(func(_ error, _ func()) { a.hint(a.t("quickSearch.error")) }, func() {
+		status := func(key string) {
+			ui.Text(a.t("quickSearch."+key)).Style(s.Height(66), s.Padding(24), s.TextAlign(s.Center))
+		}
+		ui.Errored(func(_ error, _ func()) { status("error") }, func() {
 			ui.Dynamic(func() {
-				if query.Get() == "" {
+				q := query.Get()
+				if q == "" {
 					return
 				}
-				hits := result.Get()
-				if hits.query != query.Get() {
+				var hits []store.QuickSearchResult
+				if ui.IsPending(func() { hits = result.Get() }) {
+					status("searching")
 					return
 				}
-				ui.ScrollView().Style(s.MinHeight(0), s.MaxHeight(405), s.Padding(8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Faint.Color)).TrackScroll(scroll).Children(func() {
-					if len(hits.rows) == 0 {
-						a.hint(a.t("quickSearch.empty"))
-					}
-					for i, r := range hits.rows {
-						ui.Button("").Label(r.Title+" "+r.Excerpt).Style(a.flat(), s.Height(59), s.NoShrink(true), s.Justify(s.Start), s.TextColor(t.Ink.Color), s.Background(func() s.Color {
-							if i == index.Get() {
-								return t.Well.Color
-							}
-							return s.Transparent
-						})).OnHover(func(on bool) {
-							if on {
-								index.Set(i)
-							}
-						}).OnClick(func() { open(r) }).Children(func() {
-							ui.Column().Style(s.Grow(1), s.Gap(5), s.MinWidth(0)).Children(func() {
-								ui.Text(r.Excerpt).Style(s.MaxLines(1))
-								source := a.t("library.sources." + r.Source)
-								if r.Kind != "title" {
-									source = a.t("quickSearch."+r.Kind) + " · " + r.Title
+				if len(hits) == 0 {
+					status("empty")
+					return
+				}
+				rows = make([]ui.Element, len(hits))
+				ui.OnCleanup(func() { rows = nil })
+				border := s.Of(s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Faint.Color))
+				scroll = ui.NewScrollState()
+				list = ui.ScrollView().TrackScroll(scroll).Style(border, s.MinHeight(0), s.Padding(inset)).Children(func() {
+					for i, r := range hits {
+						rows[i] = ui.ButtonBase().Label(r.Title+" "+r.Excerpt).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.NoShrink(true), s.Cursor(s.CursorPointer),
+							s.Radius(8), s.Padding(9, 11), s.BorderWidth(1),
+							s.Background(func() s.Color {
+								if i == index.Get() {
+									return t.Selected.Color
 								}
-								ui.Text(source).Style(s.MaxLines(1), s.FontSize(12), s.TextColor(t.Muted.Color))
-							})
-							a.icon("reply", 14)
+								return s.Transparent
+							}), s.BorderColor(func() s.Color {
+								if i == index.Get() {
+									return t.SelectedBorder.Color
+								}
+								return s.Transparent
+							})).OnPointerMove(func(_, _ float32) { index.Set(i) }).OnClick(func() { open(r) }).Children(func() {
+							a.quickResult(r, q)
 						})
 					}
 				})
+				ui.Row().Style(border, s.NoShrink(true), s.Height(41), s.PaddingX(18), s.Gap(6), s.Align(s.Center)).Children(func() {
+					keycap("↑")
+					keycap("↓")
+					ui.Text(a.t("quickSearch.select"))
+					keycap("↵").Style(s.MarginLeft(12))
+					ui.Text(a.t("quickSearch.open"))
+				})
 			})
 		})
+	})
+}
+
+func (a *App) quickResult(r store.QuickSearchResult, query string) {
+	t := a.theme
+	ui.RichText(func() {
+		before, _, found := strings.Cut(strings.ToLower(r.Excerpt), strings.ToLower(query))
+		if !found {
+			ui.Text(r.Excerpt)
+			return
+		}
+		runes := []rune(r.Excerpt)
+		start := len([]rune(before))
+		end := start + len([]rune(query))
+		ui.Text(string(runes[:start]))
+		ui.Text(string(runes[start:end])).Style(s.TextColor(t.Link.Color), s.FontWeight(s.Semibold))
+		ui.Text(string(runes[end:]))
+	}).Style(s.FontSize(14), s.LineHeight(1.5), s.TextColor(t.Foreground.Color), s.MaxLines(2))
+	ui.Row().Style(s.MarginTop(4), s.Align(s.Center), s.Gap(10), s.Height(18)).Children(func() {
+		if r.Kind != "title" {
+			ui.Text(a.t("quickSearch."+r.Kind)).Style(s.FontWeight(s.Medium), s.TextColor(t.Foreground.Color), s.NoShrink(true))
+		}
+		ui.Text(a.t("library.sources." + r.Source)).Style(s.NoShrink(true))
+		title := ""
+		if r.Kind != "title" {
+			title = r.Title
+		}
+		ui.Text(title).Style(s.Grow(1), s.MinWidth(0), s.MaxLines(1))
+		date := r.OccurredAt
+		if d, err := time.Parse(time.RFC3339Nano, date); err == nil {
+			layout := "2006/01/02"
+			if a.data.Peek().Settings.UILanguage == "en" {
+				layout = "01/02/2006"
+			}
+			date = d.Local().Format(layout)
+		}
+		ui.Text(date).Style(s.NoShrink(true))
 	})
 }
