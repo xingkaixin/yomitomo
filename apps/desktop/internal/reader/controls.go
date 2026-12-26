@@ -18,6 +18,29 @@ func (v *View) buttonStyle() s.Attr {
 		s.Hover(s.Background(t.Ink.Alpha(.06)), s.TextColor(t.Ink.Color)), s.Pressed(s.Background(t.Ink.Alpha(.1))))
 }
 
+func insetGradient(top, bottom color, radius float32) func(*ui.Painter, ui.Rect) {
+	return func(p *ui.Painter, b ui.Rect) {
+		inside := ui.Rect{X: b.X + 1, Y: b.Y + 1, W: b.W - 2, H: b.H - 2}
+		p.FillGradient(inside, ui.LinearGradient{From: top.Color, To: bottom.Color, Angle: 180}, radius-1)
+	}
+}
+
+func (v *View) floatShadows() []s.BoxShadow {
+	ink := v.theme.Shadow
+	if v.opts.Dark {
+		return []s.BoxShadow{
+			{Inset: true, Y: 1, Color: s.RGBA(255, 255, 255, .08)},
+			{Y: 2, Blur: 6, Color: ink.Alpha(.4)},
+			{Y: 14, Blur: 32, Spread: -8, Color: ink.Alpha(.65)},
+		}
+	}
+	return []s.BoxShadow{
+		{Inset: true, Y: 1, Color: s.Hex("#ffffff")},
+		{Y: 2, Blur: 6, Color: ink.Alpha(.08)},
+		{Y: 12, Blur: 28, Spread: -8, Color: ink.Alpha(.2)},
+	}
+}
+
 func (v *View) panelStyle() s.Attr {
 	t := v.theme
 	return s.Of(s.Background(t.Panel.Color), s.TextColor(t.Ink.Color), s.Radius(20), s.Padding(4), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(t.Ink.Alpha(.1)),

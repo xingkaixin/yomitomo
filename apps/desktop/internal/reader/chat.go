@@ -76,7 +76,7 @@ func (v *View) readerQuestions() {
 	}
 	t, w := v.theme, v.words
 	ui.Show(func() bool { return !v.ask.Get() }, func() {
-		ui.Button("").Label(w.T("readerUi.openReaderChat")).Tooltip(w.T("readerUi.openReaderChat")).Style(v.buttonStyle(), v.panelStyle(), s.Position(s.Absolute), s.Right(22), s.Bottom(22), s.Width(46), s.Height(46), s.Radius(14), s.BorderColor(t.Stroke.Color), s.TextColor(t.Foreground.Color), s.Background(s.Transparent), s.Pressed(s.Scale(.96))).Draw(chatSurface(t.SurfaceTop, t.SurfaceBottom, 14)).OnClick(func() { c.keyboard = false; v.ask.Set(true) }).Children(func() {
+		ui.Button("").Label(w.T("readerUi.openReaderChat")).Tooltip(w.T("readerUi.openReaderChat")).Style(v.buttonStyle(), v.panelStyle(), s.Position(s.Absolute), s.Right(22), s.Bottom(22), s.Width(46), s.Height(46), s.Radius(14), s.BorderColor(t.Stroke.Color), s.TextColor(t.Foreground.Color), s.Background(s.Transparent), s.Pressed(s.Scale(.96))).Draw(insetGradient(t.SurfaceTop, t.SurfaceBottom, 14)).OnClick(func() { c.keyboard = false; v.ask.Set(true) }).Children(func() {
 			ui.Icon(v.resources.Symbols["ask"].SVG).Style(s.Width(20), s.Height(20))
 			if key := v.opts.Settings.SelectionActionShortcuts.ReaderChat; len([]rune(key)) == 1 {
 				ui.Text(key).Style(s.Position(s.Absolute), s.Right(-5), s.Top(-6), s.TextAlign(s.Center), s.MinWidth(22), s.Height(20), s.Font("JetBrains Mono"), s.FontSize(11), s.FontWeight(s.Medium), s.LineHeight(20.0/11), s.PaddingX(5), s.Background(t.Foreground.Color), s.TextColor(t.Paper.Color), s.Radius(10), s.Shadow(s.BoxShadow{Spread: 2, Color: t.Panel.Color}, s.BoxShadow{Y: 6, Blur: 14, Color: t.Ink.Alpha(.2)}))
@@ -367,13 +367,6 @@ func (c *readerChat) sessionHeader() {
 	})
 }
 
-func chatSurface(top, bottom color, radius float32) func(*ui.Painter, ui.Rect) {
-	return func(p *ui.Painter, b ui.Rect) {
-		inside := ui.Rect{X: b.X + 1, Y: b.Y + 1, W: b.W - 2, H: b.H - 2}
-		p.FillGradient(inside, ui.LinearGradient{From: top.Color, To: bottom.Color, Angle: 180}, radius-1)
-	}
-}
-
 func (c *readerChat) fit(size chatSize) chatSize {
 	viewport := c.paper.ctx.Size().Get()
 	return chatSize{
@@ -544,7 +537,7 @@ func (t Theme) primaryActionStyle() s.Attr {
 func (c *readerChat) composer() {
 	t, w, icons := c.theme, c.words, c.resources.Symbols
 	ui.Column().Style(s.Margin(0, 12, 12, 12), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(13), s.Padding(12, 14), s.Gap(9)).
-		Draw(chatSurface(t.Field, t.FieldBottom, 13)).Children(func() {
+		Draw(insetGradient(t.Field, t.FieldBottom, 13)).Children(func() {
 		ui.Dynamic(func() {
 			if a := c.askQuote.Get(); a != nil {
 				c.quote(a)
@@ -581,12 +574,12 @@ func (c *readerChat) panel() {
 		s.Position(s.Absolute), s.Bottom(22), s.Right(22), s.Width(func() float32 { return c.fit(c.size.Get()).width }),
 		s.Height(func() float32 { return c.fit(c.size.Get()).height }), s.Radius(18), s.Align(s.Stretch), s.Padding(0),
 		s.Background(s.Transparent), s.TextColor(t.Foreground.Color), s.BorderColor(t.Stroke.Color), s.Origin(1, 1),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: t.Shadow.Alpha(.08)}, s.BoxShadow{Y: 12, Blur: 28, Spread: -8, Color: t.Shadow.Alpha(.2)}))
+		s.Shadow(c.floatShadows()))
 	if !c.keyboard && !ui.Untrack(func() bool { return ui.Current().Preferences().ReduceMotion }) {
 		off := s.Of(s.Opacity(0), s.Translate(16, 0), s.Scale(.98))
 		panel.Style(s.Enter(off), s.Exit(off), ui.Animate(&ui.Transition{Pose: true, Opacity: true, Animation: ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(.22, 1, .36, 1)}, ExitDuration: 150 * time.Millisecond}))
 	}
-	panel.Draw(chatSurface(t.SurfaceTop, t.SurfaceBottom, 18)).Children(func() {
+	panel.Draw(insetGradient(t.SurfaceTop, t.SurfaceBottom, 18)).Children(func() {
 		c.sessionHeader()
 		c.history()
 		ui.Show(func() bool { return c.failure.Get() != "" }, func() {

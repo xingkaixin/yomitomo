@@ -54,7 +54,7 @@ func (d *distillationView) reviewPanel() {
 	})
 	ui.Watch(scroll.MaxY, func(y, _ float32) { scroll.ScrollTo(0, y) })
 	send := func() { d.runReview(false) }
-	ui.Column().Style(s.Margin(0, 20, 18, 20), s.MinHeight(124), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Radius(12), s.Padding(10), s.Gap(8)).Draw(chatSurface(t.Field, t.FieldBottom, 12)).Children(func() {
+	ui.Column().Style(s.Margin(0, 20, 18, 20), s.MinHeight(124), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Radius(12), s.Padding(10), s.Gap(8)).Draw(insetGradient(t.Field, t.FieldBottom, 12)).Children(func() {
 		d.messageField(d.request, w.T("sedimentation.reviewPlaceholder"), send).Lines(1, 5).Style(s.FontSize(13), s.LineHeight(1.5), s.Padding(0), s.MinHeight(40), s.Grow(1))
 		ui.Row().Style(s.Height(30), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Dynamic(d.reviewAgents)

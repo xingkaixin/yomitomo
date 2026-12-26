@@ -79,7 +79,7 @@ func (v *View) thread(id string) {
 	})
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		d.sidebar()
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(chatSurface(t.SurfaceTop, t.SurfaceBottom, 12)).Children(d.conversation)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(insetGradient(t.SurfaceTop, t.SurfaceBottom, 12)).Children(d.conversation)
 	})
 	ui.DialogFor(d.deleting, d.confirmDelete)
 	ui.DialogBase(d.adding, func(_, panel ui.Element) { d.editor(panel) })
@@ -214,7 +214,7 @@ func (d *discussionView) thought(g commentThread) {
 	}
 	card.Draw(func(p *ui.Painter, b ui.Rect) {
 		if d.selected.Get() == c.ID {
-			chatSurface(t.Card.Top, t.Card.Bottom, 12)(p, b)
+			insetGradient(t.Card.Top, t.Card.Bottom, 12)(p, b)
 		}
 	}).Children(func() {
 		if pinned {
@@ -458,7 +458,7 @@ func (d *discussionView) composer(id string, scroll *ui.ScrollState) {
 			draft.Set("")
 		}
 	}
-	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(10), s.Padding(12, 14), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(16)).Draw(chatSurface(t.Field, t.FieldBottom, 16)).Children(func() {
+	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(10), s.Padding(12, 14), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(16)).Draw(insetGradient(t.Field, t.FieldBottom, 16)).Children(func() {
 		ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 56 }, func() {
 			d.tool(d.resources.Icons.Next, 16, w.T("discussion.threadView.scrollBottom")).Style(d.panelStyle(), s.Position(s.Absolute), s.AlignSelf(s.Center),
 				s.Bottom(s.Percent(100)), s.MarginBottom(10), s.Width(34), s.Height(34), s.Radius(17)).KeepFocus().OnClick(func() { scrollConversation(scroll, scroll.MaxY()) })

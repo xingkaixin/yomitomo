@@ -283,7 +283,8 @@ func (v *View) showReader() {
 				})
 			})
 		}
-		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Padding(3, 6), s.BorderColor(t.Stroke.Color), s.Gap(4)).Children(func() {
+		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Padding(3, 6), s.BorderColor(t.Stroke.Color), s.Gap(4),
+			s.Background(s.Transparent), s.Shadow(v.floatShadows())).Draw(insetGradient(t.Card.Top, t.Card.Bottom, 20)).Children(func() {
 			ui.Dynamic(func() {
 				if search.open.Get() {
 					search.toolbar()

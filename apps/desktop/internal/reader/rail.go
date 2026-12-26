@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -293,12 +294,14 @@ func (v *View) railCard(group railGroup, marks []mark, width float32, top func()
 	front := group.front
 	m := marks[front.index]
 	active := v.active.Get() == m.record.ID
-	fill, stroke := t.Card, t.Ink.Alpha(.1)
+	fill, stroke := t.Card, t.Stroke.Color
+	shadows := v.floatShadows()
 	if front.note.published {
 		fill, stroke = t.Distill, t.Distill.Edge.Color
 	}
 	if active {
 		stroke = t.SelectedBorder.Color
+		shadows = append(shadows, s.BoxShadow{Spread: 3, Color: t.Selected.Color})
 	}
 	stack := len(group.notes) > 1
 	tab := func(item railNote, depth int) {
@@ -344,10 +347,10 @@ func (v *View) railCard(group railGroup, marks []mark, width float32, top func()
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(top), s.Height(group.rise()+20), s.Origin(origin, 0), s.Rotate(angle), s.Radius(12, 12, 0, 0), s.Background(bg), s.BorderWidth(1, 1, 0, 1), s.BorderColor(t.Edge.Color)).Children(func() { tab(item, depth) })
 		}
 	}
-	card := ui.Column().Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0), s.Padding(14, 14, 12, 14), s.Radius(12), s.BorderWidth(1), s.BorderColor(stroke), s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: t.Shadow.Alpha(.09)})).Draw(func(p *ui.Painter, b ui.Rect) {
-		p.FillGradient(b, ui.LinearGradient{From: fill.Top.Color, To: fill.Bottom.Color, Angle: 180}, 12)
-	})
-	if m.anchor.onTranslation() && v.translated.Get() == nil {
+	card := ui.Column().Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0), s.Padding(14, 14, 12, 14), s.Radius(12), s.BorderWidth(1), s.BorderColor(stroke), s.Shadow(shadows)).
+		Draw(insetGradient(fill.Top, fill.Bottom, 12))
+	hiddenTranslation := m.anchor.onTranslation() && v.translated.Get() == nil
+	if hiddenTranslation {
 		card.Style(s.Opacity(.5))
 	}
 	ui.Watch(func() float32 { return card.Size().Get().Height }, func(height, _ float32) { group.measured.Set(height) })
@@ -356,13 +359,22 @@ func (v *View) railCard(group railGroup, marks []mark, width float32, top func()
 			tab(front, 0)
 		}
 		body := ui.Column().Style(s.Gap(8))
-		if !active && !front.note.published {
-			body.Style(s.Opacity(func() float32 {
-				if card.FocusWithin() {
+		if !active && !front.note.published && !hiddenTranslation {
+			target := card
+			if stack {
+				target = body
+			}
+			hover := ui.NewSignal(false)
+			card.OnHover(func(on bool) { hover.Set(on) })
+			target.Style(s.Opacity(func() float32 {
+				if card.FocusWithin() || hover.Get() {
 					return 1
 				}
 				return .6
-			}), s.Hover(s.Opacity(1)))
+			}))
+			if !ui.Current().Preferences().ReduceMotion {
+				target.Style(ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(.25, .1, .25, 1)}}))
+			}
 		}
 		body.Children(func() { v.card(m, front.index, stack, front.note) })
 	})
