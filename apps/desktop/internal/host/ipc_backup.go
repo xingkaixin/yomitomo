@@ -19,7 +19,7 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
-func (h *Host) dispatchDataAndUpdates(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+func (h *Host) dispatchData(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
 	switch channel {
 	case "data:paths":
 		return map[string]any{
@@ -99,117 +99,9 @@ func (h *Host) dispatchDataAndUpdates(ctx context.Context, channel string, args 
 		_ = os.WriteFile(h.logPath, nil, 0o644)
 		return nil, nil
 
-	// ── Auto-Updates (MyGo Updater) ─────────────────────────────────────────
-	case "updates:get-status":
-		h.mu.Lock()
-		st := h.updateState
-		h.mu.Unlock()
-		return st, nil
-
-	case "updates:check":
-		if !mygo.App.IsPackaged() {
-			return h.setUpdateState(map[string]any{
-				"status":         "not-available",
-				"currentVersion": AppVersion,
-				"checkedAt":      store.NowISO(),
-			}), nil
-		}
-		info, err := mygo.Updater.Check(ctx)
-		if err != nil {
-			return h.setUpdateState(map[string]any{
-				"status":         "error",
-				"currentVersion": AppVersion,
-				"message":        err.Error(),
-			}), nil
-		}
-		if info == nil {
-			return h.setUpdateState(map[string]any{
-				"status":         "not-available",
-				"currentVersion": AppVersion,
-				"checkedAt":      store.NowISO(),
-			}), nil
-		}
-		h.mu.Lock()
-		h.pendingUpdate = info
-		h.mu.Unlock()
-		return h.setUpdateState(map[string]any{
-			"status":           "available",
-			"currentVersion":   AppVersion,
-			"availableVersion": info.Version,
-			"releaseDate":      info.Date.Format("2006-01-02T15:04:05Z"),
-			"checkedAt":        store.NowISO(),
-		}), nil
-
-	case "updates:download":
-		h.mu.Lock()
-		up := h.pendingUpdate
-		h.mu.Unlock()
-		if up != nil {
-			go func() {
-				err := up.Install(context.Background(), func(downloaded, total int64) {
-					pct := 0.0
-					if total > 0 {
-						pct = float64(downloaded) * 100 / float64(total)
-					}
-					h.setUpdateState(map[string]any{
-						"status":           "downloading",
-						"currentVersion":   AppVersion,
-						"availableVersion": up.Version,
-						"progress": map[string]any{
-							"percent":        pct,
-							"transferred":    downloaded,
-							"total":          total,
-							"bytesPerSecond": 0,
-						},
-					})
-				})
-				if err != nil {
-					h.setUpdateState(map[string]any{
-						"status":           "download-error",
-						"currentVersion":   AppVersion,
-						"availableVersion": up.Version,
-						"message":          err.Error(),
-					})
-				}
-			}()
-			return h.setUpdateState(map[string]any{
-				"status":           "downloading",
-				"currentVersion":   AppVersion,
-				"availableVersion": up.Version,
-			}), nil
-		}
-		return h.setUpdateState(map[string]any{
-			"status":         "downloaded",
-			"currentVersion": AppVersion,
-		}), nil
-
-	case "updates:install":
-		return h.setUpdateState(map[string]any{
-			"status":         "idle",
-			"currentVersion": AppVersion,
-		}), nil
-
-	case "updates:simulate-available":
-		return h.setUpdateState(map[string]any{
-			"status":           "available",
-			"currentVersion":   AppVersion,
-			"availableVersion": AppVersion,
-			"checkedAt":        store.NowISO(),
-			"trigger":          "manual",
-			"simulation":       "development",
-		}), nil
-
 	default:
-		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled data/updates channel: " + channel}
+		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled data channel: " + channel}
 	}
-}
-
-func (h *Host) setUpdateState(next map[string]any) map[string]any {
-	h.mu.Lock()
-	h.updateState = next
-	h.mu.Unlock()
-	h.emitMain(evUpdatesStatus, next)
-	return next
 }
 
 func (h *Host) handleSaveMarkdownFile(ctx context.Context, args []json.RawMessage) (any, error) {

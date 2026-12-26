@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -24,7 +25,7 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/weread"
 )
 
-const AppVersion = "0.19.1"
+var AppVersion = cmp.Or(mygo.App.Version(), "0.19.1")
 
 type IPCError struct {
 	Code    string         `json:"code"`
@@ -98,7 +99,9 @@ type Host struct {
 	nextTransitionID       int
 	importCancels          map[string]context.CancelFunc
 	streamCancels          map[string]context.CancelFunc
-	updateState            map[string]any
+	updateMu               sync.Mutex
+	updateState            appUpdateState
+	stopUpdateChecks       context.CancelFunc
 	pendingUpdate          *mygo.Update
 	lockFailures           int
 	lockUntilUnix          int64
@@ -124,10 +127,10 @@ func New(st *store.Store, profile store.Profile) *Host {
 		discTransitions: map[int]*activeDiscussionTransition{},
 		importCancels:   map[string]context.CancelFunc{},
 		streamCancels:   map[string]context.CancelFunc{},
-		updateState: map[string]any{
-			"status":         "idle",
-			"currentVersion": AppVersion,
-		},
+		updateState:     appUpdateState{Status: "unsupported", CurrentVersion: AppVersion},
+	}
+	if mygo.Updater.Enabled() {
+		h.updateState.Status = "idle"
 	}
 	h.memory = memory.NewEngine(st, llmClient, h.resolveProviderCredentials)
 	h.assistant = assistant.NewRuntime(
@@ -141,6 +144,9 @@ func New(st *store.Store, profile store.Profile) *Host {
 }
 
 func (h *Host) Close() {
+	if h.stopUpdateChecks != nil {
+		h.stopUpdateChecks()
+	}
 	h.weReadSettings.Lock()
 	if h.stopWeReadAutoSync != nil {
 		h.stopWeReadAutoSync()
@@ -190,6 +196,7 @@ func (h *Host) AttachMainWindow(win *mygo.Window) error {
 	h.mainView = mv
 	h.mu.Unlock()
 	h.mainViewSig.Set(mv)
+	h.startUpdateChecks()
 	h.configureWeReadAutoSync()
 	return nil
 }
@@ -408,10 +415,11 @@ func (h *Host) dispatch(ctx context.Context, channel string, args []json.RawMess
 		strings.HasPrefix(channel, "weread:"):
 		return h.dispatchWindowsAndWeRead(ctx, channel, args)
 
-	case strings.HasPrefix(channel, "data:") ||
-		strings.HasPrefix(channel, "log:") ||
-		strings.HasPrefix(channel, "updates:"):
-		return h.dispatchDataAndUpdates(ctx, channel, args)
+	case strings.HasPrefix(channel, "data:") || strings.HasPrefix(channel, "log:"):
+		return h.dispatchData(ctx, channel, args)
+
+	case strings.HasPrefix(channel, "updates:"):
+		return h.dispatchUpdates(ctx, channel, args)
 
 	default:
 		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled channel: " + channel}
