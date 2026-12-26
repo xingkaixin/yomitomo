@@ -85,11 +85,9 @@ func matchesLegacyEbook(article *store.ArticleRecord, imported store.ArticleReco
 	}
 	var paragraphs []string
 	for _, ch := range chapters {
-		blocks := extractLeafParagraphs(ch.HTML)
-		if len(blocks) == 0 {
-			blocks = []string{strings.TrimSpace(stripTagsSimple(ch.HTML))}
+		for _, block := range ebookBlocks(ch.HTML) {
+			paragraphs = append(paragraphs, block.Text)
 		}
-		paragraphs = append(paragraphs, blocks...)
 	}
 	text := utf16.Encode([]rune(strings.Join(paragraphs, "\n\n")))
 	id := HashText(prefix + imported.Title + ":" + imported.Byline + ":" + hashUnits(text[:min(len(text), 12000)]))

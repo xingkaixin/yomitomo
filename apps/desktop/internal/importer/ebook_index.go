@@ -1,0 +1,204 @@
+package importer
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf16"
+
+	"golang.org/x/net/html"
+)
+
+type EpubBookIndex struct {
+	Version    int                `json:"version"`
+	ArticleID  string             `json:"articleId"`
+	TextLength int                `json:"textLength"`
+	Chapters   []EpubChapterIndex `json:"chapters"`
+	Segments   []EpubSegmentIndex `json:"segments"`
+	Paragraphs []EpubParaIndex    `json:"paragraphs"`
+}
+
+type EpubTextRange struct {
+	ID           string `json:"id"`
+	TextStart    int    `json:"textStart"`
+	TextEnd      int    `json:"textEnd"`
+	TextLength   int    `json:"textLength"`
+	PreviewStart string `json:"previewStart"`
+	PreviewEnd   string `json:"previewEnd"`
+}
+
+type EpubChapterIndex struct {
+	EpubTextRange
+	Title        string   `json:"title"`
+	Href         string   `json:"href,omitempty"`
+	IndexInBook  int      `json:"indexInBook"`
+	SegmentIDs   []string `json:"segmentIds"`
+	ParagraphIDs []string `json:"paragraphIds"`
+}
+
+type EpubSegmentIndex struct {
+	EpubTextRange
+	ChapterID      string   `json:"chapterId"`
+	IndexInChapter int      `json:"indexInChapter"`
+	ParagraphIDs   []string `json:"paragraphIds"`
+}
+
+type EpubParaIndex struct {
+	EpubTextRange
+	ChapterID      string     `json:"chapterId"`
+	SegmentID      string     `json:"segmentId"`
+	IndexInChapter int        `json:"indexInChapter"`
+	IndexInSegment int        `json:"indexInSegment"`
+	Text           string     `json:"-"`
+	Tag            string     `json:"-"`
+	Runs           []EbookRun `json:"-"`
+}
+
+type EbookRun struct {
+	Start, End   int
+	Bold, Italic bool
+	Href         string
+}
+
+// The reader's DOM index uses textContent, not innerText. Inline tags do
+// not introduce spaces and the two newlines between blocks count in anchors.
+func ebookBlocks(raw string) []EpubParaIndex {
+	doc, err := html.Parse(strings.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	isBlock := func(n *html.Node) bool {
+		if n.Type != html.ElementNode {
+			return false
+		}
+		switch n.Data {
+		case "h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "figcaption", "td", "th":
+			return true
+		}
+		return false
+	}
+	var blocks []EpubParaIndex
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if isBlock(node) {
+			childBlock := false
+			for child := node.FirstChild; child != nil; child = child.NextSibling {
+				if isBlock(child) {
+					childBlock = true
+					break
+				}
+			}
+			if !childBlock {
+				if p := ebookParagraph(node); p.Text != "" {
+					blocks = append(blocks, p)
+				}
+			}
+		}
+		for child := node.FirstChild; child != nil; child = child.NextSibling {
+			walk(child)
+		}
+	}
+	walk(doc)
+	if len(blocks) == 0 {
+		if p := ebookParagraph(doc); p.Text != "" {
+			blocks = append(blocks, p)
+		}
+	}
+	return blocks
+}
+
+func ebookParagraph(node *html.Node) EpubParaIndex {
+	p := EpubParaIndex{Tag: node.Data}
+	var text strings.Builder
+	pos, space := 0, false
+	var walk func(*html.Node, EbookRun)
+	walk = func(n *html.Node, run EbookRun) {
+		if n.Type == html.TextNode {
+			run.Start = pos
+			for _, r := range n.Data {
+				if unicode.IsSpace(r) || r == '\ufeff' {
+					space = pos > 0
+					continue
+				}
+				if space {
+					text.WriteByte(' ')
+					pos++
+					space = false
+				}
+				text.WriteRune(r)
+				pos += utf16.RuneLen(r)
+			}
+			if pos > run.Start && (run.Bold || run.Italic || run.Href != "") {
+				run.End = pos
+				p.Runs = append(p.Runs, run)
+			}
+			return
+		}
+		switch n.Data {
+		case "b", "strong":
+			run.Bold = true
+		case "i", "em":
+			run.Italic = true
+		case "a":
+			run.Href = attrVal(n, "href")
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, run)
+		}
+	}
+	walk(node, EbookRun{})
+	p.Text = text.String()
+	return p
+}
+
+// BuildEpubBookIndex follows packages/core/src/epub/ebook-index.ts. File
+// offsets and previews are UTF-16 units in both directions across the two apps.
+func BuildEpubBookIndex(articleID string, chapters []EbookChapter) EpubBookIndex {
+	index := EpubBookIndex{Version: 1, ArticleID: articleID, Chapters: []EpubChapterIndex{}, Segments: []EpubSegmentIndex{}, Paragraphs: []EpubParaIndex{}}
+	for i, chapter := range chapters {
+		if chapter.ID == "" {
+			chapter.ID = fmt.Sprintf("chapter-%d", i+1)
+		}
+		blocks := ebookBlocks(chapter.HTML)
+		if len(blocks) == 0 {
+			continue
+		}
+		if len(index.Chapters) > 0 {
+			index.TextLength += 2
+		}
+		ch := EpubChapterIndex{EpubTextRange: EpubTextRange{ID: chapter.ID, TextStart: index.TextLength}, Title: chapter.Title, Href: chapter.Href, IndexInBook: i}
+		var segment *EpubSegmentIndex
+		for n, p := range blocks {
+			if n > 0 {
+				index.TextLength += 2
+			}
+			units := utf16.Encode([]rune(p.Text))
+			p.ID = fmt.Sprintf("%s-paragraph-%d", ch.ID, n+1)
+			p.TextStart, p.TextLength = index.TextLength, len(units)
+			index.TextLength += p.TextLength
+			p.TextEnd = index.TextLength
+			p.PreviewStart = string(utf16.Decode(units[:min(80, len(units))]))
+			p.PreviewEnd = string(utf16.Decode(units[max(0, len(units)-80):]))
+			if segment == nil || segment.TextLength >= 900 && p.TextEnd-segment.TextStart > 2800 {
+				id := fmt.Sprintf("%s-segment-%d", ch.ID, len(ch.SegmentIDs)+1)
+				index.Segments = append(index.Segments, EpubSegmentIndex{EpubTextRange: EpubTextRange{ID: id, TextStart: p.TextStart, PreviewStart: p.PreviewStart}, IndexInChapter: len(ch.SegmentIDs), ChapterID: ch.ID})
+				segment = &index.Segments[len(index.Segments)-1]
+				ch.SegmentIDs = append(ch.SegmentIDs, id)
+			}
+			p.ChapterID, p.SegmentID = ch.ID, segment.ID
+			p.IndexInChapter, p.IndexInSegment = n, len(segment.ParagraphIDs)
+			segment.TextEnd, segment.TextLength = p.TextEnd, p.TextEnd-segment.TextStart
+			segment.PreviewEnd = p.PreviewEnd
+			segment.ParagraphIDs = append(segment.ParagraphIDs, p.ID)
+			ch.ParagraphIDs = append(ch.ParagraphIDs, p.ID)
+			if n == 0 {
+				ch.PreviewStart = p.PreviewStart
+			}
+			ch.PreviewEnd = p.PreviewEnd
+			index.Paragraphs = append(index.Paragraphs, p)
+		}
+		ch.TextEnd, ch.TextLength = index.TextLength, index.TextLength-ch.TextStart
+		index.Chapters = append(index.Chapters, ch)
+	}
+	return index
+}

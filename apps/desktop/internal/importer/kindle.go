@@ -240,7 +240,7 @@ func ImportKindle(fileName string, data []byte) (store.ArticleRecord, error) {
 	id := "ebook_" + hash
 	author := strings.Join(creators, " & ")
 
-	idx := buildEpubBookIndex(id, chapters)
+	idx := BuildEpubBookIndex(id, chapters)
 	metaJSON, _ := json.Marshal(map[string]any{
 		"format":              format,
 		"fileName":            fileName,

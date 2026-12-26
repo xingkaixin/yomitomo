@@ -47,45 +47,6 @@ type EbookChapter struct {
 	TextLength int    `json:"textLength"`
 }
 
-type EpubBookIndex struct {
-	Version    int                `json:"version"`
-	ArticleID  string             `json:"articleId"`
-	TextLength int                `json:"textLength"`
-	Chapters   []EpubChapterIndex `json:"chapters"`
-	Segments   []EpubSegmentIndex `json:"segments"`
-	Paragraphs []EpubParaIndex    `json:"paragraphs"`
-}
-
-type EpubChapterIndex struct {
-	ID           string `json:"id"`
-	Title        string `json:"title"`
-	ChapterIndex int    `json:"chapterIndex"`
-	TextStart    int    `json:"textStart"`
-	TextEnd      int    `json:"textEnd"`
-	TextLength   int    `json:"textLength"`
-}
-
-type EpubSegmentIndex struct {
-	ID           string `json:"id"`
-	ChapterID    string `json:"chapterId"`
-	ChapterIndex int    `json:"chapterIndex"`
-	SegmentIndex int    `json:"segmentIndex"`
-	TextStart    int    `json:"textStart"`
-	TextEnd      int    `json:"textEnd"`
-	TextLength   int    `json:"textLength"`
-	PreviewStart string `json:"previewStart"`
-	PreviewEnd   string `json:"previewEnd"`
-}
-
-type EpubParaIndex struct {
-	ID         string `json:"id"`
-	ChapterID  string `json:"chapterId"`
-	SegmentID  string `json:"segmentId"`
-	TextStart  int    `json:"textStart"`
-	TextEnd    int    `json:"textEnd"`
-	TextLength int    `json:"textLength"`
-}
-
 // ── Web URL Fetching, Guarding, Challenge/SPA Detection & Extraction ────────
 
 func IsBlockedImportURL(rawURL string) bool {
@@ -798,7 +759,7 @@ func ImportEPUB(fileName string, data []byte) (store.ArticleRecord, error) {
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
 	id := "ebook_" + hash
-	idx := buildEpubBookIndex(id, chapters)
+	idx := BuildEpubBookIndex(id, chapters)
 
 	metaJSON, _ := json.Marshal(map[string]any{
 		"format":              "epub",
@@ -832,95 +793,6 @@ func ImportEPUB(fileName string, data []byte) (store.ArticleRecord, error) {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}, nil
-}
-
-func buildEpubBookIndex(articleID string, chapters []EbookChapter) EpubBookIndex {
-	idx := EpubBookIndex{
-		Version:    1,
-		ArticleID:  articleID,
-		Chapters:   make([]EpubChapterIndex, 0, len(chapters)),
-		Segments:   []EpubSegmentIndex{},
-		Paragraphs: []EpubParaIndex{},
-	}
-	offset := 0
-	for ci, ch := range chapters {
-		if ci > 0 && offset > 0 {
-			offset += 2
-		}
-		chStart := offset
-		paras := extractLeafParagraphs(ch.HTML)
-		if len(paras) == 0 {
-			if p := strings.TrimSpace(stripTagsSimple(ch.HTML)); p != "" {
-				paras = []string{p}
-			}
-		}
-		segIdx := 0
-		segStart := chStart
-		segID := fmt.Sprintf("%s-seg-%d", ch.ID, segIdx+1)
-		var segTexts []string
-		segChars := 0
-
-		flushSeg := func(segEnd int) {
-			if segChars == 0 {
-				return
-			}
-			full := strings.Join(segTexts, "\n\n")
-			r := []rune(full)
-			prevS := string(r[:minInt(len(r), 80)])
-			prevE := string(r[maxInt(0, len(r)-80):])
-			idx.Segments = append(idx.Segments, EpubSegmentIndex{
-				ID:           segID,
-				ChapterID:    ch.ID,
-				ChapterIndex: ci,
-				SegmentIndex: segIdx,
-				TextStart:    segStart,
-				TextEnd:      segEnd,
-				TextLength:   segEnd - segStart,
-				PreviewStart: prevS,
-				PreviewEnd:   prevE,
-			})
-			segIdx++
-			segID = fmt.Sprintf("%s-seg-%d", ch.ID, segIdx+1)
-			segStart = segEnd + 2
-			segTexts = nil
-			segChars = 0
-		}
-
-		for pi, p := range paras {
-			if pi > 0 {
-				offset += 2
-			}
-			pLen := utf8.RuneCountInString(p)
-			if segChars >= 900 && segChars+pLen > 2800 {
-				flushSeg(offset - 2)
-				segStart = offset
-			}
-			pStart := offset
-			pEnd := offset + pLen
-			idx.Paragraphs = append(idx.Paragraphs, EpubParaIndex{
-				ID:         fmt.Sprintf("%s-p-%d", ch.ID, pi+1),
-				ChapterID:  ch.ID,
-				SegmentID:  segID,
-				TextStart:  pStart,
-				TextEnd:    pEnd,
-				TextLength: pLen,
-			})
-			segTexts = append(segTexts, p)
-			segChars += pLen
-			offset = pEnd
-		}
-		flushSeg(offset)
-		idx.Chapters = append(idx.Chapters, EpubChapterIndex{
-			ID:           ch.ID,
-			Title:        ch.Title,
-			ChapterIndex: ci,
-			TextStart:    chStart,
-			TextEnd:      offset,
-			TextLength:   offset - chStart,
-		})
-	}
-	idx.TextLength = offset
-	return idx
 }
 
 // ── PDF Importer ────────────────────────────────────────────────────────────
@@ -1135,42 +1007,6 @@ func sanitizeEbookHTML(rawHTML string) string {
 		_ = xhtml.Render(&buf, c)
 	}
 	return strings.TrimSpace(buf.String())
-}
-
-func extractLeafParagraphs(rawHTML string) []string {
-	doc, err := xhtml.Parse(strings.NewReader(rawHTML))
-	if err != nil {
-		return nil
-	}
-	blockTags := map[string]bool{
-		"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
-		"p": true, "li": true, "blockquote": true, "pre": true, "figcaption": true, "td": true, "th": true,
-	}
-	var hasBlockChild func(*xhtml.Node) bool
-	hasBlockChild = func(n *xhtml.Node) bool {
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == xhtml.ElementNode && (blockTags[c.Data] || hasBlockChild(c)) {
-				return true
-			}
-		}
-		return false
-	}
-	var out []string
-	var walk func(*xhtml.Node)
-	walk = func(n *xhtml.Node) {
-		if n.Type == xhtml.ElementNode && blockTags[n.Data] && !hasBlockChild(n) {
-			txt := strings.Join(strings.Fields(extractPlainText(n)), " ")
-			if txt != "" {
-				out = append(out, txt)
-			}
-			return
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	walk(doc)
-	return out
 }
 
 func pickBestContentNode(mainNode, bodyNode *xhtml.Node) *xhtml.Node {
