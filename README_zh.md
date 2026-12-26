@@ -97,6 +97,8 @@ YOMITOMO_USER_DATA_DIR="$profile" CGO_ENABLED=0 go run ./cmd/yomitomo -db="$prof
 
 原生预览包含书库、搜索、设置、讨论、AI 对话和阅读器，支持纯文本、Markdown、已保存的网页文章、EPUB 和 PDF。抓取网页和在线阅读微信读书时会按需打开 WebView。遇到无法可靠排版或定位已有划线的文档，应用会打开 React 阅读器，返回原生书库时释放 WebView。
 
+要验证本地阅读可以完全脱离 WebView，在上面的 `go run` 后紧接着加上 `-tags mygo_nowebview`，保留 `-native`。这个测试版本不包含浏览器组件，无法在浏览器中抓取网页、在应用内打开微信读书或回退到 React 阅读器。
+
 预览参数仅在开发版生效。默认启动、正式包和只读快照仍用 React。单独测试阅读器时，可将 `-native` 换成 `-native-reader=latest`（最近更新的纯文本文章）或 `-native-reader=<文章 ID>`。这个快捷入口要求应用锁未启用，退出正文后返回 React 书库。
 
 ### 运行官网

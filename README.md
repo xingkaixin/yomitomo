@@ -97,6 +97,8 @@ Reuse the same `profile` directory on the next launch to keep your books, prefer
 
 The native preview includes the library, search, settings, discussions, AI chat and readers for plain text, Markdown, saved web articles, EPUB and PDF. Web capture and the online WeRead reader open a WebView on demand. When a document or a saved highlight cannot be rendered reliably, the app opens the React reader and releases its WebView on return to the native library.
 
+To verify local reading with WebView support compiled out, add `-tags mygo_nowebview` immediately after `go run` in the command above. Keep `-native`. This diagnostic build cannot use browser capture, in-app WeRead or the React fallback.
+
 Both preview flags are development-only. Normal launches, packaged builds and read-only snapshots use React. For a direct reader test, replace `-native` with `-native-reader=latest` (latest plain-text article) or `-native-reader=<article-id>`. This shortcut returns to the React library and requires app lock to be disabled.
 
 ### Run the website

@@ -16,6 +16,8 @@ MyGo 安装包沿用 Electron 的应用标识和数据目录。
 
 首次解锁并读取书库时，MyGo 从 Chromium 的本地存储导入阅读偏好、分主题背景、PDF 护眼模式和未提交的沉淀草稿。已有的 WebView 设置会保留。完整备份继续使用 Electron 的目录格式，恢复时请选择含清单的目录。
 
+在 `apps/desktop` 下运行 `YOMITOMO_ELECTRON_TEST_DIR=/path/to/test-library go test -count=1 -run '^TestReadElectronLibrary$' ./internal/store`，可用 Electron 创建的测试书库检查兼容性。目录应包含 `yomitomo.sqlite`。测试只读临时副本，未设置目录时跳过。
+
 应用内微信读书改用系统 WKWebView 或 WebView2，首次打开时需要重新扫码。已同步的书籍、划线和想法仍保存在 SQLite 中。
 
 ## 2. 过渡版本
