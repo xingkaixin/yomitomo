@@ -165,7 +165,24 @@ function ReadyApp({
   const appLocked = appLockEnabled && store.settings.appLockLocked;
   const sidebar = useAppSidebar();
 
-  useMountEffect(() => recordStoreReadyForUi(true));
+  useMountEffect(() => {
+    recordStoreReadyForUi(true);
+    if (!window.location.search) return;
+    const params = new URLSearchParams(window.location.search);
+    const articleId = params.get('native-article');
+    const bookId = params.get('native-book');
+    if (appLocked || !(articleId || bookId || params.has('native-settings'))) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (articleId)
+      session.actions.openEvidenceSource({
+        articleId,
+        annotationId: params.get('native-annotation') ?? undefined,
+      });
+    else if (bookId) session.actions.openEvidenceSource({ bookId });
+    else if (params.get('native-settings') === 'dataSources')
+      session.actions.openSettingsSection('dataSources');
+    else session.actions.openSettings();
+  });
   useHotkey(
     'Mod+K',
     () => {

@@ -74,6 +74,7 @@ type annotationWindowEntry struct {
 }
 
 type Host struct {
+	nativeCommand      func(string)
 	store              *store.Store
 	profile            store.Profile
 	vault              *secrets.Vault
@@ -175,12 +176,16 @@ func (h *Host) MainWebView() *mygo.WebView {
 }
 
 func (h *Host) AttachMainWindow(win *mygo.Window) error {
+	return h.attachMainWindow(win, "/")
+}
+
+func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
 	h.mu.Lock()
 	h.mainWin = win
 	h.mu.Unlock()
 	h.weread.AttachWindow(win)
 	mv, err := win.NewWebView(mygo.WebViewOptions{
-		URL:             "/",
+		URL:             location,
 		BackgroundColor: "light-dark(#f6f2ea, #1a1816)",
 	})
 	if err != nil {
@@ -202,6 +207,7 @@ func (h *Host) AttachMainWindow(win *mygo.Window) error {
 		}
 	})
 	h.mu.Lock()
+	h.nativeCommand = nil
 	h.mainView = mv
 	h.mu.Unlock()
 	h.mainViewSig.Set(mv)
@@ -304,7 +310,14 @@ func (h *Host) broadcastAll(ev *mygo.Event[any], payload any) {
 func (h *Host) emitMain(ev *mygo.Event[any], payload any) {
 	h.mu.Lock()
 	mv := h.mainView
+	native := h.nativeCommand
 	h.mu.Unlock()
+	if ev == evAppMenuCommand && native != nil {
+		if command, ok := payload.(string); ok {
+			native(command)
+		}
+		return
+	}
 	if mv != nil {
 		ev.EmitPage(mv.Page(), payload)
 	}

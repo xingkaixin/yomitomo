@@ -6,12 +6,14 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/native"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -161,4 +163,51 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 			return err
 		},
 	})
+}
+
+func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
+	data, err := h.store.ReadShellStore(ctx)
+	if err != nil {
+		return err
+	}
+	if data.Settings.AppLockEnabled || h.store.ReadOnly() {
+		return errors.New("app lock and read-only profiles require the standard desktop")
+	}
+	assets, err := reader.Load(files)
+	if err != nil {
+		return err
+	}
+	var win *mygo.Window
+	app := native.New(native.Options{
+		Resources: assets, Store: data, Invoke: h.invokeNative,
+		Window: func() *mygo.Window { return win },
+		MakeReader: func(article *store.ArticleRecord, back func()) (*reader.View, error) {
+			return h.nativeArticle(ctx, assets, article, back)
+		},
+		UseWeb: func(key, value, annotation string) error {
+			params := url.Values{"native-" + key: {value}}
+			if annotation != "" {
+				params.Set("native-annotation", annotation)
+			}
+			return h.attachMainWindow(win, "/?"+params.Encode())
+		},
+	})
+	opts := h.WindowOptions()
+	opts.Content = ui.View(func() {
+		ui.Dynamic(func() {
+			if h.mainViewSig.Get() != nil {
+				h.MainWindowView()
+				return
+			}
+			app.Show()
+		})
+	})
+	win = mygo.NewWindow(opts)
+	h.mu.Lock()
+	h.mainWin = win
+	h.nativeCommand = app.Command
+	h.mu.Unlock()
+	h.InstallAppMenu()
+	win.Show()
+	return nil
 }

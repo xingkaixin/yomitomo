@@ -1,0 +1,264 @@
+// Package native presents the library and settings through MyGo widgets.
+package native
+
+import (
+	"context"
+	"errors"
+	"runtime"
+
+	"time"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+)
+
+type Options struct {
+	Resources  *reader.Resources
+	Store      store.DesktopStore
+	Invoke     reader.Invoke
+	MakeReader func(*store.ArticleRecord, func()) (*reader.View, error)
+	UseWeb     func(key, value, annotation string) error
+	Window     func() *mygo.Window
+}
+
+type App struct {
+	shelvesScroll, assistantScroll *ui.ScrollState
+	settingsScroll                 map[string]*ui.ScrollState
+	ctx                            *ui.Context
+	memoryTab                      *ui.Signal[string]
+	agentMode                      *ui.Signal[string]
+	cloneFrom                      string
+	provider                       store.LlmProvider
+	agent                          reader.Persona
+	files                          []string
+	targets                        []store.ContentRef
+	opts                           Options
+	data                           *ui.Signal[*store.DesktopStore]
+	current                        *ui.Signal[*reader.View]
+	route, section, dialog, notice *ui.Signal[string]
+	collapsed                      *ui.Signal[bool]
+	search                         *ui.Signal[bool]
+	query                          *ui.Signal[string]
+	catalog                        *ui.Signal[catalogQuery]
+	selection                      *ui.Signal[map[store.ContentRef]bool]
+	target                         store.LibraryCatalogEntity
+	resources                      *reader.Resources
+	words                          reader.Words
+	theme                          reader.Theme
+}
+
+func New(opts Options) *App {
+	pageSize := 12
+	if size := opts.Store.Settings.LibraryPageSize; size != nil && *size > 0 {
+		pageSize = *size
+	}
+	return &App{
+		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
+		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[*reader.View](nil),
+		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
+		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
+		catalog:   ui.NewSignal(catalogQuery{Sort: "recent", Status: "all", Page: 1, PageSize: pageSize}),
+		selection: ui.NewSignalFunc[map[store.ContentRef]bool](nil, nil),
+	}
+}
+
+func (a *App) Show() {
+	ctx := ui.Current()
+	a.ctx = ctx
+	ui.Watch(a.notice.Get, func(next, _ string) {
+		if next != "" {
+			ui.OnCleanup(ctx.After(time.Second*3, func() { a.notice.Set("") }))
+		}
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyK, func() { a.Command("quick-search") })
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.Command("import-web") })
+	ui.Watch(a.query.Get, func(next, _ string) { a.changeCatalog(func(q *catalogQuery) { q.Query = next }) })
+	ui.Dynamic(func() {
+		data := a.data.Get()
+		cfg := data.Settings
+		a.words = a.resources.Locale(cfg.UILanguage)
+		a.theme = a.resources.Light
+		if cfg.ThemeID == "dark" || cfg.ThemeID == "system" && mygo.Theme.IsDark() {
+			a.theme = a.resources.Dark
+		}
+		t := a.theme
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
+			ui.Dynamic(func() {
+				if v := a.current.Get(); v != nil {
+					v.Show()
+					return
+				}
+				a.shell(data)
+			})
+			a.quickSearch()
+			ui.DialogFor(a.dialog, a.dialogView)
+			ui.Show(func() bool { return a.notice.Get() != "" }, func() {
+				ui.Text(a.notice.Get).Style(a.panel(), s.Position(s.Absolute), s.Bottom(24), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.MaxWidth(s.Percent(85)), s.Padding(10, 18))
+			})
+		})
+	})
+}
+
+func (a *App) shell(data *store.DesktopStore) {
+	window := ui.Current().Size()
+	t := a.theme
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Padding(8), s.Gap(8), s.Align(s.Stretch)).OnFileDrop(a.dropFiles).Children(func() {
+		ui.Show(func() bool { return !a.collapsed.Get() }, func() { a.sidebar(data) })
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginTop(func() float32 {
+			if a.collapsed.Get() {
+				return 28
+			}
+			return 0
+		}), s.BorderColor(t.Faint.Color), s.BorderWidth(1), s.Radius(13), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.04)})).
+			Draw(gradient(t.SurfaceTop.Color, t.SurfaceBottom.Color, 13)).Children(func() {
+			ui.Dynamic(func() {
+				switch a.route.Get() {
+				case "library":
+					a.library()
+				case "settings":
+					a.settings(data)
+				case "agents":
+					a.assistants(data)
+				case "readingMemory":
+					a.memory()
+				case "stats":
+					a.stats()
+				}
+			})
+		})
+	})
+	ui.Row().DragWindow().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 {
+		if a.collapsed.Get() {
+			return window.Get().Width
+		}
+		return 228
+	}), s.Height(36), s.Align(s.Center), s.PaddingLeft(78)).Children(func() {
+		ui.Dynamic(func() {
+			label := "nav.collapseSidebar"
+			if a.collapsed.Get() {
+				label = "nav.expandSidebar"
+			}
+			a.iconButton("toc", a.t(label), func() { a.collapsed.Set(!a.collapsed.Peek()) }).Style(s.Width(28), s.Height(28))
+		})
+	})
+}
+
+func (a *App) Command(command string) {
+	switch command {
+	case "quick-search":
+		a.search.Set(true)
+	case "open-settings", "open-model-settings", "open-about":
+		a.current.Set(nil)
+		a.section.Set(map[string]string{"open-settings": "general", "open-model-settings": "models", "open-about": "about"}[command])
+		a.route.Set("settings")
+	case "import-web", "import-pdf", "import-ebook", "import-text":
+		a.files = nil
+		a.dialog.Set(command)
+	case "backup-database", "restore-database", "sync-weread", "check-updates":
+		a.dataCommand(command)
+	}
+}
+
+func (a *App) refresh() {
+	result, err := a.invoke("store:get")
+	snapshot, _ := result.(map[string]any)
+	data, ok := snapshot["store"].(store.DesktopStore)
+	if err != nil || !ok {
+		a.notice.Set(a.t("common.saveFailed"))
+		return
+	}
+	if data.Settings.AppLockEnabled {
+		a.web("settings", "collection")
+		return
+	}
+	a.data.Set(&data)
+}
+
+func (a *App) web(key, value string) {
+	if err := a.opts.UseWeb(key, value, ""); err != nil {
+		a.notice.Set(a.t("library.articleLoadFailed"))
+	}
+}
+
+func (a *App) open(id, annotation string) {
+	out, err := a.invoke("article:get", id)
+	article, ok := out.(*store.ArticleRecord)
+	if err != nil || !ok || article == nil {
+		a.notice.Set(a.t("library.articleLoadFailed"))
+		return
+	}
+	view, err := a.opts.MakeReader(article, func() {
+		a.current.Set(nil)
+		a.refresh()
+	})
+	if errors.Is(err, reader.ErrUnsupported) {
+		if err := a.opts.UseWeb("article", id, annotation); err != nil {
+			a.notice.Set(a.t("library.articleLoadFailed"))
+		}
+		return
+	}
+	if err != nil {
+		a.notice.Set(a.t("library.articleLoadFailed"))
+		return
+	}
+	view.SetNavigation(annotation, a.open)
+	a.current.Set(view)
+}
+
+func (a *App) invoke(channel string, input ...any) (any, error) {
+	return a.opts.Invoke(context.Background(), channel, input...)
+}
+
+func (a *App) save(channel string, value any) bool {
+	if _, err := a.invoke(channel, value); err != nil {
+		a.notice.Set(a.t("common.saveFailed"))
+		return false
+	}
+	a.refresh()
+	return true
+}
+
+func (a *App) setting(name string, value any) bool {
+	return a.save("settings:save", map[string]any{name: value})
+}
+
+func (a *App) t(key string, args ...any) string { return a.words.T(key, args...) }
+
+func (a *App) sidebar(data *store.DesktopStore) {
+	t := a.theme
+	ui.Column().Style(s.Width(216), s.NoShrink(true), s.Padding(36, 4, 0, 4), s.Gap(2)).Children(func() {
+		ui.Text("Yomitomo").Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.Height(28), s.FontSize(16), s.LineHeight(1.75), s.MarginLeft(8), s.MarginBottom(18))
+		ui.Button("").Label(a.t("quickSearch.title")).Style(a.raised(), s.Height(34), s.Padding(0, 10), s.Gap(10), s.MarginBottom(6), s.TextColor(t.Muted.Color), s.Justify(s.Start)).OnClick(func() { a.search.Set(true) }).Children(func() {
+			a.icon("search", 16)
+			ui.Text(a.t("quickSearch.title")).Style(s.FontSize(13))
+			ui.Spacer()
+			key := "Ctrl+K"
+			if runtime.GOOS == "darwin" {
+				key = "⌘+K"
+			}
+			a.keycap(key)
+		})
+		for _, route := range []string{"library", "readingMemory", "agents", "stats"} {
+			ui.Button(a.t("nav."+route)).Style(a.tab(func() bool { return a.route.Get() == route }), s.Height(34), s.Justify(s.Start), s.PaddingX(10)).OnClick(func() {
+				a.route.Set(route)
+				if route == "library" {
+					a.collection("")
+				}
+			})
+		}
+		ui.Spacer()
+		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.PaddingX(4), s.Height(40)).Children(func() {
+			ui.Button("").Label(a.t("nav.profile")).Style(a.raised(), s.Width(32), s.Height(32), s.Padding(0), s.Radius(16)).OnClick(func() { a.dialog.Set("profile") }).Children(func() { a.avatar(data.User.Avatar, data.User.Nickname, 32) })
+			ui.Spacer()
+			ui.Row().Style(s.Padding(2), s.Background(t.Well.Color), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(15)).Children(func() {
+				for _, tone := range []string{"system", "light", "dark"} {
+					a.iconButton(tone, a.t("theme."+tone), func() { a.setting("themeId", tone) }).Style(a.tab(func() bool { return data.Settings.ThemeID == tone }), s.Width(28), s.Height(26), s.Radius(12), s.Padding(0))
+				}
+			})
+			a.iconButton("settings", a.t("nav.settings"), func() { a.Command("open-settings") }).Style(a.tab(func() bool { return a.route.Get() == "settings" }), s.Width(32), s.Height(32), s.Padding(0))
+		})
+	})
+}

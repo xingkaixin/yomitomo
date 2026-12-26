@@ -22,6 +22,7 @@ func main() {
 	dbFlag := flag.String("db", "", "Explicit path to yomitomo.sqlite (writable)")
 	readOnly := flag.Bool("readonly", false, "Open the Electron profile database as a safe read-only snapshot copy")
 	useReal := flag.Bool("use-electron-profile", false, "Open the existing Electron profile database directly (read-write)")
+	nativeApp := flag.Bool("native", false, "Preview the native desktop (development only)")
 	nativeReader := flag.String("native-reader", "", "Preview a plain-text article with native UI (article ID or latest, development only)")
 	flag.Parse()
 
@@ -72,6 +73,13 @@ func main() {
 			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
 		}
 		h.EnforceStartupAppLock(ctx)
+		if *nativeApp && !mygo.App.IsPackaged() {
+			if err := h.OpenNativeDesktop(ctx, distFS); err == nil {
+				return
+			} else {
+				log.Printf("[Yomitomo] native desktop unavailable, opening library: %v", err)
+			}
+		}
 		if *nativeReader != "" && !mygo.App.IsPackaged() {
 			if err := h.OpenNativeReader(ctx, distFS, *nativeReader); err == nil {
 				return
