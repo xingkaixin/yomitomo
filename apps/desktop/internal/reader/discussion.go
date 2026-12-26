@@ -78,8 +78,8 @@ func (v *View) author() store.AnnotationAuthorRef {
 
 func (v *View) notifications() {
 	ctx := ui.Current()
-	ui.Watch(v.message.Get, func(msg, _ string) {
-		if msg != "" {
+	ui.Effect(func() {
+		if v.message.Get() != "" {
 			ui.OnCleanup(ctx.After(2200*time.Millisecond, func() { v.message.Set("") }))
 		}
 	})

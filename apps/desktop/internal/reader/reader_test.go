@@ -281,7 +281,7 @@ func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	defer file.Close()
 	var saved store.AnnotationRecord
 	v, err := New(&Resources{Papers: []paperColor{{}}}, Options{
-		Article: &store.ArticleRecord{SourceType: "pdf"}, SourcePath: path, Settings: store.DefaultSettings(),
+		Article: &store.ArticleRecord{SourceType: "pdf"}, Settings: store.DefaultSettings(),
 		SaveProgress:   func(map[string]any) error { return nil },
 		SaveAnnotation: func(rec store.AnnotationRecord) error { saved = rec; return nil },
 	})

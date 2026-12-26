@@ -99,11 +99,11 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		return nil, err
 	}
 	id, settings := article.ID, shell.Settings
-	var sourcePath string
+	var sourcePath func(string) (string, error)
 	if article.SourceType == "ebook" {
-		sourcePath, _ = h.store.ResolveEbookPath(id)
+		sourcePath = h.store.ResolveEbookPath
 	} else if article.SourceType == "pdf" {
-		sourcePath, _ = h.store.ResolvePDFPath(id)
+		sourcePath = h.store.ResolvePDFPath
 	}
 	storage, _ := h.IPC().ElectronReaderStorage(ctx)
 	drafts := filepath.Join(h.store.UserDataDir(), "distillation-drafts")
@@ -149,7 +149,7 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	}
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
-		SourcePath: sourcePath, SavePreferences: save, NewAnnotationWindow: h.newNativeAnnotationWindow,
+		ResolveSource: sourcePath, SavePreferences: save, NewAnnotationWindow: h.newNativeAnnotationWindow,
 		LoadDraft: func(annotationID string) (*string, error) {
 			raw, err := os.ReadFile(draftPath(annotationID))
 			if errors.Is(err, os.ErrNotExist) {

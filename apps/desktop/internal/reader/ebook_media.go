@@ -38,7 +38,7 @@ func (v *View) openMedia() *bookMedia {
 	book := v.doc.book
 	media := &bookMedia{weights: make([]float64, len(book.Chapters)+1), pictures: map[int][]*picture{}}
 	files := map[string]*zip.File{}
-	if f, err := zip.OpenReader(v.opts.SourcePath); err == nil {
+	if f, err := zip.OpenReader(v.sourcePath); err == nil {
 		ui.OnCleanup(func() { _ = f.Close() })
 		for _, item := range f.File {
 			files[item.Name] = item

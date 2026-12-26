@@ -39,7 +39,7 @@ func (p *pdfView) load() (*pdfium.Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(p.opts.SourcePath)
+	data, err := os.ReadFile(p.sourcePath)
 	if err != nil {
 		return nil, err
 	}
