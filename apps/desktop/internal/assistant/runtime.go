@@ -329,6 +329,9 @@ func (r *Runtime) executeDeliveryRun(
 	history = append(history, llm.Message{Role: "user", Content: promptText})
 
 	sysPrompt := buildAssistantSystemPrompt(ag, art, snap != nil)
+	if cfg, err := r.store.ReadSettings(ctx); err == nil {
+		sysPrompt += responseLanguage(cfg.UILanguage)
+	}
 	tools := ReadingTools()
 	toolBudget := maxToolCallsPerRun
 
@@ -1129,9 +1132,22 @@ func (r *Runtime) RunDistillationReview(ctx context.Context, rawPayload json.Raw
 	}
 	if payload.DistillationDraft != "" {
 		fmt.Fprintf(&userPrompt, "\n当前沉淀草稿：\n%s\n", payload.DistillationDraft)
+	} else {
+		userPrompt.WriteString("\n用户还没有写沉淀草稿。\n")
+	}
+	userPrompt.WriteString("\n已有想法和讨论：\n")
+	for _, c := range payload.Annotation.Comments {
+		if strings.TrimSpace(c.Content) == "" || c.Pending {
+			continue
+		}
+		name := "@" + c.Author.Username
+		if c.Author.Nickname != "" {
+			name = c.Author.Nickname + " (" + name + ")"
+		}
+		fmt.Fprintf(&userPrompt, "- [%s] %s: %s\n", c.ID, name, c.Content)
 	}
 	if payload.DistillationReviewTranscript != "" {
-		fmt.Fprintf(&userPrompt, "\n关联讨论记录：\n%s\n", payload.DistillationReviewTranscript)
+		fmt.Fprintf(&userPrompt, "\n此前沉淀审阅讨论：\n%s\n", payload.DistillationReviewTranscript)
 	}
 	if payload.DistillationReviewRequest != "" {
 		fmt.Fprintf(&userPrompt, "\n读者审阅请求：%s\n", payload.DistillationReviewRequest)
@@ -1139,12 +1155,12 @@ func (r *Runtime) RunDistillationReview(ctx context.Context, rawPayload json.Raw
 		fmt.Fprintf(&userPrompt, "\n读者要求：%s\n", payload.Instruction)
 	}
 	if payload.DistillationReviewMode == "organize_discussion" {
-		userPrompt.WriteString("\n请基于以上讨论整理一份清晰可落地的沉淀建议，全部通过调用 add_review_item 工具逐条提交（至少包含一条 overview 和若干 finding/proposal）。")
+		userPrompt.WriteString("\n请把高亮、想法和审阅讨论整理为可以补充到沉淀稿的新内容。草稿仅用于避免重复。不要评价、修改或删除已有草稿。proposal 只能是 insert。")
 	} else {
 		userPrompt.WriteString("\n请审阅这份沉淀草稿，全部通过调用 add_review_item 工具逐条提交：先提交一条 overview（含 stance 与 content），再提交具体的 finding 和可应用的 proposal。")
 	}
 
-	sysPrompt := fmt.Sprintf("你是沉淀审阅助手 %s。%s\n严格使用 add_review_item 工具提交结构化审阅项；引用原文段落时使用段落编号（如 b12）。不要把整段审阅直接作为纯文本输出。", ag.Nickname, ag.Soul)
+	sysPrompt := fmt.Sprintf("你是沉淀审阅助手 %s。%s\n通过 add_review_item 逐条提交审阅项，先提交一条 overview，再提交具体的 finding 或 proposal。引用原文使用 [短引语](#b12)，引用讨论使用 [简短的讨论描述](#comment_x)。不要替读者改写整篇草稿或决定是否发布。targetText、insertAfterText 和 draftTargetText 必须逐字取自当前草稿。", ag.Nickname, ag.Soul) + responseLanguage(payload.UILanguage)
 	tools := append(ReadingTools(), distillationReviewTool())
 	history := []llm.Message{{Role: "user", Content: userPrompt.String()}}
 
@@ -1197,6 +1213,9 @@ func (r *Runtime) RunDistillationReview(ctx context.Context, rawPayload json.Raw
 			var isErr bool
 			if tc.Name == "add_review_item" {
 				item, prop, vErr := parseAndValidateReviewItem(tc.Arguments, art, blockIdx, visible)
+				if payload.DistillationReviewMode == "organize_discussion" && prop != nil && prop["kind"] != "insert" {
+					vErr = errors.New("整理讨论只允许新增内容，请使用 insert")
+				}
 				if vErr != nil {
 					toolOut = vErr.Error()
 					isErr = true
@@ -1373,6 +1392,17 @@ func parseAndValidateReviewItem(rawArgs string, art *store.ArticleRecord, bi *Bl
 }
 
 // ── Prompt & Session Persistence Helpers ────────────────────────────────────
+
+func responseLanguage(locale string) string {
+	language := "简体中文"
+	switch locale {
+	case "en":
+		language = "English"
+	case "ja":
+		language = "自然な日本語"
+	}
+	return "\n\n回复语言：最终面向读者的自然语言内容必须使用" + language + "。引用原文、用户名、助手名、代码、JSON 字段名和工具参数保持原样，不要为了语言设置翻译这些内容。"
+}
 
 func buildAssistantSystemPrompt(ag *store.Agent, art *store.ArticleRecord, hasText bool) string {
 	var sb strings.Builder

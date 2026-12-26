@@ -64,7 +64,8 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 	reviewCalls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Tools []struct {
+			Messages []struct{ Content string } `json:"messages"`
+			Tools    []struct {
 				Function struct {
 					Name string `json:"name"`
 				} `json:"function"`
@@ -90,6 +91,13 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 			call := reviewCalls
 			mu.Unlock()
 			if call == 1 {
+				var text strings.Builder
+				for _, m := range body.Messages {
+					text.WriteString(m.Content)
+				}
+				if !strings.Contains(text.String(), "只保留本地副本") || !strings.Contains(text.String(), "自然な日本語") {
+					t.Error("review is missing the reader's thought or requested language")
+				}
 				writeSSE(w, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_rev_1","function":{"name":"add_review_item","arguments":"{\"type\":\"overview\",\"stance\":\"solid\",\"content\":\"结构清楚，可结合 [b1] 补充证据。\"}"}}]}}]}`)
 				writeSSE(w, `{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_rev_2","function":{"name":"add_review_item","arguments":"{\"type\":\"proposal\",\"kind\":\"replace\",\"title\":\"收紧措辞\",\"targetText\":\"草稿原句\",\"replacementText\":\"更凝练的表述\"}"}}]}}]}`)
 			} else {
@@ -223,10 +231,12 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 	// Verify distillation review emits structured start -> item -> done events.
 	var revEvents []map[string]any
 	revPayload, _ := json.Marshal(map[string]any{
+		"uiLanguage":        "ja",
 		"agentId":           revAg.ID,
 		"distillationDraft": "草稿原句",
 		"article":           map[string]any{"id": art.ID, "title": art.Title},
-		"annotation":        map[string]any{"id": "ann_1", "anchor": map[string]any{"exact": "本地优先软件"}},
+		"annotation": map[string]any{"id": "ann_1", "anchor": map[string]any{"exact": "本地优先软件"},
+			"comments": []store.CommentRecord{{ID: "comment_1", Content: "只保留本地副本"}}},
 	})
 	rt.RunDistillationReview(ctx, revPayload, func(ev map[string]any) {
 		revEvents = append(revEvents, ev)
