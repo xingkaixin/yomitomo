@@ -18,8 +18,6 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/weread"
 )
 
-const wereadAPIKeyRef = "weread:default:apiKey"
-
 func (h *Host) dispatchWindowsAndWeRead(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
 	switch channel {
 	// ── Annotation Discussion & Sedimentation Windows ───────────────────────
@@ -149,106 +147,21 @@ func (h *Host) dispatchWindowsAndWeRead(ctx context.Context, channel string, arg
 		return val, nil
 
 	case "weread:save-settings":
-		input, err := decodeArg[struct {
-			APIKey     *string `json:"apiKey"`
-			OpenMethod *string `json:"openMethod"`
-			SyncMode   *string `json:"syncMode"`
-		}](args, 0)
-		if err != nil {
-			return nil, err
-		}
-		cur, keyRef, _ := h.store.ReadWeReadSettings(ctx)
-		openMethod := cur.OpenMethod
-		if input.OpenMethod != nil && *input.OpenMethod != "" {
-			openMethod = *input.OpenMethod
-		}
-		syncMode := cur.SyncMode
-		if input.SyncMode != nil && *input.SyncMode != "" {
-			syncMode = *input.SyncMode
-		}
-		if input.APIKey != nil {
-			trimmed := strings.TrimSpace(*input.APIKey)
-			if trimmed == "" {
-				if keyRef != "" {
-					_ = h.vault.Delete(keyRef)
-				}
-				keyRef = ""
-			} else {
-				keyRef = wereadAPIKeyRef
-				if err := h.vault.Set(keyRef, trimmed); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if err := h.store.SaveWeReadAccount(ctx, keyRef, openMethod, syncMode, cur.Status, cur.Message, cur.LastSyncAt, cur.LastTestAt); err != nil {
-			return nil, err
-		}
-		state, err := h.store.ReadWeReadState(ctx)
-		if err == nil {
-			h.broadcastAll(evWeReadStateUpdated, state)
-		}
-		return state.Settings, err
-
+		return h.saveWeReadSettings(ctx, args)
 	case "weread:test":
-		input, _ := decodeArg[struct {
-			APIKey string `json:"apiKey"`
-		}](args, 0)
-		apiKey := strings.TrimSpace(input.APIKey)
-		if apiKey == "" {
-			_, keyRef, _ := h.store.ReadWeReadSettings(ctx)
-			apiKey, _, _ = h.vault.Get(keyRef)
+		apiKey, err := decodeArg[string](args, 0)
+		if err != nil {
+			return nil, err
 		}
-		if err := weread.TestConnection(ctx, apiKey); err != nil {
-			return map[string]any{"ok": false, "message": err.Error()}, nil
-		}
-		return map[string]any{"ok": true, "message": "OK"}, nil
-
+		return h.testWeRead(ctx, strings.TrimSpace(apiKey))
 	case "weread:sync":
-		cur, keyRef, _ := h.store.ReadWeReadSettings(ctx)
-		apiKey, _, _ := h.vault.Get(keyRef)
-		if apiKey == "" {
-			return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "WEREAD_API_KEY_REQUIRED"}
-		}
-		books, err := weread.FetchNotebooks(ctx, apiKey)
-		if err != nil {
-			_ = h.store.SaveWeReadAccount(ctx, keyRef, cur.OpenMethod, cur.SyncMode, "error", err.Error(), cur.LastSyncAt, cur.LastTestAt)
-			return nil, err
-		}
-		details, err := weread.SyncAllDetails(ctx, apiKey, books)
-		if err != nil {
-			_ = h.store.SaveWeReadAccount(ctx, keyRef, cur.OpenMethod, cur.SyncMode, "error", err.Error(), cur.LastSyncAt, cur.LastTestAt)
-			return nil, err
-		}
-		authIDs := make([]string, 0, len(books))
-		for _, b := range books {
-			authIDs = append(authIDs, b.BookID)
-		}
-		state, err := h.store.SaveWeReadLibrarySnapshot(ctx, details, authIDs, keyRef)
-		if err != nil {
-			return nil, err
-		}
-		h.broadcastAll(evWeReadStateUpdated, state)
-		return map[string]any{"settings": state.Settings, "books": state.Books}, nil
-
+		return h.syncWeRead(ctx, false)
 	case "weread:sync-book":
-		bookID, _ := decodeArg[string](args, 0)
-		_, keyRef, _ := h.store.ReadWeReadSettings(ctx)
-		apiKey, _, _ := h.vault.Get(keyRef)
-		if apiKey == "" {
-			return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "WEREAD_API_KEY_REQUIRED"}
-		}
-		detail, err := weread.FetchBookDetail(ctx, apiKey, bookID)
+		bookID, err := decodeArg[string](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		saved, err := h.store.SaveWeReadBookDetail(ctx, *detail)
-		if err != nil {
-			return nil, err
-		}
-		if state, sErr := h.store.ReadWeReadState(ctx); sErr == nil {
-			h.broadcastAll(evWeReadStateUpdated, state)
-		}
-		return saved, nil
+		return h.syncWeReadBook(ctx, bookID)
 
 	case "weread:get-book":
 		bookID, _ := decodeArg[string](args, 0)

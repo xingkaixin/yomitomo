@@ -22,7 +22,7 @@ func (s *Store) ReadWeReadSettings(ctx context.Context) (WeReadSettings, string,
 		FROM weread_accounts LIMIT 1
 	`)
 	if err != nil || len(rows.Values) == 0 {
-		return WeReadSettings{OpenMethod: "deeplink", SyncMode: "manual", Status: "idle"}, "", nil
+		return WeReadSettings{OpenMethod: "deeplink", SyncMode: "manual", Status: "idle"}, "", err
 	}
 	r := rows.Values[0]
 	keyRef := asString(r[0])
@@ -259,6 +259,17 @@ func (s *Store) UpsertWeReadBooks(ctx context.Context, books []WeReadBookRecord)
 	})
 }
 
+func requireWeReadAccount(tx *sqlite.Tx, ref string) error {
+	rows, err := tx.Query("SELECT 1 FROM weread_accounts WHERE id='default' AND api_key_ref=?", ref)
+	if err != nil {
+		return err
+	}
+	if len(rows.Values) == 0 {
+		return fmt.Errorf("WEREAD_CREDENTIAL_CHANGED")
+	}
+	return nil
+}
+
 func (s *Store) SaveWeReadLibrarySnapshot(ctx context.Context, details []WeReadBookDetail, authoritativeBookIDs []string, apiKeyRef string) (WeReadState, error) {
 	if s.readOnly {
 		return WeReadState{}, fmt.Errorf("database is read-only")
@@ -275,7 +286,13 @@ func (s *Store) SaveWeReadLibrarySnapshot(ctx context.Context, details []WeReadB
 	}
 	now := NowISO()
 	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
+		if err := requireWeReadAccount(tx, apiKeyRef); err != nil {
+			return err
+		}
 		for _, d := range details {
+			if !authSet[d.Book.BookID] {
+				return fmt.Errorf("WEREAD_SYNC_SNAPSHOT_INCONSISTENT_DETAILS")
+			}
 			if err := upsertWeReadBookDetailTx(tx, d, now); err != nil {
 				return err
 			}
@@ -303,7 +320,7 @@ func (s *Store) SaveWeReadLibrarySnapshot(ctx context.Context, details []WeReadB
 	return s.ReadWeReadState(ctx)
 }
 
-func (s *Store) SaveWeReadBookDetail(ctx context.Context, detail WeReadBookDetail) (*WeReadBookDetail, error) {
+func (s *Store) SaveWeReadBookDetail(ctx context.Context, detail WeReadBookDetail, apiKeyRef string) (*WeReadBookDetail, error) {
 	if s.readOnly {
 		return nil, fmt.Errorf("database is read-only")
 	}
@@ -314,6 +331,9 @@ func (s *Store) SaveWeReadBookDetail(ctx context.Context, detail WeReadBookDetai
 	now := NowISO()
 	hasNotes := len(detail.Highlights)+len(detail.Thoughts) > 0
 	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
+		if err := requireWeReadAccount(tx, apiKeyRef); err != nil {
+			return err
+		}
 		if !hasNotes {
 			return removeWeReadBookTx(tx, detail.Book.BookID)
 		}

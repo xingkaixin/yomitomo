@@ -458,6 +458,7 @@ func (h *Host) restoreBackup(ctx context.Context, source string, full bool) (map
 	h.closeAllAnnotationWindows()
 	h.assistant.TextStore().ClearCache()
 	h.memory.ClearSessions()
+	h.configureWeReadAutoSync()
 	h.broadcastAll(evStoreUpdated, st)
 	return map[string]any{"canceled": false, "backupPath": backupPath, "store": st}, nil
 }

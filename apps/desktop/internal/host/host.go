@@ -73,15 +73,18 @@ type annotationWindowEntry struct {
 }
 
 type Host struct {
-	store     *store.Store
-	profile   store.Profile
-	vault     *secrets.Vault
-	llm       *llm.Client
-	chatgpt   *llm.ChatGptOAuthManager
-	assistant *assistant.Runtime
-	memory    *memory.Engine
-	weread    *weread.ReaderManager
-	logPath   string
+	store              *store.Store
+	profile            store.Profile
+	vault              *secrets.Vault
+	llm                *llm.Client
+	chatgpt            *llm.ChatGptOAuthManager
+	assistant          *assistant.Runtime
+	memory             *memory.Engine
+	weread             *weread.ReaderManager
+	logPath            string
+	weReadSync         sync.Mutex
+	weReadSettings     sync.Mutex
+	stopWeReadAutoSync context.CancelFunc
 
 	maintenance            sync.RWMutex
 	translations           sync.Map
@@ -138,6 +141,11 @@ func New(st *store.Store, profile store.Profile) *Host {
 }
 
 func (h *Host) Close() {
+	h.weReadSettings.Lock()
+	if h.stopWeReadAutoSync != nil {
+		h.stopWeReadAutoSync()
+	}
+	h.weReadSettings.Unlock()
 	if h.memory != nil {
 		h.memory.Close()
 	}
@@ -182,6 +190,7 @@ func (h *Host) AttachMainWindow(win *mygo.Window) error {
 	h.mainView = mv
 	h.mu.Unlock()
 	h.mainViewSig.Set(mv)
+	h.configureWeReadAutoSync()
 	return nil
 }
 
