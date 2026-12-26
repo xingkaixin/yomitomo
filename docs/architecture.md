@@ -40,6 +40,7 @@ web → shared
 
 ## 阅读器、AI 与异步边界
 
+- MyGo 的开发入口 `-native-reader=latest` 或 `-native-reader=<文章 ID>` 仅预览纯文本文章。`apps/desktop/internal/reader` 用 MyGo 控件排版，构建时从桌面主题、图标和本地化资源生成 `native-reader.json`。宿主复用原有 SQLite 写入和窗口事件，返回阅读库时才创建 WebView。默认启动和打包版仍用 React 阅读器。
 - Web/EPUB/PDF 只共享“选区产出可恢复锚点”契约，source 差异止于各自 adapter，不为减重复合并总控 hook。
 - 所有 LLM 调用经 main + `@yomitomo/ai`。讨论/想法/问一问/沉淀审阅跑在 `assistant-sessions/`（pi-durable，可重建缓存，不进备份）；正文不放进 system prompt，由工具按可读范围（选区章末或当前阅读进度）按需读取；同一 agent 多频道并行 fork，同频道再投递 steer；批注 AI 输出以评论写入已有批注，助手不生成新锚定批注。
 - 阅读记忆混合关键词与语义检索，无模型/无 provider 时降级不阻断；保存不等待投影或远程 AI；总开关 `apps/desktop/src/reading-memory-release.ts` 同时控 UI、IPC 与后台任务。

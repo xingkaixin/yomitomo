@@ -2,6 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleRequest, parseDownloadRequest } from './index';
 
 describe('download worker', () => {
+  it.each(['darwin-arm64', 'windows-amd64'])(
+    'serves the MyGo feed and signed files for %s',
+    (target) => {
+      const parse = (name: string) =>
+        parseDownloadRequest(new URL(`https://download.yomitomo.app/updates/${name}`));
+      const manifest = `update-${target}.json`;
+      expect(parse(manifest)?.upstreamUrl.pathname).toBe(`/yomitomo/latest/${manifest}`);
+      for (const file of [
+        `yomitomo-0.21.0-${target}.tar.gz`,
+        `yomitomo-0.20.0-to-0.21.0-${target}.delta`,
+      ]) {
+        const asset = parse(file);
+        expect(asset?.upstreamUrl.pathname).toBe(`/yomitomo/releases/v0.21.0/${file}`);
+        expect(asset?.fallbackUrl.pathname).toBe(
+          `/xingkaixin/yomitomo/releases/download/v0.21.0/${file}`,
+        );
+      }
+    },
+  );
+
   it('serves the Sparkle feed from R2 with a short cache lifetime', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('feed'));
     try {

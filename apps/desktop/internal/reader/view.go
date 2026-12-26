@@ -1,0 +1,276 @@
+package reader
+
+import (
+	"encoding/json"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+)
+
+type Options struct {
+	Article        *store.ArticleRecord
+	User           store.UserProfile
+	Settings       store.ResolvedAppSettings
+	Preferences    Preferences
+	Backgrounds    map[string]string
+	Dark           bool
+	Back           func()
+	SaveAnnotation func(store.AnnotationRecord) error
+	SaveProgress   func(float64) error
+}
+
+type View struct {
+	opts            Options
+	resources       *Resources
+	doc             *Document
+	paper           *paper
+	theme           theme
+	labels          labels
+	fontSize, width *ui.Signal[float64]
+	paperTone       *ui.Signal[paperColor]
+	marks           *ui.Signal[[]mark]
+	active          *ui.Signal[string]
+	viewport        ui.Element
+	scroll          *ui.ScrollState
+	selection       *ui.Signal[*Anchor]
+	composing       *ui.Signal[bool]
+	saveFailed      *ui.Signal[bool]
+}
+
+func New(resources *Resources, opts Options) (*View, error) {
+	doc, err := parseDocument(opts.Article)
+	if err != nil {
+		return nil, err
+	}
+	marks, err := doc.marks(opts.Article.Annotations)
+	if err != nil {
+		return nil, err
+	}
+	lang, _, _ := strings.Cut(opts.Settings.UILanguage, "-")
+	theme, mode := resources.Light, "light"
+	if opts.Dark {
+		theme, mode = resources.Dark, "dark"
+	}
+	font, width := opts.Preferences.FontSize, opts.Preferences.ContentWidth
+	if font == 0 {
+		font = resources.Defaults.FontSize
+	}
+	if width == 0 {
+		width = resources.Defaults.ContentWidth
+	}
+	current, _ := s.ParseHex(opts.Preferences.BackgroundColor)
+	previous, _ := s.ParseHex(opts.Backgrounds[mode])
+	tone := resources.Papers[0]
+	for _, p := range resources.Papers {
+		if p.Tone != mode {
+			continue
+		}
+		if tone.Tone != mode || p.Value.Color == previous {
+			tone = p
+		}
+		if p.Value.Color == current {
+			tone = p
+			break
+		}
+	}
+	l, ok := resources.Labels[lang]
+	if !ok {
+		l = resources.Labels["en"]
+	}
+	return &View{
+		opts: opts, doc: doc, resources: resources, theme: theme, labels: l,
+		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
+		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
+		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil),
+		composing: ui.NewSignal(false), saveFailed: ui.NewSignal(false),
+	}, nil
+}
+
+func (v *View) Show() {
+	t := v.theme
+	ctx := ui.Current()
+	size := ctx.Size()
+	finding, query, current := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
+	found := &ui.TextHighlight{
+		Terms: func() []string {
+			if !finding.Get() {
+				return nil
+			}
+			return []string{strings.TrimSpace(query.Get())}
+		},
+		Current: current.Get,
+		Color:   v.resources.Line.Alpha(.35), CurrentColor: v.resources.Line.Alpha(.8),
+	}
+	ui.Watch(query.Get, func(_, _ string) { current.Set(0) })
+	var searchInput *ui.TextInputElement
+	openSearch := func() {
+		if finding.Peek() {
+			searchInput.Focus()
+			searchInput.SetTextSelection(0, len([]rune(query.Peek())))
+			return
+		}
+		v.dismiss()
+		finding.Set(true)
+	}
+	ui.Shortcut(ui.Cmd, ui.KeyF, openSearch)
+	margin := func() float32 {
+		if size.Get().Width < 1101 {
+			return layoutUnit(size.Get().Width * .04)
+		}
+		return 14
+	}
+	canvas := func() float32 { return float32(math.Round(float64(size.Get().Width - 2*margin()))) }
+	articleWidth := func() float32 {
+		return min(float32(v.width.Get()), canvas()-20-220)
+	}
+	left := func() float32 {
+		if canvas()-articleWidth() >= 2*(360+20) {
+			return (canvas() - articleWidth()) / 2
+		}
+		return 0
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14)).OnKey(v.key).Children(func() {
+		ui.Row().DragWindow().Style(s.Height(66), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Track.Color)).Children(func() {
+			ui.Button("").Label(v.labels.Library).Style(v.buttonStyle(), s.Position(s.Absolute), s.Left(78), s.Top(17), s.Height(32)).OnClick(v.opts.Back).Children(func() {
+				ui.Icon(v.resources.Icons.Back.SVG).Style(s.Width(16), s.Height(16))
+				ui.Text(v.labels.Library)
+			})
+			ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxWidth(s.Percent(60)), s.MaxLines(1), s.Translate(28, 0))
+			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
+				s.Width(func() float32 { return size.Get().Width * float32(v.progress()) }))
+		})
+		v.viewport = ui.ScrollView().TabStop(false).AutoFocus().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.PaddingTop(70), s.PaddingX(margin), s.PaddingBottom(func() float32 {
+			if size.Get().Width < 1101 {
+				return 84
+			}
+			return 64
+		})).TrackScroll(v.scroll).Children(func() {
+			ui.Dynamic(func() {
+				ui.Row().Style(s.Align(s.Start), s.NoShrink(true), s.PaddingLeft(left), s.Gap(20)).Children(func() {
+					ui.Column().Style(s.Width(articleWidth), s.NoShrink(true),
+						s.PaddingX(func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }),
+						s.PaddingY(func() float32 { return paperPadding(size.Get().Width) }),
+						s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
+						s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
+						s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: t.Shadow.Alpha(.18)}, s.BoxShadow{Y: 28, Blur: 56, Spread: -28, Color: t.Shadow.Alpha(.2)}),
+					).Children(func() { v.body(found) })
+					v.rail()
+				})
+			})
+		})
+		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Gap(3)).Children(func() {
+			ui.Dynamic(func() {
+				if finding.Get() {
+					searchInput = v.search(finding, query, current, found)
+					return
+				}
+				v.toolbar(openSearch)
+			})
+		})
+		v.actions()
+		ui.Show(func() bool { return v.saveFailed.Get() && !v.composing.Get() }, func() {
+			ui.Text(v.labels.SaveFailed).Style(s.Position(s.Absolute), s.AlignSelf(s.Center), s.Bottom(18), s.Background(t.Panel.Color), s.Padding(10, 18), s.Radius(14), s.TextColor(t.Primary.Color))
+		})
+	})
+	v.trackProgress(ctx)
+}
+
+// Match the legacy reader's subpixel rounding before line heights and
+// paragraph margins accumulate over a full article.
+func layoutUnit(value float32) float32 {
+	return float32(math.Floor(float64(value)*128) / 128)
+}
+
+func paperPadding(width float32) float32 {
+	return layoutUnit(min(56, max(34, width*.04)))
+}
+
+// DOM scrollHeight and clientHeight are integer CSS pixels. Using the
+// fractional paper height would shift the saved position on each round trip.
+func (v *View) progress() float64 {
+	y, limit := v.scroll.Y(), v.scroll.MaxY()
+	if limit <= 0 || y >= limit {
+		return 1
+	}
+	return min(1, max(0, float64(y)/max(1, math.Round(float64(limit)))))
+}
+
+func (v *View) trackProgress(ctx *ui.Context) {
+	var saved struct {
+		Kind     string
+		Progress float64
+	}
+	hasSaved := json.Unmarshal(v.opts.Article.ReadingProgress, &saved) == nil && saved.Kind == "scroll"
+	saved.Progress = min(1, max(0, saved.Progress))
+	var cancel func()
+	save := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		next := v.progress()
+		if hasSaved && math.Abs(saved.Progress-next) < .01 {
+			return
+		}
+		if err := v.opts.SaveProgress(next); err != nil {
+			v.saveFailed.Set(true)
+			return
+		}
+		hasSaved, saved.Progress = true, next
+	}
+	// The first frame measures the paper. A one-screen article is already complete.
+	ui.OnFrame(func(ui.Frame) bool {
+		if v.paper.scope.Bounds().H == 0 {
+			return true
+		}
+		limit := math.Round(float64(v.scroll.MaxY()))
+		if limit <= 0 {
+			save()
+		} else if hasSaved && saved.Progress > 0 {
+			v.scroll.ScrollTo(0, float32(saved.Progress*limit))
+		}
+		return false
+	})
+	ui.Watch(v.scroll.Y, func(_, _ float32) {
+		if cancel != nil {
+			cancel()
+		}
+		cancel = ctx.After(450*time.Millisecond, save)
+	})
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			save()
+		}
+	})
+}
+
+func (v *View) save(a Anchor, text string) {
+	user := v.opts.User
+	author := store.AnnotationAuthorRef{Kind: "user", UserID: user.ID, Username: user.Username, Nickname: user.Nickname, AnnotationColor: user.AnnotationColor}
+	now := store.NowISO()
+	raw, _ := json.Marshal(a)
+	rec := store.AnnotationRecord{ID: store.RandomID("annotation"), Anchor: raw, Author: author, Color: user.AnnotationColor, CreatedAt: now, UpdatedAt: now, Comments: []store.CommentRecord{}}
+	if strings.TrimSpace(text) != "" {
+		rec.Comments = append(rec.Comments, store.CommentRecord{ID: store.RandomID("comment"), Author: author, Content: text, CreatedAt: now})
+	}
+	if err := v.opts.SaveAnnotation(rec); err != nil {
+		v.saveFailed.Set(true)
+		return
+	}
+	v.saveFailed.Set(false)
+	marks := v.marks.Peek()
+	i, _ := slices.BinarySearchFunc(marks, a.Start, func(m mark, start int) int { return m.anchor.Start - start })
+	v.marks.Set(slices.Insert(marks, i, mark{rec, a}))
+	v.active.Set(rec.ID)
+	if v.composing.Peek() {
+		v.composing.Set(false)
+	} else {
+		v.dismiss()
+	}
+}

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Yomitomo 是本地优先的 AI 伴读桌面应用（Electron 桌面端、Astro 官网、下载与遥测 Cloudflare Worker）。修改 `apps/desktop` 时同时遵循 `apps/desktop/AGENTS.md`。
+Yomitomo 是本地优先的 AI 伴读桌面应用（MyGo 原生桌面端、Astro 官网、下载与遥测 Cloudflare Worker）。修改 `apps/desktop` 时同时遵循 `apps/desktop/AGENTS.md`。
 
 ## 产品红线
 
@@ -12,12 +12,12 @@ Yomitomo 是本地优先的 AI 伴读桌面应用（Electron 桌面端、Astro �
 ## 工程取舍
 
 - 拆分要有独立的变更原因；行数和复杂度不是拆分理由。
-- 性能改动以测量为前提，用 `apps/desktop/e2e/performance` 做前后对比。
+- 性能改动以测量为前提，对比改动前后的冷启动、检索或渲染耗时。
 - 只写证明产品或逻辑假设的测试（用户会看到什么错误、丢失什么数据或泄露什么信息），不写实现细节、mock 调用、DOM 结构或文案样式测试；同一假设只在最贴近用户结果的一层测一次。
 
 ## 技术约束
 
-- 共用依赖版本集中在 `pnpm-workspace.yaml` 的 `catalog`，各包通过 `catalog:` 引用；`apps/desktop/electron-native` 保持独立安装。
+- 共用依赖版本集中在 `pnpm-workspace.yaml` 的 `catalog`，各包通过 `catalog:` 引用；Go 版本集中在 `mise.toml`。
 - 除 `apps/web` 使用 TypeScript 6（供 Astro / `@astrojs/check`）外，其余包统一使用 TypeScript 7；无明确迁移任务时不要统一。
 - 官网与 Worker 通过系统全局 `cf` CLI 开发与部署，不在 workspace 安装。
 - `.issues/` 是本地 issue 目录，不进 Git。
@@ -38,4 +38,4 @@ Yomitomo 是本地优先的 AI 伴读桌面应用（Electron 桌面端、Astro �
 
 ## 门禁
 
-本地快速循环用 `mise run check:fast`（或 `pnpm test:changed`）；推送前用 `mise run check`（等价顺序见 `mise.toml`）。无图形环境 Linux 通过 `xvfb-run -a mise run check` 运行。
+本地快速循环用 `mise run check:fast`（或 `pnpm test:changed`）；推送前用 `mise run check`（等价顺序见 `mise.toml`）。

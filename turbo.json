@@ -10,7 +10,7 @@
     },
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
+      "outputs": ["dist/**", "internal/frontend/dist/**"],
       "outputLogs": "new-only"
     },
     "typecheck": {
@@ -19,7 +19,6 @@
       "outputLogs": "new-only"
     },
     "test": {
-      "passThroughEnv": ["ELECTRON_OVERRIDE_DIST_PATH"],
       "outputLogs": "new-only"
     },
     "lint": {

@@ -7,23 +7,11 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const noticesPath = join(repoRoot, 'THIRD_PARTY_NOTICES.md');
 const desktopPackageName = '@yomitomo/desktop';
 const pnpmLicenseFilter = `${desktopPackageName}...`;
-const electronNativeDir = 'apps/desktop/electron-native';
-// electron-vite externalizes only desktop dependencies and bundles the devDependencies that
-// main, preload, and renderer import (docs/release-guide.md), so every desktop devDependency
-// counts as shipped except these build and test packages. Electron ships its own license
-// files, and the packaged better-sqlite3 comes from electron-native.
+// Vite bundles desktop devDependencies imported by the renderer, so every desktop
+// devDependency counts as shipped except these build and test packages.
 const desktopToolPackages = [
-  '@effect/vitest',
-  '@electron/rebuild',
   '@tailwindcss/postcss',
   '@vitejs/plugin-react',
-  'better-sqlite3',
-  'drizzle-kit',
-  'electron',
-  'electron-builder',
-  'electron-builder-squirrel-windows',
-  'electron-vite',
-  'playwright-core',
   'postcss',
   'vite',
   'vitest',
@@ -35,13 +23,6 @@ const vendorRoots = ['apps/desktop/src/renderer/src/vendor'];
 const fontNoticePaths = ['apps/desktop/resources/licenses/fonts/THIRD_PARTY_FONT_NOTICES.md'];
 const checkOnly = process.argv.includes('--check');
 
-if (!existsSync(join(repoRoot, electronNativeDir, 'node_modules'))) {
-  console.error(
-    `${electronNativeDir}/node_modules is missing. Run pnpm --filter ${desktopPackageName} native:install.`,
-  );
-  process.exit(1);
-}
-
 const notices = renderNotices([
   ...licenseEntries(
     // pnpm 12's licenses --prod omits transitive optional dependencies, including native binaries.
@@ -49,13 +30,6 @@ const notices = renderNotices([
     shippedVersions(
       pnpmJson(['list', '--depth', 'Infinity', '--json', '--filter', pnpmLicenseFilter]),
       desktopRuntimeDependencies,
-    ),
-  ),
-  ...licenseEntries(
-    pnpmJson(['licenses', 'list', '--json', '--dir', electronNativeDir]),
-    shippedVersions(
-      pnpmJson(['list', '--prod', '--depth', 'Infinity', '--json', '--dir', electronNativeDir]),
-      (project) => dependencyEntries(project),
     ),
   ),
   ...vendorEntries(),
@@ -240,7 +214,6 @@ pnpm packages are the dependency closures of:
 
 - \`${desktopPackageName}\` dependencies and the devDependencies bundled into the app
 - the \`dependencies\` of workspace packages matched by \`${pnpmLicenseFilter}\`
-- the \`dependencies\` of \`${electronNativeDir}\`
 
 Desktop devDependencies used only to build or test the app are excluded:
 

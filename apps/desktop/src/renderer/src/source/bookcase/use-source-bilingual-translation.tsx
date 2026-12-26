@@ -225,12 +225,8 @@ export function useSourceBilingualTranslation<ApplyResult>({
         articleId: scope.articleId,
         force: options.force,
         sourceBlockIds: options.sourceBlockIds,
-        ...(requestedSourceId
-          ? {
-              sourceBlocks: blocks,
-              sourceId: requestedSourceId,
-            }
-          : {}),
+        sourceBlocks: blocks,
+        sourceId: requestedSourceId,
         targetLanguage: scope.targetLanguage,
       });
       await removeReplacedAnnotations();

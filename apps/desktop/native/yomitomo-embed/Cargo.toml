@@ -1,0 +1,18 @@
+[package]
+name = "yomitomo-embed"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "yomitomo_embed"
+crate-type = ["cdylib"]
+
+[dependencies]
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "api-24", "load-dynamic"] }
+tokenizers = { version = "1.0.1", default-features = false, features = ["convert", "regex", "bpe", "unigram", "wordpiece", "normalizers", "unicode-scripts", "serialize"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

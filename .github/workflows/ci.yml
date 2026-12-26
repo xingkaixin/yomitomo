@@ -27,8 +27,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       desktop-tests: ${{ steps.changes.outputs.desktop-tests }}
-      sparkle: ${{ steps.changes.outputs.sparkle }}
-      window-controls: ${{ steps.changes.outputs.window-controls }}
+      desktop-go: ${{ steps.changes.outputs.desktop-go }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,33 +42,28 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_SHA: ${{ github.sha }}
-          DOCUMENTATION_PATHS: '^(docs/|(README|README_zh|CHANGELOG|CHANGELOG_zh|CONTEXT|AGENTS|CLAUDE)\.md$|\.github/pull_request_template\.md$|apps/desktop/AGENTS\.md$)'
-          SPARKLE_PATHS: '^(apps/desktop/native/sparkle\.mm$|apps/desktop/scripts/(prepare|smoke)-sparkle\.mjs$|\.github/workflows/ci\.yml$)'
-          WINDOW_CONTROLS_PATHS: '^(apps/desktop/native/window-controls/|apps/desktop/scripts/(prepare|smoke)-window-controls\.mjs$|apps/desktop/src/main/windows/(native-window-minimize|discussion-window-transition)\.ts$|\.github/workflows/ci\.yml$)'
+          DOCUMENTATION_PATHS: '^(docs/|(README|README_zh|CHANGELOG|CHANGELOG_zh|CONTEXT|AGENTS|CLAUDE)\.md$|\.github/pull_request_template\.md$|apps/desktop/AGENTS\.md$|apps/desktop/UPGRADE_FROM_ELECTRON\.md$)'
+          DESKTOP_GO_PATHS: '^(apps/desktop/(cmd|internal|native|go\.mod|go\.sum|mygo\.config\.ts|packaging)|mise\.toml|\.github/workflows/ci\.yml$)'
         run: |
           code=true
           desktop_tests=true
-          sparkle=true
-          window_controls=true
+          desktop_go=true
           NON_DESKTOP_TEST_PATHS="(${DOCUMENTATION_PATHS})|^apps/(web|download|telemetry)/|^\.github/workflows/(release|sync-release-to-r2|reading-memory-model|reading-memory-model-cache)\.yml$"
           if [ -n "$PR_NUMBER" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
               --jq '.[] | .filename, .previous_filename // empty')
             grep -qvE "$DOCUMENTATION_PATHS" <<<"$files" || code=false
             grep -qvE "$NON_DESKTOP_TEST_PATHS" <<<"$files" || desktop_tests=false
-            grep -qE "$SPARKLE_PATHS" <<<"$files" || sparkle=false
-            grep -qE "$WINDOW_CONTROLS_PATHS" <<<"$files" || window_controls=false
+            grep -qE "$DESKTOP_GO_PATHS" <<<"$files" || desktop_go=false
           elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
             if files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$PUSH_SHA" \
               --jq 'if (.files | length) < 300 then (.files[] | .filename, .previous_filename // empty) else error("truncated") end' 2>/dev/null); then
-              grep -qE "$SPARKLE_PATHS" <<<"$files" || sparkle=false
-              grep -qE "$WINDOW_CONTROLS_PATHS" <<<"$files" || window_controls=false
+              grep -qE "$DESKTOP_GO_PATHS" <<<"$files" || desktop_go=false
             fi
           fi
           echo "code=$code" >>"$GITHUB_OUTPUT"
           echo "desktop-tests=$desktop_tests" >>"$GITHUB_OUTPUT"
-          echo "sparkle=$sparkle" >>"$GITHUB_OUTPUT"
-          echo "window-controls=$window_controls" >>"$GITHUB_OUTPUT"
+          echo "desktop-go=$desktop_go" >>"$GITHUB_OUTPUT"
 
   static:
     name: Lint, format and typecheck
@@ -128,23 +122,10 @@ jobs:
         run: pnpm test --filter=!@yomitomo/desktop
 
   test-desktop:
-    name: Test (desktop ${{ matrix.shard }})
+    name: Test (desktop renderer)
     needs: preflight
     if: needs.preflight.outputs.code == 'true' && needs.preflight.outputs.desktop-tests == 'true'
     runs-on: ubuntu-latest
-    env:
-      # `--ignore-scripts` skips Electron's binary download, so every test worker that loads
-      # `electron` downloads it into the same directory and concurrent downloads collide. Unit
-      # tests only need the module to load, never the binary.
-      ELECTRON_OVERRIDE_DIST_PATH: /nonexistent/electron
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: 1/2
-            cache: desktop-shard-1-of-2
-          - shard: 2/2
-            cache: desktop-shard-2-of-2
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,15 +139,48 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-v2-test-${{ matrix.cache }}-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
+          key: turbo-v2-test-desktop-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
           restore-keys: |
-            turbo-v2-test-${{ matrix.cache }}-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
+            turbo-v2-test-desktop-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
 
       - name: Test
-        run: pnpm test --filter=@yomitomo/desktop -- --shard=${{ matrix.shard }}
+        run: pnpm test --filter=@yomitomo/desktop
+
+  test-desktop-go:
+    name: Test and cross-compile (MyGo host)
+    needs: preflight
+    if: needs.preflight.outputs.desktop-go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: apps/desktop/go.sum
+
+      - name: Go vet and unit tests
+        working-directory: apps/desktop
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Verify cross-platform compilation (linux, darwin, windows)
+        working-directory: apps/desktop
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          GOOS=linux GOARCH=amd64 go build -o /tmp/yomitomo-linux ./cmd/yomitomo
+          GOOS=darwin GOARCH=arm64 go build -o /tmp/yomitomo-darwin ./cmd/yomitomo
+          GOOS=windows GOARCH=amd64 go build -o /tmp/yomitomo-win.exe ./cmd/yomitomo
+          rm -f /tmp/yomitomo-linux /tmp/yomitomo-darwin /tmp/yomitomo-win.exe
 
   build:
-    name: Build and desktop e2e
+    name: Build workspace
     needs: preflight
     if: needs.preflight.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -176,6 +190,8 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
+        with:
+          install-args: --ignore-scripts
 
       - name: Restore Turbo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -188,89 +204,9 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Desktop e2e smoke
-        run: xvfb-run -a pnpm test:app:e2e:from-dist
-
-  macos-native:
-    name: macOS native checks
-    needs: preflight
-    if: needs.preflight.outputs.sparkle == 'true' || needs.preflight.outputs.window-controls == 'true'
-    runs-on: macos-26
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node
-        if: needs.preflight.outputs.window-controls != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.24.0
-          package-manager-cache: false
-
-      - name: Setup workspace
-        if: needs.preflight.outputs.window-controls == 'true'
-        uses: ./.github/actions/setup-workspace
-        with:
-          install-args: --ignore-scripts
-
-      - name: Install Electron
-        if: needs.preflight.outputs.window-controls == 'true'
-        run: node apps/desktop/node_modules/electron/install.js
-
-      - name: Build native window controls
-        if: needs.preflight.outputs.window-controls == 'true'
-        run: node apps/desktop/scripts/prepare-window-controls.mjs
-
-      - name: Verify native minimize interception
-        if: needs.preflight.outputs.window-controls == 'true'
-        run: node apps/desktop/scripts/smoke-window-controls.mjs
-
-      # Sparkle-only runs skip workspace install and fetch Electron plus headers directly.
-      - name: Install Electron and headers for Sparkle
-        if: needs.preflight.outputs.sparkle == 'true' && needs.preflight.outputs.window-controls != 'true'
-        run: |
-          version=$(sed -nE "s/^  electron@([0-9][^:(]*):.*/\1/p" pnpm-lock.yaml | head -1)
-          npm install --prefix "$RUNNER_TEMP/electron" "electron@$version"
-          echo "NODE_PATH=$RUNNER_TEMP/electron/node_modules" >>"$GITHUB_ENV"
-          mkdir -p "$HOME/.electron-gyp/$version"
-          curl --fail --silent --show-error --location \
-            "https://artifacts.electronjs.org/headers/dist/v$version/node-v$version-headers.tar.gz" |
-            tar -xz --strip-components=1 -C "$HOME/.electron-gyp/$version"
-
-      - name: Build native Sparkle bridge
-        if: needs.preflight.outputs.sparkle == 'true'
-        run: node apps/desktop/scripts/prepare-sparkle.mjs
-
-      - name: Verify signed delta updates and full fallback
-        if: needs.preflight.outputs.sparkle == 'true'
-        run: node apps/desktop/scripts/smoke-sparkle.mjs
-
-  window-controls:
-    name: Native minimize (windows-latest)
-    needs: preflight
-    if: needs.preflight.outputs.window-controls == 'true'
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          install-args: --ignore-scripts
-
-      - name: Install Electron
-        run: node apps/desktop/node_modules/electron/install.js
-
-      - name: Build native window controls
-        run: node apps/desktop/scripts/prepare-window-controls.mjs
-
-      - name: Verify native minimize interception
-        run: node apps/desktop/scripts/smoke-window-controls.mjs
-
   ci-ok:
     name: CI OK
-    needs: [preflight, static, test-packages, test-desktop, build, macos-native, window-controls]
+    needs: [preflight, static, test-packages, test-desktop, test-desktop-go, build]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

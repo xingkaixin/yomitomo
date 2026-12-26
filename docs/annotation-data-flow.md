@@ -10,6 +10,7 @@
 
 ## 用户写入与删除链路
 
+- MyGo 纯文本预览按原文的 UTF-16 偏移保存选区。显示时折叠的空白仍保留在引文中，段落和 `<br>` 不额外占用偏移。已有引文与原文不符时回到常规界面。新划线和想法走宿主共用的保存路径，写入失败时保留草稿。
 - `packages/reader-ui` 批注组件只通过回调发出意图，不直接访问 Electron API。
 - `useSourceAnnotations()` 先调用细粒度持久化 IPC（单批注/单评论 upsert 或 delete，不回退整篇 `article:save`），成功后再基于最新 `annotationsRef` 和 main 返回的 `updatedAt` 更新 state；**持久化失败不改 state，调用方必须保留用户输入**。
 - 删除批注会删除整条 thread 并软删除相关阅读记忆；删除评论删除其子树并软删除相关阅读记忆。
