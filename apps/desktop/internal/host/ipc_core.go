@@ -95,8 +95,14 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 				}
 			}
 		}
-		if _, err := h.store.SaveSettings(ctx, patch); err != nil {
+		next, err := h.store.SaveSettings(ctx, patch)
+		if err != nil {
 			return nil, err
+		}
+		if _, changed := patch["logRetentionDays"]; changed {
+			if err := h.pruneLog(next.LogRetentionDays); err != nil {
+				return nil, err
+			}
 		}
 		h.syncAppLockGlobalShortcut(ctx)
 		st, err := h.store.ReadShellStore(ctx)
@@ -717,8 +723,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 
 	case "article:clear-import-browser-session":
 		sess := mygo.NewSession("yomitomo-article-import")
-		_ = sess.ClearData(mygo.SiteDataAll)
-		return nil, nil
+		return nil, sess.ClearData(mygo.SiteDataAll)
 
 	case "ebook:import-file":
 		return h.handleEbookImport(ctx, args)

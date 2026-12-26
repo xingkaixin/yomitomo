@@ -322,3 +322,30 @@ func TestReleaseNotesAndReadingMemoryIPC(t *testing.T) {
 		t.Fatalf("expected explicit JSON {\"ok\":true,\"value\":null}, got %s", string(envBytes))
 	}
 }
+
+func TestLogRetentionRemovesOnlyExpiredEntries(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+	entry := func(days int) string {
+		return time.Now().AddDate(0, 0, -days).UTC().Format(time.RFC3339Nano) + " [weread.auto_sync.failed] \n"
+	}
+	recent, earlier, expired := entry(3), entry(20), entry(95)
+	const unknown = "undated detail\n"
+	if err := os.WriteFile(h.logPath, []byte(expired+unknown+earlier+recent), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(expected string) {
+		t.Helper()
+		log := h.IPC().Invoke(ctx, "log:read", nil)
+		if !log.OK || log.Value != expected {
+			t.Fatalf("log after pruning: %q, want %q", log.Value, expected)
+		}
+	}
+	h.ApplyStartupSettings(ctx)
+	check(unknown + earlier + recent)
+	saved := h.IPC().Invoke(ctx, "settings:save", []json.RawMessage{mustRaw(t, map[string]int{"logRetentionDays": 15})})
+	if !saved.OK {
+		t.Fatal(saved.Error)
+	}
+	check(unknown + recent)
+}

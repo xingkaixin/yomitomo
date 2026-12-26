@@ -107,14 +107,17 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 	case "log:path":
 		return h.logPath, nil
 	case "log:read":
+		h.logMu.Lock()
+		defer h.logMu.Unlock()
 		b, err := os.ReadFile(h.logPath)
-		if err != nil {
+		if os.IsNotExist(err) {
 			return "", nil
 		}
-		return string(b), nil
+		return string(b), err
 	case "log:clear":
-		_ = os.WriteFile(h.logPath, nil, 0o644)
-		return nil, nil
+		h.logMu.Lock()
+		defer h.logMu.Unlock()
+		return nil, os.WriteFile(h.logPath, nil, 0600)
 
 	default:
 		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled data channel: " + channel}

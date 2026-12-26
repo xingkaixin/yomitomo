@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -85,6 +87,7 @@ type Host struct {
 	memory             *memory.Engine
 	weread             *weread.ReaderManager
 	logPath            string
+	logMu              sync.Mutex
 	weReadSync         sync.Mutex
 	weReadSettings     sync.Mutex
 	stopWeReadAutoSync context.CancelFunc
@@ -155,6 +158,22 @@ func New(st *store.Store, profile store.Profile) *Host {
 		func(patch map[string]any) { h.broadcastAll(evArticlePatched, patch) },
 	)
 	return h
+}
+
+func (h *Host) ApplyStartupSettings(ctx context.Context) {
+	cfg, err := h.store.ReadSettings(ctx)
+	if err != nil {
+		return
+	}
+	if cfg.AppLockEnabled && cfg.AppLockLockOnStartup && !cfg.AppLockLocked && h.hasAppLockPin() {
+		_, _ = h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true})
+	}
+	h.syncAppLockGlobalShortcut(ctx)
+	if !h.store.ReadOnly() {
+		if err := h.pruneLog(cfg.LogRetentionDays); err != nil {
+			log.Printf("apply log retention: %v", err)
+		}
+	}
 }
 
 func (h *Host) Close() {
@@ -337,7 +356,36 @@ func (h *Host) emitMain(ev *mygo.Event[any], payload any) {
 	}
 }
 
+func (h *Host) pruneLog(days int) error {
+	if days <= 0 {
+		return nil
+	}
+	h.logMu.Lock()
+	defer h.logMu.Unlock()
+	content, err := os.ReadFile(h.logPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cutoff := time.Now().UTC().AddDate(0, 0, -days)
+	kept := content[:0]
+	for line := range bytes.SplitAfterSeq(content, []byte("\n")) {
+		stamp, _, _ := bytes.Cut(line, []byte(" "))
+		if at, err := time.Parse(time.RFC3339Nano, string(stamp)); err != nil || !at.Before(cutoff) {
+			kept = append(kept, line...)
+		}
+	}
+	if len(kept) == len(content) {
+		return nil
+	}
+	return os.WriteFile(h.logPath, kept, 0600)
+}
+
 func (h *Host) logLine(event string, detail string) {
+	h.logMu.Lock()
+	defer h.logMu.Unlock()
 	f, err := os.OpenFile(h.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return

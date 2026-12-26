@@ -72,7 +72,7 @@ func main() {
 		if !mygo.App.IsPackaged() && len(frontend.AppIconPNG) > 0 {
 			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
 		}
-		h.EnforceStartupAppLock(ctx)
+		h.ApplyStartupSettings(ctx)
 		if *nativeApp && !mygo.App.IsPackaged() {
 			if err := h.OpenNativeDesktop(ctx, distFS); err == nil {
 				return

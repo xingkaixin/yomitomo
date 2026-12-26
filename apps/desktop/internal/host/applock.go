@@ -248,15 +248,3 @@ func (e *IPCError) RetryAfter() time.Duration {
 	ms, _ := e.Detail["retryAfterMs"].(int64)
 	return time.Duration(ms) * time.Millisecond
 }
-
-// EnforceStartupAppLock ensures the app begins locked when lockOnStartup is enabled.
-func (h *Host) EnforceStartupAppLock(ctx context.Context) {
-	cfg, err := h.store.ReadSettings(ctx)
-	if err != nil {
-		return
-	}
-	if cfg.AppLockEnabled && cfg.AppLockLockOnStartup && !cfg.AppLockLocked && h.hasAppLockPin() {
-		_, _ = h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true})
-	}
-	h.syncAppLockGlobalShortcut(ctx)
-}
