@@ -524,6 +524,7 @@ func (h *Host) importURLHiddenWebView(ctx context.Context, rawURL string) (store
 // above an embedded WebView sharing the persistent yomitomo-article-import session.
 func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store.ArticleRecord, error) {
 	sess := mygo.NewSession("yomitomo-article-import")
+	label := nativeLabels(mygo.App.Locale())
 	type result struct {
 		html string
 		url  string
@@ -537,8 +538,8 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 	view := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 			ui.Row().Style(s.Padding(8, 12), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.Surface)).Children(func() {
-				ui.Text("完成登录或验证后，点击右侧按钮抓取当前页面").Style(s.FontSize(13), s.Grow(1))
-				ui.Button("取消").OnClick(func() {
+				ui.Text(label("完成登录或验证后，点击右侧按钮抓取当前页面", "ログインまたは認証が完了したら、現在のページを取り込んでください", "Sign in or complete verification, then import the current page.")).Style(s.FontSize(13), s.Grow(1))
+				ui.Button(label("取消", "キャンセル", "Cancel")).OnClick(func() {
 					select {
 					case ch <- result{err: fmt.Errorf("ARTICLE_IMPORT_CANCELED")}:
 					default:
@@ -547,7 +548,7 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 						win.Close()
 					}
 				})
-				ui.PrimaryButton("确认抓取").OnClick(func() {
+				ui.PrimaryButton(label("确认抓取", "取り込む", "Import page")).OnClick(func() {
 					if captureWV == nil {
 						return
 					}
@@ -582,7 +583,7 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 	}
 
 	win = mygo.NewWindow(mygo.WindowOptions{
-		Title:   "在浏览器中导入网页 — Yomitomo",
+		Title:   label("在浏览器中导入网页 — Yomitomo", "ブラウザからページを取り込む — Yomitomo", "Import from browser — Yomitomo"),
 		Width:   1180,
 		Height:  820,
 		Content: ui.View(view),

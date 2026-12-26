@@ -11,9 +11,9 @@ func (h *Host) InstallAppMenu() {
 	mygo.App.SetMenu(h.appMenu(mygo.App.Locale(), mygo.App.IsPackaged()))
 }
 
-func (h *Host) appMenu(locale string, packaged bool) *mygo.Menu {
+func nativeLabels(locale string) func(zh, ja, en string) string {
 	locale = strings.ToLower(locale)
-	label := func(zh, ja, en string) string {
+	return func(zh, ja, en string) string {
 		switch {
 		case strings.HasPrefix(locale, "zh"):
 			return zh
@@ -23,6 +23,10 @@ func (h *Host) appMenu(locale string, packaged bool) *mygo.Menu {
 			return en
 		}
 	}
+}
+
+func (h *Host) appMenu(locale string, packaged bool) *mygo.Menu {
+	label := nativeLabels(locale)
 	command := func(name, command, accelerator string) *mygo.MenuItem {
 		return &mygo.MenuItem{Label: name, Accelerator: accelerator, Click: func(*mygo.MenuItem, *mygo.Window) { h.emitMain(evAppMenuCommand, command) }}
 	}

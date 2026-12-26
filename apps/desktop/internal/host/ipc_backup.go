@@ -19,6 +19,8 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
+var databaseFilters = []mygo.FileFilter{{Name: "SQLite", Extensions: []string{"sqlite", "db"}}}
+
 func (h *Host) dispatchData(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
 	switch channel {
 	case "data:paths":
@@ -43,10 +45,13 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 		return nil, nil
 
 	case "data:database-backup":
+		docs, _ := mygo.App.Path(mygo.PathDocuments)
+		label := nativeLabels(mygo.App.Locale())
 		dst, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      mygo.CallerWindow(ctx),
-			Title:       "备份数据库",
-			DefaultPath: "yomitomo-backup.sqlite",
+			Title:       label("备份 Yomitomo 数据库", "Yomitomo データベースをバックアップ", "Back up Yomitomo database"),
+			DefaultPath: filepath.Join(docs, "yomitomo-backup-"+time.Now().UTC().Format("2006-01-02-15-04-05")+".sqlite"),
+			Filters:     databaseFilters,
 		})
 		if err != nil {
 			return nil, err
@@ -62,9 +67,21 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 	case "data:database-restore", "data:full-restore", "data:full-backup":
 		full := channel != "data:database-restore"
 		create := channel == "data:full-backup"
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: mygo.CallerWindow(ctx), Directory: full, CreateDirectories: create,
-		})
+		label := nativeLabels(mygo.App.Locale())
+		opts := mygo.OpenDialogOptions{Parent: mygo.CallerWindow(ctx), Directory: full}
+		if full {
+			opts.DefaultPath, _ = mygo.App.Path(mygo.PathDocuments)
+			opts.CreateDirectories = true
+			opts.Title = label("选择 Yomitomo 完整备份文件夹", "Yomitomo の完全バックアップフォルダを選択", "Choose a complete Yomitomo backup folder")
+			if create {
+				opts.Title = label("选择完整备份的保存位置", "完全バックアップの保存先を選択", "Choose where to save a complete backup")
+			}
+		} else {
+			opts.DefaultPath = filepath.Dir(h.store.Path())
+			opts.Filters = databaseFilters
+			opts.Title = label("恢复 Yomitomo 数据库", "Yomitomo データベースを復元", "Restore Yomitomo database")
+		}
+		paths, err := mygo.Dialog.Open(opts)
 		if err != nil {
 			return nil, err
 		}
@@ -116,10 +133,11 @@ func (h *Host) handleSaveMarkdownFile(ctx context.Context, args []json.RawMessag
 	if name == "" {
 		name = "yomitomo-export.md"
 	}
+	docs, _ := mygo.App.Path(mygo.PathDocuments)
 	dst, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 		Parent:      mygo.CallerWindow(ctx),
-		Title:       "导出 Markdown",
-		DefaultPath: name,
+		DefaultPath: filepath.Join(docs, filepath.Base(name)),
+		Filters:     []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md"}}},
 	})
 	if err != nil || dst == "" {
 		return map[string]any{"canceled": true}, nil
