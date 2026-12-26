@@ -24,6 +24,13 @@ func ResolveDistFS() (fs.FS, string, error) {
 		}
 	}
 	candidates := []string{}
+	if wd, err := os.Getwd(); err == nil && !mygo.App.IsPackaged() {
+		candidates = append(candidates,
+			filepath.Join(wd, "internal", "frontend", "dist"),
+			filepath.Join(wd, "apps", "desktop", "internal", "frontend", "dist"),
+			filepath.Join(wd, "resources", "frontend-dist"),
+		)
+	}
 	if resDir, err := mygo.App.Path(mygo.PathResources); err == nil && resDir != "" {
 		candidates = append(candidates, filepath.Join(resDir, "frontend-dist"))
 	}
@@ -32,13 +39,6 @@ func ResolveDistFS() (fs.FS, string, error) {
 		candidates = append(candidates,
 			filepath.Join(exeDir, "frontend-dist"),
 			filepath.Join(exeDir, "..", "Resources", "frontend-dist"),
-		)
-	}
-	if wd, err := os.Getwd(); err == nil {
-		candidates = append(candidates,
-			filepath.Join(wd, "resources", "frontend-dist"),
-			filepath.Join(wd, "internal", "frontend", "dist"),
-			filepath.Join(wd, "apps", "desktop", "internal", "frontend", "dist"),
 		)
 	}
 	for _, dir := range candidates {

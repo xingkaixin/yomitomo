@@ -24,6 +24,15 @@ func main() {
 	useReal := flag.Bool("use-electron-profile", false, "Open the existing Electron profile database directly (read-write)")
 	flag.Parse()
 
+	// mygo build generates bindings before it builds the renderer or stages its resources.
+	if os.Getenv("MYGO_GENERATE") != "" {
+		mygo.BindAs("DesktopIPC", &host.DesktopIPC{})
+		if err := mygo.App.Run(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	mygo.App.SetName("Yomitomo")
 	mygo.App.SetVersion(host.AppVersion)
 	mygo.App.SetLanguages("en", "zh-Hans", "ja")
