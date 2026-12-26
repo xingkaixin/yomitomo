@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
+
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/frontend"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/host"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+)
+
+func main() {
+	dbFlag := flag.String("db", "", "Explicit path to yomitomo.sqlite (writable)")
+	readOnly := flag.Bool("readonly", false, "Open the Electron profile database as a safe read-only snapshot copy")
+	useReal := flag.Bool("use-electron-profile", false, "Open the existing Electron profile database directly (read-write)")
+	flag.Parse()
+
+	mygo.App.SetName("Yomitomo")
+	mygo.App.SetVersion(host.AppVersion)
+
+	profile := store.ResolveProfile(mygo.App.IsPackaged())
+	if mygo.App.IsPackaged() || *useReal {
+		// Align MyGo's userData path with Electron (@yomitomo/desktop) so existing
+		// databases, books, PDFs, models, and sessions migrate seamlessly.
+		mygo.App.SetPath(mygo.PathUserData, profile.UserDataDir)
+	}
+	ctx := context.Background()
+
+	st, cleanup, err := openStore(ctx, profile, *dbFlag, *readOnly, *useReal)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+	defer cleanup()
+	defer st.Close()
+
+	distFS, distPath, err := frontend.ResolveDistFS()
+	if err != nil {
+		log.Fatalf("resolve frontend dist: %v", err)
+	}
+	log.Printf("[Yomitomo/MyGo] frontend=%s db=%s userData=%s readOnly=%v", distPath, st.Path(), st.UserDataDir(), st.ReadOnly())
+
+	h := host.New(st, profile)
+	defer h.Close()
+	protocol.Handle("mygo", frontend.NewSchemeHandler(distFS, st))
+	mygo.BindAs("DesktopIPC", h.IPC())
+
+	mygo.App.WhenReady(func() {
+		if !mygo.App.IsPackaged() && len(frontend.AppIconPNG) > 0 {
+			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
+		}
+		h.EnforceStartupAppLock(ctx)
+		h.InstallAppMenu()
+		win := mygo.NewWindow(h.WindowOptions())
+		if err := h.AttachMainWindow(win); err != nil {
+			log.Fatalf("attach main window: %v", err)
+		}
+		win.Show()
+	})
+
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func openStore(ctx context.Context, profile store.Profile, explicitDB string, readOnlyCopy, useReal bool) (*store.Store, func(), error) {
+	noop := func() {}
+	if explicitDB != "" {
+		st, err := store.Open(ctx, explicitDB, filepath.Dir(explicitDB), false)
+		return st, noop, err
+	}
+	if envDB := os.Getenv("YOMITOMO_DB_PATH"); envDB != "" {
+		st, err := store.Open(ctx, envDB, filepath.Dir(envDB), false)
+		return st, noop, err
+	}
+	if useReal || mygo.App.IsPackaged() {
+		dbPath := filepath.Join(profile.UserDataDir, store.DBFileName)
+		st, err := store.Open(ctx, dbPath, profile.UserDataDir, false)
+		return st, noop, err
+	}
+	if readOnlyCopy {
+		src := filepath.Join(profile.UserDataDir, store.DBFileName)
+		if _, err := os.Stat(src); err == nil {
+			tmpDir, err := os.MkdirTemp("", "yomitomo-mygo-ro-*")
+			if err != nil {
+				return nil, noop, err
+			}
+			dst := filepath.Join(tmpDir, store.DBFileName)
+			for _, suffix := range []string{"", "-wal", "-shm"} {
+				if _, err := os.Stat(src + suffix); err == nil {
+					if err := copyFile(src+suffix, dst+suffix); err != nil {
+						_ = os.RemoveAll(tmpDir)
+						return nil, noop, err
+					}
+				}
+			}
+			st, err := store.Open(ctx, dst, profile.UserDataDir, true)
+			if err != nil {
+				_ = os.RemoveAll(tmpDir)
+				return nil, noop, err
+			}
+			return st, func() { _ = os.RemoveAll(tmpDir) }, nil
+		}
+	}
+
+	// Default dev mode: clone an existing Electron dev database into a writable
+	// sandbox under os.TempDir while keeping userData pointing to existing books/PDFs.
+	sandboxDir := filepath.Join(os.TempDir(), "yomitomo-mygo-dev-sandbox")
+	if err := os.MkdirAll(sandboxDir, 0o755); err != nil {
+		return nil, noop, err
+	}
+	dst := filepath.Join(sandboxDir, store.DBFileName)
+	userData := sandboxDir
+	src := filepath.Join(profile.UserDataDir, store.DBFileName)
+	if _, err := os.Stat(src); err == nil {
+		userData = profile.UserDataDir
+		if _, err := os.Stat(dst); err != nil {
+			for _, suffix := range []string{"", "-wal", "-shm"} {
+				if _, err := os.Stat(src + suffix); err == nil {
+					_ = copyFile(src+suffix, dst+suffix)
+				}
+			}
+		}
+	}
+	st, err := store.Open(ctx, dst, userData, false)
+	return st, noop, err
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, in)
+	return err
+}

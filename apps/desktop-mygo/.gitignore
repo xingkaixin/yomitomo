@@ -1,9 +1,0 @@
-internal/frontend/dist/
-native/yomitomo-embed/target/
-build/
-resources/
-mygo.ts
-*.app
-*.dmg
-*.zip
-*.exe
