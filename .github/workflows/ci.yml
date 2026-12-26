@@ -161,11 +161,17 @@ jobs:
           go-version: '1.27.5'
           cache-dependency-path: apps/desktop/go.sum
 
+      - name: Install PDFium for native reader tests
+        uses: ./.github/actions/setup-workspace
+        with:
+          install-args: --ignore-scripts --prod --filter @yomitomo/desktop
+
       - name: Go vet and unit tests
         working-directory: apps/desktop
         env:
           CGO_ENABLED: '0'
         run: |
+          test -s node_modules/@embedpdf/pdfium/dist/pdfium.wasm
           go vet ./...
           go test -count=1 ./...
 
