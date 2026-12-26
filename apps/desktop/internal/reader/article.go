@@ -158,8 +158,12 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		if block.table == nil {
 			return false
 		}
+		if name == "tr" {
+			block.table.row++
+			block.table.next = 0
+		}
 	case "td", "th":
-		if block.table == nil || (attr(n, "colspan") != "" && attr(n, "colspan") != "1") || (attr(n, "rowspan") != "" && attr(n, "rowspan") != "1") {
+		if block.table == nil || !block.table.place(n) {
 			return false
 		}
 		block.tag = name
@@ -236,14 +240,6 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		if !a.visit(c, block, run) {
 			return false
 		}
-	}
-	if name == "tr" {
-		count := len(a.doc.paragraphs) - start
-		if count == 0 || block.table.columns != 0 && block.table.columns != count {
-			return false
-		}
-		block.table.columns = count
-		block.table.cells += count
 	}
 	if separate {
 		a.flush(block)

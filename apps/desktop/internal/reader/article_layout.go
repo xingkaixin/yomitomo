@@ -28,10 +28,10 @@ func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32
 		b := *p.block
 		info := b.article
 		if table := info.table; table != nil {
-			cells := v.tableLayout(&shaper, v.doc.paragraphs[i:i+table.cells], width, size)
+			cells := v.tableLayout(&shaper, v.doc.paragraphs[i:i+len(table.cells)], width, size)
 			cells[0].block.margin = previous
 			doc.paragraphs = append(doc.paragraphs, cells...)
-			i += table.cells - 1
+			i += len(table.cells) - 1
 			previous = 0
 			continue
 		}

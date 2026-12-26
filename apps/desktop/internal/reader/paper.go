@@ -52,7 +52,7 @@ func (p paragraph) span(a Anchor) (int, int) {
 }
 
 type paper struct {
-	rows      []tableRow
+	cells     []tableHit
 	clickEdge func(ui.Point)
 	split     int
 	ctx       *ui.Context
@@ -174,19 +174,22 @@ func (p *paper) bounds(anchor Anchor) (first, last ui.Rect) {
 }
 
 func (p *paper) paragraphAt(point ui.Point) int {
-	for _, row := range p.rows {
-		box := row.Bounds()
+	nearest, distance := -1, float32(math.MaxFloat32)
+	for _, cell := range p.cells {
+		box := cell.Bounds()
 		if point.Y < box.Y || point.Y >= box.Y+box.H {
 			continue
 		}
-		x := box.X
-		for i := row.first; i < row.end; i++ {
-			x += p.doc.paragraphs[i].block.cellWidth
-			if point.X < x {
-				return i
-			}
+		dx := max(box.X-point.X, point.X-box.X-box.W)
+		if dx <= 0 {
+			return cell.index
 		}
-		return row.end - 1
+		if dx < distance {
+			nearest, distance = cell.index, dx
+		}
+	}
+	if nearest >= 0 {
+		return nearest
 	}
 	lo, hi := 0, len(p.elements)
 	if p.split > 0 && p.split < hi {
@@ -290,7 +293,10 @@ func (v *View) body(doc *Document, match *ui.Memo[Anchor]) {
 		if b.translation != nil {
 			el = v.translationElement(para)
 		} else if b.article != nil && b.article.table != nil {
-			el = tableCell(b, para, render)
+			el = render().Style(b.font, s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+			if b.article.tag == "th" {
+				el.Style(s.TextAlign(s.Center))
+			}
 		} else if b.article != nil {
 			el = v.articleElement(b, para, render)
 		} else {
@@ -307,7 +313,7 @@ func (v *View) body(doc *Document, match *ui.Memo[Anchor]) {
 			block := doc.paragraphs[i].block
 			if block.article != nil && block.article.table != nil {
 				p.table(i, block, renderBlock)
-				i += block.article.table.cells
+				i += len(block.article.table.cells)
 				continue
 			}
 			renderBlock(i)

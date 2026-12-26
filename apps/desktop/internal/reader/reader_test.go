@@ -176,12 +176,23 @@ func TestWebTableHandleStopsInTheChosenCell(t *testing.T) {
 	}
 }
 
+func TestSelectionAcrossMergedCellsPreservesReadingOrder(t *testing.T) {
+	article := store.ArticleRecord{SourceType: "web", ContentHTML: "<table><tr><th rowspan='2'>Harbour</th><th colspan='2'>Departure</th></tr>\n<tr><td>Early</td><td>Late</td></tr><tr><td>Quay</td><td>13:20</td><td>18:30</td></tr></table>"}
+	v, w := openReader(t, Options{Article: &article, Settings: store.DefaultSettings()})
+	w.Drag(caret(v, 0, 0), caret(v, 6, 3))
+	w.Frame()
+	w.Drag(caret(v, 6, 3), caret(v, 3, 3))
+	w.Key(ui.Cmd, ui.KeyC)
+	if got := w.Clipboard(); got != "HarbourDeparture\nEarlyLat" {
+		t.Fatalf("copied %q instead of the selected part of the schedule", got)
+	}
+}
+
 func TestIncompatibleReaderFallsBack(t *testing.T) {
 	a := importer.BuildTextArticle("Test", "", "plain", "Text", nil)
 	a.Annotations = []store.AnnotationRecord{{Anchor: json.RawMessage(`{"start":0,"end":4,"exact":"Lost"}`)}}
 	mathArticle := store.ArticleRecord{Title: "Formula", SourceType: "web", ContentHTML: "<p>A <math><msqrt><mi>x</mi></msqrt></math> term</p>"}
-	mergedCells := store.ArticleRecord{Title: "Merged cells", SourceType: "web", ContentHTML: "<table><tr><th colspan='2'>Schedule</th></tr><tr><td>River</td><td>13:05</td></tr></table>"}
-	for _, article := range []*store.ArticleRecord{&a, &mathArticle, &mergedCells} {
+	for _, article := range []*store.ArticleRecord{&a, &mathArticle} {
 		if _, err := New(&Resources{}, Options{Article: article}); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("would open %q without its original formatting or highlights", article.Title)
 		}
