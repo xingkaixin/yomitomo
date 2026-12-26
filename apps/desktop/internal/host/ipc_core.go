@@ -167,7 +167,10 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		if input.Enabled && !h.hasAppLockPin() {
 			return nil, &IPCError{Code: "APP_LOCK_PIN_REQUIRED", Message: "APP_LOCK_PIN_REQUIRED"}
 		}
-		if !input.Enabled && h.hasAppLockPin() && input.Pin != "" {
+		if !input.Enabled {
+			if input.Pin == "" {
+				return nil, &IPCError{Code: "APP_LOCK_PIN_INVALID", Message: "APP_LOCK_PIN_INVALID"}
+			}
 			res := h.verifyAppLockPin(input.Pin)
 			if ok, _ := res["ok"].(bool); !ok {
 				code := "APP_LOCK_PIN_INVALID"
@@ -181,14 +184,15 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		if !input.Enabled {
 			patch["appLockLocked"] = false
 			patch["appLockLockOnStartup"] = false
-			_ = h.vault.Delete(appLockPinRef)
-			h.resetAppLockAttempts()
-		}
-		if input.LockOnStartup != nil {
+		} else if input.LockOnStartup != nil {
 			patch["appLockLockOnStartup"] = *input.LockOnStartup
 		}
 		if _, err := h.store.SaveSettings(ctx, patch); err != nil {
 			return nil, err
+		}
+		if !input.Enabled {
+			_ = h.vault.Delete(appLockPinRef)
+			h.resetAppLockAttempts()
 		}
 		h.syncAppLockGlobalShortcut(ctx)
 		st, err := h.store.ReadShellStore(ctx)

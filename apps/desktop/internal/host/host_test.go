@@ -213,8 +213,15 @@ func TestAppLockElectronScryptInteropAndGuard(t *testing.T) {
 	defer h.Close()
 	ipc := h.IPC()
 
+	if _, err := st.SaveSettings(ctx, map[string]any{"appLockEnabled": true}); err != nil {
+		t.Fatalf("SaveSettings: %v", err)
+	}
+	if env := ipc.Invoke(ctx, "appLock:setEnabled", []json.RawMessage{mustRaw(t, map[string]bool{"enabled": false})}); env.OK || env.Error.Code != "APP_LOCK_PIN_INVALID" {
+		t.Fatalf("disabled app lock without the current PIN: %+v", env)
+	}
+
 	// Lock state blocks non-bypass channels while allowing store:get and appLock:getStatus.
-	if _, err := st.SaveSettings(ctx, map[string]any{"appLockEnabled": true, "appLockLocked": true}); err != nil {
+	if _, err := st.SaveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
 		t.Fatalf("SaveSettings: %v", err)
 	}
 	if env := ipc.Invoke(ctx, "library-catalog:list", []json.RawMessage{mustRaw(t, map[string]any{"scope": map[string]any{"kind": "library"}})}); env.OK || env.Error == nil || env.Error.Code != "APP_LOCK_REQUIRED" {
