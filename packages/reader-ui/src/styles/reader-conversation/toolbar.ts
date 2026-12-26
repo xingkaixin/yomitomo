@@ -182,7 +182,7 @@ export const toolbarStyles = `.reader-main {
   border:1px solid var(--app-reader-toolbar-border);
   border-radius:8px;
   background:var(--app-reader-toolbar-bg);
-  box-shadow:var(--reader-soft-shadow),inset 0 1px 0 var(--app-reader-paper-a56);
+  box-shadow:var(--reader-soft-shadow,0 8px 20px var(--app-reader-ink-a6)),inset 0 1px 0 var(--app-reader-paper-a56);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif)
 }
 .reader-translation-menu button {
@@ -194,7 +194,7 @@ export const toolbarStyles = `.reader-main {
   border:0;
   border-radius:6px;
   background:transparent;
-  color:var(--reader-ink);
+  color:var(--app-reader-ink);
   font:inherit;
   font-size:12px;
   font-weight:500;
@@ -223,7 +223,7 @@ export const toolbarStyles = `.reader-main {
 .reader-translation-confirm-overlay {
   position:fixed;
   inset:0;
-  z-index:var(--reader-z-modal);
+  z-index:var(--reader-z-modal,var(--app-z-modal,320));
   display:grid;
   place-items:center;
   padding:22px;
@@ -252,8 +252,8 @@ export const toolbarStyles = `.reader-main {
   border:1px solid var(--app-reader-composer-border);
   border-radius:14px;
   background:var(--app-reader-composer-bg);
-  box-shadow:var(--reader-elevated-shadow);
-  color:var(--reader-ink);
+  box-shadow:var(--reader-elevated-shadow,0 18px 48px var(--app-reader-ink-a16));
+  color:var(--app-reader-ink);
   font-family:var(--font-ui, ui-sans-serif, system-ui, sans-serif);
   padding:18px;
   transform-origin:center center;
@@ -279,14 +279,14 @@ export const toolbarStyles = `.reader-main {
 }
 .reader-translation-confirm h2 {
   margin:0;
-  color:var(--reader-ink);
+  color:var(--app-reader-ink);
   font-size:16px;
   font-weight:600;
   line-height:1.25
 }
 .reader-translation-confirm p {
   margin:0;
-  color:var(--reader-muted);
+  color:var(--app-reader-muted);
   font-size:13px;
   font-weight:400;
   line-height:1.58
@@ -307,7 +307,7 @@ export const toolbarStyles = `.reader-main {
   border:0;
   border-radius:8px;
   background:var(--app-reader-toolbar-control-hover-bg);
-  color:var(--reader-ink);
+  color:var(--app-reader-ink);
   font:inherit;
   font-size:12px;
   font-weight:500;
@@ -325,8 +325,8 @@ export const toolbarStyles = `.reader-main {
   opacity:.5
 }
 .reader-translation-confirm-actions .is-primary {
-  background:var(--reader-ink);
-  color:var(--reader-paper)
+  background:var(--app-reader-ink);
+  color:var(--app-reader-paper)
 }
 .reader-translation-confirm-actions .is-danger {
   background:var(--app-reader-danger);
