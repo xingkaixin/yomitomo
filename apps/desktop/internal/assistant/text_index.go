@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -44,7 +44,7 @@ type TextRange struct {
 type TextBlock struct {
 	ID        string
 	Index     int
-	Start     int // rune/UTF-16-approx char offset into snapshot.Text
+	Start     int // UTF-16 offset, shared with the readers and persisted passage links.
 	End       int
 	Text      string
 	SectionID string
@@ -52,6 +52,7 @@ type TextBlock struct {
 
 type BlockIndex struct {
 	Snapshot *ArticleTextSnapshot
+	units    []uint16
 	Blocks   []TextBlock
 	ByID     map[string]int
 }
@@ -225,7 +226,7 @@ func BuildFallbackSnapshot(art *store.ArticleRecord) *ArticleTextSnapshot {
 				}
 				start := offset
 				sb.WriteString(plain)
-				offset += utf8.RuneCountInString(plain)
+				offset += len(utf16.Encode([]rune(plain)))
 				id := ch.ID
 				if id == "" {
 					id = fmt.Sprintf("chapter-%d", i+1)
@@ -389,126 +390,94 @@ func RangeVisible(start, end int, visible []TextRange) (int, int, bool) {
 	return 0, 0, false
 }
 
-// BuildBlockIndex splits ArticleTextSnapshot.Text into numbered b1..bN blocks
-// matching packages/core/src/articles/article-text-index.ts and clips to visibleRanges.
+// Line and sentence boundaries must match splitArticleTextBlocks in core:
+// the same bN identifiers are used by both readers and by saved conversations.
 func BuildBlockIndex(snap *ArticleTextSnapshot, visible []TextRange) *BlockIndex {
+	bi := &BlockIndex{Snapshot: snap, ByID: map[string]int{}}
 	if snap == nil || snap.Text == "" {
-		return &BlockIndex{Snapshot: snap, ByID: map[string]int{}}
+		return bi
 	}
-	runes := []rune(snap.Text)
-	n := len(runes)
-
-	// Split into raw non-empty paragraphs with rune offsets.
-	type rawPara struct {
-		start int
-		end   int
-		text  string
-	}
-	var paras []rawPara
-	i := 0
-	for i < n {
-		for i < n && (runes[i] == '\n' || runes[i] == '\r') {
-			i++
+	text := utf16.Encode([]rune(snap.Text))
+	bi.units = text
+	visible = MergeRanges(visible)
+	space := func(c uint16) bool { return c == 0xfeff || unicode.IsSpace(rune(c)) }
+	ordinal := 0
+	add := func(start, end int) {
+		ordinal++
+		start, end, ok := RangeVisible(start, end, visible)
+		if !ok {
+			return
 		}
-		if i >= n {
-			break
+		for start < end && space(text[start]) {
+			start++
 		}
-		pStart := i
-		for i < n {
-			if runes[i] == '\n' {
-				if i+1 < n && runes[i+1] == '\n' {
-					break
-				}
-			}
-			i++
+		for start < end && space(text[end-1]) {
+			end--
 		}
-		pEnd := i
-		txt := strings.TrimSpace(string(runes[pStart:pEnd]))
-		if txt != "" {
-			paras = append(paras, rawPara{start: pStart, end: pEnd, text: txt})
+		if start >= end {
+			return
 		}
-	}
-
-	// Subdivide long paragraphs at sentence boundaries respecting SoftBlockChars / MaxBlockChars.
-	var blocks []TextBlock
-	for _, p := range paras {
-		pr := []rune(p.text)
-		if len(pr) <= MaxBlockChars {
-			blocks = append(blocks, TextBlock{Start: p.start, End: p.end, Text: p.text})
-			continue
-		}
-		cur := 0
-		for cur < len(pr) {
-			rem := len(pr) - cur
-			if rem <= MaxBlockChars {
-				seg := strings.TrimSpace(string(pr[cur:]))
-				if seg != "" {
-					blocks = append(blocks, TextBlock{Start: p.start + cur, End: p.end, Text: seg})
-				}
-				break
-			}
-			cut := cur + MaxBlockChars
-			best := -1
-			for k := cur + SoftBlockChars; k < cut; k++ {
-				if isSentenceEnd(pr[k]) {
-					best = k + 1
-					break
-				}
-			}
-			if best < 0 {
-				for k := cut - 1; k >= cur+SoftBlockChars/2; k-- {
-					if isSentenceEnd(pr[k]) || unicode.IsSpace(pr[k]) {
-						best = k + 1
-						break
-					}
-				}
-			}
-			if best <= cur {
-				best = cut
-			}
-			seg := strings.TrimSpace(string(pr[cur:best]))
-			if seg != "" {
-				blocks = append(blocks, TextBlock{Start: p.start + cur, End: p.start + best, Text: seg})
-			}
-			cur = best
-		}
-	}
-
-	// Assign IDs and apply visibleRanges filter.
-	visibleMerged := MergeRanges(visible)
-	out := make([]TextBlock, 0, len(blocks))
-	byID := make(map[string]int, len(blocks))
-	for idx, b := range blocks {
-		id := fmt.Sprintf("b%d", idx+1)
-		if len(visibleMerged) > 0 {
-			cs, ce, ok := RangeVisible(b.Start, b.End, visibleMerged)
-			if !ok {
-				continue
-			}
-			if cs != b.Start || ce != b.End {
-				if cs >= 0 && ce <= n && ce > cs {
-					clipped := strings.TrimSpace(string(runes[cs:ce]))
-					if clipped == "" {
-						continue
-					}
-					b.Start = cs
-					b.End = ce
-					b.Text = clipped
-				}
-			}
-		}
-		b.ID = id
-		b.Index = len(out)
+		b := TextBlock{ID: fmt.Sprintf("b%d", ordinal), Index: len(bi.Blocks), Start: start, End: end, Text: string(utf16.Decode(text[start:end]))}
 		for _, sec := range snap.Sections {
-			if b.Start >= sec.Start && b.Start < sec.End {
+			if start >= sec.Start && start < sec.End {
 				b.SectionID = sec.ID
 				break
 			}
 		}
-		byID[id] = len(out)
-		out = append(out, b)
+		bi.ByID[b.ID] = b.Index
+		bi.Blocks = append(bi.Blocks, b)
 	}
-	return &BlockIndex{Snapshot: snap, Blocks: out, ByID: byID}
+	start, end := -1, 0
+	flush := func() {
+		if start < 0 {
+			return
+		}
+		for end-start > MaxBlockChars {
+			limit := start + MaxBlockChars
+			cut := limit
+			for j := limit - 1; j >= start+SoftBlockChars; j-- {
+				if !strings.ContainsRune("。！？!?.…", rune(text[j])) {
+					continue
+				}
+				if j+1 < limit && (text[j+1] == '.' || (text[j+1] >= '0' && text[j+1] <= '9')) {
+					continue
+				}
+				cut = j + 1
+				break
+			}
+			if text[cut-1] >= 0xd800 && text[cut-1] <= 0xdbff {
+				cut--
+			}
+			add(start, cut)
+			start = cut
+		}
+		add(start, end)
+		start = -1
+	}
+	for line := 0; line < len(text); {
+		next := line
+		for next < len(text) && text[next] != '\n' {
+			next++
+		}
+		last := next
+		for last > line && space(text[last-1]) {
+			last--
+		}
+		if last == line {
+			flush()
+		} else {
+			if start < 0 {
+				start = line
+			}
+			end = next
+			if isSentenceEnd(rune(text[last-1])) || end-start >= SoftBlockChars {
+				flush()
+			}
+		}
+		line = next + 1
+	}
+	flush()
+	return bi
 }
 
 func isSentenceEnd(r rune) bool {

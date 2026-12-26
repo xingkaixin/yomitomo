@@ -253,3 +253,12 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 func writeSSE(w http.ResponseWriter, data string) {
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
 }
+
+func TestReplyLinksUseReaderOffsetsAfterEmojiAndWrappedLines(t *testing.T) {
+	snap := &ArticleTextSnapshot{Text: "📚 开始。\nThe river\nwas quiet.\n  风停了。  "}
+	bi := BuildBlockIndex(snap, nil)
+	got := ResolveReplyLinks("[河流](#b2) [风](#b3)", nil, bi, nil)
+	if got != "[河流](#passage:7-27) [风](#passage:30-34)" {
+		t.Fatalf("links no longer point to the displayed text: %s", got)
+	}
+}

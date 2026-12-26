@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -46,10 +46,10 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 			s, _ := strconv.Atoi(m[1])
 			e, _ := strconv.Atoi(m[2])
 			if blockIdx != nil && blockIdx.Snapshot != nil {
-				textLen := utf8.RuneCountInString(blockIdx.Snapshot.Text)
+				textLen := len(blockIdx.units)
 				if s >= 0 && e > s && e <= textLen {
 					if cs, ce, ok := RangeVisible(s, e, visible); ok {
-						shown := pickLinkLabel(label, sliceRunes(blockIdx.Snapshot.Text, cs, ce))
+						shown := pickLinkLabel(label, string(utf16.Decode(blockIdx.units[cs:ce])))
 						return fmt.Sprintf("[%s](#passage:%d-%d)", shown, cs, ce)
 					}
 				}
@@ -202,20 +202,6 @@ func pickLinkLabel(label, fallbackText string) string {
 		return "「" + string(runes[:16]) + "…」"
 	}
 	return "「" + cleaned + "」"
-}
-
-func sliceRunes(s string, start, end int) string {
-	r := []rune(s)
-	if start < 0 {
-		start = 0
-	}
-	if end > len(r) {
-		end = len(r)
-	}
-	if start >= end {
-		return ""
-	}
-	return string(r[start:end])
 }
 
 func anchorQuote(raw json.RawMessage) string {
