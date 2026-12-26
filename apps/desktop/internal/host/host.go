@@ -75,6 +75,7 @@ type annotationWindowEntry struct {
 
 type Host struct {
 	nativeCommand      func(string)
+	nativeBack         func(*mygo.Page)
 	store              *store.Store
 	profile            store.Profile
 	vault              *secrets.Vault
@@ -214,8 +215,10 @@ func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
 	h.mainView = mv
 	h.mu.Unlock()
 	h.mainViewSig.Set(mv)
-	h.startUpdateChecks()
-	h.configureWeReadAutoSync()
+	if location == "/" {
+		h.startUpdateChecks()
+		h.configureWeReadAutoSync()
+	}
 	return nil
 }
 

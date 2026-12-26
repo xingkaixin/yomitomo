@@ -230,6 +230,11 @@ func (a *App) refresh() {
 	a.data.Set(&data)
 }
 
+func (a *App) ReturnToLibrary() {
+	a.current.Set(nil)
+	a.refresh()
+}
+
 func (a *App) open(id, annotation string) {
 	out, err := a.invoke("article:get", id)
 	article, ok := out.(*store.ArticleRecord)
@@ -237,10 +242,7 @@ func (a *App) open(id, annotation string) {
 		a.notice.Set(a.t("library.articleLoadFailed"))
 		return
 	}
-	view, err := a.opts.MakeReader(article, func() {
-		a.current.Set(nil)
-		a.refresh()
-	})
+	view, err := a.opts.MakeReader(article, a.ReturnToLibrary)
 	if errors.Is(err, reader.ErrUnsupported) {
 		a.closeParkedWeRead()
 		if err := a.opts.UseWeb(id, annotation); err != nil {

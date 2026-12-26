@@ -115,6 +115,7 @@ export type YomitomoDesktopApi = Omit<
   };
   app: DesktopIpcInvokeApi['app'] & {
     showMainWindow: () => void;
+    returnToNativeLibrary?: () => void;
     onMenuCommand: (callback: (command: AppMenuCommand) => void) => Unsubscribe;
   };
   store: DesktopIpcInvokeApi['store'] & {

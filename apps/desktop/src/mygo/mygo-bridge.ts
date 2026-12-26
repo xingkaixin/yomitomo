@@ -266,6 +266,9 @@ function installMyGoDesktopBridge() {
       showMainWindow: () => {
         void runtime.call('DesktopIPC.RendererReady');
       },
+      returnToNativeLibrary: new URLSearchParams(window.location.search).has('native-article')
+        ? () => void runtime.call('DesktopIPC.ReturnToNativeLibrary')
+        : undefined,
       onMenuCommand: (callback: (command: AppMenuCommand) => void) =>
         onRendererEvent('app-menu:command', (command) => {
           if (isAppMenuCommand(command)) callback(command);

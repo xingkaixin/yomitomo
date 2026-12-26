@@ -250,6 +250,16 @@ func (h *Host) newNativeAnnotationWindow(route, title string, render func(), min
 	return win
 }
 
+func (d *DesktopIPC) ReturnToNativeLibrary(ctx context.Context) {
+	h := d.host
+	h.mu.Lock()
+	back := h.nativeBack
+	h.mu.Unlock()
+	if back != nil {
+		back(mygo.CallerPage(ctx))
+	}
+}
+
 func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	data, err := h.store.ReadShellStore(ctx)
 	if err != nil {
@@ -281,8 +291,25 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	opts := h.WindowOptions()
 	opts.Content = ui.View(func() {
 		window := ui.Current()
+		command := func(command string) { window.Post(func() { app.Command(command) }) }
 		h.mu.Lock()
-		h.nativeCommand = func(command string) { window.Post(func() { app.Command(command) }) }
+		h.nativeCommand = command
+		h.nativeBack = func(page *mygo.Page) {
+			window.Post(func() {
+				h.mu.Lock()
+				mv := h.mainView
+				if mv == nil || mv.Page() != page {
+					h.mu.Unlock()
+					return
+				}
+				h.mainView, h.nativeCommand = nil, command
+				h.mu.Unlock()
+				h.weread.Close()
+				app.ReturnToLibrary()
+				h.mainViewSig.Set(nil)
+				mv.Destroy()
+			})
+		}
 		h.mu.Unlock()
 		ui.Dynamic(func() {
 			if h.mainViewSig.Get() != nil {
