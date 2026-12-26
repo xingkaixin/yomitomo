@@ -109,7 +109,7 @@ pnpm make:app:win-x64
 
 `pnpm make:app:win-x64` generates the Windows x64 NSIS installer under `apps/desktop/build/windows-amd64`. Configure macOS signing, notarization, and Windows signing policies for your release channel before public distribution.
 
-Pushing a `vX.Y.Z` tag triggers the GitHub Release workflow, which builds and uploads macOS `.dmg` / `.zip`, Windows `.exe`, blockmap files, and `latest*.yml` update metadata.
+The tag workflow still targets Electron. For MyGo signing, transition packages, and update manifests, see the [upgrade guide](apps/desktop/UPGRADE_FROM_ELECTRON.md).
 
 ### Local reading and AI configuration
 

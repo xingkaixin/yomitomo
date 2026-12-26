@@ -8,6 +8,10 @@ const releaseAssetPathPattern = new RegExp(
 const updateAssetPathPattern = new RegExp(
   String.raw`^/updates/(?<filename>Yomitomo-(?<assetVersion>${versionSegment})-(?<platform>mac|win)-(?<arch>arm64|x64)\.(?<extension>dmg|zip|exe)(?<blockmap>\.blockmap)?)$`,
 );
+const mygoManifestPathPattern = /^\/updates\/update-(darwin-arm64|windows-amd64)\.json$/;
+const mygoAssetPathPattern = new RegExp(
+  String.raw`^/updates/(?<filename>yomitomo-(?:(?<from>${versionSegment})-to-)?(?<assetVersion>${versionSegment})-(?<target>darwin-arm64|windows-amd64)\.(?<extension>tar\.gz|delta))$`,
+);
 const latestManifestPathPattern = /^\/latest(?:-mac)?\.yml$/;
 const updateManifestPathPattern = /^\/updates\/latest(?:-mac)?\.yml$/;
 const sparkleManifestPathPattern = /^\/updates\/appcast-mac-arm64\.xml$/;
@@ -20,7 +24,7 @@ type Env = {
 };
 
 type AssetSource = 'website' | 'updater';
-type AssetKind = 'manifest' | 'installer' | 'zip' | 'blockmap' | 'delta';
+type AssetKind = 'manifest' | 'installer' | 'zip' | 'tar.gz' | 'blockmap' | 'delta';
 type DownloadEventType =
   | 'manual_download_asset'
   | 'update_manifest_check'
@@ -69,6 +73,19 @@ export async function handleRequest(request: Request, env: Env = {}) {
 }
 
 export function parseDownloadRequest(url: URL): DownloadRequest | null {
+  if (mygoManifestPathPattern.test(url.pathname)) {
+    return manifestRequest(url.pathname.slice('/updates'.length));
+  }
+  const asset = mygoAssetPathPattern.exec(url.pathname)?.groups;
+  if (asset) {
+    const delta = asset.extension === 'delta';
+    if (delta !== Boolean(asset.from)) return null;
+    const mac = asset.target === 'darwin-arm64';
+    return flatUpdateAssetRequest(
+      { ...asset, platform: mac ? 'mac' : 'win', arch: mac ? 'arm64' : 'x64' },
+      delta ? 'delta' : 'tar.gz',
+    );
+  }
   if (sparkleManifestPathPattern.test(url.pathname)) {
     return manifestRequest('/appcast-mac-arm64.xml');
   }
@@ -143,7 +160,8 @@ function cachePolicy(pathname: string): RequestInitCfProperties {
   if (
     latestManifestPathPattern.test(pathname) ||
     updateManifestPathPattern.test(pathname) ||
-    sparkleManifestPathPattern.test(pathname)
+    sparkleManifestPathPattern.test(pathname) ||
+    mygoManifestPathPattern.test(pathname)
   ) {
     return {
       cacheEverything: true,
@@ -192,12 +210,12 @@ function releaseAssetRequest(groups: Record<string, string | undefined>) {
   } satisfies DownloadRequest;
 }
 
-function flatUpdateAssetRequest(groups: Record<string, string | undefined>) {
+function flatUpdateAssetRequest(groups: Record<string, string | undefined>, kind?: AssetKind) {
   const assetVersion = groups.assetVersion || 'unknown';
   const filename = groups.filename || '';
   const extension = groups.extension || '';
   const isBlockmap = groups.blockmap === '.blockmap';
-  const assetKind = isBlockmap ? 'blockmap' : extension === 'zip' ? 'zip' : 'installer';
+  const assetKind = kind ?? (isBlockmap ? 'blockmap' : extension === 'zip' ? 'zip' : 'installer');
 
   return {
     upstreamUrl: new URL(`${R2_RELEASES_ORIGIN}/releases/v${assetVersion}/${filename}`),
@@ -217,6 +235,7 @@ function flatUpdateAssetRequest(groups: Record<string, string | undefined>) {
 }
 
 function manifestRequest(pathname: string) {
+  const macArm = pathname === '/appcast-mac-arm64.xml' || pathname === '/update-darwin-arm64.json';
   return {
     upstreamUrl: new URL(`${R2_RELEASES_ORIGIN}/latest${pathname}`),
     fallbackUrl: new URL(
@@ -227,9 +246,8 @@ function manifestRequest(pathname: string) {
       eventType: 'update_manifest_check',
       releaseVersion: 'latest',
       assetVersion: 'latest',
-      platform:
-        pathname === '/latest-mac.yml' || pathname === '/appcast-mac-arm64.xml' ? 'mac' : 'windows',
-      arch: pathname === '/appcast-mac-arm64.xml' ? 'arm64' : 'unknown',
+      platform: pathname === '/latest-mac.yml' || macArm ? 'mac' : 'windows',
+      arch: macArm ? 'arm64' : pathname === '/update-windows-amd64.json' ? 'x64' : 'unknown',
       assetKind: 'manifest',
       source: 'updater',
     },
@@ -238,6 +256,7 @@ function manifestRequest(pathname: string) {
 
 function releaseAssetEventType(source: AssetSource, assetKind: AssetKind): DownloadEventType {
   if (source === 'website') return 'manual_download_asset';
+  if (assetKind === 'delta') return 'update_delta_download';
   return assetKind === 'blockmap' ? 'update_blockmap_download' : 'update_asset_download';
 }
 

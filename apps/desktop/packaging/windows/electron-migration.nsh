@@ -3,8 +3,13 @@
 ; and Windows Credential Manager entries while replacing the legacy Electron installation.
 
 !macro customInit
-  ; Ensure any running Electron or MyGo Yomitomo process exits cleanly before file swap.
-  nsExec::ExecToLog 'taskkill /F /IM "Yomitomo.exe" /T'
+  ; electron-updater passes --updated on both quit and restart. MyGo closes the
+  ; app in the selected install directory before copying the new files.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "--updated" $1
+  IfErrors +2
+  SetSilent silent
 !macroend
 
 !macro customInstall
@@ -32,4 +37,11 @@
   Delete "$INSTDIR\LICENSES.chromium.html"
   RMDir /r "$INSTDIR\locales"
   RMDir /r "$INSTDIR\resources"
+
+  ; Only a user-requested restart passes --force-run. A normal quit stays closed.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "--force-run" $1
+  IfErrors +2
+  Exec '"$INSTDIR\Yomitomo.exe"'
 !macroend

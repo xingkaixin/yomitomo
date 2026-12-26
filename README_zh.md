@@ -109,7 +109,7 @@ pnpm make:app:win-x64
 
 `pnpm make:app:win-x64` 会生成 Windows x64 NSIS 安装包，产物输出到 `apps/desktop/build/windows-amd64`。公开分发前需要按发布渠道配置 macOS 签名、公证和 Windows 签名策略。
 
-推送 `vX.Y.Z` tag 会触发 GitHub Release 工作流，构建并上传 macOS `.dmg` / `.zip`、Windows `.exe`、blockmap 和 `latest*.yml` 更新元数据。
+标签发布工作流仍使用 Electron 打包命令。MyGo 签名、过渡包和更新清单见[升级指南](apps/desktop/UPGRADE_FROM_ELECTRON.md)。
 
 ### 本地阅读和 AI 配置
 

@@ -1,10 +1,8 @@
-# Electron 到 MyGo 无缝升级指南
+# Electron 到 MyGo 升级指南
 
-本文档记录将现有 Electron 版 Yomitomo 用户无缝过渡到 MyGo 版（`apps/desktop`）的兼容约束与发布步骤。
+## 1. 数据与凭据
 
-## 1. 数据与凭据自动兼容（用户零操作）
-
-MyGo 宿主在打包态（`mygo.App.IsPackaged() == true`）下与 Electron 保持完全一致的身份与存储路径：
+MyGo 安装包沿用 Electron 的应用标识和数据目录。
 
 | 项目 | 兼容路径 / 规格 |
 | --- | --- |
@@ -16,43 +14,57 @@ MyGo 宿主在打包态（`mygo.App.IsPackaged() == true`）下与 Electron 保�
 | 应用锁 PIN | 使用与 Node `crypto.scrypt(pin, salt, 32)`（N=16384, r=8, p=1）完全一致的校验与存储格式 |
 | ChatGPT OAuth | 直接复用 `chatgpt_oauth_accounts` 表与 `chatgpt-oauth:default:<uuid>:credentials` 钥匙串记录 |
 
-> 注意：微信读书网页登录态位于浏览器 Cookie 分区（Chromium → 系统 WKWebView / WebView2），升级后如使用“应用内微信读书”需要扫码重新登录一次（原有已同步的书籍、划线与想法在 SQLite 中完整保留）。
+首次解锁并读取书库时，MyGo 从 Chromium 的本地存储导入阅读偏好、分主题背景、PDF 护眼模式和未提交的沉淀草稿。已有的 WebView 设置会保留。完整备份继续使用 Electron 的目录格式，恢复时请选择含清单的目录。
 
-## 2. 过渡版本发布流程
+应用内微信读书改用系统 WKWebView 或 WebView2，首次打开时需要重新扫码。已同步的书籍、划线和想法仍保存在 SQLite 中。
 
-建议在过渡版本（如 `v0.20.0`）同时发布 **Electron 识别的升级入口** 和 **MyGo 后续自更新清单**：
+## 2. 过渡版本
 
-### macOS（Sparkle 2.10.1 原位替换）
-1. 准备资源与原生模块：
+以下命令在 `apps/desktop` 中运行，以 `0.20.0` 为例。应用版本、过渡清单和发布标签要对应同一版本。旧用户需要 Electron 能识别的升级包。过渡版本本身也要带上 MyGo 的更新源和公钥，才能接收下次更新。
+
+构建时通过环境注入 `MYGO_UPDATER_PUBLIC_KEY` 和配对的 `MYGO_UPDATER_PRIVATE_KEY`。前者是 MyGo 的公开验签密钥，后者只供打包工具签发更新。未配置公钥的本地构建会显示不支持更新。仅配置公钥可以检查更新，但不会生成签名归档。
+
+### macOS
+
+1. 编译本地向量库，在已配置 Developer ID 签名和公证的发布环境构建应用。
+
    ```bash
-   cd apps/desktop/native/yomitomo-embed && cargo build --release
-   cd ../.. && node scripts/prepare-resources.mjs
+   cargo build --release --manifest-path native/yomitomo-embed/Cargo.toml
+   pnpm run make:mac-arm -version 0.20.0
    ```
-2. 构建并签名/公证 `Yomitomo.app`（`CFBundleIdentifier = app.yomitomo.desktop`）：
-   ```bash
-   cd apps/desktop && go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.16 build -platform darwin/arm64
-   ```
-3. 生成 Sparkle 过渡包与 `appcast-mac-arm64.xml`（使用现有 `SPARKLE_ED_PRIVATE_KEY`）：
-   ```bash
-   node packaging/scripts/generate-transition-manifests.mjs --version 0.20.0 --mac-app build/Yomitomo.app --out build/transition
-   ```
-4. 将 `Yomitomo-0.20.0-mac-arm64.zip` 与签名后的 `appcast-mac-arm64.xml` 发布到现有 Release / R2 通道。旧 Electron 用户点击检查更新后，Sparkle 会校验 EdDSA 签名并原位替换 `/Applications/Yomitomo.app`。
 
-### Windows（NSIS 原位覆盖）
-1. 在 Windows x64 构建 `yomitomo_embed.dll` 并执行 `node scripts/prepare-resources.mjs`。
-2. 构建 NSIS 安装包（`mygo.json` 已挂载 `packaging/windows/electron-migration.nsh`，自动结束旧进程、清理 Electron 残留文件并删除旧卸载注册表项 `3b03f8cf-76be-5678-bcef-2b67d2eb70b1`）：
-   ```bash
-   cd apps/desktop && go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.16 build -platform windows/amd64
-   ```
-3. 生成 `electron-updater` 兼容的 `latest.yml`：
-   ```bash
-   node packaging/scripts/generate-transition-manifests.mjs --version 0.20.0 --win-exe build/yomitomo-setup-0.20.0-amd64.exe --out build/transition
-   ```
-4. 将 `Yomitomo-0.20.0-win-x64.exe` 和 `latest.yml` 发布到现有通道；旧 Electron 用户自动静默升级为 MyGo 版本。
+2. 确认应用签名与公证有效。将 Sparkle 2.10.1 的 `generate_appcast` 放在 PATH 中，或用 `--generate-appcast` 指定可执行文件。用旧 Electron 公钥对应的 `SPARKLE_ED_PRIVATE_KEY` 环境变量签发过渡包。
 
-## 3. 升级后的后续版本（MyGo 原生自更新）
+   ```bash
+   node packaging/scripts/generate-transition-manifests.mjs --version 0.20.0 --mac-app build/darwin-arm64/Yomitomo.app --out build/transition
+   ```
 
-过渡版本装机后，应用内置 `mygo.Updater`（支持 Ed25519 签名、bsdiff 增量补丁与启动崩溃自动回滚）。如需走 `download.yomitomo.app` 代理，仅需在 `apps/download/src/index.ts` 与 `.github/workflows/sync-release-to-r2.yml` 放行 MyGo 清单文件名：
-- `update-darwin-arm64.json` / `update-windows-amd64.json`
-- `yomitomo-<version>-darwin-arm64.tar.gz` / `yomitomo-<version>-windows-amd64.tar.gz`
-- `yomitomo-<from>-to-<version>-<target>.delta`
+3. 发布 `Yomitomo-0.20.0-mac-arm64.zip` 和 `appcast-mac-arm64.xml`。保留 `mygo.config.ts` 中的 `SUPublicEDKey`，否则 Sparkle 会跳过 ZIP 签名。
+
+### Windows
+
+1. 在 Windows x64 编译本地向量库，生成 NSIS 安装程序。
+
+   ```bash
+   cargo build --release --manifest-path native/yomitomo-embed/Cargo.toml
+   pnpm run make:win-x64 -version 0.20.0
+   ```
+
+2. 完成安装包签名后生成 Electron 清单。生成后不要再修改安装包。
+
+   ```bash
+   node packaging/scripts/generate-transition-manifests.mjs --version 0.20.0 --win-exe build/windows-amd64/yomitomo-setup-0.20.0-amd64.exe --out build/transition
+   ```
+
+3. 发布 `Yomitomo-0.20.0-win-x64.exe` 和 `latest.yml`。安装程序识别 electron-updater 的 `--updated` 和 `--force-run` 参数。用户选择重启时自动打开新版，正常退出时保持关闭。
+
+## 3. MyGo 自更新
+
+发布前先部署支持新文件名的下载 Worker。每个平台的发布资产同时包含以下文件，由 R2 同步工作流写入对应路径。更新源为 `https://download.yomitomo.app/updates`。
+
+- `update-darwin-arm64.json` 和 `update-windows-amd64.json` 由最新正式版提供。
+- `yomitomo-<version>-<target>.tar.gz` 和可选的 `yomitomo-<from>-to-<version>-<target>.delta` 放在目标版本下。
+
+客户端启动 8 秒后检查一次，之后每 24 小时检查。自动检查只提示有新版本，手动检查命中时打开更新窗口。用户选择下载后由 MyGo 验签，重启或下次启动时切换版本。
+
+现有 `.github/workflows/release.yml` 仍使用 Electron 打包命令。首个 MyGo 发布标签需要单独接入正式签名、公证和上述资产上传步骤。

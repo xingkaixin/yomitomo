@@ -43,7 +43,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_SHA: ${{ github.sha }}
           DOCUMENTATION_PATHS: '^(docs/|(README|README_zh|CHANGELOG|CHANGELOG_zh|CONTEXT|AGENTS|CLAUDE)\.md$|\.github/pull_request_template\.md$|apps/desktop/AGENTS\.md$|apps/desktop/UPGRADE_FROM_ELECTRON\.md$)'
-          DESKTOP_GO_PATHS: '^(apps/desktop/(cmd|internal|native|go\.mod|go\.sum|mygo\.json)|mise\.toml|\.github/workflows/ci\.yml$)'
+          DESKTOP_GO_PATHS: '^(apps/desktop/(cmd|internal|native|go\.mod|go\.sum|mygo\.config\.ts|packaging)|mise\.toml|\.github/workflows/ci\.yml$)'
         run: |
           code=true
           desktop_tests=true
