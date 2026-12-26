@@ -84,12 +84,22 @@ func (v *View) toolbar(openSearch func()) {
 
 func (v *View) colorChoices(label string, selected func() string, change func(string)) {
 	t := v.theme
-	ui.Row().Role(ui.RoleRadioGroup).Label(label).Style(s.Gap(6)).Children(func() {
+	compact := ui.Current() != v.windows.reader
+	gap := s.Gap(6)
+	style := s.Of(s.Width(40), s.Height(28), s.Checked(s.BorderColor(t.Stroke.Color), s.Background(t.Panel.Alpha(.45))))
+	if compact {
+		gap = s.Gap(3)
+		style = s.Of(s.Width(26), s.Height(22), s.Checked(s.BorderColor(t.SelectedBorder.Color), s.Background(t.Selected.Color)))
+	}
+	ui.Row().Role(ui.RoleRadioGroup).Label(label).Style(gap).Children(func() {
 		for i, hex := range v.resources.Colors {
 			color := s.Hex(hex)
 			ui.ButtonBase().Role(ui.RoleRadio).Label(fmt.Sprintf("%s %d", label, i+1)).Checked(func() bool { return strings.EqualFold(selected(), hex) }).
-				Style(v.buttonStyle(), s.Width(40), s.Height(28), s.Padding(0), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Transparent),
-					s.Checked(s.BorderColor(t.Stroke.Color), s.Background(t.Panel.Alpha(.45)))).OnClick(func() { change(hex) }).Children(func() {
+				Style(v.buttonStyle(), s.Padding(0), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Transparent), style).OnClick(func() { change(hex) }).Children(func() {
+				if compact {
+					ui.Box().Style(s.Width(16), s.Height(4), s.Radius(2), s.Background(color))
+					return
+				}
 				ui.Box().Style(s.Width(28), s.Height(6)).Draw(func(p *ui.Painter, b ui.Rect) {
 					drawLine(p, b, b.Y+b.H/2, b.W/120, b.H/8, color)
 				})

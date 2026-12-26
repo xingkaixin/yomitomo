@@ -17,9 +17,11 @@ type discussionView struct {
 	threads           *ui.Memo[[]commentThread]
 	selected, failure *ui.Signal[string]
 	pinned            *ui.Signal[[]string]
-	editing, deleting *ui.Signal[*store.CommentRecord]
+	deleting          *ui.Signal[*store.CommentRecord]
+	adding            *ui.Signal[bool]
 	left, collapsed   *ui.Signal[bool]
-	replies           map[string]*ui.Signal[string]
+	replies, edits    map[string]*ui.Signal[string]
+	replyField        *ui.TextAreaElement
 }
 
 func (g commentThread) latest() int64 {
@@ -30,7 +32,7 @@ func (v *View) thread(id string) {
 	w, t := v.words, v.theme
 	width := ui.Current().Size()
 	d := &discussionView{View: v, id: id, selected: ui.NewSignal(""), pinned: ui.NewSignalFunc([]string(nil), slices.Equal[[]string]),
-		editing: ui.NewSignal[*store.CommentRecord](nil), deleting: ui.NewSignal[*store.CommentRecord](nil),
+		adding: ui.NewSignal(false), edits: make(map[string]*ui.Signal[string]), deleting: ui.NewSignal[*store.CommentRecord](nil),
 		failure: ui.NewSignal(""), collapsed: ui.NewSignal(false), left: ui.NewSignal(false), replies: make(map[string]*ui.Signal[string])}
 	d.threads = ui.NewMemoFunc(func() []commentThread {
 		threads := commentThreads(v.findMark(id).record.Comments)
@@ -77,12 +79,10 @@ func (v *View) thread(id string) {
 	})
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		d.sidebar()
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(func(p *ui.Painter, b ui.Rect) {
-			p.FillGradient(b, ui.LinearGradient{From: t.SurfaceTop.Color, To: t.SurfaceBottom.Color, Angle: 180}, 12)
-		}).Children(d.conversation)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(chatSurface(t.SurfaceTop, t.SurfaceBottom, 12)).Children(d.conversation)
 	})
 	ui.DialogFor(d.deleting, d.confirmDelete)
-	ui.DialogFor(d.editing, d.editor)
+	ui.DialogBase(d.adding, func(_, panel ui.Element) { d.editor(panel) })
 }
 
 func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
@@ -117,7 +117,9 @@ func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 		return
 	}
 	bg, err := s.ParseHex(d.lineColor(store.AnnotationRecord{Author: c.Author}))
-	if err != nil {
+	if ui.Current() != d.windows.reader {
+		bg = t.Link.Color
+	} else if err != nil {
 		bg = d.resources.Line.Color
 	}
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2), s.Background(bg), s.TextColor(t.OnContrast.Color), s.FontSize(11), s.FontWeight(s.Semibold)).Children(func() { ui.Text(name) })
@@ -126,20 +128,21 @@ func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 func (d *discussionView) sidebar() {
 	w, t, symbols := d.words, d.theme, d.resources.Symbols
 	toggle := func() { d.collapsed.Set(!d.collapsed.Peek()) }
-	add := func() { d.editing.Set(&store.CommentRecord{}) }
+	add := func() { d.adding.Set(true) }
 	distill := func() { d.openDistillation(d.id) }
 	entry := func(collapsed bool) {
 		ui.Dynamic(func() {
 			label := w.T("discussion.createDistillation")
+			button := s.Of(t.primaryActionStyle(), s.Radius(19), s.Shadow(s.BoxShadow{Y: 8, Blur: 18, Color: t.Ink.Alpha(.16)}))
 			if rec := d.findMark(d.id).record; rec.Distillation != nil && rec.Distillation.Status == "published" {
 				label = w.T("discussion.viewDistillation")
+				button = s.Of(s.BorderWidth(1), s.Radius(19), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.TextColor(t.Ink.Color))
 			}
-			outline := s.Of(s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color))
 			if collapsed {
-				d.iconButton(symbols["layers"], label).Style(outline, s.Width(28), s.Height(28)).OnClick(distill)
+				d.iconButton(symbols["layers"], label).Style(button, s.Width(40), s.Height(40), s.Radius(20)).OnClick(distill)
 				return
 			}
-			d.menuItem(symbols["layers"], label, distill).Style(outline, s.Height(38), s.Radius(10), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium))
+			d.menuItem(symbols["layers"], label, distill).Style(button, s.Height(38), s.Gap(7), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
 		})
 	}
 	tool := s.Of(s.Width(28), s.Height(28), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.TextColor(t.Ink.Color))
@@ -189,7 +192,7 @@ func (d *discussionView) sidebar() {
 func (d *discussionView) selectedColor(id string) func() s.Color {
 	return func() s.Color {
 		if d.selected.Get() == id {
-			return d.theme.Primary.Alpha(.46)
+			return d.theme.SelectedBorder.Color
 		}
 		return s.Transparent
 	}
@@ -199,19 +202,28 @@ func (d *discussionView) thought(g commentThread) {
 	t, w, symbols := d.theme, d.words, d.resources.Symbols
 	c := g[0]
 	pinned := slices.Contains(d.pinned.Get(), c.ID)
-	ui.Row().Style(s.Padding(12, 8, 12, 12), s.Align(s.Start), s.NoShrink(true), s.Gap(8), s.BorderWidth(1), s.BorderColor(d.selectedColor(c.ID)), s.Radius(11), s.Background(func() s.Color {
+	hover := ui.NewSignal(false)
+	card := ui.Row().OnHover(func(on bool) { hover.Set(on) }).Style(s.Padding(12, 8, 12, 12), s.Align(s.Start), s.NoShrink(true), s.Gap(8), s.BorderWidth(1), s.BorderColor(d.selectedColor(c.ID)), s.Radius(12), s.Shadow(func() []s.BoxShadow {
 		if d.selected.Get() == c.ID {
-			return t.Panel.Color
+			return []s.BoxShadow{{Spread: 3, Color: t.Selected.Color}, {Y: 2, Blur: 4, Color: t.Shadow.Alpha(.1)}, {Y: 8, Blur: 16, Spread: -6, Color: t.Shadow.Alpha(.16)}}
 		}
-		return s.Transparent
-	}), s.Hover(s.Background(t.Ink.Alpha(.025)))).Children(func() {
+		return nil
+	}), s.Hover(s.Background(t.Ink.Alpha(.025))))
+	if pinned {
+		card.Style(s.PaddingBottom(22))
+	}
+	card.Draw(func(p *ui.Painter, b ui.Rect) {
+		if d.selected.Get() == c.ID {
+			chatSurface(t.Card.Top, t.Card.Bottom, 12)(p, b)
+		}
+	}).Children(func() {
+		if pinned {
+			ui.Icon(symbols["pin"].SVG).Style(s.Position(s.Absolute), s.Right(9), s.Bottom(6), s.Width(18), s.Height(18), s.Padding(2), s.Radius(9), s.Background(t.Selected.Color), s.TextColor(t.Link.Color))
+		}
 		ui.Button("").Label(c.Content).Style(d.buttonStyle(), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Align(s.Start), s.Justify(s.Start), s.Gap(12), s.TextColor(t.Ink.Color)).OnClick(func() { d.selected.Set(c.ID) }).Children(func() {
 			d.avatar(c, 28, true)
 			ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(4)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.FontSize(12)).Children(func() {
-					if pinned {
-						ui.Icon(symbols["pin"].SVG).Style(s.Width(14), s.Height(14))
-					}
 					ui.Text(d.nickname(c)).Style(s.FontWeight(s.Medium), s.MaxLines(1), s.LineHeight(18.0/12))
 				})
 				ui.Text(c.Content).Style(s.FontSize(12), s.LineHeight(1.45), s.MaxLines(1), s.TextColor(t.Muted.Color))
@@ -219,7 +231,12 @@ func (d *discussionView) thought(g commentThread) {
 			})
 		})
 		pop := ui.NewSignal(false)
-		b := d.iconButton(symbols["more"], w.T("discussion.moreThoughtActions")).Style(s.Width(24), s.Height(24)).OnClick(func() { pop.Set(!pop.Peek()) })
+		b := d.iconButton(symbols["more"], w.T("discussion.moreThoughtActions")).Style(s.Width(24), s.Height(24), s.Opacity(func() float32 {
+			if d.selected.Get() == c.ID || hover.Get() || card.FocusWithin() || pop.Get() {
+				return 1
+			}
+			return 0
+		})).OnClick(func() { pop.Set(!pop.Peek()) })
 		ui.Popover(b, pop, func(panel ui.Element) {
 			panel.Style(d.panelStyle(), s.Align(s.Stretch), s.Radius(10), s.Font(t.UI), s.FontSize(13))
 			label := "discussion.pinThought"
@@ -236,9 +253,6 @@ func (d *discussionView) thought(g commentThread) {
 				}
 				d.pinned.Set(ids)
 			})
-			if d.canEdit(c) {
-				d.menuItem(symbols["edit"], w.T("readerUi.editThought"), func() { pop.Set(false); d.editing.Set(&c) })
-			}
 			d.menuItem(symbols["remove"], w.T("discussion.deleteThought"), func() { pop.Set(false); d.deleting.Set(&c) }).Style(s.TextColor(t.Danger.Color))
 		})
 	})
@@ -283,17 +297,22 @@ func (d *discussionView) conversation() {
 			})
 			return
 		}
+		var shown commentThread
 		scroll := d.messageList(s.Of(s.Gap(16), s.Padding(2, 6, 10, 2)), func(list *turns) {
 			for _, group := range d.threads.Get() {
 				if group[0].ID == id {
+					shown = group
 					for i, c := range group {
-						list.add(d.bubble(c, i > 0), c.Author.Kind == "user", c.Content, "")
+						list.add(d.bubble(group, i), c.Author.Kind == "user", c.Content, "")
 					}
 				}
 			}
 			d.activity(id)
 		})
 		ui.Watch(scroll.MaxY, func(y, previous float32) {
+			if len(d.edits) > 0 && slices.ContainsFunc(shown, func(c store.CommentRecord) bool { return d.edits[c.ID] != nil }) {
+				return
+			}
 			if previous-scroll.Y() <= 56 {
 				scroll.ScrollTo(0, y)
 			}
@@ -305,10 +324,22 @@ func (d *discussionView) conversation() {
 	})
 }
 
-func (d *discussionView) bubble(c store.CommentRecord, reply bool) ui.Element {
+func (d *discussionView) bubble(group commentThread, index int) ui.Element {
 	t, w, symbols := d.theme, d.words, d.resources.Symbols
+	c := group[index]
+	sameAuthor := func(i int) bool {
+		if i < 0 || i >= len(group) || c.Author.Kind != group[i].Author.Kind {
+			return false
+		}
+		if c.Author.Kind == "agent" {
+			return c.Author.AgentID == group[i].Author.AgentID
+		}
+		return c.Author.UserID == group[i].Author.UserID
+	}
+	above, below := sameAuthor(index-1), sameAuthor(index+1)
 	right := !d.left.Get() && c.Author.Kind == "user"
 	hover := ui.NewSignal(false)
+	edit := ui.NewSignal(d.edits[c.ID])
 	actions := func() {
 		actions := ui.Row()
 		actions.Style(s.AlignSelf(s.Center), s.Gap(2), s.Opacity(func() float32 {
@@ -318,43 +349,90 @@ func (d *discussionView) bubble(c store.CommentRecord, reply bool) ui.Element {
 			return 0
 		})).Children(func() {
 			if d.canEdit(c) {
-				d.iconButton(symbols["edit"], w.T("discussion.editMessageAria")).Style(s.Width(24), s.Height(24)).OnClick(func() { d.editing.Set(&c) })
+				d.iconButton(symbols["edit"], w.T("discussion.editMessageAria")).Style(s.Width(24), s.Height(24)).OnClick(func() {
+					d.edits[c.ID] = ui.NewSignal(c.Content)
+					edit.Set(d.edits[c.ID])
+				})
 			}
-			if reply && !c.Pending {
+			if index > 0 && !c.Pending {
 				d.iconButton(symbols["remove"], w.T("discussion.deleteReplyAria")).Style(s.Width(24), s.Height(24)).OnClick(func() { d.deleting.Set(&c) })
 			}
 		})
 	}
-	return ui.Row().OnHover(func(on bool) { hover.Set(on) }).Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true)).Children(func() {
+	row := ui.Row().OnHover(func(on bool) { hover.Set(on) }).Style(s.Gap(6), s.Align(s.Start), s.NoShrink(true))
+	if above {
+		row.Style(s.MarginTop(-12))
+	}
+	return row.Children(func() {
 		if right {
 			ui.Spacer()
-			actions()
 		} else {
-			d.avatar(c, 30, false)
-		}
-		ui.Column().Style(s.MaxWidth(s.Percent(78)), s.Gap(4)).Children(func() {
-			if !right {
-				ui.Row().Style(s.Height(18), s.Align(s.Center), s.Gap(6), s.FontSize(12)).Children(func() {
-					ui.Text(d.nickname(c)).Style(s.FontWeight(s.Semibold))
-					ui.Text(d.labels.timestamp(c.CreatedAt)).Style(s.TextColor(t.Muted.Color))
-				})
-			}
-			material := t.BubbleThem
-			if c.Author.Kind == "user" {
-				material = t.BubbleMe
-			}
-			ui.Column().Style(s.Radius(20), s.Padding(9, 15), s.BorderWidth(1), s.BorderColor(material.Edge.Color), s.TextColor(material.Foreground.Color), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.14)}, s.BoxShadow{Y: 8, Blur: 18, Spread: -8, Color: t.Shadow.Alpha(.32)})).Draw(func(p *ui.Painter, b ui.Rect) {
-				p.FillGradient(b, ui.LinearGradient{From: material.Top.Color, To: material.Bottom.Color, Angle: 180}, 20)
-			}).Children(func() {
-				if c.Author.Kind == "agent" {
-					d.markdownText(c.Content, 15)
-				} else {
-					ui.Text(c.Content).Selectable().Style(s.FontSize(15), s.LineHeight(1.6))
+			ui.Box().Style(s.Width(28), s.MarginRight(4)).Children(func() {
+				if !above {
+					d.avatar(c, 28, false)
 				}
 			})
+		}
+		ui.Dynamic(func() {
+			draft := edit.Get()
+			if right && draft == nil {
+				actions()
+			}
+			body := ui.Column().Style(s.MaxWidth(s.Percent(78)), s.Gap(4))
+			if draft != nil {
+				body.Style(s.Width(s.Percent(78)))
+			}
+			body.Children(func() {
+				if !right && !above {
+					ui.Row().Style(s.Height(17), s.Align(s.Center), s.Gap(6), s.FontSize(12)).Children(func() {
+						ui.Text(d.nickname(c)).Style(s.FontWeight(s.Medium))
+						ui.Text(d.labels.timestamp(c.CreatedAt)).Style(s.TextColor(t.Muted.Color))
+					})
+				}
+				if draft != nil {
+					ui.Column().Style(s.Width(s.Percent(100)), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Padding(10, 12), s.Gap(8), s.Radius(14), s.Background(t.Panel.Color)).Children(func() {
+						d.inlineThought(d.id, c, draft, d.failure, func() {
+							delete(d.edits, c.ID)
+							edit.Set(nil)
+							d.replyField.Focus(ui.FocusOptions{PreventScroll: true})
+						})
+					})
+					return
+				}
+				d.bubbleContent(c, right, above, below)
+			})
+			if !right && draft == nil {
+				actions()
+			}
 		})
-		if !right {
-			actions()
+	})
+}
+
+func (d *discussionView) bubbleContent(c store.CommentRecord, right, above, below bool) {
+	t := d.theme
+	material := t.BubbleThem
+	if c.Author.Kind == "user" {
+		material = t.BubbleMe
+	}
+	top, bottom := float32(20), float32(20)
+	if above {
+		top = 6
+	}
+	if below {
+		bottom = 6
+	}
+	corners := s.Radius(top, 20, 20, bottom)
+	if right {
+		corners = s.Radius(20, top, bottom, 20)
+	}
+	ui.Column().Style(corners, s.Overflow(s.Clip), s.Padding(9, 15), s.BorderWidth(1), s.BorderColor(material.Edge.Color), s.TextColor(material.Foreground.Color), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.14)}, s.BoxShadow{Y: 8, Blur: 18, Spread: -8, Color: t.Shadow.Alpha(.32)})).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).Draw(func(p *ui.Painter, b ui.Rect) {
+			p.FillGradient(b, ui.LinearGradient{From: material.Top.Color, To: material.Bottom.Color, Angle: 180}, 0)
+		})
+		if c.Author.Kind == "agent" {
+			d.renderMarkdown(c.Content, 15, 1.6, false)
+		} else {
+			ui.Text(c.Content).Selectable().Style(s.FontSize(15), s.LineHeight(1.6))
 		}
 	})
 }
@@ -386,11 +464,14 @@ func (d *discussionView) composer(id string, scroll *ui.ScrollState) {
 				s.Bottom(s.Percent(100)), s.MarginBottom(10), s.Width(34), s.Height(34), s.Radius(17)).KeepFocus().OnClick(func() { scrollConversation(scroll, scroll.MaxY()) })
 		})
 		field := d.mentionField(draft, placeholder, post)
+		d.replyField = field
 		field.Lines(1, 6).Style(s.Padding(0), s.MinHeight(float32(minLines*20)), s.MarginBottom(6.5), s.FontSize(15), s.LineHeight(24.0/15))
 		ui.Row().Style(s.Height(32), s.Align(s.Center)).Children(func() {
 			d.mentionStack(field, draft, w.T("discussion.threadView.mentionableAssistants"))
 			ui.Spacer()
-			d.menuItem(d.resources.Symbols["send"], w.T("discussion.threadView.reply"), post).Style(d.buttonStyle(), s.Padding(6, 15), s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.Radius(16), s.FontSize(13), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" })
+			d.menuItem(d.resources.Symbols["send"], w.T("discussion.threadView.reply"), post).Style(s.Padding(0, 16), s.Gap(6), s.FontWeight(s.Medium), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.Radius(16), s.FontSize(13),
+				s.Hover(s.Background(t.Contrast.Alpha(.92)), s.TextColor(t.OnContrast.Color)),
+				s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" })
 		})
 		field.Focus()
 	})
@@ -445,20 +526,15 @@ func (d *discussionView) confirmDelete(c *store.CommentRecord, panel ui.Element)
 	})
 }
 
-func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
+func (d *discussionView) editor(panel ui.Element) {
 	t, w := d.theme, d.words
-	draft := ui.NewSignal(entry.Content)
+	draft := ui.NewSignal("")
 	ask := ui.NewSignal(false)
-	close := func() { d.editing.Set(nil) }
+	close := func() { d.adding.Set(false) }
 	title, action := w.T("discussion.addThought.title"), w.T("discussion.addThought.add")
-	editing := entry.ID != ""
-	if editing {
-		title, action = w.T("discussion.editMessageAria"), w.T("common.save")
-	}
 	failed := ui.NewSignal("")
 	post := func() {
-		c := *entry
-		c.Content = draft.Peek()
+		c := store.CommentRecord{Content: draft.Peek()}
 		if strings.TrimSpace(c.Content) == "" {
 			return
 		}
@@ -476,9 +552,7 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 	}
 	panel.Style(d.dialogStyle(), s.Width(820), s.MaxWidth(s.Percent(89)), s.Padding(0), s.Gap(0))
 	ui.Row().Style(s.Height(61), s.Align(s.Center), s.PaddingX(22), s.Gap(12), s.BorderColor(t.Edge.Color), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-		if !editing {
-			ui.Icon(d.resources.Symbols["add"].SVG).Style(s.Width(18), s.Height(18))
-		}
+		ui.Icon(d.resources.Symbols["add"].SVG).Style(s.Width(18), s.Height(18))
 		ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Semibold))
 		ui.Spacer()
 		d.iconButton(d.resources.Icons.Close, w.T("discussion.addThought.close")).OnClick(close)
@@ -497,17 +571,15 @@ func (d *discussionView) editor(entry *store.CommentRecord, panel ui.Element) {
 			return w.T("discussion.addThought.selfTextarea")
 		}).Style(s.Padding(0), s.MinHeight(150))
 		ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(10)).Children(func() {
-			if !editing {
-				ui.Dynamic(func() {
-					for _, mode := range []string{"self", "assistant"} {
-						selected := mode == "assistant"
-						b := ui.Button(w.T("discussion.addThought."+mode+"Mode")).KeepFocus().Style(d.buttonStyle(), s.Radius(16), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Padding(0, 14), s.Height(32), s.FontSize(12)).OnClick(func() { ask.Set(selected); field.Focus() })
-						if ask.Get() == selected {
-							b.Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color))
-						}
+			ui.Dynamic(func() {
+				for _, mode := range []string{"self", "assistant"} {
+					selected := mode == "assistant"
+					b := ui.Button(w.T("discussion.addThought."+mode+"Mode")).KeepFocus().Style(d.buttonStyle(), s.Radius(16), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Padding(0, 14), s.Height(32), s.FontSize(12)).OnClick(func() { ask.Set(selected); field.Focus() })
+					if ask.Get() == selected {
+						b.Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color))
 					}
-				})
-			}
+				}
+			})
 			d.mentionStack(field, draft, w.T("discussion.addThought.insertMention"))
 			ui.Text(failed.Get).Style(s.TextColor(t.Danger.Color))
 			ui.Spacer()

@@ -462,7 +462,7 @@ func (c *readerChat) chatMessage(m store.ReaderChatMessage, streaming bool) ui.E
 			} else if streaming && m.Content == "" {
 				ui.Text(w.T("readerUi.assistantAnswering")).Style(s.TextColor(t.MutedForeground.Color))
 			} else {
-				c.renderMarkdown(m.Content, 14, true)
+				c.renderMarkdown(m.Content, 14, 1.62, true)
 			}
 		})
 	})
@@ -534,9 +534,15 @@ func (c *readerChat) agentPicker() {
 	})
 }
 
+func (t Theme) primaryActionStyle() s.Attr {
+	a := t.PrimaryAction
+	return s.Of(s.BorderWidth(1), s.BorderColor(a.Border.Color), s.Background(a.Background.Color), s.TextColor(a.Foreground.Color),
+		s.Hover(s.Background(a.HoverBackground.Color), s.TextColor(a.Foreground.Color)),
+		s.Disabled(s.Opacity(1), s.BorderColor(s.Transparent), s.Background(a.DisabledBackground.Color), s.TextColor(a.DisabledForeground.Color)))
+}
+
 func (c *readerChat) composer() {
 	t, w, icons := c.theme, c.words, c.resources.Symbols
-	action := t.PrimaryAction
 	ui.Column().Style(s.Margin(0, 12, 12, 12), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(13), s.Padding(12, 14), s.Gap(9)).
 		Draw(chatSurface(t.Field, t.FieldBottom, 13)).Children(func() {
 		ui.Dynamic(func() {
@@ -562,10 +568,7 @@ func (c *readerChat) composer() {
 				if stopping {
 					image, label, submit = icons["stop"], w.T("readerUi.readerChatStop"), c.stop
 				}
-				c.menuItem(image, label, submit).Style(s.Radius(16), s.Height(32), s.Gap(5), s.Padding(0, 14), s.FontSize(13), s.FontWeight(s.Medium),
-					s.BorderWidth(1), s.BorderColor(action.Border.Color), s.Background(action.Background.Color), s.TextColor(action.Foreground.Color),
-					s.Hover(s.Background(action.HoverBackground.Color), s.TextColor(action.Foreground.Color)),
-					s.Disabled(s.Opacity(1), s.BorderColor(s.Transparent), s.Background(action.DisabledBackground.Color), s.TextColor(action.DisabledForeground.Color))).
+				c.menuItem(image, label, submit).Style(t.primaryActionStyle(), s.Radius(16), s.Height(32), s.Gap(5), s.Padding(0, 14), s.FontSize(13), s.FontWeight(s.Medium)).
 					Disabled(func() bool { return !stopping && (len(c.agents) == 0 || strings.TrimSpace(c.draft.Get()) == "") })
 			})
 		})

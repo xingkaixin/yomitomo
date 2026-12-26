@@ -194,7 +194,7 @@ func (v *View) card(m mark, index int, stack bool, note noteSummary) {
 	})
 	ui.Dynamic(func() {
 		if draft := edit.Get(); draft != nil {
-			v.inlineThought(rec.ID, note.thought, draft, func() {
+			v.inlineThought(rec.ID, note.thought, draft, v.message, func() {
 				delete(v.inlineDrafts, note.thought.ID)
 				edit.Set(nil)
 			})
@@ -246,7 +246,7 @@ func (v *View) card(m mark, index int, stack bool, note noteSummary) {
 	})
 }
 
-func (v *View) inlineThought(id string, c store.CommentRecord, draft *ui.Signal[string], close func()) {
+func (v *View) inlineThought(id string, c store.CommentRecord, draft, failure *ui.Signal[string], close func()) {
 	t, w := v.theme, v.words
 	disabled := func() bool { return strings.TrimSpace(draft.Get()) == "" || draft.Get() == c.Content }
 	save := func() {
@@ -256,14 +256,21 @@ func (v *View) inlineThought(id string, c store.CommentRecord, draft *ui.Signal[
 		updated := c
 		updated.Content = draft.Peek()
 		if !v.mutate(id, "save-comment", map[string]any{"comment": updated}) {
-			v.message.Set(w.T("discussion.replyFailed"))
+			failure.Set(w.T("discussion.editFailed"))
 			return
 		}
+		failure.Set("")
 		close()
 	}
 	field := ui.TextAreaBase(draft).Lines(3, 8).OnSubmit(save)
 	v.retainFocus(field)
-	field.Label(w.T("readerUi.thoughtContent")).Style(s.Padding(8), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Radius(8), s.LineHeight(1.6), s.CaretColor(t.Ink.Color))
+	rail := ui.Current() == v.windows.reader
+	field.Style(s.CaretColor(t.Ink.Color), s.TextColor(t.Ink.Color))
+	if rail {
+		field.Label(w.T("readerUi.thoughtContent")).Style(s.Padding(8), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Radius(8), s.LineHeight(1.6))
+	} else {
+		field.Label(w.T("discussion.editMessageAria")).Style(s.Padding(0), s.MinHeight(68), s.FontSize(14), s.LineHeight(1.65))
+	}
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEscape || field.Composing() {
 			return false
@@ -272,9 +279,16 @@ func (v *View) inlineThought(id string, c store.CommentRecord, draft *ui.Signal[
 		return true
 	})
 	field.Focus()
-	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.FontSize(12), s.Gap(6)).Children(func() {
-		ui.Button(v.labels.Cancel).Style(v.buttonStyle()).OnClick(close)
-		ui.Button(w.T("common.save")).Style(v.primary()).Disabled(disabled).OnClick(save)
+	row := ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.FontSize(12), s.Gap(6))
+	row.Children(func() {
+		cancel := ui.Button(v.labels.Cancel).Style(v.buttonStyle()).OnClick(close)
+		submit := ui.Button(w.T("common.save")).Style(v.primary()).Disabled(disabled).OnClick(save)
+		if !rail {
+			row.Style(s.Gap(8))
+			style := s.Of(s.Height(28), s.Padding(0, 12), s.Radius(8), s.FontWeight(s.Medium))
+			cancel.Style(style, s.BorderWidth(1), s.BorderColor(t.Edge.Color))
+			submit.Style(style, s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.Disabled(s.Opacity(.45)))
+		}
 	})
 }
 

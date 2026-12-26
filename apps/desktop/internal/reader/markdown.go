@@ -10,14 +10,10 @@ import (
 )
 
 func (v *View) markdownText(text string, size float32) {
-	v.renderMarkdown(text, size, false)
+	v.renderMarkdown(text, size, 1.65, false)
 }
 
-func (v *View) renderMarkdown(text string, size float32, chat bool) {
-	leading := float32(1.65)
-	if chat {
-		leading = 1.62
-	}
+func (v *View) renderMarkdown(text string, size, leading float32, chat bool) {
 	doc, err := parseArticle(&store.ArticleRecord{ContentHTML: importer.RenderMarkdownToHTML(text)})
 	if err != nil {
 		ui.Text(text).Selectable().Style(s.FontSize(size), s.LineHeight(leading))

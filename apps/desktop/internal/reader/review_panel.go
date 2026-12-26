@@ -59,7 +59,7 @@ func (d *distillationView) reviewPanel() {
 		ui.Row().Style(s.Height(30), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Dynamic(d.reviewAgents)
 			ui.Spacer()
-			d.menuItem(symbols["send"], w.T("sedimentation.send"), send).Tooltip(w.T("sedimentation.sendReviewRequest")).Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.Height(30), s.Padding(0, 13), s.Radius(15), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return len(d.reviewers) == 0 || d.unavailable() })
+			d.menuItem(symbols["send"], w.T("sedimentation.send"), send).Tooltip(w.T("sedimentation.sendReviewRequest")).Style(s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.Height(30), s.Gap(6), s.Padding(0, 13), s.Radius(15), s.Disabled(s.Opacity(1), s.Background(t.Well.Color), s.TextColor(t.Muted.Color))).Disabled(func() bool { return len(d.reviewers) == 0 || d.unavailable() })
 		})
 	})
 }
