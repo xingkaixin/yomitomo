@@ -39,6 +39,9 @@ func (fakeEmbedder) Encode(_ context.Context, _, text string, _ int) ([]float32,
 func TestReadingMemoryProjectionHybridSearchJudgeAndReview(t *testing.T) {
 	// Mock OpenAI Chat server returning strict JSON library-answer & evidence-comparison.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("reading evidence went to %s", r.URL.Path)
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte(`data: {"choices":[{"delta":{"content":"{\"judgments\":[{\"text\":\"读者认同本地优先能降低云端依赖\",\"evidenceIds\":[\"e1\"]}],\"supporting\":[{\"text\":\"原文支持数据本地存储\",\"evidenceIds\":[\"e2\"]}],\"opposingOrLimiting\":[],\"gaps\":[]}"}}]}` + "\n\n"))
 		_, _ = w.Write([]byte("data: [DONE]\n\n"))
@@ -58,8 +61,15 @@ func TestReadingMemoryProjectionHybridSearchJudgeAndReview(t *testing.T) {
 		BaseURL: srv.URL + "/v1", ModelName: "mock-model",
 	}
 	_ = st.SaveProvider(ctx, prov, "")
+	review := prov
+	review.ID = "review"
+	review.BaseURL = srv.URL + "/review/v1"
+	if err := st.SaveProvider(ctx, review, ""); err != nil {
+		t.Fatal(err)
+	}
 	_, _ = st.SaveSettings(ctx, map[string]any{
 		"defaultProviderId":          prov.ID,
+		"reviewAssistantProviderId":  review.ID,
 		"readingMemoryRemoteConsent": true,
 	})
 
@@ -119,6 +129,15 @@ func TestReadingMemoryProjectionHybridSearchJudgeAndReview(t *testing.T) {
 	j, _ := ansRes["judgment"].(JudgmentResult)
 	if j.State != "generated" {
 		t.Fatalf("expected generated judgment, got %+v", j)
+	}
+
+	prov.BaseURL = srv.URL + "/changed/v1"
+	if err := st.SaveProvider(ctx, prov, ""); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := eng.LibraryAnswer(ctx, "req_1")
+	if err != nil || stale["providerChanged"] != true || stale["sentProvider"] != nil || stale["judgment"].(JudgmentResult).State != "local" {
+		t.Fatalf("changed route must keep evidence local: %v %v", stale, err)
 	}
 
 	// Review queue -> start -> reveal -> submit -> history lifecycle.

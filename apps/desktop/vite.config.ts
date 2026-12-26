@@ -2,6 +2,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import { agentPersonalities } from '@yomitomo/shared/agent-presets';
 import { defineConfig, type Plugin } from 'vite';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -90,9 +91,30 @@ function dropEmbedPdfFallbackWasm(): Plugin {
   };
 }
 
-function copyPdfiumWasmPlugin(): Plugin {
+function runtimeAssetsPlugin(): Plugin {
   return {
     name: 'copy-runtime-assets-for-mygo',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'agent-presets.json',
+        source: JSON.stringify(
+          agentPersonalities.map((preset) => ({
+            id: 'agent_' + preset.id.replace(/[^A-Za-z0-9_]/g, '_'),
+            kind: preset.kind,
+            presetId: preset.id,
+            enabled: preset.defaultEnabled,
+            nickname: preset.name,
+            username: preset.name,
+            avatar: preset.name.slice(0, 1),
+            annotationColor: preset.defaultColor,
+            annotationDensity: 'medium',
+            temperature: preset.temperature,
+            soul: preset.soul,
+          })),
+        ),
+      });
+    },
     closeBundle() {
       if (existsSync(pdfiumWasmSrc)) {
         const targetDir = resolve(mygoDistDir, 'pdfium');
@@ -129,6 +151,6 @@ export default defineConfig({
     mygoAppRegionCssPlugin(),
     react(),
     dropEmbedPdfFallbackWasm(),
-    copyPdfiumWasmPlugin(),
+    runtimeAssetsPlugin(),
   ],
 });

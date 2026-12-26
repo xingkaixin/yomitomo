@@ -47,11 +47,12 @@ type DatabaseStats struct {
 }
 
 type Store struct {
-	mu          sync.RWMutex
-	db          *sqlite.DB
-	path        string
-	userDataDir string
-	readOnly    bool
+	mu           sync.RWMutex
+	db           *sqlite.DB
+	path         string
+	userDataDir  string
+	readOnly     bool
+	agentPresets []Agent
 }
 
 func Open(ctx context.Context, path, userDataDir string, readOnly bool) (*Store, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -22,12 +23,13 @@ type Embedder interface {
 }
 
 type librarySession struct {
-	RequestID     string
-	Scope         Scope
-	Question      string
-	Evidence      []Evidence
-	Mode          string
-	RouteRevision string
+	RequestID       string
+	Scope           Scope
+	Question        string
+	Evidence        []Evidence
+	Mode            string
+	RouteRevision   string
+	ProviderChanged bool
 }
 
 type relationsSession struct {
@@ -77,6 +79,14 @@ func NewEngine(st *store.Store, client *llm.Client, resolveProvider ProviderReso
 	})
 	go e.backgroundLoop()
 	return e
+}
+
+func (e *Engine) ClearSessions() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	clear(e.librarySessions)
+	clear(e.relationSessions)
+	clear(e.reviewSessions)
 }
 
 func (e *Engine) Close() {
@@ -402,12 +412,13 @@ func (e *Engine) LibrarySearch(ctx context.Context, requestID, question string, 
 	curRev := e.computeRouteRevision(ctx, cfg)
 	e.mu.Lock()
 	e.librarySessions[requestID] = &librarySession{
-		RequestID:     requestID,
-		Scope:         sc,
-		Question:      question,
-		Evidence:      res.Evidence,
-		Mode:          res.Mode,
-		RouteRevision: curRev,
+		RequestID:       requestID,
+		Scope:           sc,
+		Question:        question,
+		Evidence:        res.Evidence,
+		Mode:            res.Mode,
+		RouteRevision:   curRev,
+		ProviderChanged: expectedRouteRevision != "" && expectedRouteRevision != curRev,
 	}
 	e.mu.Unlock()
 
@@ -442,10 +453,7 @@ func (e *Engine) LibraryAnswer(ctx context.Context, requestID string) (map[strin
 		return nil, fmt.Errorf("library search session not found: %s", requestID)
 	}
 	cfg, _ := e.store.ReadSettings(ctx)
-	prov, apiKey, isOAuth := e.resolveLLMProvider(ctx, cfg)
-	if !cfg.ReadingMemoryRemoteConsent {
-		prov = nil
-	}
+	prov, apiKey, isOAuth, changed := e.judgmentProvider(ctx, cfg, sess.RouteRevision, sess.ProviderChanged)
 	judgment := e.runJudgment(ctx, "library-answer", map[string]any{
 		"kind":     "library-answer",
 		"question": sess.Question,
@@ -468,6 +476,11 @@ func (e *Engine) LibraryAnswer(ctx context.Context, requestID string) (map[strin
 	}
 	if colName != "" {
 		out["collectionName"] = colName
+	}
+	if changed {
+		judgment.Reason = "failed"
+		out["judgment"] = judgment
+		out["providerChanged"] = true
 	}
 	if prov != nil {
 		out["sentProvider"] = providerToDesc(prov)
@@ -526,11 +539,7 @@ func (e *Engine) RelationsJudge(ctx context.Context, requestID string) (map[stri
 		return nil, fmt.Errorf("relations session not found: %s", requestID)
 	}
 	cfg, _ := e.store.ReadSettings(ctx)
-	curRev := e.computeRouteRevision(ctx, cfg)
-	prov, apiKey, isOAuth := e.resolveLLMProvider(ctx, cfg)
-	if !cfg.ReadingMemoryRemoteConsent {
-		prov = nil
-	}
+	prov, apiKey, isOAuth, changed := e.judgmentProvider(ctx, cfg, sess.RouteRevision, false)
 	inp := map[string]any{
 		"kind":      "reading-relations",
 		"selection": sess.Selection,
@@ -553,7 +562,9 @@ func (e *Engine) RelationsJudge(ctx context.Context, requestID string) (map[stri
 		"remoteConsentRequired": !cfg.ReadingMemoryRemoteConsent,
 		"judgment":              judgment,
 	}
-	if curRev != sess.RouteRevision {
+	if changed {
+		judgment.Reason = "failed"
+		out["judgment"] = judgment
 		out["providerChanged"] = true
 	}
 	if prov != nil {
@@ -604,21 +615,35 @@ func (e *Engine) countScopeStats(ctx context.Context, sc Scope) (sources int64, 
 	return sources, judgments, colName
 }
 
-func (e *Engine) resolveLLMProvider(ctx context.Context, cfg store.ResolvedAppSettings) (*store.LlmProvider, string, bool) {
-	for _, ptr := range []*string{cfg.ReviewAssistantProviderID, cfg.DefaultProviderID} {
-		if ptr == nil || *ptr == "" {
-			continue
-		}
-		prov, key, isOAuth, err := e.resolveProvider(ctx, *ptr)
-		if err == nil && prov != nil {
-			return prov, key, isOAuth
-		}
+func (e *Engine) readingProvider(ctx context.Context, cfg store.ResolvedAppSettings) *store.LlmProvider {
+	id := cfg.TaskProviderID(cfg.ReadingAssistantProviderID)
+	if id == "" {
+		return nil
 	}
-	return nil, "", false
+	prov, _ := e.store.GetProvider(ctx, id)
+	return prov
+}
+
+func (e *Engine) judgmentProvider(ctx context.Context, cfg store.ResolvedAppSettings, expected string, changed bool) (*store.LlmProvider, string, bool, bool) {
+	route := e.readingProvider(ctx, cfg)
+	if changed || providerRevision(route) != expected {
+		return nil, "", false, true
+	}
+	if route == nil || !cfg.ReadingMemoryRemoteConsent {
+		return nil, "", false, false
+	}
+	prov, key, oauth, err := e.resolveProvider(ctx, route.ID)
+	if err != nil || prov == nil {
+		return nil, "", false, false
+	}
+	if providerRevision(prov) != expected {
+		return nil, "", false, true
+	}
+	return prov, key, oauth, false
 }
 
 func (e *Engine) providerDescriptor(ctx context.Context, cfg store.ResolvedAppSettings) any {
-	prov, _, _ := e.resolveLLMProvider(ctx, cfg)
+	prov := e.readingProvider(ctx, cfg)
 	if prov == nil {
 		return nil
 	}
@@ -635,12 +660,16 @@ func providerToDesc(prov *store.LlmProvider) map[string]any {
 }
 
 func (e *Engine) computeRouteRevision(ctx context.Context, cfg store.ResolvedAppSettings) string {
-	prov, _, _ := e.resolveLLMProvider(ctx, cfg)
-	raw := "none"
+	return providerRevision(e.readingProvider(ctx, cfg))
+}
+
+func providerRevision(prov *store.LlmProvider) string {
+	var fields []string
 	if prov != nil {
-		raw = fmt.Sprintf("%s|%s|%s|%s", prov.ID, prov.Type, prov.BaseURL, prov.ModelName)
+		fields = []string{prov.ID, prov.Type, prov.BaseURL, prov.ModelName}
 	}
-	sum := sha256.Sum256([]byte(raw))
+	raw, _ := json.Marshal(fields)
+	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
 

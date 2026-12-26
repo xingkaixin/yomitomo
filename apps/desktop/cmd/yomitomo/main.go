@@ -46,6 +46,9 @@ func main() {
 	}
 	log.Printf("[Yomitomo/MyGo] frontend=%s db=%s userData=%s readOnly=%v", distPath, st.Path(), st.UserDataDir(), st.ReadOnly())
 
+	if err := st.LoadAgentPresets(distFS); err != nil {
+		log.Fatalf("load agent presets: %v", err)
+	}
 	h := host.New(st, profile)
 	defer h.Close()
 	protocol.Handle("mygo", frontend.NewSchemeHandler(distFS, st))

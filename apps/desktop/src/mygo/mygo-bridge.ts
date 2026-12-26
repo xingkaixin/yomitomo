@@ -78,7 +78,7 @@ function base64ToUint8Array(b64: string): Uint8Array {
   return bytes;
 }
 
-function encodeArgForGo(value: unknown): unknown {
+function encodeArgForGo(value: unknown, preserveUnset = false): unknown {
   if (value instanceof ArrayBuffer) {
     return { __mygoBase64: arrayBufferToBase64(value) };
   }
@@ -87,12 +87,13 @@ function encodeArgForGo(value: unknown): unknown {
     return { __mygoBase64: arrayBufferToBase64(view.slice().buffer) };
   }
   if (Array.isArray(value)) {
-    return value.map(encodeArgForGo);
+    return value.map((item) => encodeArgForGo(item));
   }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (v !== undefined) out[k] = encodeArgForGo(v);
+      else if (preserveUnset) out[k] = null;
     }
     return out;
   }
@@ -173,7 +174,8 @@ function installMyGoDesktopBridge() {
     if (channel === 'pdf:read-file' && typeof args[0] === 'string') {
       return fetchBinaryMedia('pdf', args[0]);
     }
-    const encodedArgs = args.map(encodeArgForGo);
+    // A present but unset settings field clears an override. Omitted fields keep their value.
+    const encodedArgs = args.map((arg) => encodeArgForGo(arg, channel === 'settings:save'));
     const raw = await runtime!.call('DesktopIPC.Invoke', channel, encodedArgs);
     const envelope = raw as DesktopIpcInvokeEnvelope<unknown>;
     if (envelope && typeof envelope === 'object' && 'ok' in envelope) {

@@ -78,6 +78,11 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 			return nil, err
 		}
 		delete(patch, "readingMemoryRemoteConsent")
+		for key, value := range patch {
+			if value == nil && key != "appLockShortcut" && key != "libraryPageSize" && key != "onboardingCompletedAt" && key != "lastSeenVersion" && !strings.HasSuffix(key, "ProviderId") {
+				delete(patch, key)
+			}
+		}
 		cur, _ := h.store.ReadSettings(ctx)
 		if lockedVal, hasLocked := patch["appLockLocked"]; hasLocked {
 			if b, ok := lockedVal.(bool); ok && b != cur.AppLockLocked {

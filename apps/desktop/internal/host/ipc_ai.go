@@ -485,12 +485,7 @@ func (h *Host) handleArticleTranslate(ctx context.Context, args []json.RawMessag
 	if err != nil {
 		return nil, err
 	}
-	provID := ""
-	if cfg.BilingualTranslationProviderID != nil && *cfg.BilingualTranslationProviderID != "" {
-		provID = *cfg.BilingualTranslationProviderID
-	} else if cfg.DefaultProviderID != nil {
-		provID = *cfg.DefaultProviderID
-	}
+	provID := cfg.TaskProviderID(cfg.BilingualTranslationProviderID)
 	prov, apiKey, isChatGPT, err := h.resolveProviderCredentials(ctx, provID)
 	if err != nil {
 		return nil, err

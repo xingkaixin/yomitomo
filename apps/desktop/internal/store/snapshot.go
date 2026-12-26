@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
@@ -16,6 +17,16 @@ func DefaultUser() UserProfile {
 		AnnotationColor: "#f4c95d",
 		UpdatedAt:       NowISO(),
 	}
+}
+
+func (cfg ResolvedAppSettings) TaskProviderID(override *string) string {
+	if override != nil && *override != "" {
+		return *override
+	}
+	if cfg.DefaultProviderID != nil {
+		return *cfg.DefaultProviderID
+	}
+	return ""
 }
 
 func DefaultSettings() ResolvedAppSettings {
@@ -147,7 +158,7 @@ func (s *Store) ReadShellStore(ctx context.Context) (DesktopStore, error) {
 	if err != nil {
 		return DesktopStore{}, err
 	}
-	agents, err := s.ListAgents(ctx)
+	agents, err := s.agentsWithPresets(ctx, providers, settings)
 	if err != nil {
 		return DesktopStore{}, err
 	}
@@ -673,6 +684,55 @@ func (s *Store) SaveChatGptOAuthAccount(ctx context.Context, acc ChatGptOAuthAcc
 func RandomUUID() string {
 	h := RandomHex(16)
 	return fmt.Sprintf("%s-%s-4%s-a%s-%s", h[0:8], h[8:12], h[13:16], h[17:20], h[20:32])
+}
+
+func (s *Store) LoadAgentPresets(assets fs.FS) error {
+	raw, err := fs.ReadFile(assets, "agent-presets.json")
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, &s.agentPresets)
+}
+
+func (s *Store) agentsWithPresets(ctx context.Context, providers []LlmProvider, cfg ResolvedAppSettings) ([]Agent, error) {
+	agents, err := s.ListAgents(ctx)
+	if err != nil || len(providers) == 0 || s.readOnly || len(s.agentPresets) == 0 {
+		return agents, err
+	}
+	providerID := providers[0].ID
+	for _, p := range providers {
+		if cfg.ReadingAssistantProviderID != nil && p.ID == *cfg.ReadingAssistantProviderID {
+			providerID = p.ID
+			break
+		}
+		if cfg.DefaultProviderID != nil && p.ID == *cfg.DefaultProviderID {
+			providerID = p.ID
+		}
+	}
+	existing := map[string]Agent{}
+	for _, a := range agents {
+		existing[a.PresetID] = a
+	}
+	changed := false
+	for _, preset := range s.agentPresets {
+		preset.ProviderID = providerID
+		if saved, ok := existing[preset.PresetID]; ok {
+			preset.ID, preset.ProviderID, preset.Enabled = saved.ID, saved.ProviderID, saved.Enabled
+			preset.AnnotationColor, preset.AnnotationDensity = saved.AnnotationColor, saved.AnnotationDensity
+			preset.CreatedAt, preset.UpdatedAt = saved.CreatedAt, saved.UpdatedAt
+			if saved == preset {
+				continue
+			}
+		}
+		if err := s.SaveAgent(ctx, preset); err != nil {
+			return nil, err
+		}
+		changed = true
+	}
+	if changed {
+		return s.ListAgents(ctx)
+	}
+	return agents, nil
 }
 
 func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {

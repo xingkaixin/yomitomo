@@ -67,10 +67,11 @@ type reviewSessionState struct {
 }
 
 type reviewComparisonState struct {
-	ComparisonID  string
-	Evidence      []Evidence
-	Mode          string
-	RouteRevision string
+	ComparisonID    string
+	Evidence        []Evidence
+	Mode            string
+	RouteRevision   string
+	ProviderChanged bool
 }
 
 func (e *Engine) ReviewQueue(ctx context.Context) (map[string]any, error) {
@@ -427,10 +428,11 @@ func (e *Engine) ReviewSearchEvidence(ctx context.Context, requestID, comparison
 		sess.Comparisons = map[string]*reviewComparisonState{}
 	}
 	sess.Comparisons[comparisonID] = &reviewComparisonState{
-		ComparisonID:  comparisonID,
-		Evidence:      res.Evidence,
-		Mode:          res.Mode,
-		RouteRevision: curRev,
+		ComparisonID:    comparisonID,
+		Evidence:        res.Evidence,
+		Mode:            res.Mode,
+		RouteRevision:   curRev,
+		ProviderChanged: expectedRouteRevision != "" && expectedRouteRevision != curRev,
 	}
 	e.mu.Unlock()
 
@@ -462,10 +464,7 @@ func (e *Engine) ReviewCompareEvidence(ctx context.Context, requestID, compariso
 		return nil, fmt.Errorf("review comparison session not found")
 	}
 	cfg, _ := e.store.ReadSettings(ctx)
-	prov, apiKey, isOAuth := e.resolveLLMProvider(ctx, cfg)
-	if !cfg.ReadingMemoryRemoteConsent {
-		prov = nil
-	}
+	prov, apiKey, isOAuth, changed := e.judgmentProvider(ctx, cfg, cmp.RouteRevision, cmp.ProviderChanged)
 	judgment := e.runJudgment(ctx, "evidence-comparison", map[string]any{
 		"kind":     "evidence-comparison",
 		"judgment": sess.CurrentContent,
@@ -481,6 +480,11 @@ func (e *Engine) ReviewCompareEvidence(ctx context.Context, requestID, compariso
 		"provider":              e.providerDescriptor(ctx, cfg),
 		"remoteConsentRequired": !cfg.ReadingMemoryRemoteConsent,
 		"judgment":              judgment,
+	}
+	if changed {
+		judgment.Reason = "failed"
+		out["judgment"] = judgment
+		out["providerChanged"] = true
 	}
 	if prov != nil {
 		out["sentProvider"] = providerToDesc(prov)

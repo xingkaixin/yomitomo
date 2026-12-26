@@ -1083,7 +1083,7 @@ func (r *Runtime) RunDistillationReview(ctx context.Context, rawPayload json.Raw
 		emit(map[string]any{"type": "error", "message": "REVIEW_AGENT_NOT_FOUND", "error": map[string]any{"code": "REVIEW_AGENT_NOT_FOUND", "message": err.Error()}})
 		return
 	}
-	prov, apiKey, isChatGPT, err := r.resolveReviewProvider(ctx, ag)
+	prov, apiKey, isChatGPT, err := r.resolveAgentProvider(ctx, ag)
 	if err != nil {
 		emit(map[string]any{"type": "error", "message": err.Error(), "error": map[string]any{"code": "PROVIDER_ROUTE_REQUIRED", "message": err.Error()}})
 		return
@@ -1743,7 +1743,7 @@ func (r *Runtime) findAgent(ctx context.Context, agentID string, allowDisabled b
 	}
 	for i := range agents {
 		if agents[i].ID == agentID {
-			if !agents[i].Enabled && !allowDisabled {
+			if !agents[i].Enabled && !(allowDisabled && agents[i].Kind == "annotation") {
 				return nil, fmt.Errorf("AGENT_NOT_FOUND")
 			}
 			return &agents[i], nil
@@ -1766,59 +1766,27 @@ func (r *Runtime) findReviewAgent(ctx context.Context, agentID, username string)
 			return a, nil
 		}
 	}
-	// Fallback to any enabled agent matching ID/username if custom.
-	for i := range agents {
-		a := &agents[i]
-		if (agentID != "" && a.ID == agentID) || (username != "" && a.Username == username) {
-			return a, nil
-		}
-	}
 	return nil, fmt.Errorf("REVIEW_AGENT_NOT_FOUND")
 }
 
 func (r *Runtime) resolveAgentProvider(ctx context.Context, ag *store.Agent) (*store.LlmProvider, string, bool, error) {
-	cfg, _ := r.store.ReadSettings(ctx)
-	candidates := []string{ag.ProviderID}
-	if cfg.ReadingAssistantProviderID != nil {
-		candidates = append(candidates, *cfg.ReadingAssistantProviderID)
+	cfg, err := r.store.ReadSettings(ctx)
+	if err != nil {
+		return nil, "", false, err
 	}
-	if cfg.DefaultProviderID != nil {
-		candidates = append(candidates, *cfg.DefaultProviderID)
+	override := cfg.ReadingAssistantProviderID
+	if ag.Kind == "review" {
+		override = cfg.ReviewAssistantProviderID
 	}
-	for _, id := range candidates {
-		if id == "" {
-			continue
-		}
-		prov, key, isOAuth, err := r.resolveProvider(ctx, id)
-		if err == nil && prov != nil {
-			return prov, key, isOAuth, nil
-		}
+	id := cfg.TaskProviderID(override)
+	if id == "" {
+		return nil, "", false, fmt.Errorf("PROVIDER_ROUTE_REQUIRED")
 	}
-	return nil, "", false, fmt.Errorf("PROVIDER_ROUTE_REQUIRED")
-}
-
-func (r *Runtime) resolveReviewProvider(ctx context.Context, ag *store.Agent) (*store.LlmProvider, string, bool, error) {
-	cfg, _ := r.store.ReadSettings(ctx)
-	candidates := []string{}
-	if cfg.ReviewAssistantProviderID != nil {
-		candidates = append(candidates, *cfg.ReviewAssistantProviderID)
+	prov, key, oauth, err := r.resolveProvider(ctx, id)
+	if err == nil && prov == nil {
+		err = fmt.Errorf("PROVIDER_ROUTE_REQUIRED")
 	}
-	if cfg.DefaultProviderID != nil {
-		candidates = append(candidates, *cfg.DefaultProviderID)
-	}
-	if ag != nil && ag.ProviderID != "" {
-		candidates = append(candidates, ag.ProviderID)
-	}
-	for _, id := range candidates {
-		if id == "" {
-			continue
-		}
-		prov, key, isOAuth, err := r.resolveProvider(ctx, id)
-		if err == nil && prov != nil {
-			return prov, key, isOAuth, nil
-		}
-	}
-	return nil, "", false, fmt.Errorf("PROVIDER_ROUTE_REQUIRED")
+	return prov, key, oauth, err
 }
 
 func (r *Runtime) recordExecutionAndTrace(

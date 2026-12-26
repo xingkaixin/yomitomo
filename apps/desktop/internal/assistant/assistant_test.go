@@ -78,6 +78,9 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 			}
 		}
 
+		if (isReview && r.URL.Path != "/review/v1/chat/completions") || (!isReview && r.URL.Path != "/reading/v1/chat/completions") {
+			t.Errorf("request went to wrong provider: review=%t path=%s", isReview, r.URL.Path)
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
 
@@ -125,10 +128,18 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 
 	prov := store.LlmProvider{
 		ID: "prov_mock", Name: "Mock", Type: "openai-chat",
-		BaseURL: srv.URL + "/v1", ModelName: "mock-model",
+		BaseURL: srv.URL + "/old/v1", ModelName: "mock-model",
 	}
 	if err := st.SaveProvider(ctx, prov, ""); err != nil {
 		t.Fatalf("save provider: %v", err)
+	}
+	for _, id := range []string{"reading", "review"} {
+		route := prov
+		route.ID = id
+		route.BaseURL = srv.URL + "/" + id + "/v1"
+		if err := st.SaveProvider(ctx, route, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ag := store.Agent{
 		ID: "agent_1", Kind: "annotation", Enabled: true, ProviderID: prov.ID,
@@ -142,8 +153,8 @@ func TestAssistantMultiTurnToolCallingAndDistillationReview(t *testing.T) {
 	_ = st.SaveAgent(ctx, revAg)
 	_, _ = st.SaveSettings(ctx, map[string]any{
 		"defaultProviderId":          prov.ID,
-		"readingAssistantProviderId": prov.ID,
-		"reviewAssistantProviderId":  prov.ID,
+		"readingAssistantProviderId": "reading",
+		"reviewAssistantProviderId":  "review",
 	})
 
 	art := store.ArticleRecord{
