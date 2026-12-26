@@ -225,14 +225,15 @@ func (a *App) dialogView(name string, panel ui.Element) {
 			id = a.target.Collection.ID
 		}
 		a.collectionPicker(id)
-	case "restore-database", "full-restore":
-		prefix := "restoreDatabaseConfirm"
+	case "restore-database", "full-restore", "clear-log", "clear-browser-capture":
+		action := dataActions[name]
+		a.title(a.t("settings.data." + action.confirm + "Title"))
+		a.hint(a.t("settings.data." + action.confirm + "Description"))
+		confirm := action.confirm
 		if name == "full-restore" {
-			prefix = "fullRestoreConfirm"
+			confirm = "restoreDatabaseConfirm"
 		}
-		a.title(a.t("settings.data." + prefix + "Title"))
-		a.hint(a.t("settings.data." + prefix + "Description"))
-		a.submitRow(a.t("settings.data.restoreDatabaseConfirm"), nil, func() { a.close(); a.runBackup(name) })
+		a.submitRow(a.t("settings.data."+confirm), nil, func() { a.close(); a.runDataAction(name) })
 	case "profile":
 		panel.Style(s.Width(720), s.Padding(18), s.Gap(16))
 		a.profile()

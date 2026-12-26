@@ -49,6 +49,8 @@ type App struct {
 	collapsed                      *ui.Signal[bool]
 	locked                         *ui.Signal[bool]
 	weReadSyncing                  *ui.Signal[bool]
+	dataBusy                       *ui.Signal[string]
+	backup                         *ui.Signal[backupReceipt]
 	search                         *ui.Signal[bool]
 	query                          *ui.Signal[string]
 	catalog                        *ui.Signal[catalogQuery]
@@ -69,8 +71,9 @@ func New(opts Options) *App {
 		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
 		weReadSyncing: ui.NewSignal(false),
-		locked:        ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
-		collapsed:     ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
+		dataBusy:      ui.NewSignal(""), backup: ui.NewSignal(backupReceipt{}),
+		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
+		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
 		catalog:   ui.NewSignal(catalogQuery{Sort: "recent", Status: "all", Page: 1, PageSize: pageSize}),
 		selection: ui.NewSignalFunc[map[store.ContentRef]bool](nil, nil),
 	}

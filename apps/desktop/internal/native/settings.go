@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -307,10 +306,12 @@ func (a *App) shortcuts(cfg store.ResolvedAppSettings) {
 
 func (a *App) dataCommand(command string) {
 	switch command {
-	case "restore-database", "full-restore":
-		a.dialog.Set(command)
+	case "restore-database", "full-restore", "clear-log", "clear-browser-capture":
+		if a.dataBusy.Peek() == "" {
+			a.dialog.Set(command)
+		}
 	case "backup-database", "full-backup":
-		a.runBackup(command)
+		a.runDataAction(command)
 	case "sync-weread":
 		if a.weReadSyncing.Peek() {
 			return
@@ -352,57 +353,6 @@ func (a *App) dataCommand(command string) {
 				a.notice.Set(a.t("about.updateState." + key))
 			})
 		}()
-	}
-}
-
-func (a *App) runBackup(command string) {
-	op := map[string]string{"backup-database": "database-backup", "restore-database": "database-restore", "full-restore": "full-restore", "full-backup": "full-backup"}[command]
-	result, err := a.invoke("data:" + op)
-	if err != nil {
-		a.notice.Set(a.t("settings.data.errorFallback"))
-		return
-	}
-	details, _ := result.(map[string]any)
-	if details["canceled"] == true {
-		return
-	}
-	if path, restored := details["backupPath"]; restored {
-		a.current.Set(nil)
-		a.refresh()
-		a.notice.Set(a.t("settings.data.restoreDone", "path", path))
-	} else {
-		a.notice.Set(a.t("settings.data.backupDone", "path", details["filePath"]))
-		a.sound("sync.complete")
-	}
-}
-
-func (a *App) storage(cfg store.ResolvedAppSettings) {
-	w := func(key string) string { return a.t("settings.data." + key) }
-	out, _ := a.invoke("data:paths")
-	paths, _ := out.(map[string]any)
-	a.group(w("localGroup"), func() {
-		for _, key := range []string{"dataDir", "databaseFile", "logFile"} {
-			path, _ := paths[key].(string)
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.PaddingY(8)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() { ui.Text(w(key)); a.hint(path) })
-				a.iconButton("copy", w("copyPath"), func() { ui.Current().Clipboard().SetText(path); a.notice.Set(a.t("common.copied")) })
-				a.iconButton("external", w("openPath"), func() { _, _ = a.invoke("data:open-path", key) })
-			})
-		}
-	})
-	a.group(w("retentionGroup"), func() {
-		a.settingRow("time", w("retentionAria"), "", func() {
-			a.choice(w("retentionAria"), 140, []string{"7", "30", "60", "90", "180", "365"}, func() string { return strconv.Itoa(cfg.LogRetentionDays) }, func(v string) string { return a.t("settings.data.retentionDays", "count", v, "days", v) }, func(v string) { n, _ := strconv.Atoi(v); a.setting("logRetentionDays", n) })
-		})
-	})
-	for _, group := range []struct{ label, note, backup, restore, save, load string }{{"databaseGroup", "backupNote", "backupDatabase", "restoreDatabase", "backup-database", "restore-database"}, {"fullBackupGroup", "fullBackupNote", "fullBackup", "fullRestore", "full-backup", "full-restore"}} {
-		a.group(w(group.label), func() {
-			a.hint(w(group.note))
-			ui.Row().Style(s.Gap(8), s.PaddingY(8)).Children(func() {
-				ui.Button(w(group.backup)).Style(a.raised()).OnClick(func() { a.dataCommand(group.save) })
-				ui.Button(w(group.restore)).Style(a.raised()).OnClick(func() { a.dataCommand(group.load) })
-			})
-		})
 	}
 }
 
