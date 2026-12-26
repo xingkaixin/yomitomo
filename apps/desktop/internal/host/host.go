@@ -84,6 +84,7 @@ type Host struct {
 	logPath   string
 
 	maintenance            sync.RWMutex
+	translations           sync.Map
 	mu                     sync.Mutex
 	mainWin                *mygo.Window
 	mainView               *mygo.WebView

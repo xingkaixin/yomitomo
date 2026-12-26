@@ -2,8 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -367,27 +365,8 @@ func (h *Host) dispatchAI(ctx context.Context, channel string, args []json.RawMe
 		return nil, nil
 
 	// ── Bilingual Translation ───────────────────────────────────────────────
-	case "article-translation:get-current":
-		input, _ := decodeArg[struct {
-			ArticleID      string `json:"articleId"`
-			SourceID       string `json:"sourceId"`
-			TargetLanguage string `json:"targetLanguage"`
-		}](args, 0)
-		return h.store.GetCurrentTranslation(ctx, input.ArticleID, input.SourceID, input.TargetLanguage)
-
-	case "article-translation:translate":
-		return h.handleArticleTranslate(ctx, args)
-
-	case "article-translation:delete-current":
-		input, _ := decodeArg[struct {
-			ArticleID      string `json:"articleId"`
-			SourceID       string `json:"sourceId"`
-			TargetLanguage string `json:"targetLanguage"`
-		}](args, 0)
-		if err := h.store.DeleteCurrentTranslation(ctx, input.ArticleID, input.SourceID, input.TargetLanguage); err != nil {
-			return nil, err
-		}
-		return nil, nil
+	case "article-translation:get-current", "article-translation:translate", "article-translation:delete-current":
+		return h.handleTranslation(ctx, channel, args)
 
 	// ── Reading Memory ──────────────────────────────────────────────────────
 	default:
@@ -466,111 +445,6 @@ func (h *Host) cancelStream(channel, requestID string) {
 	if ok && cancel != nil {
 		cancel()
 	}
-}
-
-func (h *Host) handleArticleTranslate(ctx context.Context, args []json.RawMessage) (any, error) {
-	input, err := decodeArg[struct {
-		ArticleID      string `json:"articleId"`
-		SourceID       string `json:"sourceId"`
-		TargetLanguage string `json:"targetLanguage"`
-		SourceBlocks   []struct {
-			ID   string `json:"id"`
-			Text string `json:"text"`
-		} `json:"sourceBlocks"`
-	}](args, 0)
-	if err != nil {
-		return nil, err
-	}
-	cfg, err := h.store.ReadSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	provID := cfg.TaskProviderID(cfg.BilingualTranslationProviderID)
-	prov, apiKey, isChatGPT, err := h.resolveProviderCredentials(ctx, provID)
-	if err != nil {
-		return nil, err
-	}
-	sourceID := input.SourceID
-	if sourceID == "" {
-		sourceID = "article"
-	}
-	targetLang := input.TargetLanguage
-	if targetLang == "" {
-		targetLang = cfg.BilingualTranslationTargetLanguage
-	}
-	now := store.NowISO()
-	tr := store.ArticleTranslation{
-		ID:                store.RandomID("tr"),
-		ArticleID:         input.ArticleID,
-		SourceID:          sourceID,
-		SourceContentHash: shortHash(fmt.Sprintf("%s:%d", sourceID, len(input.SourceBlocks))),
-		TargetLanguage:    targetLang,
-		PromptVersion:     1,
-		ProviderID:        prov.ID,
-		ProviderName:      prov.Name,
-		ModelName:         prov.ModelName,
-		Status:            "translating",
-		Segments:          make([]store.ArticleTranslationSegment, 0, len(input.SourceBlocks)),
-		CreatedAt:         now,
-		UpdatedAt:         now,
-	}
-	for i, blk := range input.SourceBlocks {
-		tr.Segments = append(tr.Segments, store.ArticleTranslationSegment{
-			ID:             store.RandomID("seg"),
-			TranslationID:  tr.ID,
-			SourceBlockID:  blk.ID,
-			SourceTextHash: shortHash(blk.Text),
-			SourceText:     blk.Text,
-			Status:         "translating",
-			Order:          i,
-			CreatedAt:      now,
-			UpdatedAt:      now,
-		})
-	}
-	_ = h.store.UpsertTranslation(ctx, tr)
-	h.broadcastAll(evArticleTranslation, map[string]any{"type": "snapshot", "translation": tr})
-
-	go func() {
-		bgCtx := context.Background()
-		for i := range tr.Segments {
-			translated, trErr := h.llm.Complete(bgCtx, llm.Request{
-				ProviderType:    prov.Type,
-				PresetID:        prov.PresetID,
-				BaseURL:         prov.BaseURL,
-				APIKey:          apiKey,
-				IsChatGPTOAuth:  isChatGPT,
-				Model:           prov.ModelName,
-				System:          fmt.Sprintf("Translate the following text accurately and naturally into %s. Return only the translation.", targetLang),
-				Messages:        []llm.Message{{Role: "user", Content: tr.Segments[i].SourceText}},
-				Temperature:     0.2,
-				ReasoningEffort: prov.ReasoningEffort,
-			})
-			tr.Segments[i].UpdatedAt = store.NowISO()
-			if trErr != nil {
-				tr.Segments[i].Status = "failed"
-				tr.Segments[i].Error = trErr.Error()
-			} else {
-				tr.Segments[i].Status = "ready"
-				tr.Segments[i].TranslatedText = strings.TrimSpace(translated)
-			}
-			h.broadcastAll(evArticleTranslation, map[string]any{
-				"type":           "segment",
-				"translationId":  tr.ID,
-				"articleId":      tr.ArticleID,
-				"sourceId":       tr.SourceID,
-				"targetLanguage": tr.TargetLanguage,
-				"status":         "translating",
-				"updatedAt":      tr.Segments[i].UpdatedAt,
-				"segment":        tr.Segments[i],
-			})
-		}
-		tr.Status = "ready"
-		tr.UpdatedAt = store.NowISO()
-		_ = h.store.UpsertTranslation(bgCtx, tr)
-		h.broadcastAll(evArticleTranslation, map[string]any{"type": "snapshot", "translation": tr})
-	}()
-
-	return tr, nil
 }
 
 func (h *Host) dispatchReadingMemory(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
@@ -739,9 +613,4 @@ func (h *Host) dispatchReadingMemory(ctx context.Context, channel string, args [
 	default:
 		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled reading-memory channel: " + channel}
 	}
-}
-
-func shortHash(v string) string {
-	sum := sha256.Sum256([]byte(v))
-	return hex.EncodeToString(sum[:12])
 }
