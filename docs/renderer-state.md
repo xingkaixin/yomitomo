@@ -21,11 +21,16 @@
 - DOM 监听、observer、焦点和测量用带 cleanup 返回值的 ref callback；需要跟随数据重绑时通过改变元素 `key` 触发。
 - main 发来的菜单/命令直接调用 store action，不存进 state 等 effect 消费。
 
-## Electron Windows & Query Client
+## React Windows & Query Client
 
 - 每个窗口在 React 渲染前的启动模块加载初始数据并订阅 main 推送，订阅直接更新 zustand action 或 query cache，组件只读；开发模式用 `import.meta.hot.dispose` 释放订阅。
 - 各窗口独立持有 store 与 query client，跨窗口一致性只通过 main 广播（如 `article:patched`），不在窗口间直接同步 store。
 - 主窗口 query client 默认 `networkMode: 'always'`、`refetchOnWindowFocus: false`、`retry: false`（IPC 不依赖 `navigator.onLine`，切窗不重复读 IPC）；应用锁定时同步清空 query cache 与 store。
+
+## MyGo Native UI
+
+- `internal/native` 持有书库、筛选条件、设置与当前阅读器。`internal/reader` 持有选区、排版、阅读位置和讨论窗口状态。界面使用 MyGo signal，写入以宿主返回的数据为准。
+- 临时打开 React 阅读器时保留原生书库状态。返回时从宿主重新加载数据，释放 WebView。阅读进度、已保存的批注、想法和对话共用 SQLite。
 
 ## Allowed Effect Primitives
 

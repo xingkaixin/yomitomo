@@ -8,6 +8,11 @@
 - 区域专属样式与响应式 `@media` 放在所属域模块内，不建跨模块响应式集合文件。
 - Tailwind 仅用于单组件一次性布局与间距；可复用状态/variant、交互组合、动效/弹层以及依赖 `AppTheme` 变量的表面/文字/边框/阴影进对应 CSS partial。
 
+## MyGo 原生界面
+
+- `apps/desktop/src/mygo/native-reader-resources.ts` 从桌面主题、图标和本地化资源提取原生界面所需数据。Vite 在构建时生成 `native-reader.json`，同时打包字体、图片和音效。
+- `internal/reader/resources.go` 解析这份资源。原生桌面和阅读器共用主题，布局归各自的 MyGo 控件。
+
 ## 颜色与 Reader UI 边界
 
 - UI 颜色只来自 `AppTheme`（`--app-*`）和 `ReaderTheme`（`--app-reader-*`）变量，亮暗主题输出同一组 token；半透明色用预设透明度变量 `--<name>-a<百分比>`，固定混色在主题生成阶段用 `mixColors` 计算。

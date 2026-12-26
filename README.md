@@ -34,7 +34,7 @@ You can currently download macOS Apple Silicon and Windows x64 installers from [
 ## Project structure
 
 ```text
-apps/desktop       MyGo desktop app, including the Go host, native text reader preview, and React renderer
+apps/desktop       MyGo desktop app, including the Go host, native desktop preview, and React renderer
 apps/web           Astro product website, including landing page, download entry point, SEO, and static product images
 apps/download      Cloudflare Worker for download.yomitomo.app and auto-update asset proxying
 apps/telemetry     Cloudflare Worker that receives anonymous desktop heartbeats into Analytics Engine
@@ -82,19 +82,22 @@ After startup, the desktop app will:
 - Provide user, provider, assistant, reading library, statistics, and log views.
 - Support importing web URLs, local EPUB/AZW3/MOBI files, or local PDF files from the reading library.
 
-### Preview the native plain-text reader
+### Preview the native desktop
 
-Import a plain-text article in the development library and close the app. From the repository root, run the following to open the most recently updated plain-text article.
+From the repository root, run the following to try the MyGo UI with an empty library in a separate directory.
 
 ```bash
 cd apps/desktop
 pnpm build
-CGO_ENABLED=0 go run ./cmd/yomitomo -native-reader=latest
+profile=$(mktemp -d)
+YOMITOMO_USER_DATA_DIR="$profile" CGO_ENABLED=0 go run ./cmd/yomitomo -db="$profile/yomitomo.sqlite" -native
 ```
 
-You can replace `latest` with an article ID. MyGo draws the article and its annotations directly. Returning to the library starts the regular WebView. Both readers save progress and annotations to the same database. Font size, width and paper changes in the preview last for that session.
+Reuse the same `profile` directory on the next launch to keep your books, preferences and notes. To use the current development library, run `CGO_ENABLED=0 go run ./cmd/yomitomo -native`. The development database is a copy, but imported files and preferences can share the Electron development profile.
 
-The preview is development-only. Profiles with app lock enabled, read-only snapshots, unsupported content and highlights that no longer match the text open in the regular app. Use the regular reader for discussions, AI, translation and export.
+The native preview includes the library, search, settings, discussions, AI chat and readers for plain text, Markdown, saved web articles, EPUB and PDF. Web capture and the online WeRead reader open a WebView on demand. When a document or a saved highlight cannot be rendered reliably, the app opens the React reader and releases its WebView on return to the native library.
+
+Both preview flags are development-only. Normal launches, packaged builds and read-only snapshots use React. For a direct reader test, replace `-native` with `-native-reader=latest` (latest plain-text article) or `-native-reader=<article-id>`. This shortcut returns to the React library and requires app lock to be disabled.
 
 ### Run the website
 

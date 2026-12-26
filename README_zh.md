@@ -34,7 +34,7 @@ Yomitomo 是一个本地优先的 AI 伴读桌面应用。桌面端负责网页�
 ## 项目结构
 
 ```text
-apps/desktop       MyGo 桌面端，包含 Go 宿主、原生纯文本阅读器预览和 React 界面
+apps/desktop       MyGo 桌面端，包含 Go 宿主、原生界面预览和 React 界面
 apps/web           Astro 产品官网，包含 landing page、下载入口、SEO 和静态产品图
 apps/download      Cloudflare Worker，负责 download.yomitomo.app 和自动更新资源代理
 apps/telemetry     Cloudflare Worker，接收桌面端匿名 heartbeat 并写入 Analytics Engine
@@ -82,19 +82,22 @@ pnpm --filter @yomitomo/desktop dev
 - 提供用户、provider、助手、阅读库、统计和日志视图。
 - 支持从阅读库导入网页 URL、本地 EPUB/AZW3/MOBI 文件或本地 PDF 文件。
 
-### 预览原生纯文本阅读器
+### 预览原生桌面端
 
-先在开发版阅读库里导入一篇纯文本文章，关闭应用，再从仓库根目录执行以下命令，打开最近更新的纯文本文章。
+从仓库根目录运行以下命令，在单独的目录里用空书库体验 MyGo 原生界面。
 
 ```bash
 cd apps/desktop
 pnpm build
-CGO_ENABLED=0 go run ./cmd/yomitomo -native-reader=latest
+profile=$(mktemp -d)
+YOMITOMO_USER_DATA_DIR="$profile" CGO_ENABLED=0 go run ./cmd/yomitomo -db="$profile/yomitomo.sqlite" -native
 ```
 
-可以把 `latest` 换成文章 ID。MyGo 直接绘制正文和批注，返回阅读库时才创建 WebView。两种阅读器使用同一份阅读进度、划线和想法。预览里调整的字号、栏宽和纸张仅在本次打开期间生效。
+再次启动时使用同一个 `profile` 目录即可保留书籍、偏好和笔记。要使用现有开发书库，可直接运行 `CGO_ENABLED=0 go run ./cmd/yomitomo -native`。开发数据库是副本，导入文件和偏好可能与 Electron 开发版共用目录。
 
-预览只在开发版启用。已开启应用锁、只读快照、不支持的文章格式，或已有划线与原文不符时，应用会回到常规界面。讨论、AI、翻译和导出仍使用原阅读器。
+原生预览包含书库、搜索、设置、讨论、AI 对话和阅读器，支持纯文本、Markdown、已保存的网页文章、EPUB 和 PDF。抓取网页和在线阅读微信读书时会按需打开 WebView。遇到无法可靠排版或定位已有划线的文档，应用会打开 React 阅读器，返回原生书库时释放 WebView。
+
+预览参数仅在开发版生效。默认启动、正式包和只读快照仍用 React。单独测试阅读器时，可将 `-native` 换成 `-native-reader=latest`（最近更新的纯文本文章）或 `-native-reader=<文章 ID>`。这个快捷入口要求应用锁未启用，退出正文后返回 React 书库。
 
 ### 运行官网
 
