@@ -314,9 +314,15 @@ func (c *readerChat) panel() {
 				for _, message := range messages {
 					if message.Role == "user" {
 						ui.Column().Style(s.AlignSelf(s.End), s.MaxWidth(s.Percent(88)), s.Gap(6), s.Background(t.Ink.Alpha(.055)), s.Radius(12), s.Padding(10, 14)).Children(func() {
-							var info struct{ Quote string }
+							var info struct {
+								Quote  string
+								Anchor *Anchor
+							}
 							if json.Unmarshal(message.Context, &info) == nil && info.Quote != "" {
-								ui.Text(info.Quote).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.MaxLines(3))
+								quote := ui.Text(info.Quote).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.MaxLines(3))
+								if info.Anchor != nil {
+									quote.Style(s.Cursor(s.CursorPointer)).OnClick(func() { c.revealQuote(*info.Anchor) })
+								}
 							}
 							ui.Text(message.Content).Style(s.LineHeight(1.6))
 						})
@@ -334,17 +340,18 @@ func (c *readerChat) panel() {
 							ui.Spacer()
 							c.iconButton(c.resources.Icons.Copy, w.T("readerUi.readerChatCopyAnswer")).OnClick(func() { c.paper.ctx.Clipboard().SetText(message.Content); c.message.Set(w.T("common.copied")) })
 						})
-						ui.Text(message.Content).Style(s.LineHeight(1.65))
+						c.markdownText(message.Content, 14)
 					})
 				}
 			})
-			ui.Show(func() bool { return c.run.Get() != nil }, func() {
-				ui.Text(func() string {
-					if run := c.run.Get(); run != nil && run.Text != "" {
-						return run.Text
+			ui.Dynamic(func() {
+				if run := c.run.Get(); run != nil {
+					if run.Text == "" {
+						ui.Text(w.T("readerUi.assistantAnswering")).Style(s.LineHeight(1.65), s.TextColor(t.Muted.Color))
+					} else {
+						c.markdownText(run.Text, 14)
 					}
-					return w.T("readerUi.assistantAnswering")
-				}).Style(s.LineHeight(1.65), s.TextColor(t.Muted.Color))
+				}
 			})
 		})
 		ui.Watch(scroll.MaxY, func(y, _ float32) { scroll.ScrollTo(0, y) })
@@ -373,7 +380,11 @@ func (c *readerChat) panel() {
 							return a.Exact
 						}
 						return ""
-					}).Style(s.Grow(1), s.MaxLines(3), s.Font(t.Serif), s.LineHeight(1.5))
+					}).Style(s.Grow(1), s.MaxLines(3), s.Font(t.Serif), s.LineHeight(1.5), s.Cursor(s.CursorPointer)).OnClick(func() {
+						if a := c.askQuote.Peek(); a != nil {
+							c.revealQuote(*a)
+						}
+					})
 					c.iconButton(c.resources.Icons.Close, w.T("readerUi.readerChatClearQuote")).OnClick(func() { c.askQuote.Set(nil) })
 				})
 			})

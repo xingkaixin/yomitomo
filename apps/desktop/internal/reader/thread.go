@@ -345,7 +345,11 @@ func (d *discussionView) bubble(c store.CommentRecord, reply bool) {
 			ui.Column().Style(s.Radius(20), s.Padding(9, 15), s.BorderWidth(1), s.BorderColor(material.Edge.Color), s.TextColor(material.Foreground.Color), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.14)}, s.BoxShadow{Y: 8, Blur: 18, Spread: -8, Color: t.Shadow.Alpha(.32)})).Draw(func(p *ui.Painter, b ui.Rect) {
 				p.FillGradient(b, ui.LinearGradient{From: material.Top.Color, To: material.Bottom.Color, Angle: 180}, 20)
 			}).Children(func() {
-				ui.Text(c.Content).Selectable().Style(s.FontSize(15), s.LineHeight(1.6))
+				if c.Author.Kind == "agent" {
+					d.markdownText(c.Content, 15)
+				} else {
+					ui.Text(c.Content).Selectable().Style(s.FontSize(15), s.LineHeight(1.6))
+				}
 			})
 		})
 		if !right {

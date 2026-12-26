@@ -290,6 +290,7 @@ var (
 	mdQuote     = regexp.MustCompile(`^\s*>\s?`)
 	mdBullet    = regexp.MustCompile(`^\s*[-*+]\s+`)
 	mdNumber    = regexp.MustCompile(`^\s*\d+\.\s+`)
+	mdReference = regexp.MustCompile(`^#(?:passage:[0-9]+-[0-9]+|discussion:[\w-]+)$`)
 	mdToken     = regexp.MustCompile("`([^`]+)`|" + `\[([^\]]+)\]\(([^)\s]+)\)`)
 	mdBold      = regexp.MustCompile(`\*\*([^*]+)\*\*`)
 	mdEm        = regexp.MustCompile(`(^|[^*])\*([^*]+)\*`)
@@ -379,6 +380,8 @@ func renderInlineMD(line string) string {
 			token = label
 			href := strings.ToLower(m[3])
 			switch {
+			case mdReference.MatchString(m[3]):
+				token = `<a href="` + m[3] + `">` + label + "</a>"
 			case strings.HasPrefix(href, "https://"), strings.HasPrefix(href, "http://"):
 				token = `<a href="` + html.EscapeString(m[3]) + `" rel="noreferrer">` + label + "</a>"
 			case strings.HasPrefix(href, "mailto:"):

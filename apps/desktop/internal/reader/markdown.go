@@ -23,11 +23,17 @@ func (v *View) markdownText(text string, size float32) {
 				ui.Box().Style(s.Height(1), s.Background(v.theme.Edge.Color))
 				continue
 			}
-			spans := p.spans()
-			if block.tag == "li" {
-				spans = append([]ui.Span{{Text: "•  "}}, spans...)
-			}
-			el := ui.Spans(spans)
+			el := ui.RichText(func() {
+				if block.tag == "li" {
+					ui.Text("•  ")
+				}
+				p.eachSpan(func(span ui.Span, href string) {
+					run := ui.Text(span.Text).Style(span.Style)
+					if href != "" {
+						run.Style(s.TextColor(v.theme.Link.Color), s.Cursor(s.CursorPointer)).OnClick(func() { v.openReference(href) })
+					}
+				})
+			})
 			switch {
 			case strings.HasPrefix(block.tag, "h") && len(block.tag) == 2:
 				el.Style(s.FontSize(size*max(1, 1.45-.12*float32(block.tag[1]-'1'))), s.FontWeight(s.Semibold))

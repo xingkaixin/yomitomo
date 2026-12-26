@@ -69,6 +69,7 @@ type View struct {
 	inlineDrafts    map[string]*ui.Signal[string]
 	scroll          *ui.ScrollState
 	selection       *ui.Signal[*Anchor]
+	flash           *ui.Signal[*passageFlash]
 	composing       *ui.Signal[bool]
 	saveFailed      *ui.Signal[bool]
 }
@@ -136,7 +137,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 		opts:       opts, doc: doc, resources: resources, theme: theme, labels: l,
 		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
 		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
-		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil),
+		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil), flash: ui.NewSignal[*passageFlash](nil),
 		inlineDrafts: make(map[string]*ui.Signal[string]),
 		composing:    ui.NewSignal(false), saveFailed: ui.NewSignal(false),
 	}, nil

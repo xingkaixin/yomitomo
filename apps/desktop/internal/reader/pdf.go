@@ -16,16 +16,17 @@ import (
 
 type pdfView struct {
 	*View
-	file       *pdfium.Document
-	geometry   map[int]pdfium.Text
-	searchText *ui.Signal[[][]uint16]
-	bodyStarts []int
-	indexing   bool
-	layout     *ui.Memo[*pdfLayout]
-	current    *ui.Signal[int]
-	zoom       *ui.Signal[float32]
-	eye        *ui.Signal[bool]
-	closed     bool
+	file           *pdfium.Document
+	geometry       map[int]pdfium.Text
+	searchText     *ui.Signal[[][]uint16]
+	bodyStarts     []int
+	pendingPassage func()
+	indexing       bool
+	layout         *ui.Memo[*pdfLayout]
+	current        *ui.Signal[int]
+	zoom           *ui.Signal[float32]
+	eye            *ui.Signal[bool]
+	closed         bool
 }
 
 type pdfLayout struct {

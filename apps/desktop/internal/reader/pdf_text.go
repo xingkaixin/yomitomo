@@ -259,6 +259,10 @@ func (p *pdfView) indexText() {
 			}
 			p.saveArticleText(p.indexPages(pages))
 			p.searchText.Set(pages)
+			if follow := p.pendingPassage; follow != nil {
+				p.pendingPassage = nil
+				follow()
+			}
 		})
 	}()
 }

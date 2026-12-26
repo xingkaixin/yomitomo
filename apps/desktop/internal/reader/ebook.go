@@ -382,8 +382,13 @@ func (v *View) bookControls() {
 }
 
 func (p *paragraph) spans() []ui.Span {
-	text := []rune(p.text)
 	var spans []ui.Span
+	p.eachSpan(func(span ui.Span, _ string) { spans = append(spans, span) })
+	return spans
+}
+
+func (p *paragraph) eachSpan(visit func(ui.Span, string)) {
+	text := []rune(p.text)
 	at := 0
 	for _, run := range p.block.runs {
 		start, end := p.span(Anchor{Start: p.block.start + run.Start, End: p.block.start + run.End})
@@ -391,7 +396,7 @@ func (p *paragraph) spans() []ui.Span {
 			continue
 		}
 		if at < start {
-			spans = append(spans, ui.Span{Text: string(text[at:start])})
+			visit(ui.Span{Text: string(text[at:start])}, "")
 		}
 		style := s.Italic(run.Italic)
 		if run.Href != "" {
@@ -414,13 +419,12 @@ func (p *paragraph) spans() []ui.Span {
 		if p.block.labelGap > 0 && at == 0 {
 			style = s.Of(style, s.MarginRight(p.block.labelGap))
 		}
-		spans = append(spans, ui.Span{Text: string(text[start:end]), Style: style})
+		visit(ui.Span{Text: string(text[start:end]), Style: style}, run.Href)
 		at = end
 	}
 	if at < len(text) {
-		spans = append(spans, ui.Span{Text: string(text[at:])})
+		visit(ui.Span{Text: string(text[at:])}, "")
 	}
-	return spans
 }
 
 func (v *View) bookHeader() {

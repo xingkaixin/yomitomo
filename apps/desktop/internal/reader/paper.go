@@ -323,6 +323,14 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	p := v.paper
 	drawSelection := func(painter *ui.Painter, _ ui.Rect) {
+		if flash := v.flash.Peek(); flash != nil {
+			if opacity := flash.opacity(painter); opacity > 0 {
+				p.boxes(flash.anchor, func(b ui.Rect) {
+					painter.Fill(b, v.theme.Primary.Alpha(.24*opacity), 3)
+					painter.Border(b, v.theme.Primary.Alpha(.32*opacity), 1, 3)
+				})
+			}
+		}
 		for i, a := range found.Peek() {
 			alpha := float32(.35)
 			if current.Peek() == i {
@@ -379,6 +387,7 @@ func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 		v.active.Get()
 		v.selection.Get()
 		found.Get()
+		v.flash.Get()
 		current.Get()
 		p.scope.Repaint()
 	})
