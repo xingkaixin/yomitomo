@@ -293,9 +293,13 @@ func (v *View) showReader() {
 						}
 						return 0
 					})).Children(func() {
-						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true), s.Height(s.Fill), s.PaddingY(44), s.PaddingX(func() float32 { return (articleWidth() - 2) * .08 }),
+						sheet := ui.Column().Style(s.Width(articleWidth), s.NoShrink(true), s.Height(s.Fill), s.PaddingY(44), s.PaddingX(func() float32 { return (articleWidth() - 2) * .08 }),
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)), s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
-						).Children(func() { v.body(&doc, found, current) })
+						)
+						sheet.Children(func() {
+							v.body(&doc, found, current)
+							v.bookEdges(sheet)
+						})
 						v.rail(left)
 					})
 				})

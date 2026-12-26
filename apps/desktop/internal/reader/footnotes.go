@@ -80,7 +80,7 @@ func (v *View) selectMark(id string) {
 	}
 }
 
-func (v *View) hitMark(point ui.Point) {
+func (v *View) hitMark(point ui.Point) bool {
 	var hits []string
 	var number string
 	v.eachMark(func(m mark, b ui.Rect) {
@@ -103,7 +103,9 @@ func (v *View) hitMark(point ui.Point) {
 		v.selectMark(hits[0])
 	default:
 		v.active.Set("")
+		return false
 	}
+	return true
 }
 
 func (v *View) highlightChoices() {

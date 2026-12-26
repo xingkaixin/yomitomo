@@ -51,12 +51,13 @@ func (p paragraph) span(a Anchor) (int, int) {
 }
 
 type paper struct {
-	split    int
-	ctx      *ui.Context
-	doc      *Document
-	elements []ui.Element
-	byID     map[uint64]int
-	scope    ui.Element
+	clickEdge func(ui.Point)
+	split     int
+	ctx       *ui.Context
+	doc       *Document
+	elements  []ui.Element
+	byID      map[uint64]int
+	scope     ui.Element
 }
 
 // Translated quotes use offsets within a single segment. Keep the source
@@ -267,25 +268,6 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 			if b.muted {
 				el.Style(s.TextColor(v.theme.Muted.Color))
 			}
-			if len(b.runs) > 0 {
-				el.OnPointer(func(e ui.PointerEvent) {
-					if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) > 0 {
-						return
-					}
-					for _, run := range b.runs {
-						if run.Href == "" {
-							continue
-						}
-						start, end := para.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
-						for _, r := range p.layout(para, 0).Selection(start, end) {
-							if ui.Rect(r).Contains(ui.Point{X: e.X, Y: e.Y}) {
-								v.followLink(run.Href)
-								return
-							}
-						}
-					}
-				})
-			}
 			p.byID[el.ID()] = i
 			p.elements = append(p.elements, el)
 		}
@@ -302,12 +284,7 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 	} else {
 		p.scope.Children(func() { renderBlocks(0, total) })
 	}
-	p.scope.OnPointer(func(e ui.PointerEvent) {
-		if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) != 0 {
-			return
-		}
-		v.hitMark(e.Window)
-	})
+	p.scope.OnPointer(v.paperPointer(p))
 	v.paintMarks(found, current)
 	type selected struct {
 		anchor  *Anchor
@@ -341,6 +318,50 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 			v.message.Set(next.warning)
 		}
 	})
+}
+
+// Keep inline links inside the same selection scope as their surrounding text.
+func (v *View) paperPointer(p *paper) func(ui.PointerEvent) {
+	var start ui.Point
+	return func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerPress {
+			start = e.Window
+			return
+		}
+		if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) != 0 {
+			return
+		}
+		dx, dy := e.Window.X-start.X, e.Window.Y-start.Y
+		if dx*dx+dy*dy > 16 || v.hitMark(e.Window) {
+			return
+		}
+		for i, el := range p.elements {
+			para := &p.doc.paragraphs[i]
+			b := para.block
+			if len(b.runs) == 0 {
+				continue
+			}
+			box := el.Bounds()
+			if !box.Contains(e.Window) {
+				continue
+			}
+			for _, run := range b.runs {
+				if run.Href == "" {
+					continue
+				}
+				start, end := para.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
+				for _, r := range p.layout(para, box.W).Selection(start, end) {
+					if ui.Rect(r).Contains(ui.Point{X: e.Window.X - box.X, Y: e.Window.Y - box.Y}) {
+						v.followLink(run.Href)
+						return
+					}
+				}
+			}
+		}
+		if p.clickEdge != nil {
+			p.clickEdge(e.Window)
+		}
+	}
 }
 
 func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {

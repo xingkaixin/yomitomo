@@ -478,3 +478,44 @@ func (v *View) seekBar(seek *ui.Signal[float64]) func(*ui.Painter, ui.Rect) {
 		p.Border(knob, t.Panel.Color, 1, 6)
 	}
 }
+
+func (v *View) bookEdges(sheet ui.Element) {
+	p, t := v.paper, v.theme
+	direction := func(x float32) int {
+		width := sheet.Bounds().W - 2
+		edge := min(120, max(48, width*.12))
+		switch {
+		case x >= 1 && x <= 1+edge:
+			return -1
+		case x >= width+1-edge && x <= width+1:
+			return 1
+		}
+		return 0
+	}
+	p.clickEdge = func(pt ui.Point) {
+		if delta := direction(pt.X - sheet.Bounds().X); delta != 0 {
+			v.turnTo(v.book.index.Peek() + delta)
+		}
+	}
+	hover := ui.NewSignal(0)
+	sheet.OnPointer(v.paperPointer(p)).OnPointerMove(func(x, _ float32) { hover.Set(direction(x)) }).OnHover(func(on bool) {
+		if !on {
+			hover.Set(0)
+		}
+	})
+	ui.Dynamic(func() {
+		side := hover.Get()
+		if side == 0 || v.selection.Get() != nil || p.scope.Selecting() {
+			return
+		}
+		position := s.Left(10)
+		rotation := float32(0)
+		if side > 0 {
+			position = s.Right(10)
+			rotation = 180
+		}
+		ui.Box().IgnoreInput(true).Style(s.Position(s.Absolute), position, s.Top(s.Percent(50)), s.TranslatePercent(0, -50), s.Width(38), s.Height(54), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1), s.BorderColor(t.Ink.Alpha(.12)), s.Background(v.paperTone.Get().Value.Alpha(.76)), s.Shadow(s.BoxShadow{Y: 3, Blur: 10, Color: t.Shadow.Alpha(.1)}), s.Opacity(.72)).Children(func() {
+			ui.Icon(v.resources.Icons.Back.SVG).Style(s.Width(24), s.Height(24), s.TextColor(t.Ink.Color), s.Rotate(rotation))
+		})
+	})
+}
