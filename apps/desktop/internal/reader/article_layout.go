@@ -1,0 +1,139 @@
+package reader
+
+import (
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32) {
+	doc := *v.doc
+	doc.paragraphs = nil
+	size := float32(v.fontSize.Get())
+	shaper := paper{ctx: ctx}
+	labelWidth := float32(0)
+	meta := s.Of(s.Font(v.theme.Serif), s.FontSize(.82*size), s.FontWeight(s.Semibold))
+	for _, p := range v.doc.paragraphs {
+		if label := p.block.article.label; label != "" {
+			labelWidth = max(labelWidth, ctx.ShapeText(label, meta, 0).Width)
+		}
+	}
+	// Adjacent vertical margins collapse in the article body.
+	previous := float32(0)
+	for _, p := range v.doc.paragraphs {
+		b := *p.block
+		info := b.article
+		font, scale, leading := v.theme.Serif, size, v.resources.LineHeight
+		var weight s.Attr
+		var top, bottom float32
+		switch info.tag {
+		case "h1", "h2", "h3", "h4", "h5", "h6":
+			scale *= map[string]float32{"h1": 1.52, "h2": 1.28, "h3": 1.14, "h4": 1, "h5": 1, "h6": 1}[info.tag]
+			top, bottom = scale*1.55, scale*.45
+			if info.tag == "h1" || info.tag == "h2" {
+				top, bottom = scale*1.9, scale*.5
+			}
+			font, leading, weight = v.theme.UI, 1.28, s.FontWeight(650)
+		case "p":
+			bottom = size * 1.05
+		case "pre":
+			font, scale, leading = "JetBrains Mono", size*.84, 1.6
+		case "hr":
+			top, bottom = size*1.35, size*.8
+		case "metadata":
+			scale *= .82
+			if !info.first {
+				top = 2
+			}
+			if info.last {
+				bottom = scale * 1.6
+			}
+			leading = 1.6
+			if info.label != "" {
+				b.labelGap = labelWidth - ctx.ShapeText(info.label, meta, 0).Width + 12
+			}
+		case "figcaption":
+			font, scale, leading = v.theme.UI, size*.72, 1.4
+			top = scale * .45
+			b.muted = true
+			if info.last {
+				bottom = size
+			}
+		case "img":
+			if info.first {
+				top = size
+			}
+			if info.last {
+				bottom = size
+			}
+		}
+		if info.list > 0 {
+			top, bottom = size*.35, size*.35
+			if info.first {
+				top = size
+			}
+			if info.last {
+				bottom = size
+			}
+			b.indent = layoutUnit(size * 1.35 * float32(info.list))
+		}
+		if info.quote {
+			b.indent += 26
+		}
+		b.size = scale
+		b.height = layoutUnit(scale * leading)
+		b.font = s.Of(s.Font(font), s.FontSize(scale), s.LineHeight(b.height/scale), weight)
+		if len(doc.paragraphs) > 0 || info.nested {
+			b.margin = max(previous, layoutUnit(top))
+		}
+		previous = layoutUnit(bottom)
+		p.block = &b
+		doc.paragraphs = append(doc.paragraphs, *shaper.wrap(&p, b.available(width)))
+	}
+	// Only direct children lose their outer margins at the edge of the body.
+	if !doc.paragraphs[len(doc.paragraphs)-1].block.article.nested {
+		previous = 0
+	}
+	return &doc, previous
+}
+
+func (b *blockStyle) available(width float32) float32 {
+	width -= b.indent
+	if b.article.tag == "pre" {
+		width -= 36
+	}
+	return width
+}
+
+func (v *View) articleElement(b *blockStyle, para *paragraph, render func() ui.Element) ui.Element {
+	info := b.article
+	if info.tag == "hr" {
+		return ui.Box().Style(s.MarginTop(b.margin), s.Height(1), s.Background(v.theme.Ink.Alpha(.48)))
+	}
+	if img := info.image; img != nil {
+		w, h := img.Size()
+		return ui.Image(img).Fit(ui.Contain).Label(info.alt).Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Width(float32(w)), s.AspectRatio(float32(w)/float32(h)), s.Radius(14), s.AlignSelf(s.Start))
+	}
+	outer := ui.Column().Style(s.NoShrink(true), s.MarginTop(b.margin), s.PaddingLeft(b.indent))
+	if info.quote {
+		outer.Style(s.BorderWidth(0, 0, 0, 4), s.BorderColor(v.theme.Accent.Color), s.PaddingLeft(b.indent-4))
+		if info.continuation {
+			outer.Style(s.MarginTop(0), s.PaddingTop(b.margin))
+		}
+	}
+	if info.tag == "pre" {
+		outer.Style(s.Radius(16), s.Background(v.theme.CodeBackground.Color), s.TextColor(v.theme.CodeForeground.Color), s.Padding(18))
+	}
+	if info.tag == "metadata" {
+		outer.Style(s.Opacity(.72))
+		if info.last {
+			outer.Style(s.BorderWidth(0, 0, 1, 0), s.BorderColor(v.theme.Edge.Color), s.PaddingBottom(layoutUnit(.9*b.size)))
+		}
+	}
+	var el ui.Element
+	outer.Children(func() {
+		el = render().Style(b.font, s.NoShrink(true), s.NoWrap(true), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+	})
+	return el
+}

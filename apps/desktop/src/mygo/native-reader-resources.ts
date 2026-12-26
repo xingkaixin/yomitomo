@@ -94,6 +94,8 @@ function readerTheme({ reader, effect, font, surface, interactive, dataColor }: 
     scrim: effect.overlayScrim,
     danger: reader.danger,
     paper: reader.paper,
+    codeBackground: reader.codeBackground,
+    codeForeground: reader.codeForeground,
     accent: reader.accent,
     accentStrong: reader.accentStrong,
     panel: surface.card.top,

@@ -164,7 +164,7 @@ func (v *View) tableOfContents() {
 		ui.Box().Label(v.words.T("readerUi.closeSidebar")).Role(ui.RoleButton).Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).OnClick(func() { v.toc.Set(false); v.dismiss() })
 		ui.Column().Style(v.panelStyle(), s.Position(s.Absolute), s.Left(18), s.Top(84), s.Bottom(18), s.Width(320), s.Radius(12), s.Padding(14), s.Align(s.Stretch), s.Gap(12), s.Background(t.Panel.Color)).Children(func() {
 			ui.Text(v.words.T("readerUi.toc")).Style(s.TextColor(t.Muted.Color), s.FontSize(12), s.FontWeight(s.Semibold))
-			if v.book != nil || v.doc.pdf != nil {
+			if v.book != nil || v.doc.pdf != nil || len(v.doc.headings) > 0 {
 				v.chapters()
 			} else {
 				ui.Button("").Label(v.opts.Article.Title).Style(v.buttonStyle(), s.Radius(8), s.Height(41)).OnClick(func() {
@@ -197,8 +197,8 @@ func (v *View) tableOfContents() {
 func (v *View) chapters() {
 	t := v.theme
 	size := ui.Current().Size()
-	item := func(title string, active func() bool, includes func(Anchor) bool, jump func()) {
-		ui.Button("").Label(title).Style(v.buttonStyle(), s.Radius(8), s.Height(37), s.NoShrink(true), s.Background(func() s.Color {
+	item := func(title string, depth int, active func() bool, includes func(Anchor) bool, jump func()) {
+		ui.Button("").Label(title).Style(v.buttonStyle(), s.Radius(8), s.Height(37), s.PaddingLeft(8+float32(max(0, depth-1))*12), s.NoShrink(true), s.Background(func() s.Color {
 			if active() {
 				return t.Ink.Alpha(.045)
 			}
@@ -241,12 +241,32 @@ func (v *View) chapters() {
 					}
 				}
 				within := func(page int) bool { return page >= b.Page && page < end }
-				item(b.Title, func() bool { return within(p.current.Get()) }, func(a Anchor) bool { return within(a.PageIndex) }, func() { p.jump(b.Page) })
+				item(b.Title, 0, func() bool { return within(p.current.Get()) }, func(a Anchor) bool { return within(a.PageIndex) }, func() { p.jump(b.Page) })
+			}
+			return
+		}
+		if len(v.doc.headings) > 0 {
+			active := ui.NewMemo(func() int {
+				v.scroll.Y()
+				v.paper.scope.Size().Get()
+				viewport := v.viewport.Bounds()
+				sample := viewport.Y + viewport.H*.2
+				return max(0, sort.Search(len(v.doc.headings), func(i int) bool { return v.articleTop(v.doc.headings[i].start) > sample })-1)
+			})
+			for i, h := range v.doc.headings {
+				end := len(v.doc.source)
+				for _, next := range v.doc.headings[i+1:] {
+					if i == 0 || next.depth <= h.depth {
+						end = next.start
+						break
+					}
+				}
+				item(h.title, h.depth, func() bool { return active.Get() == i }, func(a Anchor) bool { return a.Start >= h.start && a.Start < end }, func() { v.scrollToSection(h.start, 18) })
 			}
 			return
 		}
 		for i, ch := range v.doc.book.Chapters {
-			item(ch.Title, func() bool { return v.book.page().chapter == i }, func(a Anchor) bool { return a.Start >= ch.TextStart && a.Start < ch.TextEnd }, func() {
+			item(ch.Title, 0, func() bool { return v.book.page().chapter == i }, func(a Anchor) bool { return a.Start >= ch.TextStart && a.Start < ch.TextEnd }, func() {
 				pages := v.book.pages.Peek()
 				v.turnTo(sort.Search(len(pages), func(j int) bool { return pages[j].chapter >= i }))
 			})

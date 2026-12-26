@@ -36,7 +36,7 @@ func openReader(t *testing.T, opts Options) (*View, *ui.Tester) {
 func caret(v *View, paragraph, index int) ui.Point {
 	p := v.paper
 	bounds := p.elements[paragraph].Bounds()
-	line := p.layout(p.display[paragraph].Peek(), bounds.W)
+	line := p.layout(&p.doc.paragraphs[paragraph], bounds.W)
 	x, y, h := line.Caret(index)
 	return ui.Point{X: bounds.X + x, Y: bounds.Y + y + h/2}
 }
@@ -106,11 +106,28 @@ func TestThoughtAfterReverseSelectionAndRetry(t *testing.T) {
 	}
 }
 
+func TestWebQuoteKeepsTheSecondOccurrenceAndUnrenderedSpaces(t *testing.T) {
+	article := store.ArticleRecord{SourceType: "web", ContentHTML: "<p>📚 A  &amp; B</p>\n<p><strong>A</strong>  &amp; <i>B</i> again</p>"}
+	var saved store.AnnotationRecord
+	v, w := openReader(t, Options{Article: &article, Settings: store.DefaultSettings(), SaveAnnotation: func(rec store.AnnotationRecord) error {
+		saved = rec
+		return nil
+	}})
+	w.Drag(caret(v, 1, 0), caret(v, 1, 5))
+	w.Key(0, ui.KeyA)
+	w.Type("This time")
+	w.Key(0, ui.KeyEnter)
+	var a Anchor
+	if err := json.Unmarshal(saved.Anchor, &a); err != nil || a.Start != 10 || a.End != 16 || a.Prefix != "📚 A  & B\n" || a.Exact != "A  & B" || a.Suffix != " again" {
+		t.Fatalf("saved the wrong quote in a formatted paragraph: %s", saved.Anchor)
+	}
+}
+
 func TestIncompatibleReaderFallsBack(t *testing.T) {
 	a := importer.BuildTextArticle("Test", "", "plain", "Text", nil)
 	a.Annotations = []store.AnnotationRecord{{Anchor: json.RawMessage(`{"start":0,"end":4,"exact":"Lost"}`)}}
-	markdown := importer.BuildTextArticle("Markdown", "", "markdown", "**Text**", nil)
-	for _, article := range []*store.ArticleRecord{&a, &markdown} {
+	mathArticle := store.ArticleRecord{Title: "Formula", SourceType: "web", ContentHTML: "<p>A <math><msqrt><mi>x</mi></msqrt></math> term</p>"}
+	for _, article := range []*store.ArticleRecord{&a, &mathArticle} {
 		if _, err := New(&Resources{}, Options{Article: article}); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("would open %q without its original formatting or highlights", article.Title)
 		}
@@ -137,6 +154,12 @@ func TestReadingProgressOnCloseAndReopen(t *testing.T) {
 	reopened, _ := openReader(t, opts)
 	if position == 0 || math.Abs(float64(reopened.scroll.Y()-position)) > .5 {
 		t.Fatalf("last reading position changed from %g to %g", position, reopened.scroll.Y())
+	}
+	article = importer.BuildTextArticle("Wrapped", "", "markdown", strings.Repeat("A **long** passage "+strings.Repeat("by the water ", 20)+"\n\n", 16), nil)
+	article.ReadingProgress = json.RawMessage(`{"kind":"scroll","progress":1}`)
+	end, _ := openReader(t, opts)
+	if end.scroll.MaxY() <= 0 || end.progress() < .999 {
+		t.Fatalf("reopening a finished article moved back to %.1f%%", 100*end.progress())
 	}
 }
 

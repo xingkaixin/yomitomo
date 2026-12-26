@@ -54,18 +54,19 @@ type EpubSegmentIndex struct {
 type EpubParaIndex struct {
 	HasCode bool `json:"-"`
 	EpubTextRange
-	ChapterID      string     `json:"chapterId"`
-	SegmentID      string     `json:"segmentId"`
-	IndexInChapter int        `json:"indexInChapter"`
-	IndexInSegment int        `json:"indexInSegment"`
-	Text           string     `json:"-"`
-	Tag            string     `json:"-"`
-	Runs           []EbookRun `json:"-"`
+	ChapterID      string    `json:"chapterId"`
+	SegmentID      string    `json:"segmentId"`
+	IndexInChapter int       `json:"indexInChapter"`
+	IndexInSegment int       `json:"indexInSegment"`
+	Text           string    `json:"-"`
+	Tag            string    `json:"-"`
+	Runs           []TextRun `json:"-"`
 }
 
-type EbookRun struct {
+type TextRun struct {
 	Start, End   int
 	Bold, Italic bool
+	Code, Strike bool
 	Href         string
 }
 
@@ -148,8 +149,8 @@ func ebookParagraph(node *html.Node) EpubParaIndex {
 	p := EpubParaIndex{Tag: node.Data}
 	var text strings.Builder
 	pos, space := 0, false
-	var walk func(*html.Node, EbookRun)
-	walk = func(n *html.Node, run EbookRun) {
+	var walk func(*html.Node, TextRun)
+	walk = func(n *html.Node, run TextRun) {
 		if n.Type == html.TextNode {
 			run.Start = pos
 			for _, r := range n.Data {
@@ -185,7 +186,7 @@ func ebookParagraph(node *html.Node) EpubParaIndex {
 			walk(c, run)
 		}
 	}
-	walk(node, EbookRun{})
+	walk(node, TextRun{})
 	p.Text = text.String()
 	return p
 }

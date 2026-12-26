@@ -64,12 +64,15 @@ func parseBook(article *store.ArticleRecord) (*Document, error) {
 }
 
 type blockStyle struct {
+	article                *articleBlock
+	size                   float32
+	labelGap               float32
 	translation            *store.ArticleTranslationSegment
 	picture                *picture
 	muted                  bool
 	font                   s.Attr
 	height, margin, indent float32
-	runs                   []importer.EbookRun
+	runs                   []importer.TextRun
 	start                  int
 }
 
@@ -91,6 +94,7 @@ func (v *View) bookStyle(p importer.EpubParaIndex, size float32) blockStyle {
 	if p.Tag == "blockquote" || p.Tag == "figcaption" {
 		block.indent = 40
 	}
+	block.size = size
 	block.font = s.Of(s.Font("Source Serif 4, Noto Serif SC, Songti SC, Georgia, serif"), s.FontSize(size), s.LineHeight(block.height/size), weight)
 	return block
 }
@@ -131,7 +135,7 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 	translated := v.translated.Get()
 	weights := media.weights
 	var pages []bookPage
-	shaper := paper{ctx: ctx, size: size}
+	shaper := paper{ctx: ctx}
 	var y, margin float32
 	next := 0
 	for i, ch := range v.doc.book.Chapters {
@@ -142,7 +146,6 @@ func (v *View) paginate(ctx *ui.Context, width, height, size float32, media *boo
 		}
 		appendText := func(original paragraph, block blockStyle) {
 			original.block = &block
-			shaper.font = block.font
 			para := shaper.wrap(&original, width-2*block.indent)
 			text := []rune(para.text)
 			var ends []int
@@ -395,7 +398,21 @@ func (p *paragraph) spans() []ui.Span {
 			style = s.Of(style, s.Underline(true), s.UnderlineOffset(3))
 		}
 		if run.Bold {
-			style = s.Of(style, s.FontWeight(s.Bold))
+			weight := s.FontWeight(s.Bold)
+			if p.block.article != nil {
+				weight = s.FontWeight(s.Semibold)
+			}
+			style = s.Of(style, weight)
+		}
+		if run.Strike {
+			style = s.Of(style, s.Strikethrough(true))
+		}
+		if run.Code {
+			size := p.block.size * .84
+			style = s.Of(style, s.Font("JetBrains Mono"), s.FontSize(size), s.MarginX(.3*size), s.Padding(.08*size, .3*size), s.Background(s.RGBA(67, 54, 42, .06)), s.Radius(4))
+		}
+		if p.block.labelGap > 0 && at == 0 {
+			style = s.Of(style, s.MarginRight(p.block.labelGap))
 		}
 		spans = append(spans, ui.Span{Text: string(text[start:end]), Style: style})
 		at = end

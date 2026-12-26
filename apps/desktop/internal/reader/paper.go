@@ -43,11 +43,8 @@ type paper struct {
 	ctx      *ui.Context
 	doc      *Document
 	elements []ui.Element
-	display  []*ui.Memo[*paragraph]
 	byID     map[uint64]int
 	scope    ui.Element
-	font     s.Attr
-	size     float32
 }
 
 func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
@@ -64,24 +61,21 @@ func (p *paper) selection(parts []ui.SelectedText) (Anchor, bool) {
 		return Anchor{}, false
 	}
 	for _, para := range p.doc.paragraphs[f : l+1] {
-		if para.block != nil && para.block.translation != nil {
+		if para.block.translation != nil {
 			return Anchor{}, false
 		}
 	}
-	return p.doc.anchor(p.display[f].Get().offsets[first.Start], p.display[l].Get().offsets[last.End])
+	return p.doc.anchor(p.doc.paragraphs[f].offsets[first.Start], p.doc.paragraphs[l].offsets[last.End])
 }
 
 func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
 	if para.wrapped {
 		width = 0
 	}
-	if b := para.block; b != nil {
-		if len(b.runs) > 0 {
-			return p.ctx.ShapeRichText(para.spans(), b.font, width)
-		}
-		return p.ctx.ShapeText(para.text, b.font, width)
+	if len(para.block.runs) > 0 {
+		return p.ctx.ShapeRichText(para.spans(), para.block.font, width)
 	}
-	return p.ctx.ShapeText(para.text, p.font, width)
+	return p.ctx.ShapeText(para.text, para.block.font, width)
 }
 
 func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
@@ -94,8 +88,8 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 		return offsets[len(offsets)-1] > anchor.Start
 	})
 	for ; i < len(p.doc.paragraphs); i++ {
-		para := p.display[i].Get()
-		if para.block != nil && para.block.translation != nil {
+		para := &p.doc.paragraphs[i]
+		if para.block.translation != nil {
 			continue
 		}
 		if para.offsets[0] >= anchor.End {
@@ -131,7 +125,7 @@ func (p *paper) offsetAt(point ui.Point) int {
 		return point.Y < (b.Y+b.H+p.elements[i+1].Bounds().Y)/2
 	})
 	b := p.elements[i].Bounds()
-	para := p.display[i].Get()
+	para := &p.doc.paragraphs[i]
 	if len(para.offsets) == 1 {
 		return max(0, min(len(p.doc.source), para.offsets[0]))
 	}
@@ -166,15 +160,8 @@ func drawUnderline(p *ui.Painter, b ui.Rect, color s.Color, active bool) {
 func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	p := &paper{ctx: ui.Current(), doc: doc, byID: map[uint64]int{}}
 	v.paper = p
-	size := float32(v.fontSize.Get())
-	p.size = size
-	p.font = s.Of(s.Font(v.theme.Serif), s.FontSize(size), s.LineHeight(layoutUnit(size*v.resources.LineHeight)/size))
-	gap := layoutUnit(size * 1.05)
-	if doc.book != nil {
-		gap = 0
-	}
 	p.scope = ui.Column().Selectable().Style(
-		s.Gap(gap), s.Width(s.Fill), s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Color }),
+		s.Width(s.Fill), s.TextColor(func() s.Color { return v.paperTone.Get().Ink.Color }),
 		s.SelectionColor(func() s.Color {
 			if v.selection.Get() != nil {
 				return s.Transparent
@@ -196,49 +183,49 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 	})
 	p.scope.Children(func() {
 		for i := range p.doc.paragraphs {
-			original := &p.doc.paragraphs[i]
-			display := ui.NewMemo(func() *paragraph { return p.wrap(original, p.scope.Size().Get().Width) })
-			p.display = append(p.display, display)
+			para := &p.doc.paragraphs[i]
+			b := para.block
 			var el ui.Element
-			if b := original.block; b != nil {
-				if b.picture != nil {
-					el = b.picture.element(b)
-					p.elements = append(p.elements, el)
-					continue
-				}
+			if b.picture != nil {
+				el = b.picture.element(b)
+				p.elements = append(p.elements, el)
+				continue
+			}
+			render := func() ui.Element {
 				if len(b.runs) > 0 {
-					el = ui.Spans(original.spans())
-				} else {
-					el = ui.Text(original.text)
+					return ui.Spans(para.spans)
 				}
-				if b.translation != nil {
-					v.styleTranslation(el, b.translation)
-				}
-				if b.muted {
-					el.Style(s.TextColor(v.theme.Muted.Color))
-				}
-				if len(b.runs) > 0 {
-					el.OnPointer(func(e ui.PointerEvent) {
-						if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) > 0 {
-							return
-						}
-						for _, run := range b.runs {
-							if run.Href == "" {
-								continue
-							}
-							start, end := original.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
-							for _, r := range p.layout(original, 0).Selection(start, end) {
-								if ui.Rect(r).Contains(ui.Point{X: e.X, Y: e.Y}) {
-									v.followLink(run.Href)
-									return
-								}
-							}
-						}
-					})
-				}
-				el.Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(original.text, "\n")+1)))
+				return ui.Text(para.text)
+			}
+			if b.article != nil {
+				el = v.articleElement(b, para, render)
 			} else {
-				el = ui.Text(func() string { return display.Get().text }).Style(p.font, s.Width(s.Fill), s.NoWrap(func() bool { return display.Get().wrapped }))
+				el = render().Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+			}
+			if b.translation != nil {
+				v.styleTranslation(el, b.translation)
+			}
+			if b.muted {
+				el.Style(s.TextColor(v.theme.Muted.Color))
+			}
+			if len(b.runs) > 0 {
+				el.OnPointer(func(e ui.PointerEvent) {
+					if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) > 0 {
+						return
+					}
+					for _, run := range b.runs {
+						if run.Href == "" {
+							continue
+						}
+						start, end := para.span(Anchor{Start: b.start + run.Start, End: b.start + run.End})
+						for _, r := range p.layout(para, 0).Selection(start, end) {
+							if ui.Rect(r).Contains(ui.Point{X: e.X, Y: e.Y}) {
+								v.followLink(run.Href)
+								return
+							}
+						}
+					}
+				})
 			}
 			p.byID[el.ID()] = i
 			p.elements = append(p.elements, el)

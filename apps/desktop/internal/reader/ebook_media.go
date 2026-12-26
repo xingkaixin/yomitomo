@@ -147,6 +147,13 @@ func (v *View) followLink(href string) {
 	if err != nil {
 		return
 	}
+	if v.doc.article != nil {
+		link = v.articleLink(link, strings.HasPrefix(href, "#"))
+		if link == nil {
+			return
+		}
+		href = link.String()
+	}
 	if link.Scheme == "http" || link.Scheme == "https" {
 		if _, err := v.opts.Invoke(context.Background(), "url:open", href); err != nil {
 			v.message.Set(v.words.T("common.originalLinkUnavailable"))

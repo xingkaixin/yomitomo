@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
@@ -134,12 +135,10 @@ func (p *paper) wrap(original *paragraph, width float32) *paragraph {
 	var points []int
 	offset := 0
 	for _, line := range strings.Split(original.text, "\n") {
-		var layout *ui.TextLayout
-		if original.block != nil {
-			layout = p.layout(original, 0)
-		} else {
-			layout = p.ctx.ShapeText(line, p.font, 0)
-		}
+		part := *original
+		part.text = line
+		part.offsets = original.offsets[offset : offset+utf8.RuneCountInString(line)+1]
+		layout := p.layout(&part, 0)
 		if len(layout.Lines) > 0 && layout.Width > width {
 			rtl := false
 			for _, g := range layout.Lines[0].Glyphs {
@@ -151,21 +150,18 @@ func (p *paper) wrap(original *paragraph, width float32) *paragraph {
 			var words []wordEnd
 			var lines []int
 			if !rtl {
-				words = breaks(layout, p.size, false)
+				words = breaks(layout, original.block.size, false)
 				lines = wrapLines(words, width)
-				if len(lines) == 0 && original.block != nil {
-					words = breaks(layout, p.size, true)
+				if len(lines) == 0 {
+					words = breaks(layout, original.block.size, true)
 					lines = wrapLines(words, width)
 				}
 			}
 			if len(lines) < 2 {
-				if original.block == nil {
-					return original
-				}
 				// A paginated block cannot rely on the widget to wrap an
 				// unbroken URL later. Count the shaper's grapheme breaks now.
-				for _, row := range p.layout(original, width).Lines[1:] {
-					points = append(points, row.Start)
+				for _, row := range p.layout(&part, width).Lines[1:] {
+					points = append(points, offset+row.Start)
 				}
 			} else {
 				for _, idx := range lines[1 : len(lines)-1] {

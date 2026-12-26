@@ -51,6 +51,7 @@ func (c *color) UnmarshalJSON(b []byte) error {
 }
 
 type Theme struct {
+	CodeBackground, CodeForeground                                                                                    color
 	Chart                                                                                                             [3]color
 	HalftonePaper, HalftoneInk                                                                                        color
 	SurfaceTop, SurfaceBottom, Well, Field, Stroke, Faint, ShelfTop, ShelfBottom, Contrast, OnContrast, Scrim, Danger color
@@ -150,7 +151,7 @@ func Load(files fs.FS) (*Resources, error) {
 			return nil, errors.New("missing paper names")
 		}
 	}
-	if err := registerFonts(files, "SourceSerif4-Regular", "SourceSerif4-Bold", "SourceSerif4-Italic", "NotoSerifSC-Regular"); err != nil {
+	if err := registerFonts(files, "SourceSerif4-Regular", "SourceSerif4-Bold", "SourceSerif4-Italic", "NotoSerifSC-Regular", "JetBrainsMono-Regular", "JetBrainsMono-Bold"); err != nil {
 		return nil, err
 	}
 	if err := r.loadFonts(files); err != nil {

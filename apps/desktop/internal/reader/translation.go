@@ -282,7 +282,7 @@ func (v *View) translatedParagraph(seg store.ArticleTranslationSegment, at int, 
 	for i := range offsets {
 		offsets[i] = at
 	}
-	style := blockStyle{height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: &seg,
+	style := blockStyle{size: size, height: layoutUnit(size * 1.72), margin: layoutUnit(size * 1.14), translation: &seg,
 		font: s.Of(s.Font(v.theme.UI), s.FontSize(size), s.LineHeight(1.72))}
 	return paragraph{text: text, offsets: offsets}, style
 }

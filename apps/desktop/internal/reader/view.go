@@ -179,6 +179,7 @@ func (v *View) showReader() {
 	articleWidth := func() float32 {
 		return min(float32(v.width.Get()), canvas()-20-220)
 	}
+	padding := func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }
 	left := func() float32 {
 		if canvas()-articleWidth() >= 2*(360+20) {
 			return (canvas() - articleWidth()) / 2
@@ -186,6 +187,9 @@ func (v *View) showReader() {
 		return 0
 	}
 	headerHeight := float32(66)
+	if v.opts.Article.Byline != "" && v.doc.pdf == nil {
+		headerHeight = 2*12 + 22 + 5 + layoutUnit(12*1.4)
+	}
 	if p := v.doc.pdf; p != nil {
 		p.setup(ctx, finding)
 	}
@@ -205,7 +209,12 @@ func (v *View) showReader() {
 			if v.book != nil {
 				v.bookHeader()
 			} else {
-				ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Bold), s.FontSize(15), s.MaxWidth(s.Percent(60)), s.MaxLines(1), s.Translate(28, 0))
+				ui.Column().Style(s.MaxWidth(s.Percent(60)), s.Align(s.Center), s.Gap(5), s.Translate(28, 0)).Children(func() {
+					ui.Text(v.opts.Article.Title).Style(s.Font(t.Serif), s.FontWeight(s.Semibold), s.FontSize(16), s.LineHeight(22.0/16), s.MaxLines(1))
+					if v.opts.Article.Byline != "" && v.doc.pdf == nil {
+						ui.Text(v.opts.Article.Byline).Style(s.FontSize(12), s.TextColor(t.Muted.Color), s.MaxLines(1))
+					}
+				})
 			}
 			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
 				s.Width(func() float32 { return size.Get().Width * float32(v.progress()) }))
@@ -236,12 +245,17 @@ func (v *View) showReader() {
 				ui.Dynamic(func() {
 					ui.Row().Style(s.Align(s.Start), s.NoShrink(true), s.PaddingLeft(left), s.Gap(20)).Children(func() {
 						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true),
-							s.PaddingX(func() float32 { return layoutUnit(min(64, max(28, size.Get().Width*.046))) }),
+							s.PaddingX(padding),
 							s.PaddingY(func() float32 { return paperPadding(size.Get().Width) }),
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)),
 							s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
 							s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: t.Shadow.Alpha(.18)}, s.BoxShadow{Y: 28, Blur: 56, Spread: -28, Color: t.Shadow.Alpha(.2)}),
-						).Children(func() { v.body(v.doc, found, current) })
+						).Children(func() {
+							// Restore progress against the fully wrapped paper on its first layout.
+							doc, bottom := v.articleLayout(ctx, articleWidth()-2-2*padding())
+							v.body(doc, found, current)
+							v.paper.scope.Style(s.PaddingBottom(bottom))
+						})
 						v.rail()
 					})
 				})
@@ -350,6 +364,8 @@ func (v *View) trackProgress(ctx *ui.Context) {
 		limit := math.Round(float64(v.scroll.MaxY()))
 		if limit <= 0 {
 			save()
+		} else if hasSaved && saved.Progress == 1 {
+			v.scroll.ScrollTo(0, v.scroll.MaxY())
 		} else if hasSaved && saved.Progress > 0 {
 			v.scroll.ScrollTo(0, float32(saved.Progress*limit))
 		}

@@ -4,14 +4,12 @@ package reader
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
 	"unicode/utf16"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
-	"golang.org/x/net/html"
 )
 
 var ErrUnsupported = errors.New("this source needs the standard reader")
@@ -30,6 +28,8 @@ type Document struct {
 	source     []uint16
 	book       *importer.EpubBookIndex
 	pdf        *pdfView
+	article    *articleContent
+	headings   []heading
 }
 
 type Anchor struct {
@@ -55,74 +55,10 @@ func parseDocument(article *store.ArticleRecord) (*Document, error) {
 	if article.SourceType == "ebook" {
 		return parseBook(article)
 	}
-	if !IsPlainText(article.SourceType, article.Text) {
-		return nil, ErrUnsupported
+	if article.SourceType == "web" || article.SourceType == "text" {
+		return parseArticle(article)
 	}
-	doc := &Document{}
-	tokens := html.NewTokenizer(strings.NewReader(article.ContentHTML))
-	var p *paragraph
-	var display strings.Builder
-	space := false
-	for {
-		kind := tokens.Next()
-		switch kind {
-		case html.ErrorToken:
-			if err := tokens.Err(); err != io.EOF {
-				return nil, err
-			}
-			if len(doc.paragraphs) == 0 || p != nil {
-				return nil, ErrUnsupported
-			}
-			return doc, nil
-		case html.StartTagToken, html.SelfClosingTagToken:
-			name, _ := tokens.TagName()
-			switch {
-			case string(name) == "p" && p == nil:
-				p = &paragraph{}
-			case string(name) == "br" && p != nil:
-				p.offsets = append(p.offsets, len(doc.source))
-				display.WriteByte('\n')
-			default:
-				return nil, ErrUnsupported
-			}
-			space = false
-		case html.TextToken:
-			value := string(tokens.Text())
-			if p == nil && strings.TrimSpace(value) != "" {
-				return nil, ErrUnsupported
-			}
-			for _, r := range value {
-				idx := len(doc.source)
-				doc.source = utf16.AppendRune(doc.source, r)
-				if p == nil {
-					continue
-				}
-				// HTML collapses adjacent ASCII spaces, but selected text must
-				// still include the original run verbatim.
-				if r == ' ' || r == '\n' || r == '\r' || r == '\t' || r == '\f' {
-					if space {
-						continue
-					}
-					r = ' '
-				}
-				space = r == ' '
-				p.offsets = append(p.offsets, idx)
-				display.WriteRune(r)
-			}
-		case html.EndTagToken:
-			name, _ := tokens.TagName()
-			if string(name) != "p" || p == nil || display.Len() == 0 {
-				return nil, ErrUnsupported
-			}
-			p.offsets = append(p.offsets, len(doc.source))
-			p.text = display.String()
-			doc.paragraphs = append(doc.paragraphs, *p)
-			display.Reset()
-			p = nil
-		default:
-			return nil, ErrUnsupported
-		}
-	}
+	return nil, ErrUnsupported
 }
 
 func (d *Document) slice(start, end int) string {
