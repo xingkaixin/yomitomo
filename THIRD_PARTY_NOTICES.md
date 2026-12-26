@@ -105,13 +105,13 @@ Bundled font notices are discovered from:
 | @dnd-kit/geometry | 0.5.4 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
 | @dnd-kit/react | 0.5.4 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
 | @dnd-kit/state | 0.5.4 | MIT | [link](https://github.com/clauderic/dnd-kit#readme) |
-| @earendil-works/chord | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-ai | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-codemode | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-durable | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/chord | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-ai | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-codemode | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-durable | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
 | @earendil-works/pi-images | 0.1.1 | MIT | [link](https://github.com/earendil-works/pi-images#readme) |
-| @earendil-works/pi-schema | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
-| @earendil-works/pi-telemetry | 1.10.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-schema | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
+| @earendil-works/pi-telemetry | 1.12.0 | MIT | [link](https://github.com/earendil-works/pi#readme) |
 | @embedpdf/core | 2.15.1 | MIT |  |
 | @embedpdf/engines | 2.15.1 | MIT | [link](https://www.embedpdf.com/docs/engines/introduction) |
 | @embedpdf/fonts-arabic | 1.0.0 | OFL-1.1 | [link](https://www.embedpdf.com/docs) |
@@ -139,7 +139,7 @@ Bundled font notices are discovered from:
 | @floating-ui/react-dom | 2.1.9 | MIT | [link](https://floating-ui.com/docs/react-dom) |
 | @floating-ui/utils | 0.2.12 | MIT | [link](https://floating-ui.com) |
 | @google/genai | 3.6.1 | Apache-2.0 | [link](https://github.com/googleapis/js-genai#readme) |
-| @hugeicons/core-free-icons | 4.5.0 | MIT | [link](https://hugeicons.com) |
+| @hugeicons/core-free-icons | 4.5.1 | MIT | [link](https://hugeicons.com) |
 | @hugeicons/react | 1.1.11 | MIT | [link](https://hugeicons.com) |
 | @huggingface/jinja | 0.5.10 | MIT | [link](https://github.com/huggingface/huggingface.js#readme) |
 | @huggingface/tokenizers | 0.1.3 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers.js#readme) |
@@ -179,10 +179,10 @@ Bundled font notices are discovered from:
 | @standard-schema/spec | 1.1.0 | MIT | [link](https://standardschema.dev) |
 | @standard-schema/utils | 0.3.0 | MIT | [link](https://github.com/standard-schema/standard-schema#readme) |
 | @sveltejs/acorn-typescript | 1.0.10 | MIT | [link](https://github.com/sveltejs/acorn-typescript#readme) |
-| @tanstack/hotkeys | 1.0.1 | MIT | [link](https://tanstack.com/hotkeys) |
-| @tanstack/query-core | 5.108.9 | MIT | [link](https://tanstack.com/query) |
-| @tanstack/react-hotkeys | 1.0.1 | MIT | [link](https://tanstack.com/hotkeys) |
-| @tanstack/react-query | 5.108.9 | MIT | [link](https://tanstack.com/query) |
+| @tanstack/hotkeys | 1.1.0 | MIT | [link](https://tanstack.com/hotkeys) |
+| @tanstack/query-core | 5.108.10 | MIT | [link](https://tanstack.com/query) |
+| @tanstack/react-hotkeys | 1.1.0 | MIT | [link](https://tanstack.com/hotkeys) |
+| @tanstack/react-query | 5.108.10 | MIT | [link](https://tanstack.com/query) |
 | @vue/compiler-core | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-core#readme) |
 | @vue/compiler-dom | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme) |
 | @vue/compiler-sfc | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme) |
@@ -217,7 +217,7 @@ Bundled font notices are discovered from:
 | commander | 12.1.0 | MIT | [link](https://github.com/tj/commander.js#readme) |
 | core-util-is | 1.0.3 | MIT | [link](https://github.com/isaacs/core-util-is#readme) |
 | css-select | 7.0.0 | BSD-2-Clause | [link](https://github.com/fb55/css-select#readme) |
-| css-what | 8.0.0 | BSD-2-Clause | [link](https://github.com/fb55/css-what#readme) |
+| css-what | 8.1.0 | BSD-2-Clause | [link](https://github.com/fb55/css-what#readme) |
 | cssom | 0.5.0 | MIT | [link](https://github.com/NV/CSSOM#readme) |
 | csstype | 3.2.4 | MIT | [link](https://github.com/frenic/csstype#readme) |
 | d3-array | 3.2.4 | ISC | [link](https://d3js.org/d3-array/) |
@@ -244,19 +244,19 @@ Bundled font notices are discovered from:
 | detect-node | 2.1.0 | MIT | [link](https://github.com/iliakan/detect-node) |
 | devalue | 5.9.4 | MIT | [link](https://github.com/sveltejs/devalue#readme) |
 | diff | 8.0.4 | BSD-3-Clause | [link](https://github.com/kpdecker/jsdiff#readme) |
-| dom-serializer | 2.0.0, 3.1.1 | MIT | [link](https://github.com/cheeriojs/dom-serializer#readme) |
+| dom-serializer | 2.0.0, 3.2.0 | MIT | [link](https://github.com/cheeriojs/dom-serializer#readme) |
 | domelementtype | 2.3.0, 3.0.0 | BSD-2-Clause | [link](https://github.com/fb55/domelementtype#readme) |
 | domhandler | 5.0.3, 6.0.1 | BSD-2-Clause | [link](https://github.com/fb55/domhandler#readme) |
-| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) | [link](https://github.com/cure53/DOMPurify) |
-| domutils | 3.2.2, 4.0.2 | BSD-2-Clause | [link](https://github.com/fb55/domutils#readme) |
+| dompurify | 3.5.2 | (MPL-2.0 OR Apache-2.0) | [link](https://github.com/cure53/DOMPurify) |
+| domutils | 3.2.2, 4.1.2 | BSD-2-Clause | [link](https://github.com/fb55/domutils#readme) |
 | drizzle-orm | 0.45.4 | Apache-2.0 | [link](https://orm.drizzle.team) |
 | ecdsa-sig-formatter | 1.0.11 | Apache-2.0 | [link](https://github.com/Brightspace/node-ecdsa-sig-formatter#readme) |
-| effect | 4.2.1 | MIT | [link](https://effect.website) |
+| effect | 4.2.2 | MIT | [link](https://effect.website) |
 | electron-updater | 6.8.11 | MIT | [link](https://github.com/electron-userland/electron-builder) |
-| entities | 4.5.0, 7.0.1, 8.0.0, 9.0.0 | BSD-2-Clause | [link](https://github.com/fb55/entities#readme) |
+| entities | 4.5.0, 7.0.1, 9.0.0 | BSD-2-Clause | [link](https://github.com/fb55/entities#readme) |
 | es-define-property | 1.0.1 | MIT | [link](https://github.com/ljharb/es-define-property#readme) |
 | es-errors | 1.3.0 | MIT | [link](https://github.com/ljharb/es-errors#readme) |
-| es-toolkit | 1.52.0 | MIT | [link](https://es-toolkit.dev) |
+| es-toolkit | 1.54.0 | MIT | [link](https://es-toolkit.dev) |
 | es6-error | 4.1.1 | MIT | [link](https://github.com/bjyoungblood/es6-error) |
 | esbuild | 0.28.2 | MIT | [link](https://github.com/evanw/esbuild#readme) |
 | escape-string-regexp | 4.0.0 | MIT | [link](https://github.com/sindresorhus/escape-string-regexp#readme) |
@@ -289,7 +289,7 @@ Bundled font notices are discovered from:
 | htmlparser2 | 10.1.0 | MIT | [link](https://github.com/fb55/htmlparser2#readme) |
 | http-proxy-agent | 9.1.0 | MIT | [link](https://github.com/TooTallNate/proxy-agents#readme) |
 | https-proxy-agent | 7.0.6, 9.1.0 | MIT | [link](https://github.com/TooTallNate/proxy-agents#readme) |
-| i18next | 27.2.15 | MIT | [link](https://www.i18next.com) |
+| i18next | 27.2.17 | MIT | [link](https://www.i18next.com) |
 | immediate | 3.0.6 | MIT | [link](https://github.com/calvinmetcalf/immediate#readme) |
 | immer | 11.1.18 | MIT | [link](https://github.com/immerjs/immer#readme) |
 | inherits | 2.0.4 | ISC | [link](https://github.com/isaacs/inherits#readme) |
@@ -355,7 +355,7 @@ Bundled font notices are discovered from:
 | react | 19.3.1 | MIT | [link](https://react.dev/) |
 | react-day-picker | 10.0.3 | MIT | [link](https://daypicker.dev) |
 | react-dom | 19.3.1 | MIT | [link](https://react.dev/) |
-| react-i18next | 18.0.3 | MIT | [link](https://github.com/i18next/react-i18next) |
+| react-i18next | 18.0.5 | MIT | [link](https://www.i18next.com/react) |
 | react-is | 17.0.2 | MIT | [link](https://reactjs.org/) |
 | react-redux | 9.3.0 | MIT | [link](https://github.com/reduxjs/react-redux) |
 | readable-stream | 2.3.8 | MIT | [link](https://github.com/nodejs/readable-stream#readme) |
@@ -411,4 +411,4 @@ Bundled font notices are discovered from:
 | xmlchars | 2.2.0 | MIT | [link](https://github.com/lddubeau/xmlchars#readme) |
 | zimmerframe | 1.1.4 | MIT | [link](https://github.com/sveltejs/zimmerframe#readme) |
 | zod | 4.6.7 | MIT | [link](https://zod.dev) |
-| zustand | 5.1.0 | MIT | [link](https://github.com/pmndrs/zustand) |
+| zustand | 5.1.1 | MIT | [link](https://github.com/pmndrs/zustand) |
