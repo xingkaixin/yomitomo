@@ -2,12 +2,10 @@ package native
 
 import (
 	"encoding/json"
-	"math"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -37,7 +35,7 @@ func (a *App) settings(data *store.DesktopStore) {
 				}))
 			}
 			nav.Children(func() {
-				for _, section := range []struct{ key, icon string }{{"general", "settings"}, {"models", "layers"}, {"dataSources", "data"}, {"shortcuts", "keyboard"}, {"data", "file"}, {"about", "about"}} {
+				for _, section := range []struct{ key, icon string }{{"general", "general"}, {"models", "modelKey"}, {"dataSources", "sources"}, {"shortcuts", "keyboard"}, {"data", "database"}, {"about", "about"}} {
 					key := section.key
 					if key == "general" {
 						key = "collection"
@@ -68,7 +66,7 @@ func (a *App) settings(data *store.DesktopStore) {
 					scroll.ScrollTo(0, bottom)
 				}
 			})
-			ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinWidth(0), s.Padding(24, 32, 48, 32), s.Align(s.Center)).Children(func() {
+			ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinWidth(0), s.Padding(24, 32, 0, 32), s.Align(s.Center)).Children(func() {
 				maxWidth := float32(616)
 				if section == "dataSources" {
 					maxWidth = 476
@@ -84,7 +82,7 @@ func (a *App) settings(data *store.DesktopStore) {
 						description = a.t("about.description")
 					}
 					if description != "" {
-						a.hint(description)
+						ui.Text(description).Style(s.FontSize(13), s.LineHeight(20.0/13), s.TextColor(t.MutedForeground.Color), s.MarginBottom(-4))
 					}
 					switch section {
 					case "general":
@@ -107,29 +105,53 @@ func (a *App) settings(data *store.DesktopStore) {
 func (a *App) group(label string, makeRows func()) {
 	t := a.theme
 	if label != "" {
-		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(t.Muted.Color), s.MarginTop(20), s.MarginBottom(2))
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(t.MutedForeground.Color), s.MarginTop(20), s.Height(24), s.LineHeight(2), s.MarginBottom(-2))
 	}
-	ui.Column().Style(s.Padding(9, 16), s.Gap(2), s.Background(t.Panel.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(13), s.NoShrink(true), s.Shadow(s.BoxShadow{Y: 3, Blur: 10, Spread: -4, Color: t.Shadow.Alpha(.16)})).Children(makeRows)
+	ui.Column().Style(s.Padding(6, 16), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Radius(12), s.NoShrink(true),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.06)}, s.BoxShadow{Y: 8, Blur: 16, Spread: -6, Color: t.Shadow.Alpha(.12)})).
+		Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 12)).Children(makeRows)
 }
 
-func (a *App) settingRow(icon, label, help string, control func()) {
+func (a *App) settingRow(icon, label, help string, control func()) ui.Element {
 	t := a.theme
-	ui.Row().Style(s.Align(s.Center), s.MinHeight(46), s.Gap(12), s.PaddingY(5)).Children(func() {
+	return ui.Row().Style(s.Align(s.Center), s.Gap(12), s.PaddingY(13)).Children(func() {
 		if icon != "" {
-			ui.Box().Style(s.TextColor(t.Muted.Color)).Children(func() { a.icon(icon, 18) })
+			ui.Box().Style(s.NoShrink(true), s.TextColor(t.MutedForeground.Color)).Children(func() { a.icon(icon, 20) })
 		}
-		text := ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.LineHeight(1.4), s.FontSize(13), s.FontWeight(s.Medium))
-		if help != "" {
-			text.Tooltip(help)
-		}
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(7), s.Align(s.Center)).Children(func() {
+			ui.Text(label).Style(s.MinWidth(0), s.LineHeight(20.0/13), s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(t.Foreground.Color))
+			if help != "" {
+				ui.Box().Focusable().Label(help).Tooltip(help).Style(s.NoShrink(true), s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.TextColor(t.MutedForeground.Color),
+					s.Hover(s.TextColor(t.Foreground.Color), s.Background(t.Well.Color)), s.Focused(s.BorderWidth(1), s.BorderColor(t.Muted.Color))).Children(func() { a.icon("help", 13) })
+			}
+		})
 		control()
+	})
+}
+
+func (a *App) settingSwitch(value *ui.Signal[bool], label string) ui.Element {
+	t := a.theme
+	return ui.SwitchBase(value).Label(label).Style(s.Width(36), s.Height(20), s.NoShrink(true), s.Radius(10), s.Cursor(s.CursorPointer),
+		s.Background(t.WellBottom.Color), s.BorderColor(t.Faint.Color), s.BorderWidth(1), s.Disabled(s.Opacity(.55)), s.Checked(s.Background(t.Contrast.Color)),
+		s.Focused(s.BorderColor(t.Muted.Color))).Draw(func(p *ui.Painter, b ui.Rect) {
+		if value.Peek() {
+			p.FillGradient(b, ui.LinearGradient{From: t.InkTop.Color, To: t.Contrast.Color, Angle: 180}, 10)
+		}
+	}).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(1), s.Left(func() float32 {
+			if value.Get() {
+				return 17
+			}
+			return 1
+		}), s.Width(16), s.Height(16), s.Radius(8), s.Background(t.Panel.Color),
+			s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.14)}, s.BoxShadow{Spread: .5, Color: t.Stroke.Color}))
 	})
 }
 
 func (a *App) toggle(icon, label, help string, on bool, set func(bool) bool) {
 	a.settingRow(icon, label, help, func() {
 		value := ui.NewSignal(on)
-		ui.Switch(value, "").Label(label)
+		a.settingSwitch(value, label)
 		ui.Watch(value.Get, func(next, _ bool) {
 			if next != on {
 				settings := a.data.Peek().Settings
@@ -146,9 +168,9 @@ func (a *App) toggle(icon, label, help string, on bool, set func(bool) bool) {
 }
 
 func (a *App) tabs(keys []string, current func() string, name func(string) string, choose func(string)) {
-	ui.Row().Style(s.Align(s.Center), s.Padding(3), s.Radius(10), s.Background(a.theme.Well.Color)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Padding(3), s.Gap(2), s.Radius(10), s.NoShrink(true), s.Background(a.theme.WellBottom.Color)).Children(func() {
 		for _, item := range keys {
-			ui.Button(name(item)).Style(a.tab(func() bool { return current() == item }), s.Height(30), s.Padding(2, 13), s.FontSize(13), s.Radius(8)).OnClick(func() {
+			ui.Button(name(item)).Style(a.tab(func() bool { return current() == item }), s.Height(28), s.Padding(0, 12), s.FontSize(12), s.FontWeight(s.Medium), s.Radius(8)).OnClick(func() {
 				if current() != item {
 					a.sound("ui.segment_switch")
 					choose(item)
@@ -160,7 +182,7 @@ func (a *App) tabs(keys []string, current func() string, name func(string) strin
 
 func (a *App) translationPreview(style, source, translation string) {
 	t := a.theme
-	ui.Column().Group().Style(s.Padding(12, 14), s.Gap(8), s.MarginY(8), s.Background(t.Well.Color), s.Radius(8), s.Font(t.Serif), s.Align(s.Start)).Children(func() {
+	ui.Column().Group().Style(s.Padding(12, 14), s.Gap(8), s.MarginTop(-1), s.MarginBottom(13), s.Background(t.WellBottom.Color), s.Radius(8), s.Font(t.Serif), s.Align(s.Start)).Children(func() {
 		ui.Text(source).Style(s.FontSize(14), s.LineHeight(22.0/14))
 		el := ui.Text(translation).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.LineHeight(22.0/13), s.MaxWidth(s.Fill), s.Padding(3, 8), s.BorderWidth(1), s.BorderColor(s.Transparent), s.Radius(8))
 		switch style {
@@ -183,26 +205,26 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 	labels := map[string]string{"zh-CN": "Zh", "en": "En", "ja": "Ja"}
 	keys := []string{"zh-CN", "en", "ja"}
 	a.group(w("languageGroup"), func() {
-		a.settingRow("translate", w("languageTitle"), w("languageDescription"), func() {
+		a.settingRow("globe", w("languageTitle"), w("languageDescription"), func() {
 			a.tabs(keys, func() string { return cfg.UILanguage }, func(key string) string { return w("language" + labels[key]) }, func(next string) { a.setting("uiLanguage", next) })
 		})
-		a.toggle("file", w("saveImagesTitle"), w("saveImagesDescription"), cfg.SaveArticleImages, func(v bool) bool { return a.setting("saveArticleImages", v) })
-		a.toggle("stats", w("telemetryTitle"), w("telemetryDescription"), cfg.TelemetryEnabled, func(v bool) bool { return a.setting("telemetryEnabled", v) })
+		a.toggle("capture", w("saveImagesTitle"), w("saveImagesDescription"), cfg.SaveArticleImages, func(v bool) bool { return a.setting("saveArticleImages", v) })
+		a.toggle("telemetry", w("telemetryTitle"), w("telemetryDescription"), cfg.TelemetryEnabled, func(v bool) bool { return a.setting("telemetryEnabled", v) })
 	})
 	a.group(w("translationGroup"), func() {
 		a.settingRow("translate", w("translationTargetTitle"), w("translationTargetDescription"), func() {
-			a.choice(w("translationTargetTitle"), 168, keys, func() string { return cfg.BilingualTranslationTargetLanguage }, func(k string) string { return w("translationLanguage" + labels[k]) }, func(v string) { a.setting("bilingualTranslationTargetLanguage", v) })
+			a.choice(w("translationTargetTitle"), 168, keys, func() string { return cfg.BilingualTranslationTargetLanguage }, func(k string) string { return w("translationLanguage" + labels[k]) }, func(v string) { a.setting("bilingualTranslationTargetLanguage", v) }).Style(s.Height(36))
 		})
-		a.settingRow("edit", w("translationStyleTitle"), w("translationStyleDescription"), func() {
+		a.settingRow("", w("translationStyleTitle"), w("translationStyleDescription"), func() {
 			a.choice(w("translationStyleTitle"), 168, []string{"dashedLine", "blur", "blockquote", "weakened", "border"}, func() string { return cfg.BilingualTranslationStyle }, func(k string) string {
 				if k == "" {
 					k = "dashedLine"
 				}
 				return w("translationStyle" + strings.ToUpper(k[:1]) + k[1:])
-			}, func(v string) { a.setting("bilingualTranslationStyle", v) })
-		})
+			}, func(v string) { a.setting("bilingualTranslationStyle", v) }).Style(s.Height(36))
+		}).Style(s.Align(s.Start))
 		a.translationPreview(cfg.BilingualTranslationStyle, w("translationStylePreviewSource"), w("translationStylePreviewTranslation"))
-		a.toggle("agents", w("translationAiContextTitle"), w("translationAiContextDescription"), cfg.BilingualTranslationAiContextAware, func(v bool) bool { return a.setting("bilingualTranslationAiContextAware", v) })
+		a.toggle("", w("translationAiContextTitle"), w("translationAiContextDescription"), cfg.BilingualTranslationAiContextAware, func(v bool) bool { return a.setting("bilingualTranslationAiContextAware", v) })
 	})
 	a.group(w("soundGroup"), func() {
 		a.toggle("volume", w("soundEffectsTitle"), w("soundEffectsDescription"), cfg.SoundEffectsEnabled, func(v bool) bool {
@@ -212,38 +234,8 @@ func (a *App) general(cfg store.ResolvedAppSettings) {
 			}
 			return saved
 		})
-		a.settingRow("volume", w("soundVolumeTitle"), w("soundVolumeDescription"), func() {
-			volume := ui.NewSignal(math.Round(100 * cfg.SoundEffectsVolume))
-			dragging := ui.NewSignal(false)
-			ui.StepSlider(volume, 0, 100, 5).Label(w("soundVolumeTitle")).Style(s.Width(148)).Disabled(!cfg.SoundEffectsEnabled).OnPress(dragging.Set)
-			ui.Text(func() string { return a.t("settings.general.soundVolumeValue", "value", int(volume.Get())) }).Style(s.MinWidth(36))
-			saved := volume.Peek()
-			var lastTick time.Time
-			ui.Watch(volume.Get, func(v, _ float64) {
-				if dragging.Peek() && time.Since(lastTick) >= 30*time.Millisecond {
-					cfg.SoundEffectsVolume = v / 100
-					a.resources.PlaySound("ui.slider_tick", cfg)
-					lastTick = time.Now()
-				}
-			})
-			ui.Watch(func() float64 {
-				if dragging.Get() {
-					return -1
-				}
-				return volume.Get()
-			}, func(v, _ float64) {
-				if v < 0 || v == saved {
-					return
-				}
-				if _, err := a.invoke("settings:save", map[string]float64{"soundEffectsVolume": v / 100}); err != nil {
-					volume.Set(saved)
-					a.notice.Set(a.t("common.saveFailed"))
-				} else {
-					saved = v
-					a.data.Peek().Settings.SoundEffectsVolume = v / 100
-					a.sound("settings.sound_preview")
-				}
-			})
+		a.settingRow("", w("soundVolumeTitle"), w("soundVolumeDescription"), func() {
+			a.volumeControl(cfg, w("soundVolumeTitle"))
 		})
 	})
 	a.lockSettings(cfg)

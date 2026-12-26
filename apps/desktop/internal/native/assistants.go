@@ -115,7 +115,7 @@ func (a *App) assistantCard(p reader.Persona, agent store.Agent, available bool)
 						label = "toggleRest"
 					}
 				}
-				ui.Switch(enabled, "").Label(w(label)).Disabled(!available)
+				a.settingSwitch(enabled, w(label)).Disabled(!available)
 				ui.Watch(enabled.Get, func(next, prev bool) {
 					if !available || next == agent.Enabled {
 						return

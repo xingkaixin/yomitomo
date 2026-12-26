@@ -13,7 +13,7 @@ func (a *App) lockSettings(cfg store.ResolvedAppSettings) {
 	a.group(w("Group"), func() {
 		a.settingRow("local", w("EnabledTitle"), w("EnabledDescription"), func() {
 			value := ui.NewSignal(cfg.AppLockEnabled)
-			ui.Switch(value, "").Label(w("EnabledTitle"))
+			a.settingSwitch(value, w("EnabledTitle"))
 			ui.Watch(value.Get, func(next, _ bool) {
 				if next != cfg.AppLockEnabled {
 					value.Set(cfg.AppLockEnabled)
@@ -30,7 +30,7 @@ func (a *App) lockSettings(cfg store.ResolvedAppSettings) {
 		})
 		a.settingRow("", w("StartupTitle"), w("StartupDescription"), func() {
 			value := ui.NewSignal(cfg.AppLockLockOnStartup)
-			ui.Switch(value, "").Label(w("StartupTitle")).Disabled(!cfg.AppLockEnabled)
+			a.settingSwitch(value, w("StartupTitle")).Disabled(!cfg.AppLockEnabled)
 			ui.Watch(value.Get, func(next, _ bool) {
 				if next != cfg.AppLockLockOnStartup && !a.setting("appLockLockOnStartup", next) {
 					value.Set(cfg.AppLockLockOnStartup)

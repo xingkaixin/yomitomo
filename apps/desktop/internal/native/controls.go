@@ -52,7 +52,7 @@ func (a *App) panel() s.Attr {
 }
 func (a *App) keycap(key string) {
 	t := a.theme
-	ui.Text(key).Style(s.FontSize(11), s.TextColor(t.Muted.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Background(t.Desk.Color), s.Padding(3, 6), s.Radius(4))
+	ui.Text(key).Style(s.FontSize(11), s.Height(23), s.TextColor(t.Muted.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Background(t.Desk.Color), s.Padding(3, 6), s.Radius(4))
 }
 func (a *App) icon(name string, size float32) {
 	r := a.resources
@@ -86,7 +86,7 @@ func (a *App) menuItem(icon, label string, do func()) ui.Element {
 	})
 }
 
-func (a *App) dropdown(label string, title func() string, width float32, build func(func())) {
+func (a *App) dropdown(label string, title func() string, width float32, build func(func())) ui.Element {
 	open := ui.NewSignal(false)
 	button := ui.Button("").Label(label).Style(a.raised(), s.Width(width), s.PaddingX(9), s.Gap(3), s.FontSize(13), s.Justify(s.SpaceBetween)).OnClick(func() { open.Set(!open.Peek()) }).Children(func() {
 		ui.Text(title).Style(s.MaxLines(1), s.MinWidth(0))
@@ -96,10 +96,11 @@ func (a *App) dropdown(label string, title func() string, width float32, build f
 		panel.Style(a.panel(), s.MinWidth(width))
 		build(func() { open.Set(false) })
 	}, ui.Placement{Align: s.End})
+	return button
 }
 
-func (a *App) choice(label string, width float32, items []string, current func() string, name func(string) string, selectItem func(string)) {
-	a.dropdown(label, func() string { return name(current()) }, width, func(close func()) {
+func (a *App) choice(label string, width float32, items []string, current func() string, name func(string) string, selectItem func(string)) ui.Element {
+	return a.dropdown(label, func() string { return name(current()) }, width, func(close func()) {
 		for _, value := range items {
 			ui.Button("").Label(name(value)).Style(a.tab(func() bool { return current() == value }), s.Justify(s.SpaceBetween), s.Gap(14)).OnClick(func() { close(); selectItem(value) }).Children(func() {
 				ui.Text(name(value)).Style(s.MaxLines(1))

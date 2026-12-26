@@ -60,18 +60,19 @@ func (c *color) UnmarshalJSON(b []byte) error {
 }
 
 type Theme struct {
-	Card, Distill                                                                                                     struct{ Top, Bottom, Edge color }
-	Background, Foreground, MutedForeground, Border                                                                   color
-	BubbleMe, BubbleThem                                                                                              struct{ Top, Bottom, Edge, Foreground color }
-	Crate                                                                                                             struct{ Top, Bottom, Edge, Inner color }
-	CodeBackground, CodeForeground                                                                                    color
-	Chart                                                                                                             [3]color
-	HalftonePaper, HalftoneInk                                                                                        color
-	SurfaceTop, SurfaceBottom, Well, Field, Stroke, Faint, ShelfTop, ShelfBottom, Contrast, OnContrast, Scrim, Danger color
-	Serif, UI                                                                                                         string
-	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                                           color
-	Paper, Accent, AccentStrong, Selected, SelectedBorder                                                             color
-	Progress, Shadow                                                                                                  color
+	Card, Distill                                                                            struct{ Top, Bottom, Edge color }
+	Background, Foreground, MutedForeground, Border                                          color
+	BubbleMe, BubbleThem                                                                     struct{ Top, Bottom, Edge, Foreground color }
+	Crate                                                                                    struct{ Top, Bottom, Edge, Inner color }
+	CodeBackground, CodeForeground                                                           color
+	Chart                                                                                    [3]color
+	HalftonePaper, HalftoneInk                                                               color
+	SurfaceTop, SurfaceBottom, Well, WellBottom, Field, Stroke, Faint, ShelfTop, ShelfBottom color
+	InkTop, Contrast, OnContrast, Scrim, Danger                                              color
+	Serif, UI                                                                                string
+	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                  color
+	Paper, Accent, AccentStrong, Selected, SelectedBorder                                    color
+	Progress, Shadow                                                                         color
 }
 
 type paperColor struct {
