@@ -2,7 +2,7 @@ package native
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -269,6 +269,56 @@ func (a *App) typeFilter(showWeRead *ui.Signal[bool]) {
 	})
 }
 
+type shelfPosition struct {
+	Kind, UpdatedAt                    string
+	ChapterIndex, PageIndex, PageCount int
+	Progress, BookProgress             float64
+}
+
+func shelfProgress(e store.LibraryCatalogEntity) (shelfPosition, float64) {
+	var p shelfPosition
+	if e.Article == nil {
+		return p, min(1, max(0, e.Progress()))
+	}
+	_ = json.Unmarshal(e.Article.ReadingProgress, &p)
+	if p.Kind == "" && p.PageCount > 0 && e.Article.SourceType == "pdf" {
+		p.Kind = "page"
+	}
+	ratio := p.Progress
+	switch p.Kind {
+	case "chapter":
+		ratio = p.BookProgress
+	case "page":
+		// The shelf measures the distance from first to last page. Catalog sorting counts pages read.
+		switch {
+		case p.PageIndex == 0 && p.UpdatedAt == e.Article.CreatedAt:
+			ratio = 0
+		case p.PageCount <= 1:
+			ratio = 1
+		default:
+			ratio = float64(p.PageIndex) / float64(p.PageCount-1)
+		}
+	}
+	return p, min(1, max(0, ratio))
+}
+
+func (a *App) readingDetail(art *store.ArticleSummaryRecord) string {
+	p, ratio := shelfProgress(store.LibraryCatalogEntity{Article: art})
+	var parts []string
+	switch p.Kind {
+	case "chapter":
+		parts = append(parts, a.t("ebookReader.chapterLabel", "chapter", p.ChapterIndex+1))
+	case "page":
+		parts = append(parts, a.t("pdfReader.pageLabel", "page", p.PageIndex+1))
+	}
+	if percent := min(99, int(ratio*100+.5)); percent > 0 {
+		parts = append(parts, strconv.Itoa(percent)+"%")
+	} else if p.Kind != "page" {
+		parts = append(parts, "<1%")
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (a *App) recent() {
 	t := a.theme
 	out, _ := a.invoke("library-catalog:recent-reading")
@@ -280,7 +330,7 @@ func (a *App) recent() {
 		return
 	}
 	tile := func(icon, label, detail, title string, click func()) {
-		ui.Button("").Label(label+" "+title).Style(a.flat(), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(8, 15), s.Height(63.42), s.Gap(12), s.TextColor(t.Link.Color)).OnClick(click).Children(func() {
+		ui.Button("").Label(label+" "+detail+" "+title).Style(a.flat(), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(8, 15), s.Height(63.42), s.Gap(12), s.TextColor(t.Link.Color)).OnClick(click).Children(func() {
 			a.icon(icon, 19)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Row().Style(s.Gap(8), s.FontSize(13), s.Align(s.Center)).Children(func() {
@@ -294,8 +344,7 @@ func (a *App) recent() {
 	}
 	ui.Row().Style(s.Height(76.42), s.Align(s.Start), s.NoShrink(true), s.MarginBottom(20), s.Gap(20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Faint.Color)).Children(func() {
 		if art != nil {
-			p := (store.LibraryCatalogEntity{Article: art}).Progress()
-			tile("reading", a.t("library.continueReading"), fmt.Sprintf("%.0f%%", p*100), art.DisplayTitle(), func() { a.open(art.ID, "") })
+			tile("reading", a.t("library.continueReading"), a.readingDetail(art), art.DisplayTitle(), func() { a.open(art.ID, "") })
 		}
 		if len(items) > 0 {
 			item := items[0]
@@ -388,11 +437,12 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 				a.open(id.ID, "")
 			}
 		}).Children(func() {
-			ui.Column().Style(s.Height(164), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() { a.cover(e, hovered) })
+			position, ratio := shelfProgress(e)
+			ui.Column().Style(s.Height(164), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() { a.cover(e, hovered, position) })
 			ui.Row().Style(s.Height(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if p := e.Progress(); e.Collection == nil {
+				if e.Collection == nil {
 					ui.Box().Style(s.Width(64), s.Height(3), s.Background(t.Ink.Alpha(.16)), s.Radius(2)).Children(func() {
-						ui.Box().Style(s.Width(float32(64*min(1, max(0, p)))), s.Height(3), s.Radius(2), s.Background(t.Progress.Color))
+						ui.Box().Style(s.Width(float32(64*ratio)), s.Height(3), s.Radius(2), s.Background(t.Progress.Color))
 					})
 				}
 			})

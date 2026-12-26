@@ -138,7 +138,7 @@ func (a *App) shelfLabel(e store.LibraryCatalogEntity, title string) {
 	})
 }
 
-func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool]) {
+func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool], progress shelfPosition) {
 	if e.Collection != nil {
 		a.collectionCover(e.CoverMembers, false)
 		return
@@ -197,8 +197,6 @@ func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool]) {
 						ui.Box().Style(s.Position(s.Absolute), s.Left(13), s.Right(13), s.Top(18+7*n), s.Height(2), s.Background(t.Muted.Alpha(.16)))
 					}
 				}
-				var progress struct{ PageIndex, PageCount int }
-				_ = json.Unmarshal(article.ReadingProgress, &progress)
 				if progress.PageCount == 0 && article.Pdf != nil {
 					_ = json.Unmarshal(article.Pdf.Metadata, &progress)
 				}
