@@ -173,13 +173,7 @@ func (b *weReadBook) header() {
 			}).Children(func() { b.icon("back", 18); ui.Text(name) })
 		})
 		ui.Row().Style(s.Align(s.Center), s.MaxWidth(s.Percent(46)), s.Gap(12)).Children(func() {
-			ui.Box().Style(s.Width(29), s.Height(40), s.Radius(3), s.Background(t.Contrast.Color), s.Padding(3), s.NoShrink(true)).Children(func() {
-				if img := reader.DataImage(book.Cover); img != nil {
-					ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-				} else {
-					ui.Text(book.Title).Style(s.TextColor(t.OnContrast.Color), s.FontSize(6), s.MaxLines(1))
-				}
-			})
+			b.smallCover(store.LibraryCatalogEntity{Weread: &book}, 29, 40)
 			ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
 				ui.Text(book.Title).Style(s.Font(t.Serif), s.FontSize(16), s.LineHeight(22.0/16), s.FontWeight(s.Semibold), s.MaxLines(1))
 				ui.Text(by).Style(s.TextColor(t.Muted.Color), s.FontSize(13), s.LineHeight(18.0/13), s.MaxLines(1))

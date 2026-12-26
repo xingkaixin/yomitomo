@@ -238,6 +238,22 @@ const lightReaderTheme: ReaderTheme = {
   },
 };
 
+export const bookCoverColors = {
+  generated: [
+    { color: '#2b4570', text: '#ffffff' },
+    { color: '#2a3d45', text: '#ffffff' },
+    { color: '#8b585f', text: '#ffffff' },
+    { color: '#e49273', text: '#000000' },
+    { color: '#add8e2', text: '#000000' },
+    { color: '#8b9094', text: '#ffffff' },
+    { color: '#d9aa73', text: '#000000' },
+  ],
+
+  shell: '#151515',
+  text: '28 52% 50%',
+  markdown: '211 45% 46%',
+} as const;
+
 export const lightTheme: AppTheme = {
   meta: {
     id: 'light',
@@ -709,6 +725,8 @@ export function themeToCssVariables(theme: AppTheme): CssVariableMap {
     '--app-well-shadow': theme.surface.well.shadow,
     '--app-field': surfaceGradient(theme.surface.field),
     '--app-field-shadow': theme.surface.field.shadow,
+    '--app-text-spine': bookCoverColors.text,
+    '--app-markdown-spine': bookCoverColors.markdown,
     '--app-shelf-top': theme.surface.shelf.top,
     '--app-shelf-bottom': theme.surface.shelf.bottom,
     '--app-shelf-shade': theme.surface.shelf.shade,

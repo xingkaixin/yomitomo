@@ -118,6 +118,10 @@ type Persona struct {
 }
 
 type Resources struct {
+	Books struct {
+		Generated             []struct{ Color, Text color }
+		Shell, Text, Markdown color
+	}
 	Logos       map[string]string
 	Files       fs.FS `json:"-"`
 	Providers   []store.LlmProvider

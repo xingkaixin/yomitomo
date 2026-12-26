@@ -7,12 +7,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/memory"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -367,30 +365,15 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 				a.open(id.ID, "")
 			}
 		}).Children(func() {
-			ui.Column().Style(s.Height(164), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() { a.cover(e) })
+			ui.Column().Style(s.Height(164), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() { a.cover(e, hovered) })
 			ui.Row().Style(s.Height(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if p := e.Progress(); p > 0 {
-					ui.Box().Style(s.Width(64), s.Height(3), s.Background(t.Ink.Alpha(.13)), s.Radius(2)).Children(func() {
-						ui.Box().Style(s.Width(float32(64*min(1, p))), s.Height(3), s.Radius(2), s.Background(t.Progress.Color))
+				if p := e.Progress(); e.Collection == nil {
+					ui.Box().Style(s.Width(64), s.Height(3), s.Background(t.Ink.Alpha(.16)), s.Radius(2)).Children(func() {
+						ui.Box().Style(s.Width(float32(64*min(1, max(0, p)))), s.Height(3), s.Radius(2), s.Background(t.Progress.Color))
 					})
 				}
 			})
-			ui.Text(title).Style(s.MarginTop(18), s.Font(t.Serif), s.FontWeight(s.Semibold), s.FontSize(15), s.LineHeight(1.45), s.MaxLines(2))
-			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MarginTop(5), s.FontSize(12), s.TextColor(t.Muted.Color)).Children(func() {
-				if e.Collection == nil {
-					if d, err := time.Parse(time.RFC3339Nano, e.SortTime); err == nil {
-						ui.Text(d.Local().Format("1/2"))
-					}
-				}
-				ui.Text(a.t("library.sources."+kind+"Short")).Style(s.Padding(3, 7), s.Radius(5), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.FontSize(11))
-				ui.Spacer()
-				if e.MemberCount != nil {
-					ui.Text(a.t("library.collection.memberCount", "count", *e.MemberCount))
-				} else if n := e.Annotations(); n > 0 {
-					a.icon("edit", 12)
-					ui.Text(strconv.Itoa(n))
-				}
-			})
+			a.shelfLabel(e, title)
 			if e.Pinned {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(9), s.Top(9), s.TextColor(t.Link.Color)).Children(func() { a.icon("pin", 14) })
 			}
@@ -399,92 +382,5 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 			ui.Button("").Label(a.t("library.bulk.selectItem", "title", title)).Style(a.raised(), s.Position(s.Absolute), s.Left(10), s.Top(6), s.Width(24), s.Height(24), s.Radius(12), s.Padding(0)).OnClick(toggle).Children(func() { ui.Show(selected, func() { a.icon("tick", 16) }) })
 		})
 		a.bookActions(e, hovered)
-	})
-}
-
-func (a *App) cover(e store.LibraryCatalogEntity) {
-	t := a.theme
-	if e.Collection != nil {
-		a.collectionCover(e.CoverMembers, false)
-		return
-	}
-	image := ""
-	if e.Weread != nil {
-		image = e.Weread.Cover
-	} else if e.Article != nil {
-		image = e.Article.LeadImageURL
-		if image == "" && e.Article.SourceType != "text" {
-			result, _ := a.invoke("article:get-cover", e.Article.ID)
-			image, _ = result.(string)
-		}
-	}
-	ui.Box().Style(s.Width(86), s.Height(120), s.Radius(5), s.Background(t.Panel.Color), s.Shadow(s.BoxShadow{X: 4, Y: 3, Blur: 2, Color: t.Shadow.Alpha(.1)}, s.BoxShadow{X: 2, Y: 7, Blur: 13, Color: t.Shadow.Alpha(.12)})).Children(func() {
-		if bmp := reader.DataImage(image); bmp != nil {
-			ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(5))
-		} else {
-			ui.Column().Style(s.Padding(12, 9, 6, 12), s.Gap(4)).Children(func() {
-				ui.Text(e.Title()).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.LineHeight(1.18), s.MaxLines(4), s.MarginBottom(4))
-				for i := 0; i < 6; i++ {
-					ui.Box().Style(s.Height(1), s.Background(t.Ink.Alpha(.15)))
-				}
-			})
-		}
-		edge := t.ShelfBottom.Color
-		if e.Article != nil {
-			if tone, err := s.ParseHex(e.Article.ThemeColor); err == nil {
-				edge = tone
-			}
-		}
-		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(5), s.Background(edge), s.Radius(5, 0, 0, 5))
-	})
-}
-
-func (a *App) smallCover(e store.LibraryCatalogEntity, width, height float32) {
-	t := a.theme
-	bg, fg := t.Panel.Color, t.Ink.Color
-	src, title := "", e.Title()
-	if e.Weread != nil {
-		bg, fg = t.Contrast.Color, t.OnContrast.Color
-		src = e.Weread.Cover
-		letters := []rune(title)
-		title = string(letters[:min(6, len(letters))])
-	} else if e.Article != nil {
-		src = e.Article.LeadImageURL
-	}
-	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(3), s.Background(bg), s.TextColor(fg), s.Shadow(s.BoxShadow{Y: 2, Blur: 5, Color: t.Shadow.Alpha(.16)})).Children(func() {
-		if img := reader.DataImage(src); img != nil {
-			ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
-		} else {
-			ui.Text(title).Style(s.Margin(max(3, width/10)), s.FontSize(max(6, width/8)), s.FontWeight(s.Semibold), s.MaxLines(4))
-		}
-	})
-}
-
-func (a *App) collectionCover(members []store.LibraryCatalogEntity, emptyView bool) {
-	t := a.theme
-	scale := float32(1)
-	if emptyView {
-		scale = 1.4
-	}
-	box := ui.Box().Style(s.Width(140*scale), s.Height(128*scale))
-	if emptyView {
-		box.Style(s.Margin(28, 0, 19.6))
-	}
-	box.Children(func() {
-		if emptyView {
-			for _, v := range []struct{ x, y, angle float32 }{{13, 6, -10}, {51, -14, 3}, {90, 9, 11}} {
-				ui.Box().Style(s.Position(s.Absolute), s.Left(scale*v.x), s.Top(scale*v.y), s.Rotate(v.angle), s.Width(scale*37), s.Height(scale*51), s.Radius(4), s.Background(t.SurfaceTop.Alpha(.6))).Draw(func(p *ui.Painter, r ui.Rect) { p.StrokeDashed(r, t.Muted.Alpha(.4), 4, 1.5) })
-			}
-		}
-		ui.Box().Style(s.Position(s.Absolute), s.Bottom(8*scale), s.Left(5*scale), s.Right(5*scale), s.Height(68*scale), s.Radius(3*scale), s.Background(t.Crate.Inner.Color), s.BorderColor(t.Crate.Edge.Color), s.BorderWidth(2*scale, 0, 0, 0))
-		n := min(len(members), 3)
-		for i := n - 1; i >= 0; i-- {
-			offset := float32(i) - float32(n-1)/2
-			ui.Box().Style(s.Position(s.Absolute), s.Bottom(14), s.Left(34+24*offset), s.Rotate(5*offset)).Children(func() { a.smallCover(members[i], 72, 100) })
-		}
-		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(52*scale), s.Radius(3*scale), s.Shadow(s.BoxShadow{Y: 10, Blur: 14, Spread: -10, Color: t.Shadow.Alpha(.24)})).Draw(gradient(t.Crate.Top.Color, t.Crate.Bottom.Color, 3*scale)).Children(func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Top(26*scale), s.Left(0), s.Right(0), s.Height(1), s.Background(t.Crate.Edge.Alpha(.6)))
-			ui.Box().Style(s.Position(s.Absolute), s.Top(9*scale), s.Left(55*scale), s.Width(30*scale), s.Height(8*scale), s.Radius(4*scale), s.Background(t.Crate.Inner.Color))
-		})
 	})
 }
