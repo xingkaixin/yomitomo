@@ -19,6 +19,8 @@ type pdfView struct {
 	file       *pdfium.Document
 	geometry   map[int]pdfium.Text
 	searchText *ui.Signal[[][]uint16]
+	bodyStarts []int
+	indexing   bool
 	layout     *ui.Memo[*pdfLayout]
 	current    *ui.Signal[int]
 	zoom       *ui.Signal[float32]
@@ -98,7 +100,17 @@ func (p *pdfView) setup(ctx *ui.Context, finding *ui.Signal[bool]) {
 	p.eye = ui.NewSignal(p.opts.Preferences.PDFEyeCare)
 	p.geometry = map[int]pdfium.Text{}
 	p.searchText = ui.NewSignalFunc[[][]uint16](nil, nil)
-	p.indexText(finding)
+	if p.opts.Invoke != nil {
+		cached, _ := p.opts.Invoke(context.Background(), "assistant:has-article-text", p.opts.Article.ID)
+		if cached != true {
+			p.indexText()
+		}
+	}
+	ui.Watch(finding.Get, func(open, _ bool) {
+		if open {
+			p.indexText()
+		}
+	})
 	p.pageTranslation()
 	size := ctx.Size()
 	p.layout = ui.NewMemo(func() *pdfLayout {

@@ -236,30 +236,31 @@ func (p *pdfView) find(query string) []Anchor {
 	return matches
 }
 
-func (p *pdfView) indexText(finding *ui.Signal[bool]) {
-	ctx := ui.Current()
-	started := false
-	ui.Watch(finding.Get, func(open, _ bool) {
-		if !open || started {
-			return
-		}
-		started = true
-		go func() {
-			pages := make([][]uint16, len(p.file.Pages))
-			for i := range pages {
-				text, err := p.file.Text(i, false)
-				if err != nil {
-					return
-				}
-				pages[i] = text.Units
+func (p *pdfView) indexText() {
+	if p.indexing || p.searchText.Peek() != nil {
+		return
+	}
+	p.indexing = true
+	ctx, file := ui.Current(), p.file
+	go func() {
+		pages := make([][]uint16, len(file.Pages))
+		for i := range pages {
+			text, err := file.Text(i, false)
+			if err != nil {
+				ctx.Post(func() { p.indexing = false })
+				return
 			}
-			ctx.Post(func() {
-				if !p.closed {
-					p.searchText.Set(pages)
-				}
-			})
-		}()
-	})
+			pages[i] = text.Units
+		}
+		ctx.Post(func() {
+			p.indexing = false
+			if p.closed {
+				return
+			}
+			p.saveArticleText(p.indexPages(pages))
+			p.searchText.Set(pages)
+		})
+	}()
 }
 
 func (p *pdfView) navigateTo(a Anchor) {

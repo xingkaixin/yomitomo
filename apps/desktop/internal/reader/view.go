@@ -216,6 +216,8 @@ func (v *View) showReader() {
 	}
 	if p := v.doc.pdf; p != nil {
 		p.setup(ctx, finding)
+	} else {
+		v.syncArticleText()
 	}
 	if v.opts.Article.SourceType == "web" {
 		v.initTranslation("article", func() string { return "article" }, func() []translationBlock { return v.doc.article.translations })
