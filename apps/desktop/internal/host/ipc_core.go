@@ -1026,7 +1026,7 @@ func (h *Host) handleRelinkSourceFile(ctx context.Context, args []json.RawMessag
 		filter = mygo.FileFilter{Name: "PDF", Extensions: []string{"pdf"}}
 	}
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent:  mygo.CallerWindow(ctx),
+		Parent:  h.callerOrMainWindow(ctx),
 		Filters: []mygo.FileFilter{filter},
 	})
 	if err != nil {

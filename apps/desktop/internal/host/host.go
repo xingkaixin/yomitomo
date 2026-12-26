@@ -344,14 +344,17 @@ type DesktopIPC struct {
 	host *Host
 }
 
-func (d *DesktopIPC) RendererReady(ctx context.Context) {
+func (h *Host) callerOrMainWindow(ctx context.Context) *mygo.Window {
 	if win := mygo.CallerWindow(ctx); win != nil {
-		win.Show()
-		return
+		return win
 	}
-	d.host.mu.Lock()
-	win := d.host.mainWin
-	d.host.mu.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.mainWin
+}
+
+func (d *DesktopIPC) RendererReady(ctx context.Context) {
+	win := d.host.callerOrMainWindow(ctx)
 	if win != nil {
 		win.Show()
 	}

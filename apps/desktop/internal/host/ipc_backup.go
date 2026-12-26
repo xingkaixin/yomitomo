@@ -48,7 +48,7 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 		docs, _ := mygo.App.Path(mygo.PathDocuments)
 		label := nativeLabels(mygo.App.Locale())
 		dst, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent:      mygo.CallerWindow(ctx),
+			Parent:      h.callerOrMainWindow(ctx),
 			Title:       label("备份 Yomitomo 数据库", "Yomitomo データベースをバックアップ", "Back up Yomitomo database"),
 			DefaultPath: filepath.Join(docs, "yomitomo-backup-"+time.Now().UTC().Format("2006-01-02-15-04-05")+".sqlite"),
 			Filters:     databaseFilters,
@@ -68,7 +68,7 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 		full := channel != "data:database-restore"
 		create := channel == "data:full-backup"
 		label := nativeLabels(mygo.App.Locale())
-		opts := mygo.OpenDialogOptions{Parent: mygo.CallerWindow(ctx), Directory: full}
+		opts := mygo.OpenDialogOptions{Parent: h.callerOrMainWindow(ctx), Directory: full}
 		if full {
 			opts.DefaultPath, _ = mygo.App.Path(mygo.PathDocuments)
 			opts.CreateDirectories = true
@@ -135,7 +135,7 @@ func (h *Host) handleSaveMarkdownFile(ctx context.Context, args []json.RawMessag
 	}
 	docs, _ := mygo.App.Path(mygo.PathDocuments)
 	dst, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent:      mygo.CallerWindow(ctx),
+		Parent:      h.callerOrMainWindow(ctx),
 		DefaultPath: filepath.Join(docs, filepath.Base(name)),
 		Filters:     []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md"}}},
 	})
