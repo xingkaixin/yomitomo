@@ -395,7 +395,7 @@ func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	defer w.Close()
 	w.Advance(100 * time.Millisecond)
 	w.Key(0, ui.KeyPageDown)
-	w.Advance(300 * time.Millisecond)
+	w.Advance(time.Second)
 	// Both pages say "river road"; only "road" is bold.
 	w.Drag(ui.Point{X: 112, Y: 390}, ui.Point{X: 204, Y: 390})
 	w.Key(0, ui.KeyA)

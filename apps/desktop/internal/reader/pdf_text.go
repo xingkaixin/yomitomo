@@ -255,9 +255,9 @@ func (p *pdfView) navigateTo(a Anchor) {
 	r := p.layout.Peek().pages[a.PageIndex]
 	p.selection.Set(nil)
 	if len(a.Rects) > 0 {
-		p.scroll.ScrollTo(0, max(0, r.Y-10), ui.Smooth)
+		p.scroll.ScrollTo(0, r.Y, pdfTurn)
 	} else if p.current.Peek() != a.PageIndex {
-		p.scroll.ScrollTo(0, r.Y-10)
+		p.scroll.ScrollTo(0, r.Y)
 	}
 }
 

@@ -35,7 +35,7 @@ func (p *pdfView) setZoom(scale float32) {
 func (p *pdfView) pageControls() {
 	icons, w, t := p.resources.Icons, p.words, p.theme
 	count := len(p.file.Pages)
-	p.tool(icons.Back, 16, w.T("readerControls.previousPage")).Disabled(func() bool { return p.current.Get() == 0 }).OnClick(func() { p.jump(p.current.Peek() - 1) })
+	p.tool(icons.Back, 16, w.T("readerControls.previousPage")).Disabled(func() bool { return p.current.Get() == 0 }).OnClick(func() { p.jump(p.current.Peek()-1, pdfTurn) })
 	ui.Text(func() string { return fmt.Sprintf("%d / %d", p.current.Get()+1, count) }).Style(s.MinWidth(58), s.TextColor(t.Muted.Color), s.FontSize(11), s.FontWeight(s.Medium), s.TextAlign(s.Center))
 	seek := ui.NewSignal(float64(p.current.Peek() + 1))
 	p.pageSlider(w.T("readerControls.jumpPdfPage"), seek, 1, float64(count), 1).Style(s.Width(92)).Disabled(count == 1)
@@ -46,7 +46,7 @@ func (p *pdfView) pageControls() {
 			p.jump(page)
 		}
 	})
-	p.tool(icons.Back, 16, w.T("readerControls.nextPage")).Style(s.Rotate(180)).Disabled(func() bool { return p.current.Get() == count-1 }).OnClick(func() { p.jump(p.current.Peek() + 1) })
+	p.tool(icons.Back, 16, w.T("readerControls.nextPage")).Style(s.Rotate(180)).Disabled(func() bool { return p.current.Get() == count-1 }).OnClick(func() { p.jump(p.current.Peek()+1, pdfTurn) })
 }
 
 func (p *pdfView) zoomControls() {

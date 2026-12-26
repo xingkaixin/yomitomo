@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -178,13 +179,16 @@ func (p *pdfView) box(page int) ui.Rect {
 	return r
 }
 
-func (p *pdfView) jump(page int) {
+// Measured from desktop page turns. Slider and search jumps are instant.
+var pdfTurn = ui.Animation{Duration: 800 * time.Millisecond, Ease: ui.CubicBezier(.4, 0, 0, 1)}
+
+func (p *pdfView) jump(page int, animation ...ui.Animation) {
 	if page < 0 || page >= len(p.file.Pages) {
 		return
 	}
 	p.dismiss()
 	p.active.Set("")
-	p.scroll.ScrollTo(0, p.layout.Peek().pages[page].Y-10)
+	p.scroll.ScrollTo(0, p.layout.Peek().pages[page].Y, animation...)
 }
 
 func (p *pdfView) canvas(match *ui.Memo[Anchor]) {
@@ -198,9 +202,9 @@ func (p *pdfView) canvas(match *ui.Memo[Anchor]) {
 		}
 		switch k.Key {
 		case ui.KeyLeft, ui.KeyPageUp:
-			p.jump(p.current.Peek() - 1)
+			p.jump(p.current.Peek()-1, pdfTurn)
 		case ui.KeyRight, ui.KeyPageDown:
-			p.jump(p.current.Peek() + 1)
+			p.jump(p.current.Peek()+1, pdfTurn)
 		default:
 			return false
 		}
@@ -248,13 +252,19 @@ func (p *pdfView) canvas(match *ui.Memo[Anchor]) {
 				return false
 			}
 		}
-		p.jump(p.current.Peek())
+		if page := p.current.Peek(); page > 0 {
+			p.jump(page)
+		}
 		restored = true
 		return false
 	})
 	ui.Watch(func() int {
 		pages := p.layout.Get().pages
-		y := p.scroll.Y() + (size.Get().Height-138)/2
+		_, y, moving := p.scroll.Target()
+		if !moving {
+			y = p.scroll.Y()
+		}
+		y += (size.Get().Height - 138) / 2
 		return min(len(pages)-1, sort.Search(len(pages), func(i int) bool { return pages[i].Y+pages[i].H >= y }))
 	}, func(page, _ int) {
 		if restored {

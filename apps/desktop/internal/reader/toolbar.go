@@ -275,7 +275,7 @@ func (v *View) chapters() {
 					}
 				}
 				within := func(page int) bool { return page >= b.Page && page < end }
-				item(b.Title, 0, func() bool { return within(p.current.Get()) }, func(a Anchor) bool { return within(a.PageIndex) }, func() { p.jump(b.Page) })
+				item(b.Title, 0, func() bool { return within(p.current.Get()) }, func(a Anchor) bool { return within(a.PageIndex) }, func() { p.jump(b.Page, pdfTurn) })
 			}
 			return
 		}
