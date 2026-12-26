@@ -6,8 +6,20 @@ type AnnotationWindowDesktopApi = Pick<
   'agent' | 'annotations' | 'article' | 'platform' | 'store'
 >;
 
+export function distillationDraftKey(articleId: string, annotationId: string) {
+  return `annotation-distillation-draft:${articleId}:${annotationId}`;
+}
+
 export function createAnnotationWindowActions(getDesktop: () => AnnotationWindowDesktopApi) {
+  let pendingDraft = Promise.resolve();
+  function saveDraft(value: string | null) {
+    const write = () => getDesktop().annotations.sedimentation.saveDraft(value);
+    pendingDraft = pendingDraft.then(write, write);
+    return pendingDraft;
+  }
+
   return {
+    saveDraft,
     commitSedimentation: (
       input: Parameters<AnnotationWindowDesktopApi['annotations']['sedimentation']['commit']>[0],
     ) => getDesktop().annotations.sedimentation.commit(input),
@@ -17,12 +29,22 @@ export function createAnnotationWindowActions(getDesktop: () => AnnotationWindow
       return desktop.article.get(articleId);
     },
     loadArticle: (articleId: string) => getDesktop().article.get(articleId),
-    loadWindow: async (articleId: string) => {
+    loadWindow: async (articleId: string, draftKey?: string) => {
       const desktop = getDesktop();
-      const [article, store] = await Promise.all([
+      const [article, store, draft] = await Promise.all([
         desktop.article.get(articleId),
         desktop.store.getState(),
+        draftKey ? desktop.annotations.sedimentation.getDraft() : null,
       ]);
+      if (draftKey) {
+        if (draft) {
+          if (draft.content === null) window.localStorage.removeItem(draftKey);
+          else window.localStorage.setItem(draftKey, draft.content);
+        } else {
+          const legacy = window.localStorage.getItem(draftKey);
+          if (legacy !== null) await saveDraft(legacy);
+        }
+      }
       return { article, store };
     },
     openSedimentation: (

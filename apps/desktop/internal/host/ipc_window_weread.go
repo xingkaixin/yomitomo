@@ -66,6 +66,26 @@ func (h *Host) dispatchWindowsAndWeRead(ctx context.Context, channel string, arg
 		}
 		return nil, nil
 
+	case "annotation-sedimentation:get-draft", "annotation-sedimentation:save-draft":
+		if h.store.ReadOnly() {
+			return nil, nil
+		}
+		entry := h.findAnnotationWindowByCaller(ctx)
+		if entry == nil || entry.route != "annotation-sedimentation" {
+			return nil, fmt.Errorf("missing distillation window")
+		}
+		if channel == "annotation-sedimentation:get-draft" {
+			return h.readDraft(entry.articleID, entry.annotationID)
+		}
+		if len(args) != 1 {
+			return nil, fmt.Errorf("missing distillation draft")
+		}
+		draft, err := decodeArg[*string](args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return nil, h.saveDraft(entry.articleID, entry.annotationID, draft)
+
 	case "annotation-sedimentation:commit":
 		input, _ := decodeArg[struct {
 			ArticleID    string `json:"articleId"`

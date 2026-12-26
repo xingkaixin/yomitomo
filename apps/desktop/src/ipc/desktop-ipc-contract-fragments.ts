@@ -161,6 +161,19 @@ export const annotationWindowIpcInvokeDescriptors = {
     roles: annotationAndMain,
     validation: 'schema',
   }),
+  'annotation-sedimentation:get-draft': desktopIpcInvoke<[], { content: string | null } | null>()({
+    route: ['annotations', 'sedimentation', 'getDraft'],
+    roles: ['annotation'],
+    validation: { exempt: 'no-args' },
+  }),
+  'annotation-sedimentation:save-draft': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'annotation-sedimentation:save-draft'>,
+    void
+  >()({
+    route: ['annotations', 'sedimentation', 'saveDraft'],
+    roles: ['annotation'],
+    validation: 'schema',
+  }),
   'annotation-sedimentation:commit': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'annotation-sedimentation:commit'>,
     AnnotationSedimentationCommitResult

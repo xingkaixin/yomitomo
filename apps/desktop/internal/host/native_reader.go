@@ -122,6 +122,55 @@ func (d *DesktopIPC) NativeReaderAppearance(ctx context.Context) *readerAppearan
 	return nil
 }
 
+type distillationDraft struct {
+	Content *string `json:"content"`
+}
+
+func draftKey(articleID, annotationID string) string {
+	return "annotation-distillation-draft:" + articleID + ":" + annotationID
+}
+
+func (h *Host) draftPath(articleID, annotationID string) string {
+	name := fmt.Sprintf("%x.json", sha256.Sum256([]byte(draftKey(articleID, annotationID))))
+	return filepath.Join(h.store.UserDataDir(), "distillation-drafts", name)
+}
+
+func (h *Host) readDraft(articleID, annotationID string) (*distillationDraft, error) {
+	raw, err := os.ReadFile(h.draftPath(articleID, annotationID))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var draft distillationDraft
+	if err := json.Unmarshal(raw, &draft.Content); err != nil {
+		return nil, err
+	}
+	return &draft, nil
+}
+
+func (h *Host) saveDraft(articleID, annotationID string, draft *string) error {
+	path := h.draftPath(articleID, annotationID)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	// JSON null supersedes a migrated Electron draft. An empty string is an intentional edit.
+	tmp, err := os.CreateTemp(dir, ".draft-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	err = json.NewEncoder(tmp).Encode(draft)
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
 func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, article *store.ArticleRecord, back func()) (*reader.View, error) {
 	shell, err := h.store.ReadShellStore(ctx)
 	if err != nil {
@@ -135,11 +184,6 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		sourcePath = h.store.ResolvePDFPath
 	}
 	storage, _ := h.IPC().ElectronReaderStorage(ctx)
-	drafts := filepath.Join(h.store.UserDataDir(), "distillation-drafts")
-	draftKey := func(annotationID string) string { return "annotation-distillation-draft:" + id + ":" + annotationID }
-	draftPath := func(annotationID string) string {
-		return filepath.Join(drafts, fmt.Sprintf("%x.json", sha256.Sum256([]byte(draftKey(annotationID)))))
-	}
 	var preferences reader.Preferences
 	preferences.PDFEyeCare = storage["yomitomo.desktop.pdfEyeCareMode"] == "1"
 	var backgrounds map[string]string
@@ -163,37 +207,20 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
 		ResolveSource: sourcePath, SavePreferences: save, NewAnnotationWindow: h.newNativeAnnotationWindow,
 		LoadDraft: func(annotationID string) (*string, error) {
-			raw, err := os.ReadFile(draftPath(annotationID))
-			if errors.Is(err, os.ErrNotExist) {
-				if value, ok := storage[draftKey(annotationID)]; ok {
-					return &value, nil
-				}
-				return nil, nil
-			}
+			draft, err := h.readDraft(id, annotationID)
 			if err != nil {
 				return nil, err
 			}
-			var draft *string
-			err = json.Unmarshal(raw, &draft)
-			return draft, err
+			if draft != nil {
+				return draft.Content, nil
+			}
+			if value, ok := storage[draftKey(id, annotationID)]; ok {
+				return &value, nil
+			}
+			return nil, nil
 		},
 		SaveDraft: func(annotationID string, draft *string) error {
-			if err := os.MkdirAll(drafts, 0700); err != nil {
-				return err
-			}
-			// JSON null supersedes a migrated Electron draft. An empty string is an intentional edit.
-			tmp, err := os.CreateTemp(drafts, ".draft-*")
-			if err != nil {
-				return err
-			}
-			defer os.Remove(tmp.Name())
-			err = json.NewEncoder(tmp).Encode(draft)
-			if closeErr := tmp.Close(); err != nil {
-				return err
-			} else if closeErr != nil {
-				return closeErr
-			}
-			return os.Rename(tmp.Name(), draftPath(annotationID))
+			return h.saveDraft(id, annotationID, draft)
 		},
 		Review: func(ctx context.Context, payload json.RawMessage, emit func(map[string]any)) {
 			if err := h.assertAppLockUnlocked(ctx, "assistant:distillation-review"); err != nil {

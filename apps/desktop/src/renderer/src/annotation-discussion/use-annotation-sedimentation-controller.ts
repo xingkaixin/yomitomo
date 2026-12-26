@@ -21,7 +21,6 @@ import {
 } from '../shell/app-assistant-runtime-progress';
 import { recordRendererPerformanceTiming } from '../shell/app-renderer-performance';
 import { getShortcutModifier } from '@yomitomo/reader-ui/reader-shortcuts';
-import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { useCompositionSubmit } from '@yomitomo/reader-ui/use-composition-submit';
 import { desktopIpcErrorCodes, isDesktopIpcErrorLike } from '../../../ipc-errors';
 import type { HoveredDraftAnchor } from './app-annotation-sedimentation-draft-preview';
@@ -60,7 +59,7 @@ import {
   type DraftPreviewDecision,
   type PendingDraftPreview,
 } from './app-annotation-sedimentation-state';
-import { annotationWindowActions } from './app-annotation-window-actions';
+import { annotationWindowActions, distillationDraftKey } from './app-annotation-window-actions';
 
 type DistillationOperation = 'organize' | 'publish' | 'review' | 'unpublish' | 'update' | null;
 
@@ -127,8 +126,6 @@ export function useAnnotationSedimentationController({
   const shortcutModifier = getShortcutModifier();
   const messageSendShortcut = 'mod-enter' as const;
 
-  useMountEffect(() => window.localStorage.setItem(draftKey, draftRef.current));
-
   async function publish() {
     const content = draft.trim();
     if (!content || busy || hasPendingDraftPreview) return;
@@ -153,6 +150,7 @@ export function useAnnotationSedimentationController({
       const nextDistillation =
         nextAnnotation?.distillation ||
         nextArticle.annotations.find((item) => item.id === annotation.id)?.distillation;
+      await annotationWindowActions.saveDraft(null);
       window.localStorage.removeItem(draftKey);
       await annotationWindowActions.commitSedimentation({
         articleId: article.id,
@@ -471,6 +469,9 @@ export function useAnnotationSedimentationController({
   function updateDraft(value: string) {
     draftRef.current = value;
     window.localStorage.setItem(draftKey, value);
+    void annotationWindowActions.saveDraft(value).catch((error: unknown) => {
+      dispatch({ type: 'reviewNoticeShown', notice: distillationSaveErrorMessage(error) });
+    });
   }
 
   function openDraftPreview(preview: PendingDraftPreview) {
@@ -887,10 +888,6 @@ async function saveAndRefresh(
 function initialDistillationDraft(articleId: string, annotation: Annotation) {
   const localDraft = window.localStorage.getItem(distillationDraftKey(articleId, annotation.id));
   return localDraft ?? annotation.distillation?.content ?? '';
-}
-
-function distillationDraftKey(articleId: string, annotationId: string) {
-  return `annotation-distillation-draft:${articleId}:${annotationId}`;
 }
 
 function recordOperation(

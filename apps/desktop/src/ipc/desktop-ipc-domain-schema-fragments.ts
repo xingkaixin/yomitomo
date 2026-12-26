@@ -502,6 +502,7 @@ export const annotationWindowDomainIpcInvokeSchemas = {
   ]),
   'annotation-discussion:close-article': z.tuple([z.object({ articleId: idSchema })]),
   'annotation-sedimentation:open': z.tuple([annotationWindowOpenSchema]),
+  'annotation-sedimentation:save-draft': z.tuple([z.string().nullable()]),
   'annotation-sedimentation:commit': z.tuple([
     checkedSchema<AnnotationSedimentationCommitSchemaInput>(
       z
