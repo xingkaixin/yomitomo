@@ -209,6 +209,32 @@ type ArticleSummaryRecord struct {
 	UpdatedAt       string          `json:"updatedAt"`
 }
 
+type ReaderChatMessage struct {
+	ID                string          `json:"id"`
+	Role              string          `json:"role"`
+	Content           string          `json:"content"`
+	AssistantID       string          `json:"assistantId,omitempty"`
+	AssistantProgress json.RawMessage `json:"assistantProgress,omitempty"`
+	Context           json.RawMessage `json:"context,omitempty"`
+	CreatedAt         string          `json:"createdAt"`
+}
+type ReaderChatSession struct {
+	ID        string              `json:"id"`
+	ArticleID string              `json:"articleId"`
+	Title     string              `json:"title,omitempty"`
+	CreatedAt string              `json:"createdAt"`
+	UpdatedAt string              `json:"updatedAt"`
+	Messages  []ReaderChatMessage `json:"messages"`
+}
+type ReaderChatState struct {
+	ArticleID           string              `json:"articleId"`
+	ActiveSessionID     string              `json:"activeSessionId"`
+	SelectedAssistantID string              `json:"selectedAssistantId,omitempty"`
+	Sessions            []ReaderChatSession `json:"sessions"`
+	CreatedAt           string              `json:"createdAt"`
+	UpdatedAt           string              `json:"updatedAt"`
+}
+
 type ArticleRecord struct {
 	ID                 string             `json:"id"`
 	URL                string             `json:"url"`

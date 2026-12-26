@@ -291,3 +291,57 @@ func TestStatsUseLocalMondayAndSeparateThoughtsFromReplies(t *testing.T) {
 		t.Fatalf("unexpected heatmap: %+v", snap.ActivityDays)
 	}
 }
+
+// A late save from another window used to drop entire conversations, and
+// clearing a conversation used to bring back just the assistant replies.
+func TestReaderChatKeepsOtherSessionsOnSaveAndClear(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, ":memory:", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	const id = "chat-article"
+	now := NowISO()
+	article := ArticleRecord{ID: id, SourceType: "text", Title: "Reading", URL: "text://test", ContentHTML: "<p>text</p>", ContentHash: "test", CreatedAt: now, UpdatedAt: now}
+	if _, err := st.UpsertArticle(ctx, article); err != nil {
+		t.Fatal(err)
+	}
+	save := func(state ReaderChatState) ReaderChatState {
+		t.Helper()
+		raw, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = st.MergeReaderChatState(ctx, id, raw); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := st.GetArticle(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result ReaderChatState
+		if err = json.Unmarshal(saved.ReaderChatState, &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	a := ReaderChatSession{ID: "a", ArticleID: id, CreatedAt: "2026-09-01", UpdatedAt: "2026-09-02", Messages: []ReaderChatMessage{
+		{ID: "q", Role: "user", Content: "Why?", CreatedAt: "2026-09-01"}, {ID: "r", Role: "assistant", Content: "Because", CreatedAt: "2026-09-02"},
+	}}
+	b := ReaderChatSession{ID: "b", ArticleID: id, CreatedAt: "2026-09-03", UpdatedAt: "2026-09-03", Messages: []ReaderChatMessage{{ID: "b1", Role: "user", Content: "How?", CreatedAt: "2026-09-03"}}}
+	save(ReaderChatState{ArticleID: id, ActiveSessionID: b.ID, Sessions: []ReaderChatSession{a, b}, SelectedAssistantID: "chosen", CreatedAt: a.CreatedAt, UpdatedAt: b.UpdatedAt})
+	a.Messages = a.Messages[:1]
+	late := save(ReaderChatState{ArticleID: id, ActiveSessionID: a.ID, Sessions: []ReaderChatSession{a}, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt})
+	if late.ActiveSessionID != "b" || late.SelectedAssistantID != "chosen" || len(late.Sessions) != 2 || len(late.Sessions[0].Messages) != 2 {
+		t.Fatalf("late save lost current chat: %+v", late)
+	}
+	late.ActiveSessionID = "a"
+	late.Sessions[0].Messages = []ReaderChatMessage{}
+	late.Sessions[0].UpdatedAt = "2026-09-04"
+	late.UpdatedAt = late.Sessions[0].UpdatedAt
+	got := save(late)
+	if len(got.Sessions[0].Messages) != 0 || len(got.Sessions[1].Messages) != 1 {
+		t.Fatalf("clear changed the wrong messages: %+v", got)
+	}
+}

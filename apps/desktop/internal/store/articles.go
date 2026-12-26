@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/plugins/sqlite"
@@ -372,61 +373,62 @@ func (s *Store) MergeReaderChatState(ctx context.Context, articleID string, inco
 		upd, err := s.SaveReaderChatState(ctx, articleID, nil)
 		return nil, upd, err
 	}
-	existingArt, _ := s.GetArticle(ctx, articleID)
+	existingArt, err := s.GetArticle(ctx, articleID)
+	if err != nil {
+		return nil, "", err
+	}
 	if existingArt == nil || len(existingArt.ReaderChatState) == 0 {
 		upd, err := s.SaveReaderChatState(ctx, articleID, incoming)
 		return incoming, upd, err
 	}
-	type chatMsg struct {
-		ID                string          `json:"id"`
-		Role              string          `json:"role"`
-		Content           string          `json:"content"`
-		AssistantID       string          `json:"assistantId,omitempty"`
-		AssistantProgress json.RawMessage `json:"assistantProgress,omitempty"`
-		Context           json.RawMessage `json:"context,omitempty"`
-		CreatedAt         string          `json:"createdAt"`
-	}
-	type chatSession struct {
-		ID        string    `json:"id"`
-		ArticleID string    `json:"articleId"`
-		Title     string    `json:"title,omitempty"`
-		CreatedAt string    `json:"createdAt"`
-		UpdatedAt string    `json:"updatedAt"`
-		Messages  []chatMsg `json:"messages"`
-	}
-	type chatState struct {
-		ArticleID           string        `json:"articleId"`
-		ActiveSessionID     string        `json:"activeSessionId"`
-		SelectedAssistantID string        `json:"selectedAssistantId,omitempty"`
-		Sessions            []chatSession `json:"sessions"`
-		CreatedAt           string        `json:"createdAt"`
-		UpdatedAt           string        `json:"updatedAt"`
-	}
-	var prev, next chatState
+	var prev, next ReaderChatState
 	if json.Unmarshal(existingArt.ReaderChatState, &prev) != nil || json.Unmarshal(incoming, &next) != nil {
-		upd, err := s.SaveReaderChatState(ctx, articleID, incoming)
-		return incoming, upd, err
+		return nil, "", fmt.Errorf("invalid reader chat state")
 	}
-	// Preserve any server-published assistant messages that the renderer didn't have in memory yet.
-	prevBySess := make(map[string]chatSession, len(prev.Sessions))
-	for _, s0 := range prev.Sessions {
-		prevBySess[s0.ID] = s0
+	if next.UpdatedAt < prev.UpdatedAt {
+		next.ActiveSessionID, next.SelectedAssistantID, next.UpdatedAt = prev.ActiveSessionID, prev.SelectedAssistantID, prev.UpdatedAt
 	}
-	for i := range next.Sessions {
-		ns := &next.Sessions[i]
-		ps, ok := prevBySess[ns.ID]
+	if next.SelectedAssistantID == "" {
+		next.SelectedAssistantID = prev.SelectedAssistantID
+	}
+	next.CreatedAt = min(next.CreatedAt, prev.CreatedAt)
+	current := make(map[string]int, len(prev.Sessions))
+	for i, session := range prev.Sessions {
+		current[session.ID] = i
+	}
+	for _, session := range next.Sessions {
+		index, ok := current[session.ID]
 		if !ok {
+			prev.Sessions = append(prev.Sessions, session)
 			continue
 		}
-		seen := make(map[string]bool, len(ns.Messages))
-		for _, m := range ns.Messages {
-			seen[m.ID] = true
+		old := &prev.Sessions[index]
+		// Clearing the active session writes a new, explicitly empty list. A
+		// stale snapshot must still keep replies published in another window.
+		if session.ID == next.ActiveSessionID && session.Messages != nil && len(session.Messages) == 0 && session.UpdatedAt > old.UpdatedAt {
+			*old = session
+			continue
 		}
-		for _, pm := range ps.Messages {
-			if pm.Role == "assistant" && !seen[pm.ID] {
-				ns.Messages = append(ns.Messages, pm)
+		if session.Title != "" {
+			old.Title = session.Title
+		}
+		old.CreatedAt = min(old.CreatedAt, session.CreatedAt)
+		old.UpdatedAt = max(old.UpdatedAt, session.UpdatedAt)
+		seen := make(map[string]bool, len(old.Messages))
+		for _, message := range old.Messages {
+			seen[message.ID] = true
+		}
+		for _, message := range session.Messages {
+			if !seen[message.ID] {
+				old.Messages = append(old.Messages, message)
+				seen[message.ID] = true
 			}
 		}
+		slices.SortStableFunc(old.Messages, func(a, b ReaderChatMessage) int { return strings.Compare(a.CreatedAt, b.CreatedAt) })
+	}
+	next.Sessions = prev.Sessions
+	for _, session := range next.Sessions {
+		next.UpdatedAt = max(next.UpdatedAt, session.UpdatedAt)
 	}
 	mergedBytes, _ := json.Marshal(next)
 	upd, err := s.SaveReaderChatState(ctx, articleID, mergedBytes)
