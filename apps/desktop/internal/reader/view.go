@@ -65,6 +65,9 @@ type View struct {
 }
 
 func New(resources *Resources, opts Options) (*View, error) {
+	if opts.Article.SourceType == "pdf" && opts.SourcePath == "" {
+		return nil, ErrUnsupported
+	}
 	doc, err := parseDocument(opts.Article)
 	if err != nil {
 		return nil, err
@@ -135,6 +138,15 @@ func (v *View) SetNavigation(annotationID string, open func(string, string)) {
 }
 
 func (v *View) Show() {
+	if p := v.doc.pdf; p != nil {
+		p.View = v
+		p.open()
+		return
+	}
+	v.showReader()
+}
+
+func (v *View) showReader() {
 	t := v.theme
 	ctx := ui.Current()
 	size := ctx.Size()
@@ -174,6 +186,9 @@ func (v *View) Show() {
 		return 0
 	}
 	headerHeight := float32(66)
+	if p := v.doc.pdf; p != nil {
+		p.setup(ctx, finding)
+	}
 	if v.doc.book != nil {
 		v.openBook(ctx, articleWidth)
 		v.bookTranslation()
@@ -195,7 +210,9 @@ func (v *View) Show() {
 			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Height(3), s.Background(t.Progress.Color), s.Radius(0, 2, 2, 0),
 				s.Width(func() float32 { return size.Get().Width * float32(v.progress()) }))
 		})
-		if v.book != nil {
+		if p := v.doc.pdf; p != nil {
+			p.canvas(found, current)
+		} else if v.book != nil {
 			v.viewport = ui.Row().Focusable().TabStop(false).AutoFocus().OnKey(v.pageKey).OnScroll(v.bookWheel()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Align(s.Start), s.PaddingX(margin), s.PaddingTop(18), s.PaddingBottom(24))
 			v.viewport.Children(func() {
 				ui.Dynamic(func() {
@@ -263,7 +280,7 @@ func (v *View) Show() {
 			v.reveal(next)
 		}
 	})
-	if v.book == nil {
+	if v.book == nil && v.doc.pdf == nil {
 		v.trackProgress(ctx)
 	}
 	v.rememberAppearance(ctx)
@@ -282,6 +299,9 @@ func paperPadding(width float32) float32 {
 // DOM scrollHeight and clientHeight are integer CSS pixels. Using the
 // fractional paper height would shift the saved position on each round trip.
 func (v *View) progress() float64 {
+	if p := v.doc.pdf; p != nil {
+		return p.progress()
+	}
 	if v.book != nil {
 		return v.book.page().fraction
 	}
@@ -362,7 +382,7 @@ func (v *View) save(a Anchor, text string) {
 	}
 	v.saveFailed.Set(false)
 	marks := slices.Clone(v.marks.Peek())
-	i, _ := slices.BinarySearchFunc(marks, a.Start, func(m mark, start int) int { return m.anchor.Start - start })
+	i, _ := slices.BinarySearchFunc(marks, a, func(m mark, anchor Anchor) int { return compareAnchors(m.anchor, anchor) })
 	v.marks.Set(slices.Insert(marks, i, mark{rec, a}))
 	v.active.Set(rec.ID)
 	if len(rec.Comments) > 0 {

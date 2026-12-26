@@ -18,6 +18,7 @@ type translationBlock struct {
 	ID     string `json:"id"`
 	Text   string `json:"text"`
 	Offset int    `json:"-"`
+	End    int    `json:"-"`
 }
 
 type translations struct {

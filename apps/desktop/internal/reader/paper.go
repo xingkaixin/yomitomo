@@ -22,12 +22,12 @@ func (d *Document) marks(records []store.AnnotationRecord) ([]mark, error) {
 	var marks []mark
 	for _, rec := range records {
 		var a Anchor
-		if json.Unmarshal(rec.Anchor, &a) != nil || a.Start < 0 || a.End <= a.Start || a.End > len(d.source) || d.slice(a.Start, a.End) != a.Exact {
+		if json.Unmarshal(rec.Anchor, &a) != nil || !d.validAnchor(a) {
 			return nil, ErrUnsupported
 		}
 		marks = append(marks, mark{rec, a})
 	}
-	slices.SortStableFunc(marks, func(a, b mark) int { return a.anchor.Start - b.anchor.Start })
+	slices.SortStableFunc(marks, func(a, b mark) int { return compareAnchors(a.anchor, b.anchor) })
 	return marks, nil
 }
 
@@ -85,6 +85,10 @@ func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
 }
 
 func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
+	if p.doc.pdf != nil {
+		p.doc.pdf.boxes(anchor, visit)
+		return
+	}
 	i := sort.Search(len(p.doc.paragraphs), func(i int) bool {
 		offsets := p.doc.paragraphs[i].offsets
 		return offsets[len(offsets)-1] > anchor.Start
@@ -244,22 +248,49 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		if e.Kind != ui.PointerRelease || e.Button != 0 || len(p.scope.SelectedTexts()) != 0 {
 			return
 		}
-		for i, m := range v.marks.Peek() {
-			hit := false
-			var last ui.Rect
-			p.boxes(m.anchor, func(r ui.Rect) {
-				hit = hit || r.Contains(e.Window)
-				last = r
-			})
-			badge, _ := v.badge(last, i)
-			if hit || last.W > 0 && badge.Contains(e.Window) {
-				v.active.Set(m.record.ID)
-				return
-			}
-		}
-		v.active.Set("")
+		v.hitMark(e.Window)
 	})
-	p.scope.Draw(func(painter *ui.Painter, _ ui.Rect) {
+	v.paintMarks(found, current)
+	ui.Watch(func() *Anchor {
+		if p.scope.Selecting() {
+			return nil
+		}
+		a, ok := p.selection(p.scope.SelectedTexts())
+		if !ok {
+			return nil
+		}
+		return &a
+	}, func(a, _ *Anchor) {
+		if !v.composing.Peek() {
+			v.selection.Set(a)
+		}
+	})
+}
+
+func (v *View) hitMark(point ui.Point) {
+	p := v.paper
+	for i, m := range v.marks.Peek() {
+		hit := false
+		var last ui.Rect
+		p.boxes(m.anchor, func(r ui.Rect) {
+			hit = hit || r.Contains(point)
+			last = r
+		})
+		badge, _ := v.badge(last, i)
+		if hit || last.W > 0 && badge.Contains(point) {
+			v.active.Set(m.record.ID)
+			if pdf := v.doc.pdf; pdf != nil && pdf.layout.Peek().railWidth == 0 {
+				v.discuss.Set(m.record.ID)
+			}
+			return
+		}
+	}
+	v.active.Set("")
+}
+
+func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
+	p := v.paper
+	drawSelection := func(painter *ui.Painter, _ ui.Rect) {
 		for i, a := range found.Peek() {
 			alpha := float32(.35)
 			if current.Peek() == i {
@@ -275,8 +306,14 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 				painter.Fill(b, v.theme.Selection.Color, 3)
 			})
 		}
-	})
-	p.scope.DrawOver(func(painter *ui.Painter, _ ui.Rect) {
+	}
+	if v.doc.pdf == nil {
+		p.scope.Draw(drawSelection)
+	}
+	p.scope.DrawOver(func(painter *ui.Painter, b ui.Rect) {
+		if v.doc.pdf != nil {
+			drawSelection(painter, b)
+		}
 		for i, m := range v.marks.Peek() {
 			hex := m.record.Color
 			if d := m.record.Distillation; d != nil && d.Status == "published" {
@@ -308,19 +345,5 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		found.Get()
 		current.Get()
 		p.scope.Repaint()
-	})
-	ui.Watch(func() *Anchor {
-		if p.scope.Selecting() {
-			return nil
-		}
-		a, ok := p.selection(p.scope.SelectedTexts())
-		if !ok {
-			return nil
-		}
-		return &a
-	}, func(a, _ *Anchor) {
-		if !v.composing.Peek() {
-			v.selection.Set(a)
-		}
 	})
 }

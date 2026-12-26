@@ -53,6 +53,7 @@ import {
   MessageAdd01Icon,
   PaintBoardIcon,
   Search01Icon,
+  SearchAddIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
@@ -213,6 +214,7 @@ export const nativeReaderResources = {
     lock: renderIcon(LockIcon),
     upload: renderIcon(Upload01Icon),
     toc: renderIcon(SidebarLeft01Icon),
+    zoom: renderIcon(SearchAddIcon),
     edit: renderIcon(PencilEdit01Icon),
     translate: renderIcon(LanguageCircleIcon),
     export: renderIcon(Download04Icon),

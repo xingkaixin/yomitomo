@@ -29,10 +29,12 @@ type Document struct {
 	paragraphs []paragraph
 	source     []uint16
 	book       *importer.EpubBookIndex
+	pdf        *pdfView
 }
 
 type Anchor struct {
 	*BookAnchor
+	*PDFAnchor
 	Start     int    `json:"start"`
 	End       int    `json:"end"`
 	Exact     string `json:"exact"`
@@ -47,6 +49,9 @@ func IsPlainText(sourceType string, data json.RawMessage) bool {
 }
 
 func parseDocument(article *store.ArticleRecord) (*Document, error) {
+	if article.SourceType == "pdf" {
+		return &Document{pdf: &pdfView{}}, nil
+	}
 	if article.SourceType == "ebook" {
 		return parseBook(article)
 	}
@@ -145,6 +150,9 @@ func (d *Document) anchor(start, end int) (Anchor, bool) {
 // Search the same source used for quotes. Soft line breaks and collapsed
 // spaces in the rendered paragraphs must not alter a match or its offsets.
 func (d *Document) find(query string) []Anchor {
+	if d.pdf != nil {
+		return d.pdf.find(query)
+	}
 	words := strings.Fields(query)
 	if len(words) == 0 {
 		return nil

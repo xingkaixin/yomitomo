@@ -43,13 +43,29 @@ func (v *View) slider(image icon, name string, value *ui.Signal[float64], delta,
 	}, ui.Placement{Align: s.Center, Offset: 10})
 }
 
-func (v *View) index() int {
+func (v *View) markIndex(direction int) int {
 	marks := v.marks.Get()
 	if len(marks) == 0 {
 		return -1
 	}
 	id := v.active.Get()
-	return max(0, slices.IndexFunc(marks, func(m mark) bool { return m.record.ID == id }))
+	i := slices.IndexFunc(marks, func(m mark) bool { return m.record.ID == id })
+	if i >= 0 || v.doc.pdf == nil {
+		return max(0, i) + direction
+	}
+	page := v.doc.pdf.current.Get()
+	i = slices.IndexFunc(marks, func(m mark) bool { return m.anchor.PageIndex >= page })
+	if i < 0 {
+		i = len(marks)
+	}
+	switch direction {
+	case -1:
+		return i - 1
+	case 1:
+		return i
+	default:
+		return min(i, len(marks)-1)
+	}
 }
 
 func (v *View) navigate(i int) {
@@ -59,6 +75,10 @@ func (v *View) navigate(i int) {
 }
 
 func (v *View) reveal(a Anchor) {
+	if p := v.doc.pdf; p != nil {
+		p.navigateTo(a)
+		return
+	}
 	if v.book != nil {
 		v.selection.Set(nil)
 		v.book.cursor.Set(bookCursor{a.Start, -1})
@@ -73,7 +93,12 @@ func (v *View) reveal(a Anchor) {
 func (v *View) emptyNotes() {
 	t := v.theme
 	window := ui.Current().Size()
-	ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(func() float32 { return window.Get().Height / 2 }),
+	ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(func() float32 {
+		if v.doc.pdf != nil {
+			return (window.Get().Height - 138) / 2
+		}
+		return window.Get().Height / 2
+	}),
 		s.TranslatePercent(0, -50), s.Padding(18, 4), s.Gap(14), s.Align(s.Center)).Children(func() {
 		ui.Box().Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Radius(16),
 			s.Background(t.Accent.Alpha(.16)), s.BorderWidth(1), s.BorderColor(t.Ink.Alpha(.04))).Children(func() {
@@ -110,7 +135,11 @@ func (v *View) emptyNotes() {
 func (v *View) rail() {
 	t := v.theme
 	window := ui.Current().Size()
-	ui.Column().Style(s.Grow(1), s.MaxWidth(360), s.MinWidth(220), s.Gap(32)).Children(func() {
+	limit := float32(360)
+	if v.doc.pdf != nil {
+		limit = 420
+	}
+	ui.Column().Style(s.Grow(1), s.MaxWidth(limit), s.MinWidth(220), s.Gap(32)).Children(func() {
 		ui.Dynamic(func() {
 			marks := v.marks.Get()
 			if len(marks) == 0 {
@@ -122,6 +151,11 @@ func (v *View) rail() {
 				return
 			}
 			offset := paperPadding(window.Get().Width) - 6 - p.scope.Bounds().Y
+			if v.doc.pdf != nil {
+				v.scroll.Y()
+				v.scroll.X()
+				offset = -v.viewport.Bounds().Y - 6
+			}
 			if v.book != nil {
 				offset = 44 - 6 - p.scope.Bounds().Y
 			}
@@ -153,12 +187,21 @@ func (v *View) rail() {
 				card := ui.Column().Style(
 					s.MarginTop(func() float32 { return top.Get() - prev() }), s.Padding(14, 14, 12, 14),
 					s.Radius(12), s.Gap(8), s.Background(t.Panel.Color), s.BorderWidth(1),
-					s.BorderColor(t.Ink.Alpha(.1)),
+					s.BorderColor(func() s.Color {
+						if id := v.active.Get(); id != "" {
+							for _, m := range marks[start:end] {
+								if m.record.ID == id {
+									return t.Primary.Alpha(.52)
+								}
+							}
+						}
+						return t.Ink.Alpha(.1)
+					}),
 					s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: t.Shadow.Alpha(.09)}),
 				)
 				card.Children(func() {
 					ui.Dynamic(func() {
-						selected := v.index()
+						selected := v.markIndex(0)
 						if selected < start || selected >= end {
 							selected = start
 						}
@@ -283,6 +326,7 @@ func (v *View) selectionHandle(start bool, adjusting *ui.Signal[bool]) {
 			return ui.Rect{}
 		}
 		v.scroll.Y()
+		v.scroll.X()
 		first, last := v.paper.bounds(*a)
 		x, y, height := last.X+last.W, last.Y, last.H
 		if start {
@@ -314,8 +358,23 @@ func (v *View) selectionHandle(start bool, adjusting *ui.Signal[bool]) {
 			}
 			adjusting.Set(true)
 		case ui.PointerMove:
-			offset := v.paper.offsetAt(e.Window)
-			if next, ok := v.doc.anchor(min(fixed, offset), max(fixed, offset)); ok {
+			var next Anchor
+			var ok bool
+			if p := v.doc.pdf; p != nil {
+				a := v.selection.Peek()
+				if a == nil || a.PDFAnchor == nil {
+					return
+				}
+				offset := p.offsetAt(a.PageIndex, e.Window, true)
+				if offset < 0 {
+					return
+				}
+				next, ok = p.anchor(a.PageIndex, min(fixed, offset), max(fixed, offset))
+			} else {
+				offset := v.paper.offsetAt(e.Window)
+				next, ok = v.doc.anchor(min(fixed, offset), max(fixed, offset))
+			}
+			if ok {
 				v.selection.Set(&next)
 			}
 		case ui.PointerRelease, ui.PointerCancel:

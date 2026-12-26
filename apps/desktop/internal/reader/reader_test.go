@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -193,5 +195,52 @@ func TestEbookKeepsTheSecondOccurrenceAfterReflowAndReopen(t *testing.T) {
 	_, reopened := openReader(t, opts)
 	if _, ok := reopened.Find("After the rain"); !ok {
 		t.Fatalf("did not restore page with saved note: %s", article.ReadingProgress)
+	}
+}
+
+func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
+	wasm, err := os.ReadFile("../../node_modules/@embedpdf/pdfium/dist/pdfium.wasm")
+	if errors.Is(err, os.ErrNotExist) {
+		t.Skip("install the desktop dependencies for PDFium")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "testdata/river.pdf"
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := pdfium.Open(t.Context(), wasm, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var saved store.AnnotationRecord
+	v, err := New(&Resources{Papers: []paperColor{{}}}, Options{
+		Article: &store.ArticleRecord{SourceType: "pdf"}, SourcePath: path, Settings: store.DefaultSettings(),
+		SaveProgress:   func(map[string]any) error { return nil },
+		SaveAnnotation: func(rec store.AnnotationRecord) error { saved = rec; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.doc.pdf.View, v.doc.pdf.file = v, file
+	w := ui.NewTester(v.showReader, 1180, 820)
+	defer w.Close()
+	w.Advance(100 * time.Millisecond)
+	w.Key(0, ui.KeyPageDown)
+	w.Advance(300 * time.Millisecond)
+	// Both pages say "river road"; only "road" is bold.
+	w.Drag(ui.Point{X: 112, Y: 390}, ui.Point{X: 204, Y: 390})
+	w.Key(0, ui.KeyA)
+	w.Type("Second page")
+	w.Key(0, ui.KeyEnter)
+	var quote Anchor
+	if err := json.Unmarshal(saved.Anchor, &quote); err != nil {
+		t.Fatalf("note was not saved: %v", err)
+	}
+	if quote.PDFAnchor == nil || quote.PageIndex != 1 || quote.Exact != "river road" || quote.Start != 0 || quote.End != 10 || len(quote.Rects) != 1 || len(saved.Comments) != 1 || saved.Comments[0].Content != "Second page" {
+		t.Fatalf("saved the wrong quote or split the line: %s", saved.Anchor)
 	}
 }

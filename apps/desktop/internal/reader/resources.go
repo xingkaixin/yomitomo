@@ -88,6 +88,7 @@ func (i *icon) UnmarshalJSON(data []byte) error {
 }
 
 type Preferences struct {
+	PDFEyeCare                         bool
 	FontSize, ContentWidth             float64
 	BackgroundColor, DistillationColor string
 }

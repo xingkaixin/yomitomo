@@ -427,52 +427,6 @@ func (v *View) bookHeader() {
 	})
 }
 
-func (v *View) chapters() {
-	t := v.theme
-	size := ui.Current().Size()
-	ui.ScrollView().Style(s.MaxHeight(func() float32 { return size.Get().Height - 226 }), s.MinHeight(0)).Children(func() {
-		for i, ch := range v.doc.book.Chapters {
-			ui.Button("").Label(ch.Title).Style(v.buttonStyle(), s.Radius(8), s.Height(37), s.NoShrink(true), s.Background(func() s.Color {
-				if v.book.page().chapter == i {
-					return t.Ink.Alpha(.045)
-				}
-				return s.Transparent
-			})).OnClick(func() {
-				pages := v.book.pages.Peek()
-				v.turnTo(sort.Search(len(pages), func(j int) bool { return pages[j].chapter >= i }))
-				v.active.Set("")
-				v.toc.Set(false)
-				v.dismiss()
-			}).Children(func() {
-				ui.Box().Style(s.Width(func() float32 {
-					if v.book.page().chapter == i {
-						return 22
-					}
-					return 10
-				}), s.Height(1), s.Background(func() s.Color {
-					if v.book.page().chapter == i {
-						return t.Primary.Color
-					}
-					return t.Edge.Color
-				}))
-				ui.Text(ch.Title).Style(s.Grow(1), s.MaxLines(1), s.MarginLeft(6), s.FontSize(13), s.TextColor(t.Ink.Color))
-				ui.Text(func() string {
-					n := 0
-					for _, m := range v.marks.Get() {
-						if m.anchor.Start >= ch.TextStart && m.anchor.Start < ch.TextEnd {
-							n++
-						}
-					}
-					if n == 0 {
-						return ""
-					}
-					return fmt.Sprint(n)
-				}).Style(s.FontSize(12), s.TextColor(t.Muted.Color))
-			})
-		}
-	})
-}
-
 func (v *View) seekBar(seek *ui.Signal[float64]) func(*ui.Painter, ui.Rect) {
 	return func(p *ui.Painter, r ui.Rect) {
 		t := v.theme

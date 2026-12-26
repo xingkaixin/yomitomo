@@ -100,9 +100,12 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	var sourcePath string
 	if article.SourceType == "ebook" {
 		sourcePath, _ = h.store.ResolveEbookPath(id)
+	} else if article.SourceType == "pdf" {
+		sourcePath, _ = h.store.ResolvePDFPath(id)
 	}
 	storage, _ := h.IPC().ElectronReaderStorage(ctx)
 	var preferences reader.Preferences
+	preferences.PDFEyeCare = storage["yomitomo.desktop.pdfEyeCareMode"] == "1"
 	var backgrounds map[string]string
 	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerSettings"]), &preferences)
 	_ = json.Unmarshal([]byte(storage["yomitomo.desktop.readerBackgroundsByTone"]), &backgrounds)
@@ -113,7 +116,7 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		Backgrounds map[string]string
 	}
 	if raw, err := os.ReadFile(path); err == nil {
-		var saved savedAppearance
+		saved := savedAppearance{Preferences: preferences}
 		if json.Unmarshal(raw, &saved) == nil {
 			preferences = saved.Preferences
 			if saved.Backgrounds != nil {
