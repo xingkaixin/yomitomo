@@ -147,17 +147,23 @@ export const chatAgentStyles = `.reader-chat-fab {
   grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
   gap:10px;
-  padding:14px 14px 10px
+  min-height:46px;
+  padding:8px 10px 8px 16px;
+  border-bottom:1px solid var(--app-edge-soft)
 }
-.reader-chat-header>div {
-  display:grid;
-  gap:3px;
+.reader-chat-header-title {
+  display:flex;
+  align-items:center;
   min-width:0
 }
 .reader-chat-header strong {
+  min-width:0;
+  overflow:hidden;
   font-size:14px;
   font-weight:600;
-  line-height:1.25
+  line-height:1.25;
+  text-overflow:ellipsis;
+  white-space:nowrap
 }
 .reader-chat-header .reader-chat-session-trigger {
   display:inline-flex;
@@ -165,14 +171,25 @@ export const chatAgentStyles = `.reader-chat-fab {
   max-width:100%;
   height:30px;
   align-items:center;
-  gap:5px;
-  justify-self:start;
-  border-radius:9px;
+  gap:4px;
+  margin-left:-8px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
   color:hsl(var(--foreground));
   font:inherit;
-  font-size:13px;
-  font-weight:500;
-  padding:0 8px
+  font-size:14px;
+  font-weight:600;
+  line-height:1.25;
+  padding:0 8px;
+  transition:background .14s ease,color .14s ease
+}
+.reader-chat-header .reader-chat-session-trigger:hover:not(:disabled) {
+  background:var(--app-interactive-hover-bg)
+}
+.reader-chat-header .reader-chat-session-trigger:disabled {
+  opacity:.4;
+  cursor:not-allowed
 }
 .reader-chat-header .reader-chat-session-trigger span {
   min-width:0;
@@ -231,29 +248,41 @@ export const chatAgentStyles = `.reader-chat-fab {
 .reader-chat-header-actions {
   display:inline-flex;
   align-items:center;
-  gap:4px
+  gap:2px;
+  flex-shrink:0
 }
-.reader-chat-header button {
+.reader-chat-header-separator {
+  width:1px;
+  height:14px;
+  margin:0 4px;
+  background:var(--reader-ink-subtle);
+  flex-shrink:0
+}
+.reader-chat-header-actions button {
   display:grid;
-  width:34px;
-  height:34px;
+  width:28px;
+  height:28px;
   place-items:center;
   border:0;
-  border-radius:10px;
+  border-radius:7px;
   background:transparent;
   color:hsl(var(--muted-foreground));
   padding:0;
   transition:background .14s ease,color .14s ease,transform .14s ease
 }
-.reader-chat-header button:hover:not(:disabled) {
+.reader-chat-header-actions button:hover:not(:disabled) {
   background:var(--app-interactive-hover-bg);
   color:hsl(var(--foreground))
 }
-.reader-chat-header button:disabled {
+.reader-chat-header-actions button.is-danger:hover:not(:disabled) {
+  background:var(--app-reader-danger-a12);
+  color:var(--reader-red)
+}
+.reader-chat-header-actions button:disabled {
   opacity:.4;
   cursor:not-allowed
 }
-.reader-chat-header button:active:not(:disabled) {
+.reader-chat-header-actions button:active:not(:disabled) {
   transform:scale(.96)
 }
 .reader-chat-context {
@@ -329,7 +358,11 @@ export const chatAgentStyles = `.reader-chat-fab {
   min-height:180px;
   overflow:auto;
   scrollbar-gutter:stable;
-  padding:4px 14px 12px
+  padding:12px 14px 12px
+}
+.reader-chat-messages.is-empty {
+  align-content:stretch;
+  grid-template-rows:minmax(0,1fr)
 }
 .reader-chat-message {
   display:grid;
@@ -563,11 +596,30 @@ export const chatAgentStyles = `.reader-chat-fab {
   text-decoration-color:currentColor
 }
 .reader-chat-empty {
-  display:grid;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
   min-height:128px;
-  place-items:center;
+  padding:24px 20px 40px;
   color:hsl(var(--muted-foreground));
-  font-size:13px
+  font-size:13px;
+  text-align:center
+}
+.reader-chat-empty p {
+  margin:0;
+  line-height:1.5
+}
+.reader-chat-empty-icon {
+  display:grid;
+  width:36px;
+  height:36px;
+  place-items:center;
+  border-radius:10px;
+  background:var(--reader-ink-hairline);
+  color:hsl(var(--muted-foreground));
+  opacity:.75
 }
 .reader-chat-error {
   display:flex;
@@ -628,7 +680,7 @@ export const chatAgentStyles = `.reader-chat-fab {
   margin:0 12px 12px;
   padding:12px 14px;
   border:1px solid var(--app-edge);
-  border-radius:16px;
+  border-radius:13px;
   background:var(--app-field);
   box-shadow:var(--app-field-shadow)
 }
