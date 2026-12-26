@@ -140,7 +140,7 @@ func (v *View) card(m mark, index int, stack bool) {
 		ui.Text(strconv.Itoa(len(threads)))
 		ui.Icon(symbols["bulb"].SVG).Style(s.Width(14), s.Height(14), s.TextColor(link))
 		ui.Spacer()
-		v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { v.active.Set(rec.ID); v.discuss.Set(rec.ID) }).Style(s.Padding(0), s.Gap(5), s.FontSize(12), s.TextColor(link))
+		v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { v.openDiscussion(rec.ID) }).Style(s.Padding(0), s.Gap(5), s.FontSize(12), s.TextColor(link))
 	})
 }
 
@@ -203,7 +203,7 @@ func (v *View) discussion() {
 			}
 		})
 	})
-	ui.DialogFor(v.discuss, v.thread)
+	v.annotationWindows()
 }
 
 func (v *View) findMark(id string) mark {
@@ -216,16 +216,18 @@ func (v *View) findMark(id string) mark {
 
 func (v *View) messageField(draft *ui.Signal[string], placeholder string, post func()) *ui.TextAreaElement {
 	field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(placeholder).OnSubmit(post)
-	field.OnFocus(func(focused bool) {
-		if focused {
-			v.draftField = field
-		}
-	})
-	ui.OnCleanup(func() {
-		if v.draftField == field {
-			v.draftField = nil
-		}
-	})
+	if ui.Current() == v.windows.reader {
+		field.OnFocus(func(focused bool) {
+			if focused {
+				v.draftField = field
+			}
+		})
+		ui.OnCleanup(func() {
+			if v.draftField == field {
+				v.draftField = nil
+			}
+		})
+	}
 	field.Label(placeholder).Style(s.Padding(12), s.LineHeight(1.6), s.MinHeight(80), s.CaretColor(v.theme.Ink.Color), s.TextColor(v.theme.Ink.Color))
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {
@@ -237,13 +239,16 @@ func (v *View) messageField(draft *ui.Signal[string], placeholder string, post f
 	return field
 }
 
-func (v *View) thread(id string, panel ui.Element) {
+func (v *View) thread(id string) {
 	w, t, symbols := v.words, v.theme, v.resources.Symbols
-	panel.Style(v.dialogStyle(), s.Width(780), s.Height(660), s.Padding(0), s.Gap(0))
-	ui.Row().Style(s.Align(s.Center), s.Padding(10, 18), s.Gap(10)).Children(func() {
-		ui.Text(w.T("discussion.title")).Style(s.FontSize(16), s.FontWeight(s.Semibold))
+	ui.Row().Style(s.Align(s.Center), s.Padding(12, 22), s.Gap(12)).Children(func() {
+		ui.Text(w.T("discussion.quoteTitle")).Style(s.TextColor(t.Muted.Color))
 		ui.Spacer()
-		v.iconButton(v.resources.Icons.Close, w.T("discussion.close")).OnClick(func() { v.discuss.Set("") })
+		v.colorChoices(w.T("discussion.highlightColor"), func() string { return v.findMark(id).record.Color }, func(hex string) {
+			if !v.mutate(id, "save-annotation-color", map[string]any{"color": hex}) {
+				v.message.Set(w.T("discussion.colorFailed"))
+			}
+		})
 	})
 	ui.Text(func() string { return v.findMark(id).anchor.Exact }).Style(s.Font(t.Serif), s.FontSize(16), s.LineHeight(1.65), s.MaxLines(4), s.Padding(12, 20), s.Background(t.Paper.Color))
 	draft, failed := ui.NewSignal(""), ui.NewSignal("")

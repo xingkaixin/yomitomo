@@ -253,6 +253,7 @@ func (a *App) open(id, annotation string) {
 		return
 	}
 	view.SetNavigation(annotation, a.open)
+	view.SetLock(a.locked, a.lock)
 	a.current.Set(view)
 }
 

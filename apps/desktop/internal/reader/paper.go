@@ -339,7 +339,7 @@ func (v *View) hitMark(point ui.Point) {
 		if hit || last.W > 0 && badge.Contains(point) {
 			v.active.Set(m.record.ID)
 			if pdf := v.doc.pdf; pdf != nil && pdf.layout.Peek().railWidth == 0 {
-				v.discuss.Set(m.record.ID)
+				v.openDiscussion(m.record.ID)
 			}
 			return
 		}

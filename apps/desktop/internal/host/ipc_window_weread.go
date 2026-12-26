@@ -240,6 +240,20 @@ type annotationWindowInput struct {
 	SourceRect   *struct{ X, Y, Width, Height float64 } `json:"sourceRect"`
 }
 
+func annotationWindowOptions(route, annotationID string) mygo.WindowOptions {
+	opts := mygo.WindowOptions{
+		Title: fmt.Sprintf("Annotation discussion - %.8s", annotationID),
+		Width: 920, Height: 680, MinWidth: 720, MinHeight: 520,
+		Hidden: true, DisableFullScreen: true, AutoHideMenuBar: true,
+		BackgroundColor: "light-dark(#f6f2ea, #1a1816)",
+	}
+	if route == "annotation-sedimentation" {
+		opts.Title = fmt.Sprintf("Distillation - %.8s", annotationID)
+		opts.Width, opts.Height, opts.MinHeight = 860, 700, 560
+	}
+	return opts
+}
+
 func (h *Host) openAnnotationWindow(source *mygo.Window, route string, input annotationWindowInput) (map[string]any, error) {
 	articleID, annotationID, thoughtDraft := input.ArticleID, input.AnnotationID, input.ThoughtDraft
 	key := route + ":" + articleID + ":" + annotationID
@@ -274,16 +288,7 @@ func (h *Host) openAnnotationWindow(source *mygo.Window, route string, input ann
 	q.Set("annotationId", annotationID)
 	q.Set("windowId", fmt.Sprintf("%d", winID))
 
-	opts := mygo.WindowOptions{
-		Title: fmt.Sprintf("Annotation discussion - %.8s", annotationID),
-		Width: 920, Height: 680, MinWidth: 720, MinHeight: 520,
-		Hidden: true, DisableFullScreen: true, AutoHideMenuBar: true,
-		BackgroundColor: "light-dark(#f6f2ea, #1a1816)",
-	}
-	if route == "annotation-sedimentation" {
-		opts.Title = fmt.Sprintf("Distillation - %.8s", annotationID)
-		opts.Width, opts.Height, opts.MinHeight = 860, 700, 560
-	}
+	opts := annotationWindowOptions(route, annotationID)
 	win := mygo.NewWindow(opts)
 	if r := input.SourceRect; r != nil && source != nil && r.Width >= 0 && r.Height >= 0 {
 		from, to := source.ContentBounds(), win.ContentBounds()

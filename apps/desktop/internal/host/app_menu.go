@@ -77,6 +77,13 @@ func (h *Host) appMenu(locale string, packaged bool) *mygo.Menu {
 				if w == nil {
 					return
 				}
+				h.mu.Lock()
+				dock := h.nativeMinimize[w]
+				h.mu.Unlock()
+				if dock != nil {
+					dock()
+					return
+				}
 				if entry := h.findDiscussionWindow(w); entry != nil {
 					go h.transitionDiscussionWindow(entry, "minimize")
 					return

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
@@ -17,34 +18,36 @@ import (
 type Invoke func(context.Context, string, ...any) (any, error)
 
 type Options struct {
-	WatchRuns        func(func(assistant.RunEvent)) func()
-	WatchTranslation func(func(string)) func()
-	Invoke           Invoke
-	OpenEvidence     func(articleID, annotationID string)
-	SavePreferences  func(Preferences) error
-	Agents           []store.Agent
-	Article          *store.ArticleRecord
-	SourcePath       string
-	User             store.UserProfile
-	Settings         store.ResolvedAppSettings
-	Preferences      Preferences
-	Backgrounds      map[string]string
-	Dark             bool
-	Back             func()
-	SaveAnnotation   func(store.AnnotationRecord) error
-	SaveProgress     func(map[string]any) error
+	NewAnnotationWindow func(route, title string, render func(), minimize func()) *mygo.Window
+	WatchRuns           func(func(assistant.RunEvent)) func()
+	WatchTranslation    func(func(string)) func()
+	Invoke              Invoke
+	OpenEvidence        func(articleID, annotationID string)
+	SavePreferences     func(Preferences) error
+	Agents              []store.Agent
+	Article             *store.ArticleRecord
+	SourcePath          string
+	User                store.UserProfile
+	Settings            store.ResolvedAppSettings
+	Preferences         Preferences
+	Backgrounds         map[string]string
+	Dark                bool
+	Back                func()
+	SaveAnnotation      func(store.AnnotationRecord) error
+	SaveProgress        func(map[string]any) error
 }
 
 type View struct {
-	initialAnnotation                   string
-	words                               Words
-	toc, ask                            *ui.Signal[bool]
-	discuss, related, deleting, message *ui.Signal[string]
-	color, distillationColor            *ui.Signal[string]
-	translated                          *ui.Signal[map[int]store.ArticleTranslationSegment]
-	translation                         *translations
-	askQuote                            *ui.Signal[*Anchor]
-	chat                                *readerChat
+	initialAnnotation          string
+	words                      Words
+	toc, ask                   *ui.Signal[bool]
+	related, deleting, message *ui.Signal[string]
+	windows                    annotationWindows
+	color, distillationColor   *ui.Signal[string]
+	translated                 *ui.Signal[map[int]store.ArticleTranslationSegment]
+	translation                *translations
+	askQuote                   *ui.Signal[*Anchor]
+	chat                       *readerChat
 
 	opts            Options
 	resources       *Resources
@@ -122,7 +125,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 	}
 	return &View{
 		words: resources.Locale(opts.Settings.UILanguage), toc: ui.NewSignal(false), ask: ui.NewSignal(false), askQuote: ui.NewSignal[*Anchor](nil),
-		discuss: ui.NewSignal(""), related: ui.NewSignal(""), deleting: ui.NewSignal(""), message: ui.NewSignal(""),
+		related: ui.NewSignal(""), deleting: ui.NewSignal(""), message: ui.NewSignal(""),
 		color: ui.NewSignal(opts.User.AnnotationColor), distillationColor: ui.NewSignal(distColor),
 		translated: ui.NewSignalFunc[map[int]store.ArticleTranslationSegment](nil, nil),
 		opts:       opts, doc: doc, resources: resources, theme: theme, labels: l,

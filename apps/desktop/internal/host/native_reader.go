@@ -142,7 +142,7 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	}
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
-		SourcePath: sourcePath, SavePreferences: save,
+		SourcePath: sourcePath, SavePreferences: save, NewAnnotationWindow: h.newNativeAnnotationWindow,
 		WatchRuns: func(receive func(assistant.RunEvent)) func() {
 			h.mu.Lock()
 			h.nativeRun = receive
@@ -181,6 +181,26 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 			return err
 		},
 	})
+}
+
+func (h *Host) newNativeAnnotationWindow(route, title string, render func(), minimize func()) *mygo.Window {
+	opts := annotationWindowOptions(route, "")
+	opts.Title, opts.Content = title, ui.View(render)
+	win := mygo.NewWindow(opts)
+	if minimize != nil {
+		remove := installDiscussionMinimizeHook(win, minimize)
+		h.mu.Lock()
+		h.nativeMinimize[win] = minimize
+		h.mu.Unlock()
+		win.OnClosed(func() {
+			h.mu.Lock()
+			delete(h.nativeMinimize, win)
+			h.mu.Unlock()
+			remove()
+		})
+		win.OnMinimize(minimize)
+	}
+	return win
 }
 
 func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {

@@ -97,6 +97,7 @@ type Host struct {
 	mainView               *mygo.WebView
 	mainViewSig            *ui.Signal[ui.NativeWebView]
 	annWindows             map[string]*annotationWindowEntry
+	nativeMinimize         map[*mygo.Window]func()
 	nextAnnWinID           int
 	discTransitions        map[int]*activeDiscussionTransition
 	nextTransitionID       int
@@ -126,6 +127,7 @@ func New(st *store.Store, profile store.Profile) *Host {
 		logPath:         filepath.Join(logDir, "desktop.log"),
 		mainViewSig:     ui.NewSignal[ui.NativeWebView](nil),
 		annWindows:      map[string]*annotationWindowEntry{},
+		nativeMinimize:  map[*mygo.Window]func(){},
 		nextAnnWinID:    100,
 		discTransitions: map[int]*activeDiscussionTransition{},
 		importCancels:   map[string]context.CancelFunc{},
