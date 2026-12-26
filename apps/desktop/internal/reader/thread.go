@@ -88,14 +88,16 @@ func (v *View) thread(id string) {
 func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 	t := d.theme
 	src := c.Author.Avatar
-	var img *ui.Bitmap
+	var img ui.ImageSource
 	if c.Author.Kind == "user" {
 		src = cmp.Or(d.opts.User.Avatar, src)
 	} else {
 		for _, a := range d.opts.Agents {
 			if a.ID == c.Author.AgentID || a.Username == c.Author.Username {
 				src = cmp.Or(a.Avatar, src)
-				img = d.resources.MediaImage(d.opts.Settings.UILanguage + "/" + a.PresetID + ".webp")
+				if avatar := d.resources.MediaImage(d.opts.Settings.UILanguage + "/" + a.PresetID + ".webp"); avatar != nil {
+					img = avatar
+				}
 				break
 			}
 		}
@@ -104,7 +106,7 @@ func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 		img = DataImage(src)
 	}
 	if img != nil {
-		ui.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size/2))
+		Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size/2))
 		return
 	}
 	n := []rune(strings.TrimSpace(d.nickname(c)))

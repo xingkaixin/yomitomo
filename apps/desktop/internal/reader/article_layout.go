@@ -146,8 +146,8 @@ func (v *View) articleElement(b *blockStyle, para *paragraph, render func() ui.E
 		return ui.Box().Style(s.MarginTop(b.margin), s.Height(1), s.Background(v.theme.Ink.Alpha(.48)))
 	}
 	if img := info.image; img != nil {
-		w, h := img.Size()
-		return ui.Image(img).Fit(ui.Contain).Label(info.alt).Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Width(float32(w)), s.AspectRatio(float32(w)/float32(h)), s.Radius(14), s.AlignSelf(s.Start))
+		w, h := ui.ImageSize(img)
+		return Image(img).Fit(ui.Contain).Label(info.alt).Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Width(w), s.AspectRatio(w/h), s.Radius(14), s.AlignSelf(s.Start))
 	}
 	outer := ui.Column().Style(s.NoShrink(true), s.MarginTop(b.margin), s.PaddingLeft(b.indent))
 	if info.quote {

@@ -255,7 +255,12 @@ func (r *Resources) MediaImage(name string) *ui.Bitmap {
 	return img
 }
 
-func DataImage(src string) *ui.Bitmap {
+func Image(src ui.ImageSource) *ui.ImageElement {
+	// MyGo only accepts the common ImageSource interface through a binding.
+	return ui.Image(func() ui.ImageSource { return src })
+}
+
+func DataImage(src string) ui.ImageSource {
 	if !strings.HasPrefix(src, "data:image/") {
 		return nil
 	}
@@ -267,6 +272,6 @@ func DataImage(src string) *ui.Bitmap {
 	if err != nil {
 		return nil
 	}
-	image, _ := ui.DecodeBitmap(raw)
+	image, _ := ui.DecodeImage(raw)
 	return image
 }

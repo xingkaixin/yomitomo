@@ -34,7 +34,7 @@ type articleBlock struct {
 	list         int
 	first, last  bool
 	label        string
-	image        *ui.Bitmap
+	image        ui.ImageSource
 	alt          string
 }
 

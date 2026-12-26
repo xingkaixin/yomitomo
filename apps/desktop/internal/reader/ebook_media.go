@@ -147,25 +147,19 @@ func (img *picture) measure() bool {
 }
 
 func (img *picture) element(b *blockStyle) ui.Element {
-	box := ui.Row().Role(ui.RoleImage).Label(img.Alt).Style(s.Height(b.height), s.MarginTop(b.margin), s.MarginX(b.indent), s.NoShrink(true))
-	box.Children(func() {
-		size := s.Of(s.Width(b.height*img.w/img.h), s.Height(b.height))
-		if img.vector != nil {
-			ui.Image(img.vector).Fit(ui.Contain).Style(size)
-			return
-		}
-		if r, err := img.file.Open(); err == nil {
-			defer r.Close()
-			if data, err := io.ReadAll(io.LimitReader(r, 16<<20)); err == nil {
-				if bmp, err := ui.DecodeBitmapScaled(data, 2400); err == nil {
-					ui.Image(bmp).Fit(ui.Contain).Style(size)
-					return
-				}
+	style := s.Of(s.Width(b.height*img.w/img.h), s.Height(b.height), s.AlignSelf(s.Start), s.MarginTop(b.margin), s.MarginX(b.indent), s.NoShrink(true))
+	if img.vector != nil {
+		return ui.Image(img.vector).Fit(ui.Contain).Label(img.Alt).Style(style)
+	}
+	if r, err := img.file.Open(); err == nil {
+		defer r.Close()
+		if data, err := io.ReadAll(io.LimitReader(r, 16<<20)); err == nil {
+			if bmp, err := ui.DecodeBitmapScaled(data, 2400); err == nil {
+				return ui.Image(bmp).Fit(ui.Contain).Label(img.Alt).Style(style)
 			}
 		}
-		ui.Text(img.Alt)
-	})
-	return box
+	}
+	return ui.Text(img.Alt).Style(style)
 }
 
 func (v *View) followLink(href string) {

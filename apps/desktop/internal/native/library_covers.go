@@ -29,7 +29,7 @@ func (a *App) smallCover(e store.LibraryCatalogEntity, width, height float32) {
 	}
 	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(3), s.Background(bg), s.TextColor(fg), s.Shadow(s.BoxShadow{Y: 2, Blur: 5, Color: t.Shadow.Alpha(.16)})).Children(func() {
 		if img := reader.DataImage(src); img != nil {
-			ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
+			reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
 		} else {
 			ui.Text(title).Style(s.Margin(max(3, width/10)), s.FontSize(max(6, width/8)), s.FontWeight(s.Semibold), s.MaxLines(4))
 		}
@@ -191,7 +191,7 @@ func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool]) {
 				out, _ := a.invoke("pdf:get-thumbnail", article.ID)
 				src, _ := out.(string)
 				if img := reader.DataImage(src); img != nil {
-					ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+					reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 				} else {
 					for n := 0; n < 9; n++ {
 						ui.Box().Style(s.Position(s.Absolute), s.Left(13), s.Right(13), s.Top(18+7*n), s.Height(2), s.Background(t.Muted.Alpha(.16)))
@@ -216,7 +216,7 @@ func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool]) {
 				ui.Column().Style(s.Padding(9, 8)).Children(func() {
 					ui.Box().Style(s.Width(17), s.Height(17), s.Background(t.Desk.Color), s.Radius(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						if icon := reader.DataImage(article.SiteIconURL); icon != nil {
-							ui.Image(icon).Fit(ui.Contain).Style(s.Width(16), s.Height(16))
+							reader.Image(icon).Fit(ui.Contain).Style(s.Width(16), s.Height(16))
 						} else {
 							letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, article.Title, "·"))
 							ui.Text(strings.ToUpper(string(letter))).Style(s.FontSize(10), s.FontWeight(s.Bold))
@@ -259,10 +259,8 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 	}
 	img := reader.DataImage(src)
 	if img != nil {
-		w, h := img.Size()
-		if w > 0 && h > 0 {
-			ratio = float32(w) / float32(h)
-		}
+		w, h := ui.ImageSize(img)
+		ratio = w / h
 	} else if e.Article != nil {
 		ratio = .8167
 		article := e.Article
@@ -281,12 +279,12 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		}
 	}
 	height := min(152, max(128, 100/ratio))
-	width := min(146, height*ratio)
-	ui.Box().Style(s.Width(width), s.Height(height), s.Perspective(920), s.RotateY(pose(0, -20)), s.Scale(pose(1, 1.066)), s.Y(pose(0, -2)), s.X(pose(0, -8)), motion,
+	width := height * ratio
+	ui.Box().Style(s.Width(width), s.MaxWidth(s.Percent(100)), s.AspectRatio(ratio), s.Perspective(920), s.RotateY(pose(0, -20)), s.Scale(pose(1, 1.066)), s.Y(pose(0, -2)), s.X(pose(0, -8)), motion,
 		s.Shadow(s.BoxShadow{Y: 2, Blur: 4, Color: t.Shadow.Alpha(.12)}, s.BoxShadow{X: 3, Y: 8, Blur: 12, Spread: -4, Color: t.Shadow.Alpha(.22)}),
 		s.Background(bg), s.TextColor(fg), s.Radius(6, 4, 4, 6), s.Overflow(s.Clip)).Children(func() {
 		if img != nil {
-			ui.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+			reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 		} else {
 			ui.Text(title).Style(s.Margin(width*.08, width*.07, 0, width*.14), s.FontSize(size), s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(6))
 			if by != "" {

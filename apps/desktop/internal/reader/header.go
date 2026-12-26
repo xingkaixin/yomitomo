@@ -127,17 +127,19 @@ func (v *View) header(progress func() float64) {
 func (v *View) headerCover(title string) {
 	a := v.opts.Article
 	ui.Box().AccessHidden(true).Style(s.Width(58), s.Height(58), s.NoShrink(true), s.Padding(6, 0, 0, 10), s.Align(s.Start)).Children(func() {
-		width := float32(40 * .8167)
+		width, height := float32(40*.8167), float32(40)
 		cover := DataImage(a.LeadImageURL)
 		if cover != nil {
-			w, h := cover.Size()
-			width = min(58, 40*float32(w)/float32(h))
+			w, h := ui.ImageSize(cover)
+			// The 58px slot includes a 10px inset. Landscape art must leave the title clear.
+			scale := min(48/w, 40/h)
+			width, height = w*scale, h*scale
 		}
 		bg, fg := v.resources.BookColors(a.ID, a.CanonicalURL, title, a.ContentHash)
-		ui.Box().Style(s.Width(width), s.Height(40), s.Radius(6, 4, 4, 6), s.Overflow(s.Clip), s.Background(bg), s.TextColor(fg), s.TextAlign(s.Center),
+		ui.Box().Style(s.Width(width), s.Height(height), s.MarginTop((40-height)/2), s.Radius(6, 4, 4, 6), s.Overflow(s.Clip), s.Background(bg), s.TextColor(fg), s.TextAlign(s.Center),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 4, Color: v.theme.Shadow.Alpha(.16)})).Children(func() {
 			if cover != nil {
-				ui.Image(cover).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+				Image(cover).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 			} else {
 				ui.Text(title).Style(s.Margin(width*.08, width*.07, 0, width*.14), s.FontSize(6), s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(4))
 				if a.Byline != "" {

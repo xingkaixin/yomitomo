@@ -60,7 +60,7 @@ func handle(value string) string {
 func (a *App) avatar(src, nick string, size float32) {
 	t := a.theme
 	if img := reader.DataImage(src); img != nil {
-		ui.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.Radius(size/2))
+		reader.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.Radius(size/2))
 		return
 	}
 	name := []rune(strings.TrimSpace(nick))
