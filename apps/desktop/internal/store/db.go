@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -81,7 +82,7 @@ func Open(ctx context.Context, path, userDataDir string, readOnly bool) (*Store,
 	}
 	if !readOnly {
 		_, _ = db.Execute(ctx, `PRAGMA journal_mode = WAL`)
-		if err := st.ensureBaseSchema(ctx); err != nil {
+		if err := st.migrate(ctx); err != nil {
 			_ = db.Close()
 			return nil, err
 		}
@@ -144,14 +145,16 @@ func (s *Store) checkCompatibilityLocked(ctx context.Context) error {
 	}
 	rows, err := s.db.Query(ctx, `SELECT 1 FROM sqlite_master WHERE type='table' AND name='__yomitomo_metadata' LIMIT 1`)
 	if err != nil || len(rows.Values) == 0 {
-		return nil
+		return err
 	}
 	lvlRows, err := s.db.Query(ctx, `SELECT value FROM __yomitomo_metadata WHERE key = 'database_reader_level' LIMIT 1`)
 	if err != nil || len(lvlRows.Values) == 0 {
-		return nil
+		return err
 	}
-	var level int
-	_, _ = fmt.Sscanf(asString(lvlRows.Values[0][0]), "%d", &level)
+	level, err := strconv.Atoi(asString(lvlRows.Values[0][0]))
+	if err != nil || level < 1 {
+		return fmt.Errorf("DATABASE_METADATA_INVALID")
+	}
 	if level > SupportedReaderLevel {
 		return &DatabaseTooNewError{Required: level, Supported: SupportedReaderLevel}
 	}
@@ -292,234 +295,87 @@ func (s *Store) Stats(ctx context.Context) (DatabaseStats, error) {
 	return st, nil
 }
 
-// ensureBaseSchema creates all tables expected by Yomitomo on a brand-new database.
-// Existing Electron databases already have these tables and are untouched.
-func (s *Store) ensureBaseSchema(ctx context.Context) error {
-	db, err := s.conn()
+func (s *Store) migrate(ctx context.Context) error {
+	db := s.db
+	// The MyGo preview created its own complete schema without an Electron migration ledger.
+	if s.objectExists(ctx, "articles") && !s.objectExists(ctx, "__yomitomo_migrations") {
+		return nil
+	}
+	return db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
+		if _, err := tx.Execute(`CREATE TABLE IF NOT EXISTS __yomitomo_migrations (id TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)`); err != nil {
+			return err
+		}
+		if _, err := tx.Execute(`CREATE TABLE IF NOT EXISTS __yomitomo_metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)`); err != nil {
+			return err
+		}
+		applied, err := tx.Query("SELECT id FROM __yomitomo_migrations")
+		if err != nil {
+			return err
+		}
+		done := make(map[string]bool, len(applied.Values))
+		for _, row := range applied.Values {
+			done[asString(row[0])] = true
+		}
+		for _, migration := range migrations {
+			if done[migration.id] {
+				continue
+			}
+			for _, query := range migration.statements {
+				if _, err := tx.Execute(query); err != nil {
+					return fmt.Errorf("migration %s: %w", migration.id, err)
+				}
+			}
+			if migration.id == "0074_strip_legacy_ebook_chapter_images" {
+				if err := stripLegacyEbookImages(tx); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Execute("INSERT INTO __yomitomo_migrations (id, applied_at) VALUES (?, ?)", migration.id, NowISO()); err != nil {
+				return err
+			}
+		}
+		columns, err := tx.Query("PRAGMA table_info(app_settings)")
+		if err != nil {
+			return err
+		}
+		existing := make(map[string]bool)
+		for _, col := range columns.Values {
+			existing[asString(col[1])] = true
+		}
+		for _, column := range []string{
+			"bilingual_translation_provider_id TEXT", "bilingual_translation_target_language TEXT",
+			"bilingual_translation_style TEXT", "bilingual_translation_ai_context_aware INTEGER",
+			"app_lock_enabled INTEGER NOT NULL DEFAULT 0", "app_lock_locked INTEGER NOT NULL DEFAULT 0",
+			"app_lock_lock_on_startup INTEGER NOT NULL DEFAULT 0", "app_lock_shortcut TEXT",
+			"telemetry_enabled INTEGER NOT NULL DEFAULT 1",
+		} {
+			name, _, _ := strings.Cut(column, " ")
+			if !existing[name] {
+				if _, err := tx.Execute("ALTER TABLE app_settings ADD COLUMN " + column); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = tx.Execute(`INSERT INTO __yomitomo_metadata (key, value) VALUES ('database_reader_level', ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`, fmt.Sprint(SupportedReaderLevel))
+		return err
+	})
+}
+
+func stripLegacyEbookImages(tx *sqlite.Tx) error {
+	rows, err := tx.Query(`SELECT article_id FROM article_bodies WHERE ebook_chapters LIKE '%data:image/%'`)
 	if err != nil {
 		return err
 	}
-	ddl := []string{
-		`CREATE TABLE IF NOT EXISTS __yomitomo_metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)`,
-		`INSERT OR IGNORE INTO __yomitomo_metadata (key, value) VALUES ('database_reader_level', '4')`,
-		`CREATE TABLE IF NOT EXISTS user_profiles (
-			id TEXT PRIMARY KEY, nickname TEXT NOT NULL, username TEXT NOT NULL,
-			avatar TEXT NOT NULL, annotation_color TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS app_settings (
-			id TEXT PRIMARY KEY,
-			ui_language TEXT NOT NULL DEFAULT 'zh-CN',
-			theme_id TEXT,
-			sound_effects_enabled INTEGER NOT NULL DEFAULT 1,
-			sound_effects_volume REAL NOT NULL DEFAULT 0.7,
-			app_lock_enabled INTEGER NOT NULL DEFAULT 0,
-			app_lock_locked INTEGER NOT NULL DEFAULT 0,
-			app_lock_lock_on_startup INTEGER NOT NULL DEFAULT 0,
-			app_lock_shortcut TEXT,
-			library_page_size INTEGER,
-			library_content_sources TEXT,
-			default_provider_id TEXT,
-			reading_assistant_provider_id TEXT,
-			review_assistant_provider_id TEXT,
-			bilingual_translation_provider_id TEXT,
-			bilingual_translation_target_language TEXT,
-			bilingual_translation_style TEXT,
-			bilingual_translation_ai_context_aware INTEGER,
-			message_send_shortcut TEXT NOT NULL DEFAULT 'enter',
-			selection_action_shortcuts TEXT,
-			save_article_images INTEGER NOT NULL DEFAULT 0,
-			reading_memory_remote_consent INTEGER NOT NULL DEFAULT 0,
-			telemetry_enabled INTEGER NOT NULL DEFAULT 1,
-			developer_mode_enabled INTEGER NOT NULL DEFAULT 0,
-			log_retention_days INTEGER,
-			annotation_memory_backfill_version TEXT,
-			onboarding_completed_at TEXT,
-			last_seen_version TEXT,
-			updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS providers (
-			id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, preset_id TEXT, logo TEXT,
-			base_url TEXT NOT NULL, api_key TEXT NOT NULL, api_key_ref TEXT, model_name TEXT NOT NULL,
-			model_names TEXT, model_input_mode TEXT, reasoning_effort TEXT,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS agents (
-			id TEXT PRIMARY KEY, kind TEXT NOT NULL, preset_id TEXT, enabled INTEGER NOT NULL DEFAULT 1,
-			provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
-			nickname TEXT NOT NULL, username TEXT NOT NULL, avatar TEXT NOT NULL,
-			annotation_color TEXT NOT NULL, annotation_density TEXT NOT NULL,
-			temperature REAL NOT NULL, soul TEXT NOT NULL,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS articles (
-			id TEXT PRIMARY KEY, url TEXT NOT NULL, canonical_url TEXT NOT NULL,
-			source_type TEXT NOT NULL DEFAULT 'web', title TEXT NOT NULL,
-			byline TEXT, excerpt TEXT, site_name TEXT, site_icon_url TEXT, theme_color TEXT,
-			content_hash TEXT NOT NULL, ebook_metadata TEXT, pdf_metadata TEXT, text_metadata TEXT,
-			reading_progress TEXT, reader_chat_state TEXT,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE INDEX IF NOT EXISTS articles_updated_at_idx ON articles(updated_at)`,
-		`CREATE TABLE IF NOT EXISTS article_bodies (
-			article_id TEXT PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
-			lead_image_url TEXT, content_html TEXT, ebook_chapters TEXT, ebook_index TEXT, focus_co_reading_plan TEXT
-		)`,
-		`CREATE TABLE IF NOT EXISTS annotations (
-			id TEXT PRIMARY KEY, article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			anchor TEXT NOT NULL, author TEXT NOT NULL, annotation_type TEXT, reading_intent TEXT,
-			move_type TEXT, why_here TEXT, evidence_used TEXT, confidence TEXT, should_show INTEGER,
-			color TEXT NOT NULL,
-			agent_id TEXT, agent_username TEXT, agent_nickname TEXT, agent_avatar TEXT, agent_annotation_color TEXT,
-			user_id TEXT, user_username TEXT, user_nickname TEXT, user_avatar TEXT, user_annotation_color TEXT,
-			distillation_status TEXT, distillation_content TEXT, distillation_published_at TEXT,
-			distillation_updated_at TEXT, distillation_revision TEXT NOT NULL DEFAULT 'initial',
-			distillation_review_sessions TEXT,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE INDEX IF NOT EXISTS annotations_article_id_idx ON annotations(article_id)`,
-		`CREATE TABLE IF NOT EXISTS comments (
-			id TEXT PRIMARY KEY, annotation_id TEXT NOT NULL REFERENCES annotations(id) ON DELETE CASCADE,
-			author TEXT NOT NULL, content TEXT NOT NULL, asset_revision TEXT NOT NULL DEFAULT 'initial',
-			created_at TEXT NOT NULL, reply_to TEXT,
-			agent_id TEXT, agent_username TEXT, agent_nickname TEXT, agent_avatar TEXT, agent_annotation_color TEXT,
-			reading_intent TEXT, review_label TEXT, assistant_progress TEXT,
-			user_id TEXT, user_username TEXT, user_nickname TEXT, user_avatar TEXT, user_annotation_color TEXT,
-			pending INTEGER
-		)`,
-		`CREATE INDEX IF NOT EXISTS comments_annotation_id_idx ON comments(annotation_id)`,
-		`CREATE TABLE IF NOT EXISTS collections (
-			id TEXT PRIMARY KEY, name TEXT NOT NULL, desc TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS collection_members (
-			collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-			member_kind TEXT NOT NULL, member_id TEXT NOT NULL, added_at TEXT NOT NULL,
-			UNIQUE(collection_id, member_kind, member_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS library_pins (
-			target_kind TEXT NOT NULL, target_id TEXT NOT NULL, pinned_at TEXT NOT NULL,
-			UNIQUE(target_kind, target_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_accounts (
-			id TEXT PRIMARY KEY, api_key_ref TEXT, open_method TEXT NOT NULL DEFAULT 'deeplink',
-			sync_mode TEXT NOT NULL DEFAULT 'manual', skill_version TEXT NOT NULL DEFAULT '1.0.5',
-			status TEXT NOT NULL DEFAULT 'idle', message TEXT, last_sync_at TEXT, last_test_at TEXT, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_books (
-			book_id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT, cover TEXT, intro TEXT,
-			review_count INTEGER NOT NULL DEFAULT 0, note_count INTEGER NOT NULL DEFAULT 0,
-			bookmark_count INTEGER NOT NULL DEFAULT 0, reading_progress INTEGER NOT NULL DEFAULT 0,
-			marked_status INTEGER, sort INTEGER, current_chapter_uid INTEGER, current_chapter_offset INTEGER,
-			reading_time INTEGER, record_reading_time INTEGER, last_read_at INTEGER, synced_at TEXT, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_chapters (
-			book_id TEXT NOT NULL, chapter_uid INTEGER NOT NULL, chapter_idx INTEGER NOT NULL DEFAULT 0,
-			title TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1, word_count INTEGER
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_highlights (
-			bookmark_id TEXT PRIMARY KEY, book_id TEXT NOT NULL, chapter_uid INTEGER NOT NULL,
-			chapter_idx INTEGER, range TEXT, mark_text TEXT NOT NULL, color_style INTEGER, create_time INTEGER NOT NULL DEFAULT 0
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_thoughts (
-			review_id TEXT PRIMARY KEY, book_id TEXT NOT NULL, user_vid INTEGER, author TEXT,
-			chapter_uid INTEGER, chapter_idx INTEGER, chapter_name TEXT, range TEXT, abstract TEXT,
-			content TEXT NOT NULL, create_time INTEGER NOT NULL DEFAULT 0
-		)`,
-		`CREATE TABLE IF NOT EXISTS weread_reading_stats (
-			id TEXT PRIMARY KEY, mode TEXT NOT NULL, period_start INTEGER NOT NULL,
-			source_base_time INTEGER, payload TEXT NOT NULL, fetched_at TEXT NOT NULL, updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS article_translations (
-			id TEXT PRIMARY KEY, article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			source_id TEXT NOT NULL, source_content_hash TEXT NOT NULL, target_language TEXT NOT NULL,
-			prompt_version INTEGER NOT NULL, provider_id TEXT, provider_name TEXT, model_name TEXT,
-			status TEXT NOT NULL, error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-			UNIQUE(article_id, source_id, source_content_hash, target_language, prompt_version)
-		)`,
-		`CREATE TABLE IF NOT EXISTS article_translation_segments (
-			id TEXT PRIMARY KEY, translation_id TEXT NOT NULL REFERENCES article_translations(id) ON DELETE CASCADE,
-			source_block_id TEXT NOT NULL, source_text_hash TEXT NOT NULL, source_text TEXT NOT NULL,
-			translated_text TEXT, status TEXT NOT NULL, error TEXT, order_index INTEGER NOT NULL,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-			UNIQUE(translation_id, source_block_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS assistant_execution_runs (
-			id TEXT PRIMARY KEY, created_at TEXT NOT NULL, agent_id TEXT NOT NULL,
-			agent_username TEXT, agent_nickname TEXT, task_type TEXT NOT NULL,
-			requested_mode TEXT NOT NULL, effective_mode TEXT NOT NULL,
-			provider_id TEXT NOT NULL, provider_name TEXT NOT NULL, model_name TEXT NOT NULL,
-			status TEXT NOT NULL, fallback_reason TEXT,
-			input_tokens INTEGER, output_tokens INTEGER, reasoning_tokens INTEGER,
-			cached_input_tokens INTEGER, cache_write_tokens INTEGER, total_tokens INTEGER,
-			estimated_cost_micros INTEGER, currency TEXT, duration_ms INTEGER,
-			step_count INTEGER NOT NULL DEFAULT 0, trace_json TEXT
-		)`,
-		`CREATE TABLE IF NOT EXISTS chatgpt_oauth_accounts (
-			id TEXT PRIMARY KEY, host_id TEXT NOT NULL, client_id TEXT, credential_ref TEXT,
-			account_email TEXT, account_name TEXT, account_subject TEXT, model_capabilities_json TEXT,
-			status TEXT NOT NULL DEFAULT 'disconnected', updated_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS model_price_records (
-			id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, model_id TEXT NOT NULL,
-			input_cost_per_million REAL, output_cost_per_million REAL,
-			cache_read_cost_per_million REAL, cache_write_cost_per_million REAL,
-			currency TEXT NOT NULL DEFAULT 'USD', source TEXT NOT NULL DEFAULT 'models.dev',
-			fetched_at TEXT, updated_at TEXT NOT NULL,
-			UNIQUE(provider_id, model_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS secret_deletion_tasks (
-			secret_ref TEXT PRIMARY KEY, created_at TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_projection_jobs (
-			target_type TEXT NOT NULL, target_id TEXT NOT NULL,
-			article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			source_version TEXT NOT NULL, operation TEXT NOT NULL,
-			queued_at TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0,
-			available_at TEXT NOT NULL, last_error_at TEXT,
-			PRIMARY KEY (target_type, target_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_evidence_receipts (
-			target_type TEXT NOT NULL, target_id TEXT NOT NULL,
-			article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			source_version TEXT NOT NULL, projector_version TEXT NOT NULL, projected_at TEXT NOT NULL,
-			PRIMARY KEY (target_type, target_id)
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_evidence_entries (
-			id TEXT PRIMARY KEY,
-			article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			target_type TEXT NOT NULL, target_id TEXT NOT NULL,
-			asset_type TEXT NOT NULL, source_comment_id TEXT,
-			source_version TEXT NOT NULL, projector_version TEXT NOT NULL,
-			is_judgment INTEGER NOT NULL DEFAULT 0, is_user_authored INTEGER NOT NULL DEFAULT 0,
-			search_text TEXT NOT NULL, source_created_at TEXT NOT NULL, source_updated_at TEXT NOT NULL,
-			FOREIGN KEY (target_type, target_id) REFERENCES reading_memory_evidence_receipts(target_type, target_id) ON DELETE CASCADE
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_evidence_vectors (
-			evidence_id TEXT NOT NULL REFERENCES reading_memory_evidence_entries(id) ON DELETE CASCADE,
-			model_version TEXT NOT NULL, source_version TEXT NOT NULL, projector_version TEXT NOT NULL,
-			dimension INTEGER NOT NULL, vector BLOB NOT NULL,
-			PRIMARY KEY (evidence_id, model_version)
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_semantic_state (
-			id INTEGER PRIMARY KEY CHECK (id = 1), active_model_version TEXT NOT NULL
-		)`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_reviews (
-			id TEXT PRIMARY KEY, article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-			annotation_id TEXT NOT NULL, asset_type TEXT NOT NULL, asset_id TEXT NOT NULL,
-			asset_version TEXT NOT NULL, judgment_snapshot TEXT NOT NULL, judgment_digest TEXT NOT NULL,
-			previous_review_id TEXT REFERENCES reading_memory_reviews(id) ON DELETE CASCADE,
-			decision TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-		)`,
-		`CREATE VIRTUAL TABLE IF NOT EXISTS library_catalog_fts USING fts5(kind UNINDEXED, id UNINDEXED, search_text, tokenize='unicode61')`,
-		`CREATE VIRTUAL TABLE IF NOT EXISTS distillation_library_fts USING fts5(annotation_id UNINDEXED, article_id UNINDEXED, search_text, tokenize='unicode61')`,
-		`CREATE VIRTUAL TABLE IF NOT EXISTS reading_memory_evidence_fts USING fts5(entry_id UNINDEXED, article_id UNINDEXED, asset_type UNINDEXED, search_text, tokenize='trigram')`,
-		`CREATE TABLE IF NOT EXISTS reading_memory_evidence_fts_rows (
-			fts_rowid INTEGER PRIMARY KEY,
-			entry_id TEXT NOT NULL UNIQUE REFERENCES reading_memory_evidence_entries(id) ON DELETE CASCADE ON UPDATE CASCADE
-		)`,
-	}
-	for _, stmt := range ddl {
-		if _, err := db.Execute(ctx, stmt); err != nil {
-			return fmt.Errorf("ensureBaseSchema: %w", err)
+	src := regexp.MustCompile(`(?i)(<(?:img|image)\b[^>]*?)\s+(?:src|href)=\\"data:[^"\\]*\\"`)
+	for _, row := range rows.Values {
+		chapters, err := tx.Query("SELECT ebook_chapters FROM article_bodies WHERE article_id = ?", row[0])
+		if err != nil {
+			return err
+		}
+		clean := src.ReplaceAllString(asString(chapters.Values[0][0]), "$1")
+		if _, err := tx.Execute("UPDATE article_bodies SET ebook_chapters = ? WHERE article_id = ?", clean, row[0]); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -252,7 +252,7 @@ func (s *Store) ReadSettings(ctx context.Context) (ResolvedAppSettings, error) {
 		FROM app_settings LIMIT 1
 	`)
 	if err != nil || len(rows.Values) == 0 {
-		return DefaultSettings(), nil
+		return DefaultSettings(), err
 	}
 	r := rows.Values[0]
 	out := DefaultSettings()
@@ -512,6 +512,9 @@ func (s *Store) SaveProvider(ctx context.Context, p LlmProvider, apiKeyRef strin
 		p.CreatedAt = now
 	}
 	p.UpdatedAt = now
+	if p.ModelInputMode != "custom" {
+		p.ModelInputMode = "list"
+	}
 	var namesJSON any
 	if len(p.ModelNames) > 0 {
 		b, _ := json.Marshal(p.ModelNames)
@@ -532,7 +535,7 @@ func (s *Store) SaveProvider(ctx context.Context, p LlmProvider, apiKeyRef strin
 			model_input_mode = excluded.model_input_mode,
 			reasoning_effort = excluded.reasoning_effort,
 			updated_at = excluded.updated_at
-	`, p.ID, p.Name, normalizeProviderType(p.Type), nullString(p.PresetID), nullString(p.Logo), p.BaseURL, nullString(apiKeyRef), p.ModelName, namesJSON, nullString(p.ModelInputMode), nullString(p.ReasoningEffort), p.CreatedAt, p.UpdatedAt)
+	`, p.ID, p.Name, normalizeProviderType(p.Type), nullString(p.PresetID), nullString(p.Logo), p.BaseURL, nullString(apiKeyRef), p.ModelName, namesJSON, p.ModelInputMode, nullString(p.ReasoningEffort), p.CreatedAt, p.UpdatedAt)
 	return err
 }
 
