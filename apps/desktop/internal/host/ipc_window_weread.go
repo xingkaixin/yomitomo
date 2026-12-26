@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,26 +23,12 @@ import (
 func (h *Host) dispatchWindowsAndWeRead(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
 	switch channel {
 	// ── Annotation Discussion & Sedimentation Windows ───────────────────────
-	case "annotation-discussion:open":
-		input, err := decodeArg[struct {
-			ArticleID    string  `json:"articleId"`
-			AnnotationID string  `json:"annotationId"`
-			ThoughtDraft *string `json:"thoughtDraft"`
-		}](args, 0)
+	case "annotation-discussion:open", "annotation-sedimentation:open":
+		input, err := decodeArg[annotationWindowInput](args, 0)
 		if err != nil {
 			return nil, err
 		}
-		return h.openAnnotationWindow("annotation-discussion", input.ArticleID, input.AnnotationID, input.ThoughtDraft, 960, 720, 720, 520)
-
-	case "annotation-sedimentation:open":
-		input, err := decodeArg[struct {
-			ArticleID    string `json:"articleId"`
-			AnnotationID string `json:"annotationId"`
-		}](args, 0)
-		if err != nil {
-			return nil, err
-		}
-		return h.openAnnotationWindow("annotation-sedimentation", input.ArticleID, input.AnnotationID, nil, 900, 720, 720, 560)
+		return h.openAnnotationWindow(mygo.CallerWindow(ctx), strings.TrimSuffix(channel, ":open"), input)
 
 	case "annotation-discussion:close-article":
 		input, _ := decodeArg[struct {
@@ -245,7 +233,15 @@ func (h *Host) dispatchWindowsAndWeRead(ctx context.Context, channel string, arg
 	}
 }
 
-func (h *Host) openAnnotationWindow(route, articleID, annotationID string, thoughtDraft *string, w, ht, minW, minH int) (map[string]any, error) {
+type annotationWindowInput struct {
+	ArticleID    string                                 `json:"articleId"`
+	AnnotationID string                                 `json:"annotationId"`
+	ThoughtDraft *string                                `json:"thoughtDraft"`
+	SourceRect   *struct{ X, Y, Width, Height float64 } `json:"sourceRect"`
+}
+
+func (h *Host) openAnnotationWindow(source *mygo.Window, route string, input annotationWindowInput) (map[string]any, error) {
+	articleID, annotationID, thoughtDraft := input.ArticleID, input.AnnotationID, input.ThoughtDraft
 	key := route + ":" + articleID + ":" + annotationID
 	h.mu.Lock()
 	if existing, ok := h.annWindows[key]; ok && existing.window != nil {
@@ -278,14 +274,37 @@ func (h *Host) openAnnotationWindow(route, articleID, annotationID string, thoug
 	q.Set("annotationId", annotationID)
 	q.Set("windowId", fmt.Sprintf("%d", winID))
 
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:           "Yomitomo",
-		Width:           w,
-		Height:          ht,
-		MinWidth:        minW,
-		MinHeight:       minH,
+	opts := mygo.WindowOptions{
+		Title: fmt.Sprintf("Annotation discussion - %.8s", annotationID),
+		Width: 920, Height: 680, MinWidth: 720, MinHeight: 520,
+		Hidden: true, DisableFullScreen: true, AutoHideMenuBar: true,
 		BackgroundColor: "light-dark(#f6f2ea, #1a1816)",
-		URL:             "/?" + q.Encode(),
+	}
+	if route == "annotation-sedimentation" {
+		opts.Title = fmt.Sprintf("Distillation - %.8s", annotationID)
+		opts.Width, opts.Height, opts.MinHeight = 860, 700, 560
+	}
+	win := mygo.NewWindow(opts)
+	if r := input.SourceRect; r != nil && source != nil && r.Width >= 0 && r.Height >= 0 {
+		from, to := source.ContentBounds(), win.ContentBounds()
+		q.Set("animationSourceX", strconv.Itoa(from.X-to.X+int(math.Round(r.X))))
+		q.Set("animationSourceY", strconv.Itoa(from.Y-to.Y+int(math.Round(r.Y))))
+		q.Set("animationSourceWidth", strconv.Itoa(int(math.Round(r.Width))))
+		q.Set("animationSourceHeight", strconv.Itoa(int(math.Round(r.Height))))
+	}
+	win.OnReadyToShow(win.Show)
+	closing := false
+	win.OnClose(func(event *mygo.CloseEvent) {
+		if event.Quitting || !win.IsVisible() {
+			return
+		}
+		event.PreventDefault()
+		if closing {
+			return
+		}
+		closing = true
+		evAnnWindowClosing.EmitPage(win.Page(), nil)
+		time.AfterFunc(150*time.Millisecond, win.Destroy)
 	})
 	if pg := win.Page(); pg != nil {
 		pg.OnConsoleMessage(func(m mygo.ConsoleMessage) {
@@ -364,7 +383,11 @@ func (h *Host) openAnnotationWindow(route, articleID, annotationID string, thoug
 	})
 
 	if route == "annotation-discussion" {
-		h.emitDiscussionWindowState(entry, false)
+		win.OnReadyToShow(func() { h.emitDiscussionWindowState(entry, false) })
+	}
+	if err := win.Page().LoadURL("/?" + q.Encode()); err != nil {
+		win.Destroy()
+		return nil, err
 	}
 	return map[string]any{"reused": false, "windowId": winID}, nil
 }
@@ -598,88 +621,4 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 		}
 		return importer.ExtractHTMLArticle(finalURL, r.html)
 	}
-}
-
-// InstallAppMenu installs the native macOS/Windows/Linux menu bar forwarding
-// Yomitomo commands into the main React renderer.
-func (h *Host) InstallAppMenu() {
-	send := func(cmd string) func(*mygo.MenuItem, *mygo.Window) {
-		return func(*mygo.MenuItem, *mygo.Window) { h.emitMain(evAppMenuCommand, cmd) }
-	}
-	openURL := func(u string) func(*mygo.MenuItem, *mygo.Window) {
-		return func(*mygo.MenuItem, *mygo.Window) { _ = mygo.Shell.OpenExternal(u) }
-	}
-	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{
-			Label: "Yomitomo",
-			Submenu: []*mygo.MenuItem{
-				{Label: "关于 Yomitomo", Click: send("open-about")},
-				{Label: "检查更新…", Click: send("check-updates")},
-				mygo.Separator(),
-				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: send("open-settings")},
-				mygo.Separator(),
-				{Role: mygo.RoleHide},
-				{Role: mygo.RoleHideOthers},
-				{Role: mygo.RoleUnhide},
-				mygo.Separator(),
-				{Role: mygo.RoleQuit},
-			},
-		},
-		{
-			Label: "文件",
-			Submenu: []*mygo.MenuItem{
-				{Label: "导入网页…", Click: send("import-web")},
-				{Label: "导入电子书…", Click: send("import-ebook")},
-				{Label: "导入 PDF…", Click: send("import-pdf")},
-				{Label: "导入文本…", Click: send("import-text")},
-				mygo.Separator(),
-				{Label: "同步微信读书", Click: send("sync-weread")},
-				mygo.Separator(),
-				{Label: "备份数据库…", Click: send("backup-database")},
-				{Label: "恢复数据库…", Click: send("restore-database")},
-				mygo.Separator(),
-				{Role: mygo.RoleClose},
-			},
-		},
-		{Role: mygo.RoleEditMenu},
-		{
-			Label: "视图",
-			Submenu: []*mygo.MenuItem{
-				{Label: "快速搜索", Accelerator: "CmdOrCtrl+K", Click: send("quick-search")},
-				mygo.Separator(),
-				{Role: mygo.RoleReload},
-				{Role: mygo.RoleToggleFullScreen},
-			},
-		},
-		{
-			Label: "窗口",
-			Submenu: []*mygo.MenuItem{
-				{
-					Label:       "最小化",
-					Accelerator: "CmdOrCtrl+M",
-					Click: func(_ *mygo.MenuItem, w *mygo.Window) {
-						if w == nil {
-							return
-						}
-						if entry := h.findDiscussionWindow(w); entry != nil {
-							go h.transitionDiscussionWindow(entry, "minimize")
-							return
-						}
-						w.Minimize()
-					},
-				},
-				{Role: mygo.RoleZoom},
-				mygo.Separator(),
-				{Role: mygo.RoleFront},
-			},
-		},
-		{
-			Label: "帮助",
-			Submenu: []*mygo.MenuItem{
-				{Label: "使用文档", Click: openURL("https://yomitomo.app/docs/?utm_source=desktop-app")},
-				{Label: "更新日志", Click: openURL("https://yomitomo.app/changelogs/?utm_source=desktop-app")},
-				{Label: "反馈问题", Click: openURL("https://github.com/xingkaixin/yomitomo/issues")},
-			},
-		},
-	}))
 }

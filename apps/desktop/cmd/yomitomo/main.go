@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/ja"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/protocol"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/frontend"
@@ -24,6 +26,7 @@ func main() {
 
 	mygo.App.SetName("Yomitomo")
 	mygo.App.SetVersion(host.AppVersion)
+	mygo.App.SetLanguages("en", "zh-Hans", "ja")
 
 	profile := store.ResolveProfile(mygo.App.IsPackaged())
 	if mygo.App.IsPackaged() || *useReal {
