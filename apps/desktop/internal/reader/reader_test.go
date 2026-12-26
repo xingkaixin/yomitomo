@@ -163,11 +163,24 @@ func TestWebQuoteKeepsTheSecondOccurrenceAndUnrenderedSpaces(t *testing.T) {
 	}
 }
 
+func TestWebTableHandleStopsInTheChosenCell(t *testing.T) {
+	article := store.ArticleRecord{SourceType: "web", ContentHTML: "<table><tr><td>River</td><td>13:05</td><td></td></tr>\n<tr><td>Hill</td><td>14:12</td><td>Platform</td></tr></table>"}
+	v, w := openReader(t, Options{Article: &article, Settings: store.DefaultSettings()})
+	w.Drag(caret(v, 0, 0), caret(v, 5, 5))
+	w.Frame()
+	w.Drag(caret(v, 5, 5), caret(v, 4, 3))
+	w.Key(ui.Cmd, ui.KeyC)
+	if got := w.Clipboard(); got != "River13:05\nHill14:" {
+		t.Fatalf("copied the wrong table cells after moving the end handle: %q", got)
+	}
+}
+
 func TestIncompatibleReaderFallsBack(t *testing.T) {
 	a := importer.BuildTextArticle("Test", "", "plain", "Text", nil)
 	a.Annotations = []store.AnnotationRecord{{Anchor: json.RawMessage(`{"start":0,"end":4,"exact":"Lost"}`)}}
 	mathArticle := store.ArticleRecord{Title: "Formula", SourceType: "web", ContentHTML: "<p>A <math><msqrt><mi>x</mi></msqrt></math> term</p>"}
-	for _, article := range []*store.ArticleRecord{&a, &mathArticle} {
+	mergedCells := store.ArticleRecord{Title: "Merged cells", SourceType: "web", ContentHTML: "<table><tr><th colspan='2'>Schedule</th></tr><tr><td>River</td><td>13:05</td></tr></table>"}
+	for _, article := range []*store.ArticleRecord{&a, &mathArticle, &mergedCells} {
 		if _, err := New(&Resources{}, Options{Article: article}); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("would open %q without its original formatting or highlights", article.Title)
 		}

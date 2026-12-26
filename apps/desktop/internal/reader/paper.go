@@ -51,6 +51,7 @@ func (p paragraph) span(a Anchor) (int, int) {
 }
 
 type paper struct {
+	rows      []tableRow
 	clickEdge func(ui.Point)
 	split     int
 	ctx       *ui.Context
@@ -163,7 +164,21 @@ func (p *paper) bounds(anchor Anchor) (first, last ui.Rect) {
 	return first, last
 }
 
-func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
+func (p *paper) paragraphAt(point ui.Point) int {
+	for _, row := range p.rows {
+		box := row.Bounds()
+		if point.Y < box.Y || point.Y >= box.Y+box.H {
+			continue
+		}
+		x := box.X
+		for i := row.first; i < row.end; i++ {
+			x += p.doc.paragraphs[i].block.cellWidth
+			if point.X < x {
+				return i
+			}
+		}
+		return row.end - 1
+	}
 	lo, hi := 0, len(p.elements)
 	if p.split > 0 && p.split < hi {
 		b := p.scope.Bounds()
@@ -173,11 +188,15 @@ func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
 			lo = p.split
 		}
 	}
-	i := lo + sort.Search(hi-lo-1, func(i int) bool {
+	return lo + sort.Search(hi-lo-1, func(i int) bool {
 		i += lo
 		b := p.elements[i].Bounds()
 		return point.Y < (b.Y+b.H+p.elements[i+1].Bounds().Y)/2
 	})
+}
+
+func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
+	i := p.paragraphAt(point)
 	b := p.elements[i].Bounds()
 	para := &p.doc.paragraphs[i]
 	offset := para.offsets[0]
@@ -241,34 +260,46 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		}
 		return transfer.TextData(strings.Join(text, "\n"))
 	})
+	renderBlock := func(i int) {
+		para := &p.doc.paragraphs[i]
+		b := para.block
+		var el ui.Element
+		if b.picture != nil {
+			el = b.picture.element(b)
+			p.elements = append(p.elements, el)
+			return
+		}
+		render := func() ui.Element {
+			if len(b.runs) > 0 {
+				return ui.Spans(para.spans)
+			}
+			return ui.Text(para.text)
+		}
+		if b.translation != nil {
+			el = v.translationElement(para)
+		} else if b.article != nil && b.article.table != nil {
+			el = tableCell(b, para, render)
+		} else if b.article != nil {
+			el = v.articleElement(b, para, render)
+		} else {
+			el = render().Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
+		}
+		if b.muted {
+			el.Style(s.TextColor(v.theme.Muted.Color))
+		}
+		p.byID[el.ID()] = i
+		p.elements = append(p.elements, el)
+	}
 	renderBlocks := func(from, to int) {
-		for i := from; i < to; i++ {
-			para := &p.doc.paragraphs[i]
-			b := para.block
-			var el ui.Element
-			if b.picture != nil {
-				el = b.picture.element(b)
-				p.elements = append(p.elements, el)
+		for i := from; i < to; {
+			block := doc.paragraphs[i].block
+			if block.article != nil && block.article.table != nil {
+				p.table(i, block, renderBlock)
+				i += block.article.table.cells
 				continue
 			}
-			render := func() ui.Element {
-				if len(b.runs) > 0 {
-					return ui.Spans(para.spans)
-				}
-				return ui.Text(para.text)
-			}
-			if b.translation != nil {
-				el = v.translationElement(para)
-			} else if b.article != nil {
-				el = v.articleElement(b, para, render)
-			} else {
-				el = render().Style(b.font, s.NoShrink(true), s.NoWrap(true), s.MarginTop(b.margin), s.MarginX(b.indent), s.Height(b.height*float32(strings.Count(para.text, "\n")+1)))
-			}
-			if b.muted {
-				el.Style(s.TextColor(v.theme.Muted.Color))
-			}
-			p.byID[el.ID()] = i
-			p.elements = append(p.elements, el)
+			renderBlock(i)
+			i++
 		}
 	}
 	total := len(doc.paragraphs)

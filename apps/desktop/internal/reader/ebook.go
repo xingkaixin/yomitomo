@@ -66,7 +66,7 @@ func parseBook(article *store.ArticleRecord) (*Document, error) {
 type blockStyle struct {
 	article                *articleBlock
 	size                   float32
-	labelGap               float32
+	labelGap, cellWidth    float32
 	translation            *translationBlockStyle
 	picture                *picture
 	muted                  bool

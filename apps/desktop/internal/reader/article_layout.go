@@ -23,9 +23,18 @@ func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32
 	}
 	// Adjacent vertical margins collapse in the article body.
 	previous := float32(0)
-	for _, p := range v.doc.paragraphs {
+	for i := 0; i < len(v.doc.paragraphs); i++ {
+		p := v.doc.paragraphs[i]
 		b := *p.block
 		info := b.article
+		if table := info.table; table != nil {
+			cells := v.tableLayout(&shaper, v.doc.paragraphs[i:i+table.cells], width, size)
+			cells[0].block.margin = previous
+			doc.paragraphs = append(doc.paragraphs, cells...)
+			i += table.cells - 1
+			previous = 0
+			continue
+		}
 		font, scale, leading := v.theme.Serif, size, v.resources.LineHeight
 		var weight s.Attr
 		var top, bottom float32

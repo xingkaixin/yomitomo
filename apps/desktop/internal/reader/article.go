@@ -25,6 +25,7 @@ type heading struct {
 }
 
 type articleBlock struct {
+	table        *articleTable
 	local        *Document
 	tag          string
 	nested       bool
@@ -110,7 +111,7 @@ func (a *articleParser) flush(block articleBlock) {
 		text = strings.TrimSuffix(text, " ")
 		a.offsets = a.offsets[:len(a.offsets)-1]
 	}
-	if text != "" || block.tag == "hr" || block.image != nil {
+	if text != "" || block.tag == "hr" || block.tag == "td" || block.tag == "th" || block.image != nil {
 		offsets := append(a.offsets, len(a.doc.source))
 		b := &blockStyle{article: &block, runs: a.runs}
 		a.doc.paragraphs = append(a.doc.paragraphs, paragraph{text: text, offsets: offsets, block: b})
@@ -147,7 +148,26 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		a.text.WriteByte('\n')
 		a.space = false
 		return true
+	case "table":
+		if block.table != nil || block.list > 0 || block.quote {
+			return false
+		}
+		a.flush(block)
+		block.table = &articleTable{}
+	case "thead", "tbody", "tfoot", "tr":
+		if block.table == nil {
+			return false
+		}
+	case "td", "th":
+		if block.table == nil || (attr(n, "colspan") != "" && attr(n, "colspan") != "1") || (attr(n, "rowspan") != "" && attr(n, "rowspan") != "1") {
+			return false
+		}
+		block.tag = name
+		separate = true
 	case "hr", "img":
+		if block.table != nil {
+			return false
+		}
 		a.flush(block)
 		block.tag = name
 		if name == "img" {
@@ -160,14 +180,23 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		a.flush(block)
 		return true
 	case "dt":
+		if block.table != nil {
+			return false
+		}
 		run.Bold = true
 	case "dd":
+		if block.table != nil {
+			return false
+		}
 		if prev := n.PrevSibling; prev != nil && prev.Data == "dt" {
 			block.label = nodeText(prev)
 		}
 		block.tag = "metadata"
 		separate = true
 	case "p", "div", "section", "article", "header", "main", "footer", "aside", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "figure", "figcaption", "ul", "ol", "li", "dl":
+		if block.table != nil {
+			return false
+		}
 		a.flush(block)
 		separate = true
 		block.nested = n.Parent != nil && n.Parent.Parent != nil
@@ -205,6 +234,14 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		if !a.visit(c, block, run) {
 			return false
 		}
+	}
+	if name == "tr" {
+		count := len(a.doc.paragraphs) - start
+		if count == 0 || block.table.columns != 0 && block.table.columns != count {
+			return false
+		}
+		block.table.columns = count
+		block.table.cells += count
 	}
 	if separate {
 		a.flush(block)
