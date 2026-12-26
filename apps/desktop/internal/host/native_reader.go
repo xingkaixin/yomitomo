@@ -76,6 +76,7 @@ func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) err
 		})
 	})
 	win = mygo.NewWindow(opts)
+	h.setMainWindow(win)
 	win.Show()
 	return nil
 }
@@ -335,10 +336,7 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 		})
 	})
 	win = mygo.NewWindow(opts)
-	h.mu.Lock()
-	h.mainWin = win
-	h.mu.Unlock()
-	h.weread.AttachWindow(win)
+	h.setMainWindow(win)
 	h.configureWeReadAutoSync()
 	h.InstallAppMenu()
 	win.Show()

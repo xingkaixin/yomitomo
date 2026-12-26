@@ -183,11 +183,15 @@ func (h *Host) AttachMainWindow(win *mygo.Window) error {
 	return h.attachMainWindow(win, "/")
 }
 
-func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
+func (h *Host) setMainWindow(win *mygo.Window) {
 	h.mu.Lock()
 	h.mainWin = win
 	h.mu.Unlock()
 	h.weread.AttachWindow(win)
+}
+
+func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
+	h.setMainWindow(win)
 	mv, err := win.NewWebView(mygo.WebViewOptions{
 		URL:             location,
 		BackgroundColor: "light-dark(#f6f2ea, #1a1816)",
