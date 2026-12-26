@@ -5,6 +5,17 @@ sidebar:
   hidden: true
 ---
 
+## 0.19.1
+
+Released: 2026-12-26
+
+- Added a unified overlay scrollbar system across desktop and docs, along with reader search match markers, conversation turn quick-jump rails, horizontal table scrollbars, and restrained number transitions with tabular alignment.
+- Refined typography weights, optical sizing, and line measure across desktop and web, removed the top-right page ribbon decoration, shortened the assistant writing cue to a brief pencil sound, and softened highlight and distillation cues.
+- Accelerated long-article search, EPUB/PDF reading, reading memory indexing and background scans, quick search, exact-URL local web article reuse, bulk deletion, WeRead sync, pricing refreshes, and idle animation CPU usage.
+- Fixed the bilingual translation confirmation dialog layering, reader Q&A header and empty-state layout, recolored highlight reindexing, and large-library backfill limits; aligned DashScope `deepseek-v4.1-flash` output limits and upgraded Node 24.24.0, `pi-ai` 1.12.0, and workspace dependencies.
+
+[View 0.19.1 release notes](/en/changelogs/v0-19-1/)
+
 ## 0.19.0
 
 Released: 2026-12-21

@@ -45,7 +45,7 @@ export const providerPresets: ProviderPreset[] = [
       'qwen3.7-plus': 131_072,
       'qwen3.8-max': 131_072,
       'qwen3.8-flash': 131_072,
-      'deepseek-v4.1-flash': 384_000,
+      'deepseek-v4.1-flash': 393_216,
       'kimi-k3': 1_048_576,
       'kimi-k2.6': 16_384,
       'glm-5.3': 131_072,
