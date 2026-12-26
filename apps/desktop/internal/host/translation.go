@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/llm"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -26,15 +26,6 @@ type translationRequest struct {
 	Blocks         []translationBlock `json:"sourceBlocks"`
 	BlockIDs       []string           `json:"sourceBlockIds"`
 	Force          bool               `json:"force"`
-}
-
-// Electron's hashText works on UTF-16 code units, including both halves of a surrogate pair.
-func translationHash(text string) string {
-	hash := uint32(5381)
-	for _, unit := range utf16.Encode([]rune(text)) {
-		hash = hash*33 ^ uint32(unit)
-	}
-	return strconv.FormatUint(uint64(hash), 36)
 }
 
 func (h *Host) handleTranslation(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
@@ -227,7 +218,7 @@ func (input translationRequest) prepare(hash string, current *store.ArticleTrans
 		if len(selected) == 0 || selected[block.ID] {
 			scheduled++
 			seg.Status, seg.TranslatedText, seg.Error = "translating", "", ""
-			seg.SourceText, seg.SourceTextHash, seg.UpdatedAt = block.Text, translationHash(block.Text), now
+			seg.SourceText, seg.SourceTextHash, seg.UpdatedAt = block.Text, importer.HashText(block.Text), now
 		} else if !exists || seg.SourceText != block.Text {
 			return tr, errors.New("ARTICLE_TRANSLATION_INVALID_BLOCK")
 		}

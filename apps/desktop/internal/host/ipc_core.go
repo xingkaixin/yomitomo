@@ -9,8 +9,6 @@ import (
 	"errors"
 	"image/jpeg"
 	"log"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -1011,25 +1009,25 @@ func (h *Host) handleRelinkSourceFile(ctx context.Context, args []json.RawMessag
 	if art.SourceType != "pdf" && art.SourceType != "ebook" {
 		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "ARTICLE_SOURCE_RELINK_UNSUPPORTED"}
 	}
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: mygo.CallerWindow(ctx),
-		Title:  "重新关联源文件",
-	})
-	if err != nil || len(paths) == 0 {
-		return map[string]any{"canceled": true}, nil
+	filter := mygo.FileFilter{Name: "Ebook", Extensions: []string{"epub", "azw3", "mobi"}}
+	if art.SourceType == "pdf" {
+		filter = mygo.FileFilter{Name: "PDF", Extensions: []string{"pdf"}}
 	}
-	filePath := paths[0]
-	raw, err := os.ReadFile(filePath)
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:  mygo.CallerWindow(ctx),
+		Filters: []mygo.FileFilter{filter},
+	})
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(raw)
-	gotHash := hex.EncodeToString(sum[:])
-
+	if len(paths) == 0 {
+		return map[string]any{"canceled": true}, nil
+	}
+	raw, ext, err := importer.ReadMatchingSource(art, paths[0])
+	if err != nil {
+		return nil, mapSourceImportErr(err, strings.ToUpper(art.SourceType)+"_IMPORT_INVALID_FILE")
+	}
 	if art.SourceType == "pdf" {
-		if len(raw) == 0 || !strings.HasSuffix(strings.ToLower(filePath), ".pdf") || gotHash != art.ContentHash {
-			return nil, &IPCError{Code: "PDF_IMPORT_INVALID_FILE", Message: "PDF_IMPORT_INVALID_FILE"}
-		}
 		if _, err := h.store.WritePDFFile(articleID, raw); err != nil {
 			return nil, err
 		}
@@ -1039,20 +1037,13 @@ func (h *Host) handleRelinkSourceFile(ctx context.Context, args []json.RawMessag
 		return map[string]any{"canceled": false}, nil
 	}
 
-	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(filePath)), ".")
-	if ext != "epub" && ext != "azw3" && ext != "mobi" {
-		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: "EBOOK_IMPORT_INVALID_FILE"}
-	}
-	if ext == "epub" && (len(raw) < 4 || raw[0] != 0x50 || raw[1] != 0x4b) {
-		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: "EBOOK_IMPORT_INVALID_FILE"}
-	}
-	if gotHash != art.ContentHash && strings.HasPrefix(art.ID, "ebook_") {
-		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: "EBOOK_IMPORT_INVALID_FILE"}
-	}
 	if _, err := h.store.WriteEbookFile(articleID, ext, raw); err != nil {
 		return nil, err
 	}
-	summary, _ := h.store.UpdateArticleEbookFormat(ctx, articleID, ext)
+	summary, err := h.store.UpdateArticleEbookFormat(ctx, articleID, ext)
+	if err != nil {
+		return nil, err
+	}
 	var patch any
 	if summary != nil {
 		patch = map[string]any{"type": "article-upsert", "article": summary}

@@ -96,6 +96,23 @@ func TestKindlePalmDOCImportAndDRMDetection(t *testing.T) {
 	if err := json.Unmarshal(rec.Ebook.Index, &idx); err != nil || len(idx.Chapters) != 2 || idx.TextLength == 0 {
 		t.Fatalf("expected valid ebook_index, got %+v (%v)", idx, err)
 	}
+
+	t.Run("relink a book saved before full-file hashes", func(t *testing.T) {
+		rec.ID, rec.ContentHash = "1iaah52", "legacy"
+		path := filepath.Join(t.TempDir(), "sample.azw3")
+		if err := os.WriteFile(path, okBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		data, _, err := ReadMatchingSource(&rec, path)
+		if err != nil || !bytes.Equal(data, okBytes) {
+			t.Fatalf("original source rejected: %v", err)
+		}
+		chaps[1].HTML = "<p>另一版的第二章</p>"
+		rec.Ebook.Chapters, _ = json.Marshal(chaps)
+		if _, _, err := ReadMatchingSource(&rec, path); err == nil {
+			t.Fatal("accepted a different edition with the same legacy ID")
+		}
+	})
 }
 
 func TestPDFThumbnailAndRealElectronPDFs(t *testing.T) {
