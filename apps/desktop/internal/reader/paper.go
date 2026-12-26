@@ -2,6 +2,7 @@ package reader
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -148,6 +149,14 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 		layout := p.layout(para, box.W)
 		for _, part := range layout.Selection(start, end) {
 			if part.W > 0 {
+				// A search hit has only offsets. Blink highlights the font box,
+				// while an editable selection includes the line's leading.
+				if anchor.Exact == "" {
+					line := layout.Lines[sort.Search(len(layout.Lines), func(i int) bool { return layout.Lines[i].Y >= part.Y })]
+					height := float32(math.Round(float64(line.Ascent)) + math.Round(float64(line.Descent)))
+					part.Y += float32(math.Floor(float64(part.H-height))) / 2
+					part.H = height
+				}
 				visit(ui.Rect{X: box.X + part.X, Y: box.Y + part.Y, W: part.W, H: part.H})
 			}
 		}
@@ -239,7 +248,7 @@ func drawLine(p *ui.Painter, b ui.Rect, y, stretch, scale float32, color s.Color
 	p.Clip(ui.Rect{X: b.X, Y: y - 4, W: b.W, H: 8}, 0, func() { p.StrokePath(&line, 3.4*scale, color) })
 }
 
-func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
+func (v *View) body(doc *Document, match *ui.Memo[Anchor]) {
 	p := &paper{ctx: ui.Current(), doc: doc, byID: map[uint64]int{}}
 	v.paper = p
 	p.scope = ui.Column().Selectable().Style(
@@ -318,7 +327,7 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 		p.scope.Children(func() { renderBlocks(0, total) })
 	}
 	p.scope.OnPointer(v.paperPointer(p))
-	v.paintMarks(found, current)
+	v.paintMarks(match)
 	type selected struct {
 		anchor  *Anchor
 		warning string
@@ -397,7 +406,19 @@ func (v *View) paperPointer(p *paper) func(ui.PointerEvent) {
 	}
 }
 
-func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
+func (v *View) paintMatch(painter *ui.Painter, a Anchor) {
+	if a.End == 0 {
+		return
+	}
+	ink := v.theme.Primary
+	v.paper.boxes(a, func(b ui.Rect) {
+		painter.Shadow(b, 3, 0, 0, 0, 3, ink.Alpha(.08))
+		painter.Shadow(b, 3, 0, 0, 0, 1, ink.Alpha(.48))
+		painter.Fill(b, ink.Alpha(.32), 3)
+	})
+}
+
+func (v *View) paintMarks(match *ui.Memo[Anchor]) {
 	p := v.paper
 	drawSelection := func(painter *ui.Painter, _ ui.Rect) {
 		if flash := v.flash.Peek(); flash != nil {
@@ -408,12 +429,8 @@ func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 				})
 			}
 		}
-		for i, a := range found.Peek() {
-			alpha := float32(.35)
-			if current.Peek() == i {
-				alpha = .8
-			}
-			p.boxes(a, func(b ui.Rect) { painter.Fill(b, v.resources.Line.Alpha(alpha), 3) })
+		if p.doc.pdf == nil {
+			v.paintMatch(painter, match.Peek())
 		}
 		// The selection can outlive native focus and move when a handle is dragged.
 		if a := v.selection.Peek(); a != nil {
@@ -463,9 +480,8 @@ func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 		v.distillationColor.Get()
 		v.active.Get()
 		v.selection.Get()
-		found.Get()
+		match.Get()
 		v.flash.Get()
-		current.Get()
 		p.scope.Repaint()
 	})
 }

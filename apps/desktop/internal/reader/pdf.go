@@ -14,12 +14,13 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
 )
 
+type pdfTextRange struct{ start, end int }
+
 type pdfView struct {
 	*View
 	file           *pdfium.Document
 	geometry       map[int]pdfium.Text
-	searchText     *ui.Signal[[][]uint16]
-	bodyStarts     []int
+	searchText     *ui.Signal[[]pdfTextRange]
 	pendingPassage func()
 	indexing       bool
 	layout         *ui.Memo[*pdfLayout]
@@ -101,7 +102,7 @@ func (p *pdfView) setup(ctx *ui.Context, finding *ui.Signal[bool]) {
 	p.zoom = ui.NewSignal(float32(0))
 	p.eye = ui.NewSignal(p.opts.Preferences.PDFEyeCare)
 	p.geometry = map[int]pdfium.Text{}
-	p.searchText = ui.NewSignalFunc[[][]uint16](nil, nil)
+	p.searchText = ui.NewSignalFunc[[]pdfTextRange](nil, nil)
 	if p.opts.Invoke != nil {
 		cached, _ := p.opts.Invoke(context.Background(), "assistant:has-article-text", p.opts.Article.ID)
 		if cached != true {
@@ -186,7 +187,7 @@ func (p *pdfView) jump(page int) {
 	p.scroll.ScrollTo(0, p.layout.Peek().pages[page].Y-10)
 }
 
-func (p *pdfView) canvas(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
+func (p *pdfView) canvas(match *ui.Memo[Anchor]) {
 	ctx := ui.Current()
 	size := ctx.Size()
 	p.viewport = ui.ScrollView().TabStop(false).AutoFocus().TrackScroll(p.scroll).Style(
@@ -223,10 +224,10 @@ func (p *pdfView) canvas(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 				}
 				return indices
 			}, slices.Equal[[]int])
-			ui.For(visible, func(i int) int { return i }, func(i int) { p.pageElement(i) })
+			ui.For(visible, func(i int) int { return i }, func(i int) { p.pageElement(i, match) })
 		})
 		p.pointer(scope)
-		p.paintMarks(found, current)
+		p.paintMarks(match)
 	})
 	ui.Dynamic(func() {
 		rail := p.layout.Get()
@@ -268,7 +269,7 @@ type pdfBitmap struct {
 	eye           bool
 }
 
-func (p *pdfView) pageElement(page int) {
+func (p *pdfView) pageElement(page int, match *ui.Memo[Anchor]) {
 	ctx := ui.Current()
 	rect := func() ui.Rect { return p.layout.Get().pages[page] }
 	bitmap := ui.NewAsync(func() pdfBitmap {
@@ -299,7 +300,13 @@ func (p *pdfView) pageElement(page int) {
 	).Children(func() {
 		ui.Errored(func(err error, retry func()) { ui.Button(p.words.T("pdfReader.readFailed")).OnClick(retry) }, func() {
 			ui.Loading(func() {}, func() {
-				ui.Image(func() ui.ImageSource { return bitmap.Get() }).Fit(ui.FillBox).Label(p.words.T("pdfReader.pageLabel", "page", page+1)).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(6))
+				image := ui.Image(func() ui.ImageSource { return bitmap.Get() }).Fit(ui.FillBox).Label(p.words.T("pdfReader.pageLabel", "page", page+1)).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(6))
+				image.DrawOver(func(painter *ui.Painter, _ ui.Rect) {
+					if a := match.Peek(); a.PDFAnchor != nil && a.PageIndex == page {
+						p.paintMatch(painter, a)
+					}
+				})
+				ui.Effect(func() { match.Get(); image.Repaint() })
 			})
 		})
 		p.translationOverlay(page)

@@ -4,7 +4,6 @@ package reader
 import (
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 	"unicode/utf16"
 
@@ -26,6 +25,7 @@ type paragraph struct {
 type Document struct {
 	paragraphs []paragraph
 	source     []uint16
+	search     *searchIndex
 	book       *importer.EpubBookIndex
 	pdf        *pdfView
 	article    *articleContent
@@ -94,38 +94,4 @@ func (d *Document) anchor(start, end int) (Anchor, bool) {
 		a.locateBook(d.book)
 	}
 	return a, true
-}
-
-// Search the same source used for quotes. Soft line breaks and collapsed
-// spaces in the rendered paragraphs must not alter a match or its offsets.
-func (d *Document) find(query string) []Anchor {
-	if d.pdf != nil {
-		return d.pdf.find(query)
-	}
-	words := strings.Fields(query)
-	if len(words) == 0 {
-		return nil
-	}
-	for i, word := range words {
-		words[i] = regexp.QuoteMeta(word)
-	}
-	re, err := regexp.Compile("(?i)" + strings.Join(words, `[\s\pZ]+`))
-	if err != nil {
-		return nil
-	}
-	source := d.slice(0, len(d.source))
-	var matches []Anchor
-	cursor, offset := 0, 0
-	advance := func(end int) int {
-		for _, r := range source[cursor:end] {
-			offset += utf16.RuneLen(r)
-		}
-		cursor = end
-		return offset
-	}
-	for _, m := range re.FindAllStringIndex(source, 500) {
-		start, end := advance(m[0]), advance(m[1])
-		matches = append(matches, Anchor{Start: start, End: end})
-	}
-	return matches
 }

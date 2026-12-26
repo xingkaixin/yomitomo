@@ -51,11 +51,11 @@ func (v *View) revealPassage(start, end int) {
 			p.indexText()
 			return
 		}
-		for page, offset := range p.bodyStarts {
-			if start >= offset+len(pages[page]) {
+		for page, body := range pages {
+			if start >= body.end {
 				continue
 			}
-			a, ok = p.anchor(page, max(0, start-offset), min(len(pages[page]), end-offset))
+			a, ok = p.anchor(page, max(0, start-body.start), min(end, body.end)-body.start)
 			if !ok {
 				return
 			}

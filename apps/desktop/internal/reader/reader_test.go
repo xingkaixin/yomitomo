@@ -217,6 +217,18 @@ func TestReadingProgressOnCloseAndReopen(t *testing.T) {
 	}
 }
 
+func TestBodySearchKeepsOriginalQuoteAcrossCollapsedSpacesAndCaseChanges(t *testing.T) {
+	article := importer.BuildTextArticle("Search", "", "plain", "🌱 İSTANBUL   Στο λιμάνι.\n\nİstanbul waits.", nil)
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches := doc.find("i\u0307stanbul σΤΟ")
+	if len(matches) != 1 || doc.slice(matches[0].Start, matches[0].End) != "İSTANBUL   Στο" {
+		t.Fatalf("search highlighted the wrong text: %+v", matches)
+	}
+}
+
 func TestNavigateToTheOnlyHighlightFromEitherEnd(t *testing.T) {
 	padding := strings.Repeat("Another paragraph.\n\n", 30)
 	article := importer.BuildTextArticle("Long", "", "plain", padding+"The bridge.\n\n"+padding, nil)

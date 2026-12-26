@@ -59,7 +59,7 @@ func (v *View) saveArticleText(snapshot assistant.ArticleTextSnapshot) {
 
 func (p *pdfView) indexPages(pages [][]uint16) assistant.ArticleTextSnapshot {
 	var text []uint16
-	p.bodyStarts = make([]int, len(pages))
+	bounds := make([]pdfTextRange, len(pages))
 	for i, page := range pages {
 		if i > 0 {
 			text = append(text, '\n', '\n')
@@ -67,9 +67,11 @@ func (p *pdfView) indexPages(pages [][]uint16) assistant.ArticleTextSnapshot {
 		header := p.words.T("pdfReader.pageLabel", "page", i+1)
 		text = append(text, utf16.Encode([]rune(header))...)
 		text = append(text, '\n')
-		p.bodyStarts[i] = len(text)
+		bounds[i] = pdfTextRange{len(text), len(text) + len(page)}
 		text = append(text, page...)
 	}
+	p.doc.source = text
+	p.searchText.Set(bounds)
 	snapshot := assistant.ArticleTextSnapshot{Text: string(utf16.Decode(text)), Sections: []assistant.ArticleTextSection{}}
 	if len(p.file.Bookmarks) > 0 {
 		next := map[int]int{}
@@ -85,7 +87,7 @@ func (p *pdfView) indexPages(pages [][]uint16) assistant.ArticleTextSnapshot {
 			}
 			next[page] = start + len(title)
 			id := fmt.Sprintf("pdf-bookmark-%d-%d-%d", page+1, start, i)
-			snapshot.Sections = append(snapshot.Sections, assistant.ArticleTextSection{ID: id, Title: mark.Title, Start: p.bodyStarts[page] + start})
+			snapshot.Sections = append(snapshot.Sections, assistant.ArticleTextSection{ID: id, Title: mark.Title, Start: bounds[page].start + start})
 		}
 		slices.SortStableFunc(snapshot.Sections, func(a, b assistant.ArticleTextSection) int { return a.Start - b.Start })
 		end := len(text)
@@ -116,7 +118,7 @@ func (p *pdfView) indexPages(pages [][]uint16) assistant.ArticleTextSnapshot {
 		if end == start+1 {
 			title = p.words.T("pdfReader.pageLabel", "page", end)
 		}
-		snapshot.Sections = append(snapshot.Sections, assistant.ArticleTextSection{ID: fmt.Sprintf("pdf-pages-%d-%d", start+1, end), Title: title, Start: p.bodyStarts[first], End: p.bodyStarts[last] + len(pages[last])})
+		snapshot.Sections = append(snapshot.Sections, assistant.ArticleTextSection{ID: fmt.Sprintf("pdf-pages-%d-%d", start+1, end), Title: title, Start: bounds[first].start, End: bounds[last].end})
 	}
 	return snapshot
 }

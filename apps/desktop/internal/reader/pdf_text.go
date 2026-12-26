@@ -218,24 +218,6 @@ func (p *pdfView) boxes(a Anchor, visit func(ui.Rect)) {
 	}
 }
 
-func (p *pdfView) find(query string) []Anchor {
-	if query == "" {
-		return nil
-	}
-	var matches []Anchor
-	for page, text := range p.searchText.Get() {
-		doc := Document{source: text}
-		for _, anchor := range doc.find(query) {
-			anchor.PDFAnchor = &PDFAnchor{PageIndex: page}
-			matches = append(matches, anchor)
-			if len(matches) == 500 {
-				return matches
-			}
-		}
-	}
-	return matches
-}
-
 func (p *pdfView) indexText() {
 	if p.indexing || p.searchText.Peek() != nil {
 		return
@@ -258,7 +240,6 @@ func (p *pdfView) indexText() {
 				return
 			}
 			p.saveArticleText(p.indexPages(pages))
-			p.searchText.Set(pages)
 			if follow := p.pendingPassage; follow != nil {
 				p.pendingPassage = nil
 				follow()
@@ -275,14 +256,9 @@ func (p *pdfView) navigateTo(a Anchor) {
 	p.selection.Set(nil)
 	if len(a.Rects) > 0 {
 		p.scroll.ScrollTo(0, max(0, r.Y-10), ui.Smooth)
-		return
+	} else if p.current.Peek() != a.PageIndex {
+		p.scroll.ScrollTo(0, r.Y-10)
 	}
-	rects := p.rectangles(a.PageIndex, a.Start, a.End)
-	y := r.Y
-	if len(rects) > 0 {
-		y += float32(rects[0].Y)*r.H - p.viewport.Bounds().H/2
-	}
-	p.scroll.ScrollTo(p.scroll.X(), max(0, y), ui.Smooth)
 }
 
 func (p *pdfView) pageAt(point ui.Point) int {

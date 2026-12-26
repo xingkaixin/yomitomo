@@ -188,25 +188,8 @@ func (v *View) showReader() {
 	t := v.theme
 	ctx := ui.Current()
 	size := ctx.Size()
-	finding, query, current := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal(0)
-	found := ui.NewMemoFunc(func() []Anchor {
-		if !finding.Get() {
-			return nil
-		}
-		return v.doc.find(query.Get())
-	}, slices.Equal[[]Anchor])
-	ui.Watch(query.Get, func(_, _ string) { current.Set(0) })
-	var searchInput *ui.TextInputElement
-	openSearch := func() {
-		if finding.Peek() {
-			searchInput.Focus()
-			searchInput.SetTextSelection(0, len([]rune(query.Peek())))
-			return
-		}
-		v.dismiss()
-		finding.Set(true)
-	}
-	ui.Shortcut(ui.Cmd, ui.KeyF, openSearch)
+	search := v.newSearch()
+	ui.Shortcut(ui.Cmd, ui.KeyF, search.show)
 	margin := func() float32 {
 		if v.doc.book == nil && size.Get().Width < 1101 {
 			return layoutUnit(size.Get().Width * .04)
@@ -237,7 +220,7 @@ func (v *View) showReader() {
 		return 0
 	}
 	if p := v.doc.pdf; p != nil {
-		p.setup(ctx, finding)
+		p.setup(ctx, search.open)
 	} else {
 		v.syncArticleText()
 	}
@@ -251,7 +234,7 @@ func (v *View) showReader() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14)).OnKey(v.key).Children(func() {
 		v.header(v.progress)
 		if p := v.doc.pdf; p != nil {
-			p.canvas(found, current)
+			p.canvas(search.active)
 		} else if v.book != nil {
 			v.viewport = ui.Row().Focusable().TabStop(false).AutoFocus().OnKey(v.pageKey).OnScroll(v.bookWheel()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Align(s.Start), s.PaddingX(margin), s.PaddingTop(18), s.PaddingBottom(24))
 			v.viewport.Children(func() {
@@ -268,7 +251,7 @@ func (v *View) showReader() {
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)), s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
 						)
 						sheet.Children(func() {
-							v.body(&doc, found, current)
+							v.body(&doc, search.active)
 							v.bookEdges(sheet)
 						})
 						v.rail(left)
@@ -292,7 +275,7 @@ func (v *View) showReader() {
 						).Children(func() {
 							// Restore progress against the fully wrapped paper on its first layout.
 							doc, bottom := v.articleLayout(ctx, articleWidth()-2-2*padding())
-							v.body(doc, found, current)
+							v.body(doc, search.active)
 							v.paper.scope.Style(s.PaddingX(padding), s.PaddingBottom(bottom))
 						})
 						v.rail(left)
@@ -302,13 +285,14 @@ func (v *View) showReader() {
 		}
 		ui.Row().Style(v.panelStyle(), s.Position(s.Absolute), s.Top(88), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.Padding(3, 6), s.BorderColor(t.Stroke.Color), s.Gap(4)).Children(func() {
 			ui.Dynamic(func() {
-				if finding.Get() {
-					searchInput = v.search(finding, query, current, found)
+				if search.open.Get() {
+					search.toolbar()
 					return
 				}
-				v.toolbar(openSearch)
+				v.toolbar(search.show)
 			})
 		})
+		search.track()
 		v.tableOfContents()
 		if v.translation != nil {
 			v.translation.confirmAction()
@@ -323,15 +307,14 @@ func (v *View) showReader() {
 			ui.Text(v.labels.SaveFailed).Style(s.Position(s.Absolute), s.AlignSelf(s.Center), s.Bottom(18), s.Background(t.Panel.Color), s.Padding(10, 18), s.Radius(14), s.TextColor(t.Primary.Color))
 		})
 	})
-	ui.Watch(func() Anchor {
-		results := found.Get()
-		if i := current.Get(); i < len(results) {
-			return results[i]
+	ui.Watch(search.active.Get, func(next, _ Anchor) {
+		if next.End == 0 {
+			return
 		}
-		return Anchor{}
-	}, func(next, _ Anchor) {
-		if next.End > 0 {
+		if v.doc.pdf != nil || v.book != nil {
 			v.reveal(next)
+		} else {
+			v.scrollToQuote(next, 82)
 		}
 	})
 	if v.book == nil && v.doc.pdf == nil {
