@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"runtime"
-
 	"time"
 
 	"github.com/egoist/mygo"
@@ -69,6 +68,10 @@ func New(opts Options) *App {
 func (a *App) Show() {
 	ctx := ui.Current()
 	a.ctx = ctx
+	var welcome *onboarding
+	if a.data.Peek().Settings.OnboardingCompletedAt == nil {
+		welcome = a.newOnboarding()
+	}
 	ui.Watch(a.notice.Get, func(next, _ string) {
 		if next != "" {
 			ui.OnCleanup(ctx.After(time.Second*3, func() { a.notice.Set("") }))
@@ -93,6 +96,10 @@ func (a *App) Show() {
 		}
 		t := a.theme
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
+			if welcome != nil && cfg.OnboardingCompletedAt == nil {
+				welcome.show(cfg, t == a.resources.Dark)
+				return
+			}
 			if view != nil {
 				view.Show()
 			} else {
@@ -152,6 +159,9 @@ func (a *App) shell(data *store.DesktopStore) {
 }
 
 func (a *App) Command(command string) {
+	if a.data.Peek().Settings.OnboardingCompletedAt == nil {
+		return
+	}
 	switch command {
 	case "quick-search":
 		a.search.Set(true)

@@ -122,6 +122,7 @@ type Resources struct {
 	Providers   []store.LlmProvider
 	Personas    map[string][]Persona
 	Covers      map[string]string
+	Media       map[string]string
 	Words       map[string]Words
 	Symbols     map[string]icon
 	Colors      []string

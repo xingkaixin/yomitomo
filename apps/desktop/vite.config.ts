@@ -103,11 +103,16 @@ function runtimeAssetsPlugin(): Plugin {
       );
       const logos: Record<string, string> = {};
       const covers: Record<string, string> = {};
+      const media: Record<string, string> = {};
       for (const asset of Object.values(bundle)) {
         if (asset.type !== 'asset') continue;
         for (const path of asset.originalFileNames) {
           const match = path.match(/agent-personas\/([^/]+)\/[^/]+\/(.+)-cover\.webp$/);
           if (match) covers[match[1] + '/' + match[2]] = asset.fileName;
+          const partner = path.match(/agent-personas\/([^/]+)\/[^/]+\/reading-partner\.webp$/);
+          if (partner) media[partner[1] + '/reading-partner.webp'] = asset.fileName;
+          const local = path.match(/assets\/(?:onboarding|audio)\/([^/]+)$/);
+          if (local) media[local[1]] = asset.fileName;
           const logo = path.match(/assets\/providers\/([^/]+)$/);
           if (logo) logos[logo[1]] = asset.fileName;
         }
@@ -115,7 +120,7 @@ function runtimeAssetsPlugin(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'native-reader.json',
-        source: JSON.stringify({ ...nativeReaderResources, covers, logos }),
+        source: JSON.stringify({ ...nativeReaderResources, covers, logos, media }),
       });
       this.emitFile({
         type: 'asset',
