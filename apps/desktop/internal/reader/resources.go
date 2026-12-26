@@ -182,6 +182,15 @@ func registerFonts(files fs.FS, names ...string) error {
 	return nil
 }
 
+func (r *Resources) MediaImage(name string) *ui.Bitmap {
+	raw, err := fs.ReadFile(r.Files, r.Media[name])
+	if err != nil {
+		return nil
+	}
+	img, _ := ui.DecodeBitmap(raw)
+	return img
+}
+
 func DataImage(src string) *ui.Bitmap {
 	if !strings.HasPrefix(src, "data:image/") {
 		return nil

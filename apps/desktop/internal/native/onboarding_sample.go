@@ -122,7 +122,7 @@ func (o *onboarding) sampleEditor(lang, id string, small bool) {
 		pad, gap, quote, leading, font, line = 16, 12, 15, 1.5, 14, 1.6
 	}
 	ghost := s.Of(o.flat(), s.Height(34), s.MarginRight(-8), s.PaddingX(8), s.FontSize(13))
-	avatar := o.mediaImage(lang + "/reading-partner.webp")
+	avatar := o.resources.MediaImage(lang + "/reading-partner.webp")
 	photo := func() {
 		if avatar != nil {
 			ui.Image(avatar).Fit(ui.Cover).Style(s.Width(26), s.Height(26), s.Radius(13))

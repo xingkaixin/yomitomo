@@ -144,8 +144,8 @@ function runtimeAssetsPlugin(): Plugin {
         for (const path of asset.originalFileNames) {
           const match = path.match(/agent-personas\/([^/]+)\/[^/]+\/(.+)-cover\.webp$/);
           if (match) covers[match[1] + '/' + match[2]] = asset.fileName;
-          const partner = path.match(/agent-personas\/([^/]+)\/[^/]+\/reading-partner\.webp$/);
-          if (partner) media[partner[1] + '/reading-partner.webp'] = asset.fileName;
+          const avatar = path.match(/agent-personas\/([^/]+)\/[^/]+\/([^/]+\.webp)$/);
+          if (avatar && !match) media[avatar[1] + '/' + avatar[2]] = asset.fileName;
           const local = path.match(/assets\/(?:onboarding|audio)\/([^/]+)$/);
           if (local) media[local[1]] = asset.fileName;
           const logo = path.match(/assets\/providers\/([^/]+)$/);

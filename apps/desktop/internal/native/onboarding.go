@@ -21,19 +21,10 @@ type onboarding struct {
 	cover, rabbit                                    *ui.Bitmap
 }
 
-func (a *App) mediaImage(name string) *ui.Bitmap {
-	raw, err := fs.ReadFile(a.resources.Files, a.resources.Media[name])
-	if err != nil {
-		return nil
-	}
-	img, _ := ui.DecodeBitmap(raw)
-	return img
-}
-
 func (a *App) newOnboarding() *onboarding {
 	o := &onboarding{App: a, reading: ui.NewSignal(false), example: ui.NewSignal(false), importing: ui.NewSignal(false),
 		confirming: ui.NewSignal(false), playing: ui.NewSignal(false), selected: ui.NewSignal(""), notes: map[string]*sampleNote{},
-		cover: a.mediaImage("night.webp"), rabbit: a.mediaImage("rabbit-peek.webp")}
+		cover: a.resources.MediaImage("night.webp"), rabbit: a.resources.MediaImage("rabbit-peek.webp")}
 	if font, err := fs.ReadFile(a.resources.Files, "styles/assets/fonts/Fraunces-VariableFont.ttf"); err == nil {
 		_ = ui.RegisterFont(font, "")
 	}
