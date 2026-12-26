@@ -10,12 +10,14 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
 type Invoke func(context.Context, string, ...any) (any, error)
 
 type Options struct {
+	WatchRuns       func(func(assistant.RunEvent)) func()
 	Invoke          Invoke
 	OpenEvidence    func(articleID, annotationID string)
 	SavePreferences func(Preferences) error
@@ -37,7 +39,8 @@ type View struct {
 	discuss, related, deleting, message *ui.Signal[string]
 	color, distillationColor            *ui.Signal[string]
 	translated                          *ui.Signal[map[int]string]
-	askQuote                            *ui.Signal[string]
+	askQuote                            *ui.Signal[*Anchor]
+	chat                                *readerChat
 
 	opts            Options
 	resources       *Resources
@@ -101,7 +104,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 		distColor = resources.Defaults.DistillationColor
 	}
 	return &View{
-		words: resources.Locale(opts.Settings.UILanguage), toc: ui.NewSignal(false), ask: ui.NewSignal(false), askQuote: ui.NewSignal(""),
+		words: resources.Locale(opts.Settings.UILanguage), toc: ui.NewSignal(false), ask: ui.NewSignal(false), askQuote: ui.NewSignal[*Anchor](nil),
 		discuss: ui.NewSignal(""), related: ui.NewSignal(""), deleting: ui.NewSignal(""), message: ui.NewSignal(""),
 		color: ui.NewSignal(opts.User.AnnotationColor), distillationColor: ui.NewSignal(distColor),
 		translationOpen: ui.NewSignal(false), translated: ui.NewSignalFunc[map[int]string](nil, nil),
@@ -193,6 +196,7 @@ func (v *View) Show() {
 			})
 		})
 		v.tableOfContents()
+		v.readerQuestions()
 		v.actions()
 		v.discussion()
 		ui.DialogFor(v.related, v.relations)
@@ -302,6 +306,9 @@ func (v *View) save(a Anchor, text string) {
 	i, _ := slices.BinarySearchFunc(marks, a.Start, func(m mark, start int) int { return m.anchor.Start - start })
 	v.marks.Set(slices.Insert(marks, i, mark{rec, a}))
 	v.active.Set(rec.ID)
+	if len(rec.Comments) > 0 {
+		v.invite(rec.ID, rec.Comments[0])
+	}
 	if v.composing.Peek() {
 		v.composing.Set(false)
 	} else {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -133,7 +134,16 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 	return reader.New(resources, reader.Options{
 		Article: article, User: shell.User, Settings: settings, Agents: shell.Agents, Back: back, Invoke: h.invokeNative,
 		SavePreferences: save,
-		Preferences:     preferences, Backgrounds: backgrounds,
+		WatchRuns: func(receive func(assistant.RunEvent)) func() {
+			h.mu.Lock()
+			h.nativeRun = receive
+			h.mu.Unlock()
+			for _, event := range h.assistant.ListActiveRuns(id) {
+				receive(event)
+			}
+			return func() { h.mu.Lock(); h.nativeRun = nil; h.mu.Unlock() }
+		},
+		Preferences: preferences, Backgrounds: backgrounds,
 		Dark: dark,
 		SaveAnnotation: func(record store.AnnotationRecord) error {
 			patch, err := h.saveAnnotation(ctx, id, record)

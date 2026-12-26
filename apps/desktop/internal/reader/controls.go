@@ -214,15 +214,31 @@ func (v *View) key(k ui.KeyEvent) bool {
 		v.toc.Set(false)
 		return true
 	}
-	if a == nil || v.composing.Peek() {
+	if v.composing.Peek() {
 		return false
+	}
+	keys := v.opts.Settings.SelectionActionShortcuts
+	shortcut := ui.KeyShortcut{Mods: k.Mods, Key: k.Key}
+	if v.ask.Peek() && k.Key == ui.KeyEscape {
+		v.ask.Set(false)
+		v.dismiss()
+		return true
+	}
+	if a == nil {
+		if chat, err := ui.ParseKeyShortcut(keys.ReaderChat); err == nil && shortcut == chat && !v.ask.Peek() {
+			v.ask.Set(true)
+			return true
+		}
+		return false
+	}
+	if ask, err := ui.ParseKeyShortcut(keys.Ask); err == nil && shortcut == ask {
+		v.askAbout(a)
+		return true
 	}
 	if k.Key == ui.KeyEscape {
 		v.dismiss()
 		return true
 	}
-	keys := v.opts.Settings.SelectionActionShortcuts
-	shortcut := ui.KeyShortcut{Mods: k.Mods, Key: k.Key}
 	if copyKey, err := ui.ParseKeyShortcut(keys.Copy); err == nil && shortcut == copyKey {
 		v.copy(*a)
 		return true
@@ -319,7 +335,7 @@ func (v *View) actions() {
 			}),
 		).Children(func() {
 			action := func(image icon, label, key string, perform func()) {
-				ui.Button("").Label(label).Style(btn, s.TextColor(v.theme.Ink.Color), s.Height(32), s.FontSize(13)).OnClick(perform).Children(func() {
+				ui.Button("").Label(label).Style(btn, s.TextColor(v.theme.Ink.Color), s.Height(32), s.PaddingX(15), s.FontSize(13)).OnClick(perform).Children(func() {
 					ui.Icon(image.SVG).Style(s.Width(15), s.Height(15))
 					ui.Text(label)
 					if key != "" {
@@ -331,6 +347,7 @@ func (v *View) actions() {
 			action(icons.Copy, l.Copy, keys.Copy, func() { v.copy(*a) })
 			action(icons.Highlight, l.Highlight, "", func() { v.save(*a, "") })
 			action(icons.Thought, l.Thought, keys.Annotate, func() { v.composing.Set(true) })
+			action(v.resources.Symbols["ask"], v.words.T("readerUi.askSelection"), keys.Ask, func() { v.askAbout(a) })
 			action(icons.Search, v.words.T("readerUi.findRelated"), "", func() { v.dismiss(); v.related.Set(a.Exact) })
 		})
 	})
@@ -339,7 +356,7 @@ func (v *View) actions() {
 		if a == nil {
 			return
 		}
-		_, last := v.paper.bounds(*a)
+		last := ui.Untrack(func() ui.Rect { _, last := v.paper.bounds(*a); return last })
 		t := v.theme
 		panel.Style(v.panelStyle(), s.Position(s.Absolute), s.Width(520), s.MaxWidth(s.Percent(96)),
 			s.Left(func() float32 { return max(8, min(window.Get().Width-panel.Size().Get().Width-8, last.X+last.W+2)) }),
@@ -358,6 +375,8 @@ func (v *View) actions() {
 		field.Label(l.Thought).Style(s.Padding(14), s.MinHeight(100))
 		field.Focus()
 		ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(8), s.Padding(12, 14), s.FontSize(12)).Children(func() {
+			v.mentionButton(field)
+			ui.Spacer()
 			ui.Show(v.saveFailed, func() { ui.Text(l.SaveFailed).Style(s.TextColor(t.Primary.Color)) })
 			ui.Button(l.Cancel).Style(btn, s.Height(32), s.Background(t.Ink.Alpha(.07)), s.TextColor(t.Ink.Color)).OnClick(func() { v.composing.Set(false) })
 			ui.Button(func() string {

@@ -2,6 +2,8 @@ package reader
 
 import (
 	"context"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -224,7 +226,11 @@ func (v *View) thread(id string, panel ui.Element) {
 							if edit.Peek() != "" {
 								reset()
 							}
-							reply.Set(c.ID)
+							target := c.ID
+							if c.ReplyTo != "" {
+								target = c.ReplyTo
+							}
+							reply.Set(target)
 							field.Focus()
 						})
 						if c.Author.Kind == "user" && c.Author.UserID == v.opts.User.ID {
@@ -262,6 +268,7 @@ func (v *View) thread(id string, panel ui.Element) {
 			return
 		}
 		if edit.Peek() == "" {
+			v.invite(id, comment)
 			ui.OnFrame(func(ui.Frame) bool { scroll.ScrollTo(0, scroll.MaxY()); return false })
 		}
 		reset()
@@ -284,7 +291,19 @@ func (v *View) thread(id string, panel ui.Element) {
 			})
 		})
 		field = v.messageField(draft, w.T("discussion.addThought.selfPlaceholder"), post)
+		field.Placeholder(func() string {
+			if reply.Get() == "" {
+				return w.T("discussion.addThought.selfPlaceholder")
+			}
+			for _, m := range v.findMark(id).record.Comments {
+				if m.ID == reply.Get() && m.Author.Kind == "agent" {
+					return w.T("discussion.replyAgentPlaceholder", "name", v.nickname(m))
+				}
+			}
+			return w.T("discussion.replyPlaceholder")
+		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			v.mentionButton(field)
 			ui.Text(failed.Get).Style(s.TextColor(t.Primary.Color))
 			ui.Spacer()
 			ui.Button(func() string {
@@ -299,4 +318,67 @@ func (v *View) thread(id string, panel ui.Element) {
 		})
 	})
 	field.Focus()
+}
+
+var mentionPattern = regexp.MustCompile("@([\\p{L}\\p{N}_-]+)")
+
+func (v *View) mentionButton(field *ui.TextAreaElement) {
+	if v.chat == nil || len(v.chat.agents) == 0 {
+		return
+	}
+	open := ui.NewSignal(false)
+	b := ui.Button("@").Label(v.words.T("discussion.addThought.insertMention")).KeepFocus().Style(v.buttonStyle(), s.FontSize(16)).OnClick(func() { open.Set(!open.Peek()) })
+	ui.Popover(b, open, func(panel ui.Element) {
+		panel.Style(v.panelStyle(), s.Align(s.Stretch), s.Radius(10), s.Font(v.theme.UI), s.FontSize(13))
+		ui.ScrollView().Style(s.MaxHeight(240)).Children(func() {
+			for _, ag := range v.chat.agents {
+				ui.Button(ag.Nickname+" @"+ag.Username).Style(v.buttonStyle(), s.Radius(6), s.Justify(s.Start)).OnClick(func() {
+					open.Set(false)
+					start, end := field.TextSelection()
+					field.ReplaceText(start, end, "@"+ag.Username+" ")
+					field.Focus()
+				})
+			}
+		})
+	})
+}
+
+func (v *View) invite(id string, comment store.CommentRecord) {
+	if v.chat == nil || len(v.chat.agents) == 0 {
+		return
+	}
+	thread := comment.ID
+	rootAgent := ""
+	if comment.ReplyTo != "" {
+		thread = comment.ReplyTo
+		comments := ui.Untrack(func() []store.CommentRecord { return v.findMark(id).record.Comments })
+		for _, root := range comments {
+			if root.ID == thread {
+				rootAgent = root.Author.AgentID
+				break
+			}
+		}
+	}
+	targets := map[string]bool{}
+	for _, m := range mentionPattern.FindAllStringSubmatch(comment.Content, -1) {
+		for _, ag := range v.chat.agents {
+			if m[1] == ag.Username || m[1] == ag.Nickname {
+				targets[ag.ID] = true
+				break
+			}
+		}
+	}
+	if len(targets) == 0 && rootAgent != "" {
+		targets[rootAgent] = true
+	}
+	ctx := v.paper.ctx
+	for agent := range targets {
+		req := assistant.DeliveryRequest{ArticleID: v.opts.Article.ID, AgentID: agent, TriggerID: comment.ID,
+			Channel: assistant.Channel{Kind: "thread", AnnotationID: id, ThreadID: thread}}
+		go func() {
+			if _, err := v.opts.Invoke(context.Background(), "assistant:deliver", req); err != nil {
+				ctx.Post(func() { v.message.Set(v.chat.errorLabel(err.Error())) })
+			}
+		}()
+	}
 }

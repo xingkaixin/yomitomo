@@ -90,6 +90,7 @@ type Host struct {
 	maintenance            sync.RWMutex
 	translations           sync.Map
 	mu                     sync.Mutex
+	nativeRun              func(assistant.RunEvent)
 	mainWin                *mygo.Window
 	mainView               *mygo.WebView
 	mainViewSig            *ui.Signal[ui.NativeWebView]
@@ -137,7 +138,15 @@ func New(st *store.Store, profile store.Profile) *Host {
 		st,
 		llmClient,
 		h.resolveProviderCredentials,
-		func(ev assistant.RunEvent) { h.broadcastAll(evAssistantRun, ev) },
+		func(ev assistant.RunEvent) {
+			h.mu.Lock()
+			run := h.nativeRun
+			h.mu.Unlock()
+			if run != nil {
+				run(ev)
+			}
+			h.broadcastAll(evAssistantRun, ev)
+		},
 		func(patch map[string]any) { h.broadcastAll(evArticlePatched, patch) },
 	)
 	return h
