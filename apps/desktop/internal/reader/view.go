@@ -65,6 +65,8 @@ type View struct {
 	active          *ui.Signal[string]
 	viewport        ui.Element
 	draftField      *ui.TextAreaElement
+	showChoices     func(ui.Point, []string)
+	inlineDrafts    map[string]*ui.Signal[string]
 	scroll          *ui.ScrollState
 	selection       *ui.Signal[*Anchor]
 	composing       *ui.Signal[bool]
@@ -135,7 +137,8 @@ func New(resources *Resources, opts Options) (*View, error) {
 		fontSize: ui.NewSignal(min(28, max(16, font))), width: ui.NewSignal(min(1080, max(600, width))),
 		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil),
 		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil),
-		composing: ui.NewSignal(false), saveFailed: ui.NewSignal(false),
+		inlineDrafts: make(map[string]*ui.Signal[string]),
+		composing:    ui.NewSignal(false), saveFailed: ui.NewSignal(false),
 	}, nil
 }
 
@@ -255,7 +258,7 @@ func (v *View) showReader() {
 						ui.Column().Style(s.Width(articleWidth), s.NoShrink(true), s.Height(s.Fill), s.PaddingY(44), s.PaddingX(func() float32 { return (articleWidth() - 2) * .08 }),
 							s.BorderWidth(1), s.Radius(6), s.BorderColor(t.Ink.Alpha(.07)), s.Background(func() s.Color { return v.paperTone.Get().Value.Color }),
 						).Children(func() { v.body(&doc, found, current) })
-						v.rail()
+						v.rail(left)
 					})
 				})
 			})
@@ -279,7 +282,7 @@ func (v *View) showReader() {
 							v.body(doc, found, current)
 							v.paper.scope.Style(s.PaddingX(padding), s.PaddingBottom(bottom))
 						})
-						v.rail()
+						v.rail(left)
 					})
 				})
 			})
@@ -299,6 +302,7 @@ func (v *View) showReader() {
 		}
 		v.readerQuestions()
 		v.actions()
+		v.highlightChoices()
 		v.discussion()
 		ui.DialogFor(v.related, v.relations)
 		v.notifications()

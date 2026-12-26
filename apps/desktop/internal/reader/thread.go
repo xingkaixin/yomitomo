@@ -116,7 +116,11 @@ func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 		ui.Text(name).Style(s.Width(size), s.FontSize(12), s.TextAlign(s.Center))
 		return
 	}
-	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2), s.Background(t.Link.Color), s.TextColor(t.OnContrast.Color), s.FontSize(12), s.FontWeight(s.Semibold)).Children(func() { ui.Text(name) })
+	bg, err := s.ParseHex(d.lineColor(store.AnnotationRecord{Author: c.Author}))
+	if err != nil {
+		bg = d.resources.Line.Color
+	}
+	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2), s.Background(bg), s.TextColor(t.OnContrast.Color), s.FontSize(11), s.FontWeight(s.Semibold)).Children(func() { ui.Text(name) })
 }
 
 func (d *discussionView) sidebar() {
@@ -240,7 +244,7 @@ func (d *discussionView) thought(g commentThread) {
 	})
 }
 
-func (d *discussionView) canEdit(c store.CommentRecord) bool {
+func (d *View) canEdit(c store.CommentRecord) bool {
 	return !c.Pending && c.Author.Kind == "user" && (c.Author.UserID == "" || d.opts.User.ID == "" || c.Author.UserID == d.opts.User.ID)
 }
 

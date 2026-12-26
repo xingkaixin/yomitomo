@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -187,11 +186,6 @@ func (p *paper) adjust(a Anchor, fixed int, point ui.Point) (Anchor, bool) {
 	return p.doc.anchor(min(fixed, offset), max(fixed, offset))
 }
 
-func (v *View) badge(last ui.Rect, index int) (ui.Rect, *ui.TextLayout) {
-	label := v.paper.ctx.ShapeText(strconv.Itoa(index+1), s.Of(s.Font(v.theme.UI), s.FontSize(11), s.FontWeight(s.Semibold)), 0)
-	return ui.Rect{X: last.X + last.W + 2, Y: last.Y - 8, W: max(16, label.Width+8), H: 16}, label
-}
-
 // Use the same repeating 120 × 8 curve as reader-ui's handDrawnLineMask.
 func drawUnderline(p *ui.Painter, b ui.Rect, color s.Color, active bool) {
 	scale := float32(.75)
@@ -326,27 +320,6 @@ func (v *View) body(doc *Document, found *ui.Memo[[]Anchor], current *ui.Signal[
 	})
 }
 
-func (v *View) hitMark(point ui.Point) {
-	p := v.paper
-	for i, m := range v.marks.Peek() {
-		hit := false
-		var last ui.Rect
-		p.boxes(m.anchor, func(r ui.Rect) {
-			hit = hit || r.Contains(point)
-			last = r
-		})
-		badge, _ := v.badge(last, i)
-		if hit || last.W > 0 && badge.Contains(point) {
-			v.active.Set(m.record.ID)
-			if pdf := v.doc.pdf; pdf != nil && pdf.layout.Peek().railWidth == 0 {
-				v.openDiscussion(m.record.ID)
-			}
-			return
-		}
-	}
-	v.active.Set("")
-}
-
 func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 	p := v.paper
 	drawSelection := func(painter *ui.Painter, _ ui.Rect) {
@@ -373,24 +346,32 @@ func (v *View) paintMarks(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 		if v.doc.pdf != nil {
 			drawSelection(painter, b)
 		}
-		for i, m := range v.marks.Peek() {
+		t := v.theme
+		v.eachMark(func(m mark, rect ui.Rect) {
 			color, err := s.ParseHex(v.lineColor(m.record))
 			if err != nil {
 				color = v.resources.Line.Color
 			}
-			var last ui.Rect
-			p.boxes(m.anchor, func(b ui.Rect) {
-				drawUnderline(painter, b, color, v.active.Peek() == m.record.ID)
-				last = b
+			drawUnderline(painter, rect, color, v.active.Peek() == m.record.ID)
+		}, func(b footnote) {
+			painter.Fill(b.rect, t.Paper.Color, 8)
+			painter.Clip(b.rect, 8, func() {
+				for i, n := range b.entries {
+					ink := t.Link.Color
+					if n.published {
+						painter.Fill(n.rect, ink, 0)
+						ink = t.OnContrast.Color
+					} else if n.id == v.active.Peek() {
+						painter.Fill(n.rect, t.Selected.Color, 0)
+					}
+					if i != 0 {
+						painter.Fill(ui.Rect{X: n.rect.X, Y: n.rect.Y, W: 1, H: n.rect.H}, t.SelectedBorder.Color, 0)
+					}
+					painter.Text(n.label, n.rect.X+(n.rect.W-n.label.Width)/2, n.rect.Y+(n.rect.H-n.label.Height)/2, ink)
+				}
 			})
-			if last.W == 0 {
-				continue
-			}
-			badge, label := v.badge(last, i)
-			painter.Fill(badge, v.theme.Paper.Color, 8)
-			painter.Border(badge, v.theme.Link.Alpha(.6), 1, 8)
-			painter.Text(label, badge.X+(badge.W-label.Width)/2, badge.Y+(badge.H-label.Height)/2, v.theme.Link.Color)
-		}
+			painter.Border(b.rect, t.SelectedBorder.Color, 1, 8)
+		})
 	})
 	ui.Effect(func() {
 		v.marks.Get()

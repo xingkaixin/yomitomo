@@ -51,6 +51,7 @@ func (c *color) UnmarshalJSON(b []byte) error {
 }
 
 type Theme struct {
+	Card, Distill                                                                                                     struct{ Top, Bottom, Edge color }
 	Background                                                                                                        color
 	BubbleMe, BubbleThem                                                                                              struct{ Top, Bottom, Edge, Foreground color }
 	Crate                                                                                                             struct{ Top, Bottom, Edge, Inner color }
@@ -60,7 +61,7 @@ type Theme struct {
 	SurfaceTop, SurfaceBottom, Well, Field, Stroke, Faint, ShelfTop, ShelfBottom, Contrast, OnContrast, Scrim, Danger color
 	Serif, UI                                                                                                         string
 	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                                           color
-	Paper, Accent, AccentStrong                                                                                       color
+	Paper, Accent, AccentStrong, Selected, SelectedBorder                                                             color
 	Track, Progress, Shadow                                                                                           color
 }
 
@@ -183,6 +184,9 @@ func registerFonts(files fs.FS, names ...string) error {
 }
 
 func (r *Resources) MediaImage(name string) *ui.Bitmap {
+	if r.Media[name] == "" {
+		return nil
+	}
 	raw, err := fs.ReadFile(r.Files, r.Media[name])
 	if err != nil {
 		return nil

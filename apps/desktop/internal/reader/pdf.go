@@ -219,7 +219,7 @@ func (p *pdfView) canvas(found *ui.Memo[[]Anchor], current *ui.Signal[int]) {
 		if rail.railWidth == 0 {
 			return
 		}
-		ui.Row().Style(s.Position(s.Absolute), s.Top(126), s.Bottom(12), s.Left(rail.railX), s.Width(rail.railWidth), s.Align(s.Start)).Children(func() { p.rail() })
+		ui.Row().Style(s.Position(s.Absolute), s.Top(126), s.Bottom(12), s.Left(rail.railX), s.Width(rail.railWidth), s.Align(s.Start)).Children(func() { p.rail(nil) })
 	})
 	restored := false
 	ui.OnFrame(func(ui.Frame) bool {

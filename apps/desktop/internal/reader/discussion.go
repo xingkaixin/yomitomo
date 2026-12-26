@@ -108,24 +108,66 @@ func (v *View) lineColor(rec store.AnnotationRecord) string {
 	return cmp.Or(a.AnnotationColor, rec.Color, v.opts.User.AnnotationColor)
 }
 
-func (v *View) card(m mark, index int, stack bool) {
+type noteSummary struct {
+	body      string
+	published bool
+	thought   store.CommentRecord
+	count     int
+}
+
+func summarizeNote(m mark) noteSummary {
+	if d := m.record.Distillation; d != nil && d.Status == "published" && strings.TrimSpace(d.Content) != "" {
+		return noteSummary{body: strings.Join(strings.Fields(d.Content), " "), published: true}
+	}
+	threads := commentThreads(m.record.Comments)
+	preview := noteSummary{body: m.anchor.Exact, count: len(threads)}
+	for _, thread := range threads {
+		c := thread[0]
+		if strings.TrimSpace(c.Content) != "" && (preview.thought.ID == "" || c.Author.Kind == "user") {
+			preview.thought, preview.body = c, c.Content
+			if c.Author.Kind == "user" {
+				break
+			}
+		}
+	}
+	return preview
+}
+
+func (note noteSummary) textStyle(t Theme) s.Attr {
+	font, lines := t.UI, 6
+	if note.thought.ID == "" {
+		font = t.Serif
+		if !note.published {
+			lines = 2
+		}
+	}
+	return s.Of(s.Font(font), s.FontSize(15), s.LineHeight(26.0/15), s.Pretty(true), s.MaxLines(lines))
+}
+
+func (v *View) card(m mark, index int, stack bool, note noteSummary) {
 	t, w, symbols := v.theme, v.words, v.resources.Symbols
 	rec := m.record
-	date, actions, published := rec.CreatedAt, "readerUi.openHighlightActions", ""
-	if d := rec.Distillation; d != nil && d.Status == "published" && strings.TrimSpace(d.Content) != "" {
-		date, actions, published = cmp.Or(d.UpdatedAt, d.PublishedAt, rec.UpdatedAt), "readerUi.openDistillationActions", strings.TrimSpace(d.Content)
+	date, actions := rec.CreatedAt, "readerUi.openHighlightActions"
+	if note.published {
+		d := rec.Distillation
+		date, actions = cmp.Or(d.UpdatedAt, d.PublishedAt, rec.UpdatedAt), "readerUi.openDistillationActions"
+	}
+	// Each card can be rebuilt when another note changes or the page reflows.
+	edit := ui.NewSignal(v.inlineDrafts[note.thought.ID])
+	startEdit := func() {
+		if edit.Peek() == nil {
+			draft := ui.NewSignal(note.thought.Content)
+			v.inlineDrafts[note.thought.ID] = draft
+			edit.Set(draft)
+		}
 	}
 	muted, link := t.Muted.Color, t.Link.Color
-	if v.active.Get() != rec.ID {
-		muted = muted.Alpha(.6)
-		link = link.Alpha(.65)
-	}
-	ui.Row().Style(s.Align(s.Center), s.Height(20), s.FontSize(12), s.TextColor(muted), s.Gap(7)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Height(20.5), s.FontSize(12), s.TextColor(muted), s.Gap(8)).Children(func() {
 		if !stack {
-			ui.Textf("%d", index+1).Style(s.Font(t.Serif), s.TextColor(t.Link.Color))
+			ui.Textf("%d", index+1).Style(s.Font(t.Serif), s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(t.Link.Color))
 		}
-		if published != "" {
-			ui.Text(w.T("readerUi.distillations")).Style(s.FontWeight(s.Medium), s.TextColor(link))
+		if note.published {
+			ui.Text(w.T("readerUi.distillations")).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(link))
 		}
 		ui.Text(v.labels.timestamp(date))
 		ui.Spacer()
@@ -140,40 +182,99 @@ func (v *View) card(m mark, index int, stack bool) {
 				}
 			})
 			ui.Box().Style(s.Height(1), s.MarginY(5), s.Background(t.Edge.Color))
-			if published != "" {
-				v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { open.Set(false); v.openDiscussion(rec.ID) })
+			if note.thought.ID != "" && v.canEdit(note.thought) {
+				v.menuItem(symbols["edit"], w.T("readerUi.editThought"), func() { open.Set(false); startEdit() })
 			}
 			v.menuItem(v.resources.Icons.Search, w.T("readerUi.findRelated"), func() { open.Set(false); v.related.Set(m.anchor.Exact) })
+			if note.published {
+				v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { open.Set(false); v.openDiscussion(rec.ID) })
+			}
 			v.menuItem(symbols["remove"], w.T("readerUi.deleteAnnotation"), func() { open.Set(false); v.deleting.Set(rec.ID) }).Style(s.TextColor(t.Primary.Color))
 		}, ui.Placement{Align: s.End, Offset: 6})
 	})
-	if published != "" {
-		ui.Text(published).Style(s.FontSize(15), s.LineHeight(26.0/15), s.MaxLines(6), s.Cursor(s.CursorPointer)).OnClick(func() { v.navigate(index) })
-		return
-	}
-	threads := commentThreads(rec.Comments)
-	var first string
-	for _, thread := range threads {
-		c := thread[0]
-		if strings.TrimSpace(c.Content) != "" && (first == "" || c.Author.Kind == "user") {
-			first = c.Content
-			if c.Author.Kind == "user" {
-				break
-			}
+	ui.Dynamic(func() {
+		if draft := edit.Get(); draft != nil {
+			v.inlineThought(rec.ID, note.thought, draft, func() {
+				delete(v.inlineDrafts, note.thought.ID)
+				edit.Set(nil)
+			})
+			return
 		}
-	}
-	ui.Column().Style(s.Cursor(s.CursorPointer)).OnClick(func() { v.navigate(index) }).Children(func() {
-		if first == "" {
-			ui.Text(m.anchor.Exact).Style(s.TextColor(muted), s.Font(t.Serif), s.FontSize(15), s.LineHeight(26.0/15), s.Pretty(true), s.MaxLines(2))
-		} else {
-			ui.Text(first).Style(s.FontSize(15), s.LineHeight(26.0/15), s.MaxLines(6))
+		el := ui.Text(note.body).Style(note.textStyle(t), s.Cursor(s.CursorPointer)).OnClick(func() { v.navigate(index) })
+		if !note.published && note.thought.ID == "" {
+			el.Style(s.TextColor(muted))
 		}
 	})
+	if note.published {
+		return
+	}
 	ui.Row().Style(s.Height(32), s.Align(s.Center), s.FontSize(12), s.TextColor(muted), s.Gap(5)).Children(func() {
-		ui.Text(strconv.Itoa(len(threads)))
-		ui.Icon(symbols["bulb"].SVG).Style(s.Width(14), s.Height(14), s.TextColor(link))
+		ui.Dynamic(func() {
+			var pending []store.CommentRecord
+			if v.chat != nil {
+				for _, run := range v.chat.notes.Get() {
+					e := run.event
+					if e.Channel.AnnotationID == rec.ID && e.Channel.Kind == "annotation" && e.Status != "failed" {
+						pending = append(pending, store.CommentRecord{Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: e.AgentID}})
+					}
+				}
+			}
+			ui.Text(strconv.Itoa(note.count + len(pending)))
+			ui.Icon(symbols["bulb"].SVG).Style(s.Width(14), s.Height(14), s.TextColor(link))
+			seen := map[string]bool{}
+			for _, c := range append(slices.Clone(rec.Comments), pending...) {
+				id := cmp.Or(c.Author.AgentID, c.Author.Username)
+				if c.Author.Kind != "agent" || seen[id] {
+					continue
+				}
+				seen[id] = true
+				if len(seen) > 4 {
+					continue
+				}
+				margin := float32(3)
+				if len(seen) > 1 {
+					margin = -12
+				}
+				ui.Box().Style(s.MarginLeft(margin), s.MaxWidth(23)).Children(func() { v.avatar(c, 23, true) })
+			}
+			if len(seen) > 4 {
+				ui.Textf("+%d", len(seen)-4)
+			}
+		})
 		ui.Spacer()
-		v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { v.openDiscussion(rec.ID) }).Style(s.Padding(0), s.Gap(5), s.FontSize(12), s.TextColor(link))
+		v.menuItem(symbols["discussion"], w.T("readerUi.enterDiscussion"), func() { v.openDiscussion(rec.ID) }).Style(s.Padding(0, 2, 0, 8), s.MarginRight(-2), s.Gap(5), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(link), s.NoShrink(true))
+	})
+}
+
+func (v *View) inlineThought(id string, c store.CommentRecord, draft *ui.Signal[string], close func()) {
+	t, w := v.theme, v.words
+	disabled := func() bool { return strings.TrimSpace(draft.Get()) == "" || draft.Get() == c.Content }
+	save := func() {
+		if disabled() {
+			return
+		}
+		updated := c
+		updated.Content = draft.Peek()
+		if !v.mutate(id, "save-comment", map[string]any{"comment": updated}) {
+			v.message.Set(w.T("discussion.replyFailed"))
+			return
+		}
+		close()
+	}
+	field := ui.TextAreaBase(draft).Lines(3, 8).OnSubmit(save)
+	v.retainFocus(field)
+	field.Label(w.T("readerUi.thoughtContent")).Style(s.Padding(8), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Radius(8), s.LineHeight(1.6), s.CaretColor(t.Ink.Color))
+	field.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key != ui.KeyEscape || field.Composing() {
+			return false
+		}
+		close()
+		return true
+	})
+	field.Focus()
+	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.FontSize(12), s.Gap(6)).Children(func() {
+		ui.Button(v.labels.Cancel).Style(v.buttonStyle()).OnClick(close)
+		ui.Button(w.T("common.save")).Style(v.primary()).Disabled(disabled).OnClick(save)
 	})
 }
 
@@ -247,8 +348,7 @@ func (v *View) findMark(id string) mark {
 	return mark{}
 }
 
-func (v *View) messageField(draft *ui.Signal[string], placeholder string, post func()) *ui.TextAreaElement {
-	field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(placeholder).OnSubmit(post)
+func (v *View) retainFocus(field *ui.TextAreaElement) {
 	if ui.Current() == v.windows.reader {
 		field.OnFocus(func(focused bool) {
 			if focused {
@@ -261,6 +361,11 @@ func (v *View) messageField(draft *ui.Signal[string], placeholder string, post f
 			}
 		})
 	}
+}
+
+func (v *View) messageField(draft *ui.Signal[string], placeholder string, post func()) *ui.TextAreaElement {
+	field := ui.TextAreaBase(draft).Lines(3, 8).Placeholder(placeholder).OnSubmit(post)
+	v.retainFocus(field)
 	field.Label(placeholder).Style(s.Padding(12), s.LineHeight(1.6), s.MinHeight(80), s.CaretColor(v.theme.Ink.Color), s.TextColor(v.theme.Ink.Color))
 	field.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 || field.Composing() || v.opts.Settings.MessageSendShortcut != "enter" {
