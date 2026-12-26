@@ -37,7 +37,7 @@ func (a *App) quickSearch() {
 				a.route.Set("library")
 				a.collection(r.SourceID)
 			case "weread":
-				a.web("book", r.SourceID)
+				a.openWeRead(r.SourceID, r.Kind, r.ItemID)
 			default:
 				id := ""
 				if r.AnnotationID != nil {

@@ -14,12 +14,18 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
+type readingSurface interface {
+	Show()
+	ResumeAfterUnlock()
+}
+
 type Options struct {
+	WeReadView func() ui.NativeWebView
 	Resources  *reader.Resources
 	Store      store.DesktopStore
 	Invoke     reader.Invoke
 	MakeReader func(*store.ArticleRecord, func()) (*reader.View, error)
-	UseWeb     func(key, value, annotation string) error
+	UseWeb     func(id, annotation string) error
 	Window     func() *mygo.Window
 }
 
@@ -37,7 +43,7 @@ type App struct {
 	targets                        []store.ContentRef
 	opts                           Options
 	data                           *ui.Signal[*store.DesktopStore]
-	current                        *ui.Signal[*reader.View]
+	current                        *ui.Signal[readingSurface]
 	route, section, dialog, notice *ui.Signal[string]
 	collapsed                      *ui.Signal[bool]
 	locked                         *ui.Signal[bool]
@@ -58,7 +64,7 @@ func New(opts Options) *App {
 	}
 	return &App{
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
-		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[*reader.View](nil),
+		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
 		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
 		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
@@ -217,12 +223,6 @@ func (a *App) refresh() {
 	a.data.Set(&data)
 }
 
-func (a *App) web(key, value string) {
-	if err := a.opts.UseWeb(key, value, ""); err != nil {
-		a.notice.Set(a.t("library.articleLoadFailed"))
-	}
-}
-
 func (a *App) open(id, annotation string) {
 	out, err := a.invoke("article:get", id)
 	article, ok := out.(*store.ArticleRecord)
@@ -235,7 +235,7 @@ func (a *App) open(id, annotation string) {
 		a.refresh()
 	})
 	if errors.Is(err, reader.ErrUnsupported) {
-		if err := a.opts.UseWeb("article", id, annotation); err != nil {
+		if err := a.opts.UseWeb(id, annotation); err != nil {
 			a.notice.Set(a.t("library.articleLoadFailed"))
 		}
 		return

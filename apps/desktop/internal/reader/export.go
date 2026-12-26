@@ -22,22 +22,18 @@ func (v *View) headerActions(height float32) {
 			v.menuItem(v.resources.Icons.Copy, w.T("markdownExport.copyAction"), func() {
 				ui.Current().Clipboard().SetText(v.markdown())
 				open.Set(false)
+				v.sound("action.copy_success")
 				v.message.Set(w.T("markdownExport.copied"))
 			})
 			v.menuItem(symbols["export"], w.T("markdownExport.saveAction"), func() {
 				open.Set(false)
-				name := strings.Map(func(r rune) rune {
-					if strings.ContainsRune("\\/:*?\"<>|", r) || unicode.IsControl(r) {
-						return '-'
-					}
-					return r
-				}, v.opts.Article.Title)
-				out, err := v.opts.Invoke(context.Background(), "app:save-markdown-file", map[string]string{"defaultFileName": name + ".md", "content": v.markdown()})
+				saved, err := SaveMarkdown(v.opts.Invoke, v.opts.Article.Title, v.markdown())
 				if err != nil {
 					v.message.Set(w.T("markdownExport.saveFailed"))
 					return
 				}
-				if result, ok := out.(map[string]any); ok && result["canceled"] == false {
+				if saved {
+					v.sound("sync.complete")
 					v.message.Set(w.T("markdownExport.saved"))
 				}
 			})
@@ -106,19 +102,8 @@ func (v *View) markdown() string {
 			out.WriteString("\n---\n")
 		}
 		out.WriteByte('\n')
-		for _, line := range strings.Split(m.anchor.Exact, "\n") {
-			out.WriteByte('>')
-			if line != "" {
-				out.WriteByte(' ')
-			}
-			for _, r := range line {
-				if r >= '!' && r <= '~' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-					out.WriteByte('\\')
-				}
-				out.WriteRune(r)
-			}
-			out.WriteByte('\n')
-		}
+		out.WriteString(MarkdownQuote(m.anchor.Exact))
+		out.WriteByte('\n')
 		if d := m.record.Distillation; d != nil && d.Status == "published" {
 			fmt.Fprintf(&out, "\n### %s\n\n%s\n", w.T("markdownExport.distillation"), d.Content)
 		}
@@ -153,4 +138,38 @@ func (v *View) markdown() string {
 		}
 	}
 	return out.String()
+}
+
+func SaveMarkdown(invoke Invoke, title, markdown string) (bool, error) {
+	name := strings.Map(func(r rune) rune {
+		if strings.ContainsRune("\\/:*?\"<>|", r) || unicode.IsControl(r) {
+			return '-'
+		}
+		return r
+	}, title)
+	out, err := invoke(context.Background(), "app:save-markdown-file", map[string]string{"defaultFileName": name + ".md", "content": markdown})
+	if err != nil {
+		return false, err
+	}
+	result, _ := out.(map[string]any)
+	return result["canceled"] == false, nil
+}
+
+func MarkdownQuote(text string) string {
+	var out strings.Builder
+	for _, line := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n") {
+		out.WriteByte('>')
+		if line != "" {
+			out.WriteByte(' ')
+		}
+		for _, r := range line {
+			if r >= '!' && r <= '~' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				out.WriteByte('\\')
+			}
+			out.WriteRune(r)
+		}
+		out.WriteByte('\n')
+	}
+
+	return strings.TrimSuffix(out.String(), "\n")
 }

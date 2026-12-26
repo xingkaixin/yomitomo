@@ -323,7 +323,7 @@ func (a *App) book(e store.LibraryCatalogEntity, cols int) {
 			case "collection":
 				a.collection(id.ID)
 			case "weread":
-				a.web("book", id.ID)
+				a.openWeRead(id.ID, "", "")
 			default:
 				a.open(id.ID, "")
 			}

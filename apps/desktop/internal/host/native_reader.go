@@ -198,12 +198,13 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	var win *mygo.Window
 	app := native.New(native.Options{
 		Resources: assets, Store: data, Invoke: h.invokeNative,
-		Window: func() *mygo.Window { return win },
+		WeReadView: h.weread.ViewSignal().Get,
+		Window:     func() *mygo.Window { return win },
 		MakeReader: func(article *store.ArticleRecord, back func()) (*reader.View, error) {
 			return h.nativeArticle(ctx, assets, article, back)
 		},
-		UseWeb: func(key, value, annotation string) error {
-			params := url.Values{"native-" + key: {value}}
+		UseWeb: func(id, annotation string) error {
+			params := url.Values{"native-article": {id}}
 			if annotation != "" {
 				params.Set("native-annotation", annotation)
 			}
@@ -228,6 +229,8 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	h.mu.Lock()
 	h.mainWin = win
 	h.mu.Unlock()
+	h.weread.AttachWindow(win)
+	h.configureWeReadAutoSync()
 	h.InstallAppMenu()
 	win.Show()
 	return nil

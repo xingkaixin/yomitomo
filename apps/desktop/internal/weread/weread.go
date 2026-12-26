@@ -70,6 +70,7 @@ type ReaderManager struct {
 	win          *mygo.Window
 	session      *mygo.Session
 	compactRules *mygo.ContentRules
+	compact      bool
 	view         *mygo.WebView
 	viewSig      *ui.Signal[ui.NativeWebView]
 	boundsSig    *ui.Signal[*Bounds]
@@ -79,6 +80,7 @@ type ReaderManager struct {
 func NewReaderManager() *ReaderManager {
 	return &ReaderManager{
 		session:   mygo.NewSession(SessionName),
+		compact:   true,
 		viewSig:   ui.NewSignal[ui.NativeWebView](nil),
 		boundsSig: ui.NewSignalFunc[*Bounds](nil, nil),
 	}
@@ -118,8 +120,7 @@ func (m *ReaderManager) Open(win *mygo.Window, targetURL, highlightText string) 
 			}
 		}
 		var initialRules []*mygo.ContentRules
-		bounds := m.boundsSig.Peek()
-		compact := bounds == nil || bounds.Compact
+		compact := m.compact
 		if compact && m.compactRules != nil {
 			initialRules = []*mygo.ContentRules{m.compactRules}
 		}
@@ -311,6 +312,9 @@ func (m *ReaderManager) SetBounds(b *Bounds) {
 	win := m.win
 	v := m.view
 	rules := m.compactRules
+	// Window.Update posts a later frame. Open needs the mode immediately,
+	// before the first request can leave the embedded reader.
+	m.compact = b == nil || b.Compact
 	m.mu.Unlock()
 
 	m.runOnMainThread(win, func() {
@@ -355,6 +359,7 @@ func (m *ReaderManager) Close() {
 	win := m.win
 	v := m.view
 	m.view = nil
+	m.compact = true
 	m.mu.Unlock()
 	m.runOnMainThread(win, func() {
 		m.boundsSig.Set(nil)
