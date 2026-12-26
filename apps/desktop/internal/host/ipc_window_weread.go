@@ -478,6 +478,10 @@ func (h *Host) importURLHiddenWebView(ctx context.Context, rawURL string) (store
 	if importer.IsBlockedImportURL(rawURL) {
 		return store.ArticleRecord{}, &importer.SourceImportError{Code: "ARTICLE_IMPORT_UNSUPPORTED_PROTOCOL"}
 	}
+	// Unlike win.NewWebView, a URL-backed NewWindow panics when the system has no web runtime.
+	if !mygo.WebViewAvailable() {
+		return store.ArticleRecord{}, &importer.SourceImportError{Code: "ARTICLE_IMPORT_REQUEST_FAILED"}
+	}
 	sess := mygo.NewSession("yomitomo-import-" + store.RandomID("ephem"))
 	defer func() { _ = sess.ClearData(mygo.SiteDataAll) }()
 
