@@ -1,0 +1,138 @@
+package reader
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+)
+
+func openReader(t *testing.T, opts Options) (*View, *ui.Tester) {
+	t.Helper()
+	if opts.SaveProgress == nil {
+		opts.SaveProgress = func(float64) error { return nil }
+	}
+	r := &Resources{Papers: []paperColor{{}}, LineHeight: 1.74}
+	r.Defaults.FontSize, r.Defaults.ContentWidth = 20, 760
+	v, err := New(r, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window := ui.NewTester(v.Show, 1180, 820)
+	t.Cleanup(window.Close)
+	window.Advance(100 * time.Millisecond)
+	return v, window
+}
+
+func caret(v *View, paragraph, index int) ui.Point {
+	p := v.paper
+	bounds := p.elements[paragraph].Bounds()
+	line := p.ctx.ShapeText(p.doc.paragraphs[paragraph].text, p.font, bounds.W)
+	x, y, h := line.Caret(index)
+	return ui.Point{X: bounds.X + x, Y: bounds.Y + y + h/2}
+}
+
+func TestThoughtAfterReverseSelectionAndRetry(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	article := importer.BuildTextArticle("Test", "", "plain", "📚 Foo A  & B\nNew\n\nA & B ends.\n\nA & B", nil)
+	if _, err := st.UpsertArticle(ctx, article); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := st.ReadSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := st.ReadUser(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailable := true
+	v, window := openReader(t, Options{Article: &article, User: user, Settings: settings, SaveAnnotation: func(rec store.AnnotationRecord) error {
+		if unavailable {
+			return errors.New("disk full")
+		}
+		_, err := st.SaveAnnotation(ctx, article.ID, rec)
+		return err
+	}})
+	window.Resize(1000, 700)
+	window.Frame()
+	window.Drag(caret(v, 2, 5), caret(v, 1, 5))
+	window.Frame()
+	// Move the end handle past the start, across the second occurrence.
+	window.Drag(caret(v, 2, 5), caret(v, 0, 6))
+	window.Key(ui.Cmd, ui.KeyC)
+	if got := window.Clipboard(); got != "A  & BNewA & B" {
+		t.Fatalf("copied the wrong occurrence after adjusting selection: %q", got)
+	}
+	window.Key(0, ui.KeyA)
+	window.Type("  ")
+	window.Compose("xiang", 5)
+	window.Key(0, ui.KeyEnter)
+	window.Type("想法 📚  ")
+	window.Key(0, ui.KeyEnter)
+	unavailable = false
+	window.Key(0, ui.KeyEnter)
+	reopened, err := st.GetArticle(ctx, article.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.Annotations) != 1 {
+		t.Fatalf("expected one saved annotation after retry, got %d", len(reopened.Annotations))
+	}
+	rec := reopened.Annotations[0]
+	if len(rec.Comments) != 1 || rec.Comments[0].Content != "  想法 📚  " {
+		t.Fatalf("draft changed: %+v", rec.Comments)
+	}
+	// createTextAnchor on the Electron reader's textContent, including
+	// the surrogate pair, collapsed spaces and the second occurrence.
+	want := Anchor{Start: 7, End: 21, Exact: "A  & BNewA & B", Prefix: "📚 Foo ", Suffix: " ends.A & B", QuoteHash: "1i4asux"}
+	var got Anchor
+	if err := json.Unmarshal(rec.Anchor, &got); err != nil || got != want {
+		t.Fatalf("expected %+v, got %s", want, rec.Anchor)
+	}
+}
+
+func TestIncompatibleReaderFallsBack(t *testing.T) {
+	a := importer.BuildTextArticle("Test", "", "plain", "Text", nil)
+	a.Annotations = []store.AnnotationRecord{{Anchor: json.RawMessage(`{"start":0,"end":4,"exact":"Lost"}`)}}
+	markdown := importer.BuildTextArticle("Markdown", "", "markdown", "**Text**", nil)
+	for _, article := range []*store.ArticleRecord{&a, &markdown} {
+		if _, err := New(&Resources{}, Options{Article: article}); !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("would open %q without its original formatting or highlights", article.Title)
+		}
+	}
+}
+
+func TestReadingProgressOnCloseAndReopen(t *testing.T) {
+	article := importer.BuildTextArticle("Short", "", "plain", "Fits on one screen.", nil)
+	opts := Options{Article: &article, SaveProgress: func(progress float64) error {
+		article.ReadingProgress, _ = json.Marshal(map[string]any{"kind": "scroll", "progress": progress})
+		return nil
+	}}
+	_, short := openReader(t, opts)
+	short.Close()
+	var saved struct{ Progress float64 }
+	if err := json.Unmarshal(article.ReadingProgress, &saved); err != nil || saved.Progress != 1 {
+		t.Fatalf("one-screen article was not marked as read: %s", article.ReadingProgress)
+	}
+	article = importer.BuildTextArticle("Long", "", "plain", strings.Repeat("Another paragraph.\n\n", 60), nil)
+	view, window := openReader(t, opts)
+	window.Key(0, ui.KeyPageDown)
+	position := view.scroll.Y()
+	window.Close()
+	reopened, _ := openReader(t, opts)
+	if position == 0 || math.Abs(float64(reopened.scroll.Y()-position)) > .5 {
+		t.Fatalf("last reading position changed from %g to %g", position, reopened.scroll.Y())
+	}
+}

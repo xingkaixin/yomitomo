@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { agentPersonalities } from '@yomitomo/shared/agent-presets';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, runnerImport, type Plugin } from 'vite';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const rendererRoot = resolve(root, 'src/renderer');
@@ -94,7 +94,18 @@ function dropEmbedPdfFallbackWasm(): Plugin {
 function runtimeAssetsPlugin(): Plugin {
   return {
     name: 'copy-runtime-assets-for-mygo',
-    generateBundle() {
+    async generateBundle() {
+      const {
+        module: { nativeReaderResources },
+      } = await runnerImport<typeof import('./src/mygo/native-reader-resources')>(
+        resolve(root, 'src/mygo/native-reader-resources.ts'),
+        { ssr: { noExternal: [/^@yomitomo\//] } },
+      );
+      this.emitFile({
+        type: 'asset',
+        fileName: 'native-reader.json',
+        source: JSON.stringify(nativeReaderResources),
+      });
       this.emitFile({
         type: 'asset',
         fileName: 'agent-presets.json',
