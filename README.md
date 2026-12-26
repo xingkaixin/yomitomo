@@ -4,7 +4,7 @@
 
 # Yomitomo
 
-Yomitomo is a local-first AI reading companion desktop app. The Electron desktop app handles web article, EPUB/AZW3/MOBI ebook, and PDF imports, the reading library, highlights, notes, discussion comments, distillations, reader Q&A, WeRead sync, LLM provider management, and reading assistants. The Astro website provides product pages, download entry points, documentation in Chinese, English, and Japanese, and social previews.
+Yomitomo is a local-first AI reading companion desktop app. The desktop app handles web article, EPUB/AZW3/MOBI ebook, and PDF imports, the reading library, highlights, notes, discussion comments, distillations, reader Q&A, WeRead sync, LLM provider management, and reading assistants. The Astro website provides product pages, download entry points, documentation in Chinese, English, and Japanese, and social previews.
 
 You can currently download macOS Apple Silicon and Windows x64 installers from [yomitomo.app](https://yomitomo.app) or [GitHub Releases](https://github.com/xingkaixin/yomitomo/releases). The project is still in early alpha.
 
@@ -34,7 +34,7 @@ You can currently download macOS Apple Silicon and Windows x64 installers from [
 ## Project structure
 
 ```text
-apps/desktop       Electron desktop app, including main, preload, and renderer
+apps/desktop       MyGo desktop app, including the Go host, native text reader preview, and React renderer
 apps/web           Astro product website, including landing page, download entry point, SEO, and static product images
 apps/download      Cloudflare Worker for download.yomitomo.app and auto-update asset proxying
 apps/telemetry     Cloudflare Worker that receives anonymous desktop heartbeats into Analytics Engine
@@ -78,9 +78,23 @@ pnpm --filter @yomitomo/desktop dev
 
 After startup, the desktop app will:
 
-- Store `yomitomo.sqlite` under the app's `userData` directory (`@yomitomo/desktop-dev` in dev, `@yomitomo/desktop` in packaged builds).
+- Use a writable sandbox under the system temporary directory in development. The first run copies the Electron development database if one exists. Packaged builds use the existing `@yomitomo/desktop` profile.
 - Provide user, provider, assistant, reading library, statistics, and log views.
 - Support importing web URLs, local EPUB/AZW3/MOBI files, or local PDF files from the reading library.
+
+### Preview the native plain-text reader
+
+Import a plain-text article in the development library and close the app. From the repository root, run the following to open the most recently updated plain-text article.
+
+```bash
+cd apps/desktop
+pnpm build
+CGO_ENABLED=0 go run ./cmd/yomitomo -native-reader=latest
+```
+
+You can replace `latest` with an article ID. MyGo draws the article and its annotations directly. Returning to the library starts the regular WebView. Both readers save progress and annotations to the same database. Font size, width and paper changes in the preview last for that session.
+
+The preview is development-only. Profiles with app lock enabled, read-only snapshots, unsupported content and highlights that no longer match the text open in the regular app. Use the regular reader for discussions, AI, translation and export.
 
 ### Run the website
 

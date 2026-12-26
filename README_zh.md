@@ -4,7 +4,7 @@
 
 # Yomitomo
 
-Yomitomo 是一个本地优先的 AI 伴读桌面应用。Electron 桌面端负责网页文章、EPUB/AZW3/MOBI 电子书与 PDF 导入、阅读库、批注、评论、批注沉淀、阅读问答、微信读书同步、LLM provider 管理和阅读助手；Astro 官网负责产品介绍、下载入口、中英日三语文档和社交预览。
+Yomitomo 是一个本地优先的 AI 伴读桌面应用。桌面端负责网页文章、EPUB/AZW3/MOBI 电子书与 PDF 导入、阅读库、批注、评论、批注沉淀、阅读问答、微信读书同步、LLM provider 管理和阅读助手。Astro 官网负责产品介绍、下载入口、中英日三语文档和社交预览。
 
 当前可以从 [yomitomo.app](https://yomitomo.app) 或 [GitHub Releases](https://github.com/xingkaixin/yomitomo/releases) 下载 macOS Apple Silicon 和 Windows x64 安装包。项目仍处于 early alpha 阶段。
 
@@ -34,7 +34,7 @@ Yomitomo 是一个本地优先的 AI 伴读桌面应用。Electron 桌面端负�
 ## 项目结构
 
 ```text
-apps/desktop       Electron 桌面端，包含 main、preload、renderer
+apps/desktop       MyGo 桌面端，包含 Go 宿主、原生纯文本阅读器预览和 React 界面
 apps/web           Astro 产品官网，包含 landing page、下载入口、SEO 和静态产品图
 apps/download      Cloudflare Worker，负责 download.yomitomo.app 和自动更新资源代理
 apps/telemetry     Cloudflare Worker，接收桌面端匿名 heartbeat 并写入 Analytics Engine
@@ -78,9 +78,23 @@ pnpm --filter @yomitomo/desktop dev
 
 桌面端启动后会：
 
-- 在应用 `userData` 目录保存 `yomitomo.sqlite`（开发态 `@yomitomo/desktop-dev`，正式包 `@yomitomo/desktop`）。
+- 开发时使用系统临时目录下的可写沙盒。首次启动会复制已有的 Electron 开发数据库。正式包继续使用 `@yomitomo/desktop` 的数据目录。
 - 提供用户、provider、助手、阅读库、统计和日志视图。
 - 支持从阅读库导入网页 URL、本地 EPUB/AZW3/MOBI 文件或本地 PDF 文件。
+
+### 预览原生纯文本阅读器
+
+先在开发版阅读库里导入一篇纯文本文章，关闭应用，再从仓库根目录执行以下命令，打开最近更新的纯文本文章。
+
+```bash
+cd apps/desktop
+pnpm build
+CGO_ENABLED=0 go run ./cmd/yomitomo -native-reader=latest
+```
+
+可以把 `latest` 换成文章 ID。MyGo 直接绘制正文和批注，返回阅读库时才创建 WebView。两种阅读器使用同一份阅读进度、划线和想法。预览里调整的字号、栏宽和纸张仅在本次打开期间生效。
+
+预览只在开发版启用。已开启应用锁、只读快照、不支持的文章格式，或已有划线与原文不符时，应用会回到常规界面。讨论、AI、翻译和导出仍使用原阅读器。
 
 ### 运行官网
 

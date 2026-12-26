@@ -500,13 +500,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		if err != nil {
 			return nil, err
 		}
-		updatedAt, err := h.store.SaveReadingProgress(ctx, input.ArticleID, input.Progress)
-		if err != nil {
-			return nil, err
-		}
-		patch := map[string]any{"articleId": input.ArticleID, "readingProgress": input.Progress, "updatedAt": updatedAt}
-		h.broadcastExceptCaller(ctx, evArticlePatched, map[string]any{"type": "article-reading-progress", "articleId": input.ArticleID, "readingProgress": input.Progress, "updatedAt": updatedAt})
-		return patch, nil
+		return h.saveReadingProgress(ctx, input.ArticleID, input.Progress)
 
 	case "article:reader-chat-state":
 		var rawObj map[string]json.RawMessage
@@ -569,14 +563,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		if err != nil {
 			return nil, err
 		}
-		summary, err := h.store.SaveAnnotation(ctx, input.ArticleID, input.Annotation)
-		if err != nil || summary == nil {
-			return nil, err
-		}
-		go h.memory.OnAnnotationMutated(input.ArticleID, input.Annotation.ID)
-		patch := map[string]any{"type": "article-upsert", "article": summary}
-		h.broadcastExceptCaller(ctx, evArticlePatched, patch)
-		return patch, nil
+		return h.saveAnnotation(ctx, input.ArticleID, input.Annotation)
 
 	case "article:save-annotation-color":
 		input, err := decodeArg[struct {
@@ -738,6 +725,27 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 	default:
 		return nil, &IPCError{Code: "IPC_HANDLER_FAILED", Message: "unhandled core channel: " + channel}
 	}
+}
+
+func (h *Host) saveReadingProgress(ctx context.Context, id string, progress json.RawMessage) (any, error) {
+	updatedAt, err := h.store.SaveReadingProgress(ctx, id, progress)
+	if err != nil {
+		return nil, err
+	}
+	patch := map[string]any{"articleId": id, "readingProgress": progress, "updatedAt": updatedAt}
+	h.broadcastExceptCaller(ctx, evArticlePatched, map[string]any{"type": "article-reading-progress", "articleId": id, "readingProgress": progress, "updatedAt": updatedAt})
+	return patch, nil
+}
+
+func (h *Host) saveAnnotation(ctx context.Context, id string, record store.AnnotationRecord) (any, error) {
+	summary, err := h.store.SaveAnnotation(ctx, id, record)
+	if err != nil || summary == nil {
+		return nil, err
+	}
+	go h.memory.OnAnnotationMutated(id, record.ID)
+	patch := map[string]any{"type": "article-upsert", "article": summary}
+	h.broadcastExceptCaller(ctx, evArticlePatched, patch)
+	return patch, nil
 }
 
 func legacyHashPin(pin string) string {
