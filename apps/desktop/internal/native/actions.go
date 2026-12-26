@@ -166,7 +166,7 @@ func (a *App) dialogView(name string, panel ui.Element) {
 		a.lockDialog(panel)
 	case "edit":
 		article := a.target.Article
-		title, by := ui.NewSignal(article.Title), ui.NewSignal(article.Byline)
+		title, by := ui.NewSignal(article.DisplayTitle()), ui.NewSignal(article.Byline)
 		a.title(a.t("library.editMetadata.title"))
 		a.hint(a.t("library.editMetadata.description"))
 		invalid := func() bool { return strings.TrimSpace(title.Get()) == "" }

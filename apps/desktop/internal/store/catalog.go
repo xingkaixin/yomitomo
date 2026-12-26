@@ -453,7 +453,7 @@ func (e LibraryCatalogEntity) Title() string {
 		return e.Weread.Title
 	}
 	if e.Article != nil {
-		return e.Article.Title
+		return e.Article.DisplayTitle()
 	}
 	return ""
 }
@@ -555,6 +555,7 @@ func entityMatchesQuery(e LibraryCatalogEntity, qLower string, fts map[string]bo
 	}
 	if e.Article != nil {
 		return strings.Contains(strings.ToLower(e.Article.Title), qLower) ||
+			e.Article.Ebook != nil && strings.Contains(strings.ToLower(e.Article.DisplayTitle()), qLower) ||
 			strings.Contains(strings.ToLower(e.Article.Byline), qLower) ||
 			strings.Contains(strings.ToLower(e.Article.Excerpt), qLower) ||
 			strings.Contains(strings.ToLower(e.Article.SiteName), qLower)

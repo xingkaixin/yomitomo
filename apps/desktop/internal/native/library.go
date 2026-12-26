@@ -295,7 +295,7 @@ func (a *App) recent() {
 	ui.Row().Style(s.Height(76.42), s.Align(s.Start), s.NoShrink(true), s.MarginBottom(20), s.Gap(20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Faint.Color)).Children(func() {
 		if art != nil {
 			p := (store.LibraryCatalogEntity{Article: art}).Progress()
-			tile("reading", a.t("library.continueReading"), fmt.Sprintf("%.0f%%", p*100), art.Title, func() { a.open(art.ID, "") })
+			tile("reading", a.t("library.continueReading"), fmt.Sprintf("%.0f%%", p*100), art.DisplayTitle(), func() { a.open(art.ID, "") })
 		}
 		if len(items) > 0 {
 			item := items[0]

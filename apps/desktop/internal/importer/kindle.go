@@ -128,7 +128,7 @@ func ImportKindle(fileName string, data []byte) (store.ArticleRecord, error) {
 		return strings.TrimSpace(string(b))
 	}
 
-	title := strings.TrimSuffix(filepath.Base(fileName), filepath.Ext(fileName))
+	var title string
 	if titleLen > 0 && int(titleOffset+titleLen) <= len(rec0) {
 		if t := decodeStr(rec0[titleOffset : titleOffset+titleLen]); t != "" {
 			title = t
@@ -225,6 +225,10 @@ func ImportKindle(fileName string, data []byte) (store.ArticleRecord, error) {
 		}
 	}
 
+	originalTitle := title
+	if title == "" {
+		title = strings.TrimSuffix(filepath.Base(fileName), filepath.Ext(fileName))
+	}
 	chapters := splitKindleChapters(htmlText, title)
 	if len(chapters) == 0 {
 		return store.ArticleRecord{}, &SourceImportError{Code: "EBOOK_IMPORT_NO_READABLE_CHAPTERS"}
@@ -245,7 +249,8 @@ func ImportKindle(fileName string, data []byte) (store.ArticleRecord, error) {
 		"format":              format,
 		"fileName":            fileName,
 		"fileSize":            len(data),
-		"displayTitle":        title,
+		"originalTitle":       originalTitle,
+		"displayTitle":        store.CleanEbookTitle(originalTitle, fileName, author),
 		"titleCleanupVersion": 1,
 		"language":            lang,
 		"publisher":           publisher,

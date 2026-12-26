@@ -740,7 +740,8 @@ func ImportEPUB(fileName string, data []byte) (store.ArticleRecord, error) {
 		return store.ArticleRecord{}, &SourceImportError{Code: "EBOOK_IMPORT_NO_READABLE_CHAPTERS"}
 	}
 
-	title := strings.TrimSpace(pkg.Metadata.Title)
+	originalTitle := strings.TrimSpace(pkg.Metadata.Title)
+	title := originalTitle
 	if title == "" {
 		title = strings.TrimSuffix(filepath.Base(fileName), filepath.Ext(fileName))
 	}
@@ -762,7 +763,8 @@ func ImportEPUB(fileName string, data []byte) (store.ArticleRecord, error) {
 		"format":              "epub",
 		"fileName":            fileName,
 		"fileSize":            len(data),
-		"displayTitle":        title,
+		"originalTitle":       originalTitle,
+		"displayTitle":        store.CleanEbookTitle(originalTitle, fileName, author),
 		"titleCleanupVersion": 1,
 		"language":            strings.TrimSpace(pkg.Metadata.Language),
 		"publisher":           strings.TrimSpace(pkg.Metadata.Publisher),

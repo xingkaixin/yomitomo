@@ -354,6 +354,37 @@ func TestReaderChatKeepsOtherSessionsOnSaveAndClear(t *testing.T) {
 	}
 }
 
+func TestEbookSearchKeepsTheTitleTheReaderChose(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, ":memory:", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := NowISO()
+	book := ArticleRecord{
+		ID: "book", URL: "ebook:book", SourceType: "ebook", Title: "白桥故事 3（力荐）【第2版】",
+		Ebook:       &EbookFull{Metadata: json.RawMessage(`{"fileName":"book.epub"}`), Chapters: json.RawMessage(`[]`)},
+		ContentHash: "book", CreatedAt: now, UpdatedAt: now,
+	}
+	if _, err := st.UpsertArticle(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	find := func(title string) {
+		t.Helper()
+		result, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Query: title})
+		if err != nil || len(result.Entities) != 1 || result.Entities[0].Title() != title {
+			t.Fatalf("could not find %q by its displayed title: %+v, %v", title, result.Entities, err)
+		}
+	}
+	find("白桥故事3【第2版】")
+	custom := "白桥故事（朋友推荐）"
+	if _, err := st.UpdateArticleMetadata(ctx, book.ID, &custom, nil); err != nil {
+		t.Fatal(err)
+	}
+	find(custom)
+}
+
 func TestWeReadCatalogUsesLastReadAndDoesNotCountHighlightsTwice(t *testing.T) {
 	ctx, dir := context.Background(), t.TempDir()
 	st, err := Open(ctx, filepath.Join(dir, DBFileName), dir, false)
