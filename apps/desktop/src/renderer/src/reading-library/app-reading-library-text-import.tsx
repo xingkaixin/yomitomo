@@ -6,7 +6,7 @@ import {
   Globe02Icon,
   Upload01Icon,
 } from '@hugeicons/core-free-icons';
-import { useReducer } from 'react';
+import { useReducer, useRef } from 'react';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { useTranslation } from 'react-i18next';
 import type { TextImportCommitItem, TextImportPreparedItem } from '../../../ipc-contract';
@@ -134,6 +134,7 @@ export function TextImportDialog({
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(textImportDialogReducer, initialTextImportDialogState);
   const { mode, pasteContent, pasteAsMarkdown, files, dragging, rows, errors, busy } = state;
+  const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const preservedSourceUrl = initialSourceUrl?.trim() || '';
 
   useMountEffect(() => () => onBusyChange(false));
@@ -272,6 +273,7 @@ export function TextImportDialog({
           />
           <DialogContent
             aria-labelledby="library-text-import-title"
+            initialFocus={pasteTextareaRef}
             render={(props) => (
               <section {...props} className="library-import-dialog library-text-import" />
             )}
@@ -349,6 +351,7 @@ export function TextImportDialog({
                   <Field label={t('library.import.text.pasteLabel')} labelHidden>
                     <textarea
                       className="library-text-import-textarea"
+                      ref={pasteTextareaRef}
                       value={pasteContent}
                       placeholder={t('library.import.text.pastePlaceholder')}
                       onChange={(event) =>

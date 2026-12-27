@@ -240,6 +240,7 @@ func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
 	h.mainView = mv
 	h.mu.Unlock()
 	h.mainViewSig.Set(mv)
+	mv.Focus()
 	if location == "/" {
 		h.startUpdateChecks()
 		h.configureWeReadAutoSync()
@@ -354,6 +355,9 @@ func (h *Host) emitMain(ev *mygo.Event[any], payload any) {
 		return
 	}
 	if mv != nil {
+		if ev == evAppMenuCommand {
+			mv.Focus()
+		}
 		ev.EmitPage(mv.Page(), payload)
 	}
 }

@@ -227,6 +227,7 @@ function articleImportDialogReducer(
     case 'submitted':
       return {
         ...state,
+        inputFocused: false,
         importState: {
           type: 'submitting',
           message: event.message,
@@ -837,6 +838,7 @@ export function ArticleImportDialog({
     articleImportDialogReducer,
     { importUrl: '', importState: { type: 'idle', message: '' }, inputFocused: false },
   );
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
   const cancelDelayTimerRef = useRef<number | null>(null);
   const importCloseTimerRef = useRef<number | null>(null);
   const importRequestIdRef = useRef(0);
@@ -1013,6 +1015,7 @@ export function ArticleImportDialog({
           />
           <DialogContent
             aria-labelledby="library-article-import-title"
+            initialFocus={urlInputRef}
             render={(props) => (
               <form
                 {...props}
@@ -1066,6 +1069,7 @@ export function ArticleImportDialog({
                     disabled={importState.type === 'submitting' || importState.type === 'imported'}
                     inputMode="url"
                     placeholder={t('library.import.article.placeholder')}
+                    ref={urlInputRef}
                     title={articleInputTitle}
                     type="text"
                     value={articleInputValue}
