@@ -19,7 +19,7 @@ type discussionView struct {
 	pinned            *ui.Signal[[]string]
 	deleting          *ui.Signal[*store.CommentRecord]
 	adding            *ui.Signal[bool]
-	left, collapsed   *ui.Signal[bool]
+	left              *ui.Signal[bool]
 	replies, edits    map[string]*ui.Signal[string]
 	replyField        *ui.TextAreaElement
 }
@@ -30,10 +30,9 @@ func (g commentThread) latest() int64 {
 
 func (v *View) thread(id string) {
 	w, t := v.words, v.theme
-	width := ui.Current().Size()
 	d := &discussionView{View: v, id: id, selected: ui.NewSignal(""), pinned: ui.NewSignalFunc([]string(nil), slices.Equal[[]string]),
 		adding: ui.NewSignal(false), edits: make(map[string]*ui.Signal[string]), deleting: ui.NewSignal[*store.CommentRecord](nil),
-		failure: ui.NewSignal(""), collapsed: ui.NewSignal(false), left: ui.NewSignal(false), replies: make(map[string]*ui.Signal[string])}
+		failure: ui.NewSignal(""), left: ui.NewSignal(false), replies: make(map[string]*ui.Signal[string])}
 	d.threads = ui.NewMemoFunc(func() []commentThread {
 		threads := commentThreads(v.findMark(id).record.Comments)
 		pins := d.pinned.Get()
@@ -58,7 +57,6 @@ func (v *View) thread(id string) {
 			d.selected.Set(groups[0][0].ID)
 		}
 	}, nil)
-	ui.Watch(func() bool { return width.Get().Width < 760 }, func(narrow, _ bool) { d.collapsed.Set(narrow) })
 	ui.Column().Style(s.Padding(20, 28), s.Gap(7)).Children(func() {
 		ui.Row().Style(s.Height(22), s.Align(s.Center), s.Gap(10), s.FontSize(12), s.TextColor(t.Muted.Color)).Children(func() {
 			ui.Text(w.T("discussion.quoteTitle"))
@@ -77,7 +75,7 @@ func (v *View) thread(id string) {
 			ui.Text(func() string { return v.findMark(id).anchor.Exact }).Selectable().Style(s.Font(t.Serif), s.FontSize(20), s.FontWeight(s.Semibold), s.LineHeight(1.6))
 		})
 	})
-	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch), s.Overflow(s.Clip)).Children(func() {
 		d.sidebar()
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Margin(0, 8, 8, 0), s.BorderWidth(1), s.BorderColor(t.Faint.Color), s.Radius(12), s.Padding(16, 18), s.Gap(12)).Draw(insetGradient(t.SurfaceTop, t.SurfaceBottom, 12)).Children(d.conversation)
 	})
@@ -129,7 +127,26 @@ func (d *View) avatar(c store.CommentRecord, size float32, badge bool) {
 
 func (d *discussionView) sidebar() {
 	w, t, symbols := d.words, d.theme, d.resources.Symbols
-	toggle := func() { d.collapsed.Set(!d.collapsed.Peek()) }
+	size := ui.Current().Size()
+	narrow := ui.NewMemo(func() bool { return size.Get().Width <= 760 })
+	collapsed, overlay := ui.NewSignal(false), ui.NewSignal(false)
+	ui.Watch(narrow.Get, func(auto, _ bool) {
+		if !auto {
+			overlay.Set(false)
+		}
+	})
+	toggle := func() {
+		if narrow.Peek() {
+			overlay.Set(!overlay.Peek())
+		} else {
+			collapsed.Set(!collapsed.Peek())
+		}
+	}
+	selectThought := func(id string) {
+		d.selected.Set(id)
+		overlay.Set(false)
+	}
+	count := func() string { return strconv.Itoa(len(d.threads.Get())) }
 	add := func() { d.adding.Set(true) }
 	distill := func() { d.openDistillation(d.id) }
 	entry := func(collapsed bool) {
@@ -141,37 +158,51 @@ func (d *discussionView) sidebar() {
 				button = s.Of(s.BorderWidth(1), s.Radius(19), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.TextColor(t.Ink.Color))
 			}
 			if collapsed {
-				d.iconButton(symbols["layers"], label).Style(button, s.Width(40), s.Height(40), s.Radius(20)).OnClick(distill)
+				d.tool(symbols["split"], 14, label).Style(button, s.Width(40), s.Height(40), s.Radius(20), s.AlignSelf(s.Start)).OnClick(distill)
 				return
 			}
-			d.menuItem(symbols["layers"], label, distill).Style(button, s.Height(38), s.Gap(7), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
+			d.menuItem(symbols["split"], label, distill).Style(button, s.Height(38), s.Gap(7), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
 		})
 	}
-	tool := s.Of(s.Width(28), s.Height(28), s.BorderWidth(1), s.BorderColor(t.Edge.Color), s.Background(t.Panel.Color), s.TextColor(t.Ink.Color))
 	ui.Dynamic(func() {
-		if d.collapsed.Get() {
-			ui.Column().Style(s.Width(68), s.Align(s.Center), s.PaddingY(12), s.Gap(10)).Children(func() {
-				d.iconButton(symbols["toc"], w.T("discussion.expandThoughts")).Style(tool).OnClick(toggle)
-				d.iconButton(symbols["add"], w.T("discussion.addThought.title")).Style(tool).OnClick(add)
-				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(10), s.Padding(2)).Children(func() {
-					ui.Dynamic(func() {
-						for _, group := range d.threads.Get() {
-							c := group[0]
-							ui.Button("").Label(c.Content).Style(d.buttonStyle(), s.Padding(2), s.Radius(18), s.BorderWidth(1), s.BorderColor(d.selectedColor(c.ID))).OnClick(func() { d.selected.Set(c.ID) }).Children(func() { d.avatar(c, 28, true) })
-						}
-					})
-				})
+		auto := narrow.Get()
+		rail := auto && !overlay.Get() || !auto && collapsed.Get()
+		dim := float32(28)
+		if rail {
+			dim = 40
+		}
+		tool := s.Of(s.Width(dim), s.Height(dim), s.NoShrink(true), s.Radius(dim/2), s.Padding(0), s.BorderWidth(1), s.BorderColor(t.Stroke.Color), s.Background(t.Raised.Top.Color), s.TextColor(t.MutedForeground.Color), s.Hover(s.TextColor(t.Foreground.Color), s.Background(t.Field.Color)))
+		addButton := func() {
+			d.tool(symbols["add"], 14, w.T("discussion.addThought.title")).Style(tool, s.TextColor(t.Foreground.Color)).Draw(insetGradient(t.Raised.Top, t.Raised.Bottom, dim/2)).OnClick(add)
+		}
+		if rail {
+			ui.Column().Style(s.Width(68), s.NoShrink(true), s.Align(s.Center), s.Padding(12, 10), s.Gap(10)).Children(func() {
+				d.tool(symbols["panelOpen"], 15, w.T("discussion.expandThoughts")).Style(tool).Draw(insetGradient(t.Raised.Top, t.Raised.Bottom, 20)).OnClick(toggle)
+				ui.Box().Style(tool, s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(t.Foreground.Color)).Draw(insetGradient(t.Raised.Top, t.Raised.Bottom, 20)).Children(func() { ui.Text(count) })
+				addButton()
+				ui.Spacer()
 				entry(true)
 			})
 			return
 		}
-		ui.Column().Style(s.Width(s.Percent(30)), s.MinWidth(220), s.Padding(4, 12, 16, 20), s.Gap(12)).Children(func() {
+		var list ui.Element
+		if auto {
+			// Keep the thread and its editor in place while the narrow list covers them.
+			ui.Box().Style(s.Width(68), s.NoShrink(true))
+			list = ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.ZIndex(2), s.Width(s.Percent(42)), s.MinWidth(260), s.MaxWidth(340), s.Padding(16), s.BorderWidth(0, 1, 0, 0), s.BorderColor(t.Faint.Color), s.Background(t.Background.Color), s.Shadow(s.BoxShadow{X: 18, Blur: 46, Color: t.Foreground.Alpha(.16)}))
+		} else {
+			list = ui.Column().Style(s.Width(s.Percent(30)), s.MinWidth(220), s.Padding(4, 12, 16, 20))
+		}
+		list.Style(s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Height(28), s.Align(s.Center), s.Gap(10), s.FontSize(13), s.FontWeight(s.Semibold)).Children(func() {
-				d.iconButton(symbols["toc"], w.T("discussion.collapseThoughts")).Style(tool).OnClick(toggle)
-				ui.Text(w.T("discussion.thoughts"))
-				ui.Text(func() string { return strconv.Itoa(len(d.threads.Get())) }).Style(s.TextColor(t.Muted.Color))
+				d.tool(symbols["panelClose"], 15, w.T("discussion.collapseThoughts")).Style(tool).Draw(insetGradient(t.Raised.Top, t.Raised.Bottom, 14)).OnClick(toggle)
+				name := ui.Text(w.T("discussion.thoughts"))
+				if auto {
+					name.Style(s.MarginLeft(12))
+				}
+				ui.Text(count).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(t.MutedForeground.Color))
 				ui.Spacer()
-				d.iconButton(symbols["add"], w.T("discussion.addThought.title")).Style(tool).OnClick(add)
+				addButton()
 			})
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(10), s.PaddingRight(2)).Children(func() {
 				d.activity("")
@@ -181,7 +212,7 @@ func (d *discussionView) sidebar() {
 						ui.Text(w.T("discussion.noThoughts")).Style(s.TextColor(t.Muted.Color), s.FontSize(13))
 					}
 					for _, g := range threads {
-						d.thought(g)
+						d.thought(g, selectThought)
 					}
 				})
 			})
@@ -200,7 +231,7 @@ func (d *discussionView) selectedColor(id string) func() s.Color {
 	}
 }
 
-func (d *discussionView) thought(g commentThread) {
+func (d *discussionView) thought(g commentThread, selectThought func(string)) {
 	t, w, symbols := d.theme, d.words, d.resources.Symbols
 	c := g[0]
 	pinned := slices.Contains(d.pinned.Get(), c.ID)
@@ -222,7 +253,7 @@ func (d *discussionView) thought(g commentThread) {
 		if pinned {
 			ui.Icon(symbols["pin"].SVG).Style(s.Position(s.Absolute), s.Right(9), s.Bottom(6), s.Width(18), s.Height(18), s.Padding(2), s.Radius(9), s.Background(t.Selected.Color), s.TextColor(t.Link.Color))
 		}
-		ui.Button("").Label(c.Content).Style(d.buttonStyle(), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Align(s.Start), s.Justify(s.Start), s.Gap(12), s.TextColor(t.Ink.Color)).OnClick(func() { d.selected.Set(c.ID) }).Children(func() {
+		ui.Button("").Label(c.Content).Style(d.buttonStyle(), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Align(s.Start), s.Justify(s.Start), s.Gap(12), s.TextColor(t.Ink.Color)).OnClick(func() { selectThought(c.ID) }).Children(func() {
 			d.avatar(c, 28, true)
 			ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(4)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.FontSize(12)).Children(func() {
@@ -460,7 +491,13 @@ func (d *discussionView) composer(id string, scroll *ui.ScrollState) {
 			draft.Set("")
 		}
 	}
-	ui.Column().Style(s.AlignSelf(s.Center), s.Width(s.Percent(80)), s.MaxWidth(860), s.Gap(10), s.Padding(12, 14), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(16)).Draw(insetGradient(t.Field, t.FieldBottom, 16)).Children(func() {
+	size := ui.Current().Size()
+	ui.Column().Style(s.AlignSelf(s.Center), s.Width(func() s.Length {
+		if size.Get().Width <= 900 {
+			return s.Percent(100)
+		}
+		return s.Percent(80)
+	}), s.MaxWidth(860), s.Gap(10), s.Padding(12, 14), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(16)).Draw(insetGradient(t.Field, t.FieldBottom, 16)).Children(func() {
 		ui.Show(func() bool { return scroll.MaxY()-scroll.Y() > 56 }, func() {
 			d.tool(d.resources.Icons.Next, 16, w.T("discussion.threadView.scrollBottom")).Style(d.panelStyle(), s.Position(s.Absolute), s.AlignSelf(s.Center),
 				s.Bottom(s.Percent(100)), s.MarginBottom(10), s.Width(34), s.Height(34), s.Radius(17)).KeepFocus().OnClick(func() { scrollConversation(scroll, scroll.MaxY()) })
