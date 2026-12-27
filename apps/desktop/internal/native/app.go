@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -38,6 +39,10 @@ type App struct {
 	ctx                            *ui.Context
 	memoryTab                      *ui.Signal[string]
 	agentMode                      *ui.Signal[string]
+	agentCue                       *ui.Signal[*agentLineCue]
+	agentCueCancel                 func()
+	coverMu                        sync.Mutex
+	coverAssets                    map[string]*coverAsset
 	cloneFrom                      string
 	provider                       store.LlmProvider
 	agent                          reader.Persona
@@ -78,7 +83,7 @@ func New(opts Options) *App {
 	}
 	return &App{
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
-		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
+		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), agentCue: ui.NewSignal[*agentLineCue](nil), coverAssets: map[string]*coverAsset{}, opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal[*notice](nil), dropping: ui.NewSignal[*notice](nil),
 		weReadSyncing: ui.NewSignal(false),
 		dataBusy:      ui.NewSignal(""), backup: ui.NewSignal(backupReceipt{}),

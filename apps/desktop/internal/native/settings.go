@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -129,21 +130,27 @@ func (a *App) settingRow(icon, label, help string, control func()) ui.Element {
 
 func (a *App) settingSwitch(value *ui.Signal[bool], label string) ui.Element {
 	t := a.theme
-	return ui.SwitchBase(value).Label(label).Style(s.Width(36), s.Height(20), s.NoShrink(true), s.Radius(10), s.Cursor(s.CursorPointer),
+	thumbLeft := ui.AnimateTo(func() float32 {
+		if value.Get() {
+			return 17
+		}
+		return 1
+	}, ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.CubicBezier(.34, 1.68, .64, 1)})
+	sw := ui.SwitchBase(value).Label(label).Style(s.Width(36), s.Height(20), s.NoShrink(true), s.Radius(10), s.Cursor(s.CursorPointer),
 		s.Background(t.WellBottom.Color), s.BorderColor(t.Faint.Color), s.BorderWidth(1), s.Disabled(s.Opacity(.55)), s.Checked(s.Background(t.Contrast.Color)),
 		s.Focused(s.BorderColor(t.Muted.Color))).Draw(func(p *ui.Painter, b ui.Rect) {
 		if value.Peek() {
 			p.FillGradient(b, ui.LinearGradient{From: t.InkTop.Color, To: t.Contrast.Color, Angle: 180}, 10)
 		}
 	}).Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Top(1), s.Left(func() float32 {
-			if value.Get() {
-				return 17
-			}
-			return 1
-		}), s.Width(16), s.Height(16), s.Radius(8), s.Background(t.Panel.Color),
+		ui.Box().Style(s.Position(s.Absolute), s.Top(1), s.Left(thumbLeft.Get), s.Width(16), s.Height(16), s.Radius(8), s.Background(t.Panel.Color),
 			s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: t.Shadow.Alpha(.14)}, s.BoxShadow{Spread: .5, Color: t.Stroke.Color}))
 	})
+	ui.Effect(func() {
+		_ = value.Get()
+		sw.Repaint()
+	})
+	return sw
 }
 
 func (a *App) toggle(icon, label, help string, on bool, set func(bool) bool) {
