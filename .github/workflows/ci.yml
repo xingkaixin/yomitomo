@@ -48,7 +48,7 @@ jobs:
           code=true
           desktop_tests=true
           desktop_go=true
-          NON_DESKTOP_TEST_PATHS="(${DOCUMENTATION_PATHS})|^apps/(web|download|telemetry)/|^\.github/workflows/(release|sync-release-to-r2|reading-memory-model|reading-memory-model-cache)\.yml$"
+          NON_DESKTOP_TEST_PATHS="(${DOCUMENTATION_PATHS})|^apps/(web|download|telemetry)/|^\.github/workflows/(release|sync-release-to-r2|reading-memory-model)\.yml$"
           if [ -n "$PR_NUMBER" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
               --jq '.[] | .filename, .previous_filename // empty')

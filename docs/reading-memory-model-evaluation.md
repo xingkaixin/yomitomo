@@ -1,5 +1,8 @@
 # 阅读记忆多语言语义模型评测
 
+> [!NOTE]
+> 本文记录的选型结论和模型摘要契约仍适用于当前 MyGo 桌面端（运行时已迁至 Go `apps/desktop/internal/memory` + Rust `apps/desktop/native/yomitomo-embed` + ONNX Runtime 1.24.3）。文中涉及 `@yomitomo/ai` 与 `@huggingface/transformers` 的离线 Node 评测脚本属于 Electron 迁移前的历史归档，可从 `v0.19.1` 检出复现。
+
 ## 结论
 
 `reading-memory-embedding-v1` 固定为 EmbeddingGemma 300M 的 q4 ONNX 产物，使用 768 维、

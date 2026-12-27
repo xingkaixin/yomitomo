@@ -27,18 +27,17 @@ Yomitomo 是一个本地优先的 AI 伴读桌面应用。桌面端负责网页�
 
 ## 示例
 
-### Electron 桌面端
+### 桌面端
 
-![Yomitomo Electron 桌面端](apps/web/public/assets/cn-reader.webp)
+![Yomitomo 桌面端](apps/web/public/assets/cn-reader.webp)
 
 ## 项目结构
 
 ```text
-apps/desktop       MyGo 桌面端，包含 Go 宿主、原生界面预览和 React 界面
+apps/desktop       MyGo 桌面端，包含 Go 宿主、原生界面和 React 兜底界面
 apps/web           Astro 产品官网，包含 landing page、下载入口、SEO 和静态产品图
 apps/download      Cloudflare Worker，负责 download.yomitomo.app 和自动更新资源代理
 apps/telemetry     Cloudflare Worker，接收桌面端匿名 heartbeat 并写入 Analytics Engine
-packages/ai        LLM provider 调用、模型输入预算和 AI 生成链路
 packages/core      业务核心逻辑，包括批注、评论、阅读统计、EPUB/PDF 索引和阅读器 DOM 纯逻辑
 packages/reader-ui 桌面阅读器 React UI、样式、工具和 hooks
 packages/shared    共享类型、provider preset、agent preset、ID、哈希、文本锚定、PDF 和微信读书协议类型
@@ -49,8 +48,8 @@ assets             项目静态资源
 
 - 包管理器：`pnpm@12.x`
 - 构建编排：Turbo
-- 语言：Go、TypeScript，ESM
-- 桌面端：MyGo（Go 原生 WebView 宿主）、React 19、Vite 8、Tailwind CSS 4
+- 语言：Go、Rust、TypeScript，ESM
+- 桌面端：MyGo（Go 原生 UI 与 WebView 宿主）、React 19、Vite 8、Tailwind CSS 4
 - 官网：Astro 7、React 19、Vite 8、Tailwind CSS 4
 - 本地数据库：SQLite（MyGo sqlite 插件）
 - 测试：Vitest、Go `testing`
@@ -173,9 +172,8 @@ pnpm build
 
 - `packages/shared` 放共享类型、provider preset、agent preset、ID/哈希、文本锚定、PDF 和微信读书协议类型。
 - `packages/core` 放批注、评论、阅读统计、EPUB/PDF 索引和阅读器 DOM 相关纯逻辑。
-- `packages/ai` 放 pi-ai provider 调用、单次生成运行时、模型输入预算、助手与沉淀审阅提示词、翻译和阅读记忆判断。
 - `packages/reader-ui` 放桌面阅读器 React UI、样式、工具和 hooks。
-- `apps/desktop/cmd` 与 `apps/desktop/internal` 放 MyGo 宿主、SQLite store、系统密钥库、LLM 调用、文章/电子书/PDF 导入、微信读书同步、阅读记忆引擎和日志。
+- `apps/desktop/cmd` 与 `apps/desktop/internal` 放 MyGo 宿主、原生界面（`internal/native`、`internal/reader`）、SQLite store、系统密钥库、LLM 调用、助手运行时、文章/电子书/PDF 导入、微信读书同步、阅读记忆引擎、匿名遥测、模型定价同步和日志；`apps/desktop/native/yomitomo-embed` 提供 Rust ONNX 本地向量推理桥。
 - `apps/desktop/src/renderer/src/reading-library`、`apps/desktop/src/renderer/src/reading-stats`、`apps/desktop/src/renderer/src/settings`、`apps/desktop/src/renderer/src/shell` 和 `apps/desktop/src/renderer/src/source` 分别放桌面端阅读库、统计、设置、应用外壳/日志 UI，以及 Web/EPUB/PDF 阅读器界面。
 - `apps/web/src` 放 Astro 官网页面、产品轮播和全局样式，下载链接从 `apps/desktop/package.json` 的版本号生成。
 - `apps/download/src` 放 Cloudflare Worker，为 `download.yomitomo.app` 提供基于 Cloudflare R2（缺失时回退 GitHub Release）的安装包、更新 manifest 和 blockmap 分发。

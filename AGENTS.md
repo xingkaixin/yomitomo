@@ -32,7 +32,7 @@ Yomitomo 是本地优先的 AI 伴读桌面应用（MyGo 原生桌面端、Astro
 | 模块归属、跨包依赖、数据库与密钥 | `docs/architecture.md` |
 | 领域术语与中文产品词映射 | `CONTEXT.md` |
 | 批注、想法、讨论和助手回复链路 | `docs/annotation-data-flow.md` |
-| main、`packages/ai`、`packages/core` 中的 Effect | `docs/effect-v4-runtime.md` |
+| `packages/core` 中的 Effect | `docs/effect-v4-runtime.md` |
 | renderer 状态归属与窗口订阅 | `docs/renderer-state.md` |
 | UI primitive 与桌面端样式归属 | `docs/ui-primitives.md`、`docs/desktop-style-ownership.md` |
 

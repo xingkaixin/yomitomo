@@ -10,17 +10,17 @@
 - **`apps/web`**：Astro 官网、文档、changelog 与更新说明 JSON；**`apps/download`**：R2 优先 + GitHub Release 回退分发；**`apps/telemetry`**：匿名 heartbeat 与阅读记忆计数。
 
 ```text
-shared ← core ← ai
-           ↖
-            reader-ui
-desktop → shared, core, ai, reader-ui
+shared ← core
+  ↖
+   reader-ui
+desktop → shared, core, reader-ui
 telemetry → shared
 web → shared
 ```
 
-- 依赖严格单向：`shared` 不依赖 workspace 包；`core`、`reader-ui` 不依赖 `ai`。
-- `packages/*` 不引入 `electron` 和 `node:` 模块；`shared`/`core`/`ai` 不依赖 React；`reader-ui` 不依赖 desktop renderer 或 desktop-only 主题工具。
-- 归属顺序：协议类型与底层纯函数 → `shared`；无 UI/IO 业务规则 → `core`；模型调用与 prompt → `ai`；可复用阅读器 UI → `reader-ui`；其余留 `desktop`。
+- 依赖严格单向：`shared` 不依赖 workspace 包；`core`、`reader-ui` 仅依赖 `shared`。
+- `packages/*` 不引入宿主 API 和 `node:` 模块；`shared`/`core` 不依赖 React；`reader-ui` 不依赖 desktop renderer 或 desktop-only 主题工具。
+- 归属顺序：协议类型与底层纯函数 → `shared`；无 UI/IO 业务规则 → `core`；可复用阅读器 UI → `reader-ui`；LLM、助手运行时、阅读记忆引擎、原生 UI 与宿主 IO 归 `apps/desktop/internal/*`。
 
 ## 进程、窗口与 IPC 边界
 

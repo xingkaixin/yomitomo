@@ -27,18 +27,17 @@ You can currently download macOS Apple Silicon and Windows x64 installers from [
 
 ## Screenshots
 
-### Electron desktop app
+### Desktop app
 
-![Yomitomo Electron desktop app](apps/web/public/assets/en-reader.webp)
+![Yomitomo desktop app](apps/web/public/assets/en-reader.webp)
 
 ## Project structure
 
 ```text
-apps/desktop       MyGo desktop app, including the Go host, native desktop preview, and React renderer
+apps/desktop       MyGo desktop app, including the Go host, native UI, and React fallback renderer
 apps/web           Astro product website, including landing page, download entry point, SEO, and static product images
 apps/download      Cloudflare Worker for download.yomitomo.app and auto-update asset proxying
 apps/telemetry     Cloudflare Worker that receives anonymous desktop heartbeats into Analytics Engine
-packages/ai        LLM provider calls, model input budgeting, and AI generation pipelines
 packages/core      Core business logic, including annotations, comments, reading statistics, EPUB/PDF indexing, and pure reader DOM logic
 packages/reader-ui Desktop reader React UI, styles, utilities, and hooks
 packages/shared    Shared types, provider presets, agent presets, IDs, hashes, text anchoring, PDF, and WeRead protocol types
@@ -49,10 +48,10 @@ assets             Project static assets
 
 - Package manager: `pnpm@12.x`
 - Build orchestration: Turbo
-- Language: Go, TypeScript, ESM
-- Desktop: MyGo (native WebView host in Go), React 19, Vite 8, Tailwind CSS 4
+- Language: Go, Rust, TypeScript, ESM
+- Desktop: MyGo (Go native UI & WebView host), React 19, Vite 8, Tailwind CSS 4
 - Website: Astro 7, React 19, Vite 8, Tailwind CSS 4
-- Local database: SQLite (modernc/sqlite via MyGo plugin)
+- Local database: SQLite (MyGo sqlite plugin)
 - Tests: Vitest, Go `testing`
 - Lint / format: oxlint and oxfmt through Turbo
 
@@ -173,9 +172,8 @@ pnpm build
 
 - `packages/shared` contains shared types, provider presets, agent presets, IDs/hashes, text anchoring, PDF, and WeRead protocol types.
 - `packages/core` contains pure logic for annotations, comments, reading statistics, EPUB/PDF indexing, and reader DOM behavior.
-- `packages/ai` contains pi-ai provider calls, the single-shot generation runtime, model input budgeting, assistant and distillation review prompts, translation, and reading memory judgment.
 - `packages/reader-ui` contains the desktop reader React UI, styles, utilities, and hooks.
-- `apps/desktop/cmd` and `apps/desktop/internal` contain the MyGo Go host, SQLite store, OS keyring vault, LLM calls, article/ebook/PDF import, WeRead sync, Reading Memory engine, and logging.
+- `apps/desktop/cmd` and `apps/desktop/internal` contain the MyGo Go host, native UI (`internal/native`, `internal/reader`), SQLite store, OS keyring vault, LLM calls, assistant runtime, article/ebook/PDF import, WeRead sync, Reading Memory engine, telemetry, model pricing sync, and logging; `apps/desktop/native/yomitomo-embed` provides the Rust ONNX embedding bridge.
 - `apps/desktop/src/renderer/src/reading-library`, `apps/desktop/src/renderer/src/reading-stats`, `apps/desktop/src/renderer/src/settings`, `apps/desktop/src/renderer/src/shell`, and `apps/desktop/src/renderer/src/source` contain the desktop library, statistics, settings, application shell/log UI, and Web/EPUB/PDF reader surfaces.
 - `apps/web/src` contains Astro website pages, product carousel, and global styles. Download links are generated from the version in `apps/desktop/package.json`.
 - `apps/download/src` contains the Cloudflare Worker that serves installers, update manifests, and blockmap files for `download.yomitomo.app` from Cloudflare R2 with GitHub Releases fallback.

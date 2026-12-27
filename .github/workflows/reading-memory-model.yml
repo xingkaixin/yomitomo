@@ -10,8 +10,6 @@ on:
       - 'apps/desktop/model-releases/**'
       - 'packages/core/src/reading-memory/**'
       - 'packages/shared/src/reading-memory/**'
-      - 'packages/ai/src/reading-memory/**'
-      - 'packages/ai/evaluation/semantic-retrieval/**'
 
 concurrency:
   group: reading-memory-model-${{ github.event.pull_request.number || github.run_id }}
