@@ -12,6 +12,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
 )
 
@@ -73,6 +74,7 @@ func (p *pdfView) open() {
 			}
 			p.file = file
 			ready.Set(true)
+			p.cacheThumbnailIfMissing(file)
 		})
 	}()
 	ui.Dynamic(func() {
@@ -399,4 +401,25 @@ func (p *pdfView) pointer(scope ui.Element) {
 			}
 		}
 	})
+}
+
+func (p *pdfView) cacheThumbnailIfMissing(file *pdfium.Document) {
+	if p.opts.Invoke == nil || p.opts.Article == nil || file == nil {
+		return
+	}
+	articleID := p.opts.Article.ID
+	go func() {
+		existing, err := p.opts.Invoke(context.Background(), "pdf:get-thumbnail", articleID)
+		if err != nil {
+			return
+		}
+		if s, _ := existing.(string); s != "" {
+			return
+		}
+		thumb, _ := importer.RenderPDFThumbnailFromDocument(file)
+		if len(thumb) == 0 {
+			return
+		}
+		_, _ = p.opts.Invoke(context.Background(), "pdf:cache-thumbnail", articleID, thumb)
+	}()
 }

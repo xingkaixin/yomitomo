@@ -2,8 +2,17 @@
 
 package importer
 
-// RenderPDFThumbnail returns nil on non-macOS hosts where CoreGraphics is absent;
-// full PDF viewing and rendering still runs via bundled pdfium.wasm.
+import (
+	"context"
+	"time"
+)
+
 func RenderPDFThumbnail(pdfBytes []byte) ([]byte, int) {
-	return nil, 0
+	wasm, err := loadPDFiumWasm()
+	if err != nil || len(wasm) == 0 {
+		return nil, 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return RenderPDFThumbnailWithPDFium(ctx, wasm, pdfBytes)
 }

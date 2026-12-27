@@ -25,9 +25,6 @@ const (
 	kCGPDFMediaBox                 int32  = 0
 	kCGImageAlphaPremultipliedLast uint32 = 1
 	kCGBitmapByteOrder32Big        uint32 = 4 << 12
-	pdfThumbTargetWidth                   = 300.0
-	pdfThumbMaxHeight                     = 600.0
-	pdfThumbJPEGQuality                   = 72
 )
 
 var (
