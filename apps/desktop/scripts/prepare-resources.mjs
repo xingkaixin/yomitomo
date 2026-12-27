@@ -6,6 +6,53 @@ import { fileURLToPath } from 'node:url';
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const resourcesDir = resolve(desktopDir, 'resources');
+const allowMissingNative =
+  process.argv.includes('--allow-missing-native') ||
+  process.env.YOMITOMO_ALLOW_MISSING_EMBED === '1';
+
+function firstExisting(paths) {
+  return paths.find((candidate) => existsSync(candidate)) || '';
+}
+
+function defaultTargetPlatform() {
+  const explicit = (process.env.MYGO_PLATFORM || process.env.TARGET_PLATFORM || '')
+    .trim()
+    .toLowerCase();
+  if (explicit) return explicit.replace('/', '-');
+  if (process.platform === 'darwin') return 'darwin-arm64';
+  if (process.platform === 'win32') return 'windows-amd64';
+  return '';
+}
+
+function stageNativeTarget({
+  platform,
+  bridgeCandidates,
+  ortPath,
+  bridgeOutName,
+  ortOutName,
+  required,
+}) {
+  const bridge = firstExisting(bridgeCandidates);
+  const hasOrt = existsSync(ortPath);
+  if (bridge && hasOrt) {
+    const outDir = resolve(resourcesDir, platform);
+    mkdirSync(outDir, { recursive: true });
+    cpSync(bridge, resolve(outDir, bridgeOutName));
+    cpSync(ortPath, resolve(outDir, ortOutName));
+    console.log(`[prepare-resources] Staged ${platform} ONNX embedding libraries.`);
+    return;
+  }
+  if (!required || allowMissingNative) return;
+
+  const missing = [];
+  if (!bridge) missing.push(`native bridge (${bridgeCandidates.join(' or ')})`);
+  if (!hasOrt) missing.push(`ONNX Runtime (${ortPath})`);
+  throw new Error(
+    `[prepare-resources] Missing ${platform} embedding libraries: ${missing.join(', ')}. ` +
+      'Build native/yomitomo-embed first with: cargo build --release --manifest-path native/yomitomo-embed/Cargo.toml ' +
+      '(or pass --allow-missing-native / YOMITOMO_ALLOW_MISSING_EMBED=1 for local dev packaging).',
+  );
+}
 
 console.log('[prepare-resources] Building React renderer via vite.config.ts...');
 execFileSync('pnpm', ['--dir', desktopDir, 'exec', 'vite', 'build'], {
@@ -20,38 +67,42 @@ rmSync(stagedDist, { recursive: true, force: true });
 mkdirSync(resourcesDir, { recursive: true });
 cpSync(builtDist, stagedDist, { recursive: true });
 
-// Stage macOS arm64 native embedding bridge + ONNX Runtime 1.24.3 dylib if built.
-const macNativeDir = resolve(resourcesDir, 'darwin-arm64');
-const macBridge = resolve(
-  desktopDir,
-  'native/yomitomo-embed/target/release/libyomitomo_embed.dylib',
-);
-const macOrt = resolve(
-  desktopDir,
-  'node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.24.3.dylib',
-);
-if (existsSync(macBridge) && existsSync(macOrt)) {
-  mkdirSync(macNativeDir, { recursive: true });
-  cpSync(macBridge, resolve(macNativeDir, 'libyomitomo_embed.dylib'));
-  cpSync(macOrt, resolve(macNativeDir, 'libonnxruntime.1.24.3.dylib'));
-  console.log('[prepare-resources] Staged darwin-arm64 ONNX embedding libraries.');
-}
+const targetPlatform = defaultTargetPlatform();
 
-// Stage Windows x64 native embedding bridge + ONNX Runtime DLL if built.
-const winNativeDir = resolve(resourcesDir, 'windows-amd64');
-const winBridge = resolve(
-  desktopDir,
-  'native/yomitomo-embed/target/x86_64-pc-windows-msvc/release/yomitomo_embed.dll',
-);
-const winOrt = resolve(
-  desktopDir,
-  'node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll',
-);
-if (existsSync(winBridge) && existsSync(winOrt)) {
-  mkdirSync(winNativeDir, { recursive: true });
-  cpSync(winBridge, resolve(winNativeDir, 'yomitomo_embed.dll'));
-  cpSync(winOrt, resolve(winNativeDir, 'onnxruntime.dll'));
-  console.log('[prepare-resources] Staged windows-amd64 ONNX embedding libraries.');
-}
+stageNativeTarget({
+  platform: 'darwin-arm64',
+  bridgeCandidates: [
+    resolve(
+      desktopDir,
+      'native/yomitomo-embed/target/aarch64-apple-darwin/release/libyomitomo_embed.dylib',
+    ),
+    resolve(desktopDir, 'native/yomitomo-embed/target/release/libyomitomo_embed.dylib'),
+  ],
+  ortPath: resolve(
+    desktopDir,
+    'node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.24.3.dylib',
+  ),
+  bridgeOutName: 'libyomitomo_embed.dylib',
+  ortOutName: 'libonnxruntime.1.24.3.dylib',
+  required: targetPlatform === 'darwin-arm64',
+});
+
+stageNativeTarget({
+  platform: 'windows-amd64',
+  bridgeCandidates: [
+    resolve(
+      desktopDir,
+      'native/yomitomo-embed/target/x86_64-pc-windows-msvc/release/yomitomo_embed.dll',
+    ),
+    resolve(desktopDir, 'native/yomitomo-embed/target/release/yomitomo_embed.dll'),
+  ],
+  ortPath: resolve(
+    desktopDir,
+    'node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll',
+  ),
+  bridgeOutName: 'yomitomo_embed.dll',
+  ortOutName: 'onnxruntime.dll',
+  required: targetPlatform === 'windows-amd64',
+});
 
 console.log('[prepare-resources] Done.');
