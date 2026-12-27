@@ -15,6 +15,7 @@ import (
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/frontend"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/host"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -40,6 +41,12 @@ func main() {
 	mygo.App.SetVersion(host.AppVersion)
 	mygo.App.SetLanguages("en", "zh-Hans", "ja")
 
+	// Skip the single-instance lock only for isolated DB/read-only runs so parallel test profiles can coexist.
+	isolatedLaunch := *dbFlag != "" || *readOnly || os.Getenv("YOMITOMO_DB_PATH") != "" || os.Getenv("YOMITOMO_USER_DATA_DIR") != ""
+	if !isolatedLaunch && !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
 	profile := store.ResolveProfile(mygo.App.IsPackaged())
 	if mygo.App.IsPackaged() || *useReal {
 		// Align MyGo's userData path with Electron (@yomitomo/desktop) so existing
@@ -59,6 +66,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("resolve frontend dist: %v", err)
 	}
+	importer.SetPDFiumFS(distFS)
 	log.Printf("[Yomitomo/MyGo] frontend=%s db=%s userData=%s readOnly=%v", distPath, st.Path(), st.UserDataDir(), st.ReadOnly())
 
 	if err := st.LoadAgentPresets(distFS); err != nil {
@@ -69,18 +77,7 @@ func main() {
 	protocol.Handle("mygo", frontend.NewSchemeHandler(distFS, st))
 	mygo.BindAs("DesktopIPC", h.IPC())
 
-	mygo.App.WhenReady(func() {
-		if !mygo.App.IsPackaged() && len(frontend.AppIconPNG) > 0 {
-			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
-		}
-		h.ApplyStartupSettings(ctx)
-		if *nativeReader != "" && !mygo.App.IsPackaged() {
-			if err := h.OpenNativeReader(ctx, distFS, *nativeReader); err == nil {
-				return
-			} else {
-				log.Printf("[Yomitomo] native reader unavailable, opening desktop: %v", err)
-			}
-		}
+	openMainWindow := func() {
 		if *nativeApp && !*useWeb {
 			if err := h.OpenNativeDesktop(ctx, distFS); err == nil {
 				return
@@ -94,6 +91,42 @@ func main() {
 			log.Fatalf("attach main window: %v", err)
 		}
 		win.Show()
+	}
+
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		mygo.RunOnMain(func() {
+			if !h.FocusMainWindow() {
+				openMainWindow()
+			}
+		})
+	})
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows && !h.HasMainWindow() {
+			openMainWindow()
+			return
+		}
+		h.FocusMainWindow()
+	})
+	mygo.App.OnDidBecomeActive(func() {
+		h.CheckTelemetryFocus()
+	})
+	mygo.App.OnQuit(func() {
+		h.Close()
+	})
+
+	mygo.App.WhenReady(func() {
+		if !mygo.App.IsPackaged() && len(frontend.AppIconPNG) > 0 {
+			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
+		}
+		h.ApplyStartupSettings(ctx)
+		if *nativeReader != "" && !mygo.App.IsPackaged() {
+			if err := h.OpenNativeReader(ctx, distFS, *nativeReader); err == nil {
+				return
+			} else {
+				log.Printf("[Yomitomo] native reader unavailable, opening desktop: %v", err)
+			}
+		}
+		openMainWindow()
 	})
 
 	if err := mygo.App.Run(); err != nil {
