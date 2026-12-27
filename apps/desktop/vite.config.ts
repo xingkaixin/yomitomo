@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OfflineAudioContext, encoder } from '@descript/web-audio-js';
@@ -146,7 +146,7 @@ function runtimeAssetsPlugin(): Plugin {
           if (match) covers[match[1] + '/' + match[2]] = asset.fileName;
           const avatar = path.match(/agent-personas\/([^/]+)\/[^/]+\/([^/]+\.webp)$/);
           if (avatar && !match) media[avatar[1] + '/' + avatar[2]] = asset.fileName;
-          const local = path.match(/assets\/(?:onboarding|audio|reading-library)\/([^/]+)$/);
+          const local = path.match(/assets\/(?:onboarding|audio|reading-library|update)\/([^/]+)$/);
           if (local) media[local[1]] = asset.fileName;
           const logo = path.match(/assets\/providers\/([^/]+)$/);
           if (logo) logos[logo[1]] = asset.fileName;
@@ -164,10 +164,41 @@ function runtimeAssetsPlugin(): Plugin {
         this.emitFile({ type: 'asset', fileName, source: await renderEffect(id) });
         sounds[id] = { urls: [fileName], baseVolume: 1 };
       }
+      const noticesPath = resolve(root, '../../THIRD_PARTY_NOTICES.md');
+      const licenses = existsSync(noticesPath)
+        ? readFileSync(noticesPath, 'utf8')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(
+              (line) =>
+                line.startsWith('| ') && !line.includes('| Package |') && !line.includes('| --- |'),
+            )
+            .map((line) => {
+              const cells = line
+                .slice(1, -1)
+                .split('|')
+                .map((cell) => cell.trim());
+              if (cells.length !== 4) return null;
+              return {
+                name: cells[0] || '',
+                versions: cells[1] || '',
+                license: cells[2] || '',
+                homepage: cells[3]?.match(/\((https?:\/\/[^)]+)\)/)?.[1] || '',
+              };
+            })
+            .filter((item): item is NonNullable<typeof item> => Boolean(item))
+        : [];
       this.emitFile({
         type: 'asset',
         fileName: 'native-reader.json',
-        source: JSON.stringify({ ...nativeReaderResources, covers, logos, media, sounds }),
+        source: JSON.stringify({
+          ...nativeReaderResources,
+          covers,
+          licenses,
+          logos,
+          media,
+          sounds,
+        }),
       });
       this.emitFile({
         type: 'asset',

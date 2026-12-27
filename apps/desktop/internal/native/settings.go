@@ -1,7 +1,6 @@
 package native
 
 import (
-	"encoding/json"
 	"runtime"
 	"slices"
 	"strings"
@@ -93,7 +92,7 @@ func (a *App) settings(data *store.DesktopStore) {
 					case "data":
 						a.storage(data.Settings)
 					case "about":
-						a.about()
+						a.about(data.Settings)
 					}
 				})
 			})
@@ -337,41 +336,75 @@ func (a *App) dataCommand(command string) {
 			})
 		}()
 	case "check-updates":
-		ctx := a.ctx
-		go func() {
-			result, err := a.invoke("updates:check")
-			var state struct{ Status string }
-			raw, _ := json.Marshal(result)
-			_ = json.Unmarshal(raw, &state)
-			ctx.Post(func() {
-				key := state.Status
-				if err != nil {
-					key = "error"
-				} else if key == "not-available" {
-					key = "notAvailable"
-				}
-				tone := noticeInfo
-				if key == "error" {
-					tone = noticeError
-				}
-				a.notify(tone, a.t("about.updateState."+key))
-			})
-		}()
+		a.triggerUpdateAction("check")
 	}
 }
 
-func (a *App) about() {
+func (a *App) about(cfg store.ResolvedAppSettings) {
+	t := a.theme
 	info, _ := a.invoke("app:info")
 	data, _ := info.(map[string]any)
 	version, _ := data["desktopVersion"].(string)
+	versionText := a.t("about.loading")
+	if version != "" {
+		versionText = "v" + version
+	}
 	a.group(a.t("about.versionGroup"), func() {
-		a.settingRow("about", "Yomitomo  "+version, "", func() {
-			ui.Button(a.t("about.updateAction.check")).Style(a.raised()).OnClick(func() { a.Command("check-updates") })
+		ui.Dynamic(func() {
+			st := a.updateState.Get()
+			label, method, iconName, disabled := a.updateActionSpec(st)
+			a.settingRow("tag", a.t("about.desktop")+"  "+versionText, a.updateStateCopy(st), func() {
+				ui.Button("").Label(label).Style(a.raised(), s.Gap(6), s.PaddingX(12), s.Height(34)).Disabled(disabled).
+					OnClick(func() { a.triggerUpdateAction(method) }).Children(func() {
+					a.icon(iconName, 14)
+					ui.Text(label)
+				})
+			})
 		})
 	})
+
+	homepage, docs, releaseNotes := localizedResourceURLs(cfg.UILanguage)
+	resourceRows := []struct {
+		icon, key, actionIcon string
+		onClick               func()
+	}{
+		{"logFile", "releaseNotes", "external", func() { _, _ = a.invoke("url:open", releaseNotes) }},
+		{"reading", "docs", "external", func() { _, _ = a.invoke("url:open", docs) }},
+		{"link", "github", "external", func() { _, _ = a.invoke("url:open", "https://github.com/xingkaixin/yomitomo") }},
+		{"link", "website", "external", func() { _, _ = a.invoke("url:open", homepage) }},
+		{"message", "feedback", "external", func() { _, _ = a.invoke("url:open", "https://github.com/xingkaixin/yomitomo/issues") }},
+		{"pkg", "licenses", "reply", func() { a.dialog.Set("licenses") }},
+	}
 	a.group(a.t("about.resourcesGroup"), func() {
-		for _, link := range []struct{ key, url string }{{"github", "https://github.com/xingkaixin/yomitomo"}, {"feedback", "https://github.com/xingkaixin/yomitomo/issues"}} {
-			a.menuItem("external", a.t("about."+link.key+".title"), func() { _, _ = a.invoke("url:open", link.url) })
+		for _, row := range resourceRows {
+			desc := a.t("about." + row.key + ".description")
+			if row.key == "licenses" {
+				desc = a.t("about.licenses.description", "count", len(a.resources.Licenses))
+			}
+			title := a.t("about." + row.key + ".title")
+			ui.ButtonBase().Label(a.t("about."+row.key+".label")+" "+desc).Style(s.Width(s.Fill), s.PaddingY(10), s.Gap(12), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Well.Alpha(.5))), s.Radius(8)).
+				OnClick(row.onClick).Children(func() {
+				ui.Box().Style(s.TextColor(t.MutedForeground.Color)).Children(func() { a.icon(row.icon, 17) })
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(t.Foreground.Color))
+					ui.Text(desc).Style(s.FontSize(12), s.TextColor(t.MutedForeground.Color))
+				})
+				ui.Box().Style(s.TextColor(t.MutedForeground.Color)).Children(func() { a.icon(row.actionIcon, 15) })
+			})
 		}
+	})
+
+	a.group(a.t("about.advancedGroup"), func() {
+		a.settingRow("play", a.t("about.onboarding.title"), a.t("about.onboarding.description"), func() {
+			ui.Button("").Label(a.t("about.onboarding.action")).Style(a.raised(), s.Gap(6), s.PaddingX(12), s.Height(34)).OnClick(func() {
+				a.replaying.Set(true)
+			}).Children(func() {
+				ui.Text(a.t("about.onboarding.action"))
+				a.icon("play", 14)
+			})
+		})
+		a.toggle("bug", a.t("about.developerMode.title"), a.t("about.developerMode.description"), cfg.DeveloperModeEnabled, func(v bool) bool {
+			return a.setting("developerModeEnabled", v)
+		})
 	})
 }

@@ -20,13 +20,15 @@ type readingSurface interface {
 }
 
 type Options struct {
-	WeReadView func() ui.NativeWebView
-	Resources  *reader.Resources
-	Store      store.DesktopStore
-	Invoke     reader.Invoke
-	MakeReader func(*store.ArticleRecord, func()) (*reader.View, error)
-	UseWeb     func(id, annotation string) error
-	Window     func() *mygo.Window
+	WeReadView   func() ui.NativeWebView
+	WatchUpdates func(func(any)) func()
+	ReadOnly     bool
+	Resources    *reader.Resources
+	Store        store.DesktopStore
+	Invoke       reader.Invoke
+	MakeReader   func(*store.ArticleRecord, func()) (*reader.View, error)
+	UseWeb       func(id, annotation string) error
+	Window       func() *mygo.Window
 }
 
 type App struct {
@@ -49,6 +51,12 @@ type App struct {
 	route, section, dialog         *ui.Signal[string]
 	collapsed                      *ui.Signal[bool]
 	locked                         *ui.Signal[bool]
+	replaying                      *ui.Signal[bool]
+	updateState                    *ui.Signal[updateState]
+	updateDialog                   *ui.Signal[*updateDialogModel]
+	handledManualUpdate            string
+	handledDownloadedUpdate        string
+	afterUpdateChecked             bool
 	weReadSyncing                  *ui.Signal[bool]
 	dataBusy                       *ui.Signal[string]
 	backup                         *ui.Signal[backupReceipt]
@@ -74,8 +82,11 @@ func New(opts Options) *App {
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal[*notice](nil), dropping: ui.NewSignal[*notice](nil),
 		weReadSyncing: ui.NewSignal(false),
 		dataBusy:      ui.NewSignal(""), backup: ui.NewSignal(backupReceipt{}),
-		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
-		collapsed: ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
+		locked:       ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
+		replaying:    ui.NewSignal(false),
+		updateState:  ui.NewSignalFunc(updateState{}, nil),
+		updateDialog: ui.NewSignal[*updateDialogModel](nil),
+		collapsed:    ui.NewSignal(false), search: ui.NewSignal(false), query: ui.NewSignal(""),
 		catalog:   ui.NewSignal(catalogQuery{Sort: "recent", Status: "all", Page: 1, PageSize: pageSize}),
 		selection: ui.NewSignalFunc[map[store.ContentRef]bool](nil, nil),
 	}
@@ -84,9 +95,11 @@ func New(opts Options) *App {
 func (a *App) Show() {
 	ctx := ui.Current()
 	a.ctx = ctx
-	var welcome *onboarding
-	if a.data.Peek().Settings.OnboardingCompletedAt == nil {
-		welcome = a.newOnboarding()
+	if a.opts.WatchUpdates != nil {
+		ui.OnCleanup(a.opts.WatchUpdates(func(raw any) {
+			next := decodeUpdateState(raw)
+			ctx.Post(func() { a.applyUpdateState(next) })
+		}))
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { a.Command("quick-search") })
 	// A regular Shortcut is suspended while a modal owns the keyboard.
@@ -117,9 +130,12 @@ func (a *App) Show() {
 		}
 		ui.Column().Hidden(a.locked).IgnoreInput(a.locked).AccessHidden(a.locked).
 			Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
-			if welcome != nil && cfg.OnboardingCompletedAt == nil {
+			showOnboarding := !a.opts.ReadOnly && (cfg.OnboardingCompletedAt == nil || a.replaying.Get())
+			if showOnboarding {
+				welcome := a.newOnboarding()
 				welcome.show(cfg, cfg.ThemeID == "dark" || cfg.ThemeID == "system" && ctx.Theme().Dark)
 			} else {
+				a.checkAfterUpdate()
 				if view != nil {
 					view.Show()
 				} else {
@@ -231,7 +247,7 @@ func (a *App) shell(data *store.DesktopStore) {
 }
 
 func (a *App) Command(command string) {
-	if a.locked.Peek() || a.data.Peek().Settings.OnboardingCompletedAt == nil {
+	if a.locked.Peek() || (!a.opts.ReadOnly && (a.data.Peek().Settings.OnboardingCompletedAt == nil || a.replaying.Peek())) {
 		return
 	}
 	switch command {
@@ -367,6 +383,7 @@ func (a *App) sidebar(data *store.DesktopStore) {
 			})
 		}
 		ui.Spacer()
+		a.updateCard()
 		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.PaddingX(4), s.Height(40)).Children(func() {
 			ui.Button("").Label(a.t("nav.profile")).Style(a.raised(), s.Width(32), s.Height(32), s.Padding(0), s.Radius(16)).OnClick(func() { a.dialog.Set("profile") }).Children(func() { a.avatar(data.User.Avatar, data.User.Nickname, 32) })
 			ui.Spacer()

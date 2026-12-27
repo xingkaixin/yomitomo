@@ -275,6 +275,9 @@ func TestReleaseNotesAndReadingMemoryIPC(t *testing.T) {
 	if !ok || note == nil || note.Version != AppVersion || len(note.Highlights) == 0 {
 		t.Fatalf("expected non-empty release note for %s, got %#v", AppVersion, env.Value)
 	}
+	if note.Highlights[0].Description == "" {
+		t.Fatalf("expected release note highlight description to be decoded, got %+v", note.Highlights[0])
+	}
 
 	var status struct {
 		Model struct {

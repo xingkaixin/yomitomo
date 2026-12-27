@@ -77,6 +77,7 @@ type annotationWindowEntry struct {
 
 type Host struct {
 	nativeCommand      func(string)
+	nativeUpdate       func(any)
 	nativeBack         func(*mygo.Page)
 	store              *store.Store
 	profile            store.Profile
@@ -347,7 +348,11 @@ func (h *Host) emitMain(ev *mygo.Event[any], payload any) {
 	h.mu.Lock()
 	mv := h.mainView
 	native := h.nativeCommand
+	nativeUpdate := h.nativeUpdate
 	h.mu.Unlock()
+	if ev == evUpdatesStatus && nativeUpdate != nil {
+		nativeUpdate(payload)
+	}
 	if ev == evAppMenuCommand && native != nil {
 		if command, ok := payload.(string); ok {
 			native(command)

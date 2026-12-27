@@ -30,9 +30,9 @@ var validHighlightTypes = map[string]bool{
 }
 
 type releaseNoteHighlight struct {
-	Type  string `json:"type"`
-	Title string `json:"title"`
-	Body  string `json:"body,omitempty"`
+	Type        string `json:"type"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
 }
 
 type userFacingReleaseNote struct {
@@ -173,8 +173,13 @@ func fetchRemoteReleaseNoteURL(ctx context.Context, rawURL string) *userFacingRe
 
 func parseReleaseNoteJSON(raw []byte) *userFacingReleaseNote {
 	var parsed struct {
-		Version    string                 `json:"version"`
-		Highlights []releaseNoteHighlight `json:"highlights"`
+		Version    string `json:"version"`
+		Highlights []struct {
+			Type        string `json:"type"`
+			Title       string `json:"title"`
+			Description string `json:"description,omitempty"`
+			Body        string `json:"body,omitempty"`
+		} `json:"highlights"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil || parsed.Version == "" || parsed.Highlights == nil {
 		return nil
@@ -182,7 +187,15 @@ func parseReleaseNoteJSON(raw []byte) *userFacingReleaseNote {
 	filtered := make([]releaseNoteHighlight, 0, len(parsed.Highlights))
 	for _, hl := range parsed.Highlights {
 		if hl.Title != "" && validHighlightTypes[hl.Type] {
-			filtered = append(filtered, hl)
+			desc := hl.Description
+			if desc == "" {
+				desc = hl.Body
+			}
+			filtered = append(filtered, releaseNoteHighlight{
+				Type:        hl.Type,
+				Title:       hl.Title,
+				Description: desc,
+			})
 		}
 	}
 	return &userFacingReleaseNote{

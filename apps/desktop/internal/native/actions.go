@@ -163,7 +163,7 @@ func (a *App) dialogBackdrop(name string) (s.Color, float32) {
 	switch name {
 	case "edit", "create", "rename", "move", "picker", "add-members":
 		return a.theme.Background.Alpha(.68), 10
-	case "import-web", "import-text", "import-ebook", "import-pdf":
+	case "import-web", "import-text", "import-ebook", "import-pdf", "update-release", "licenses":
 		return a.theme.Scrim.Color, 3
 	}
 	return a.theme.Scrim.Color, 0
@@ -302,6 +302,10 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 	case "agent":
 		panel.Style(s.Width(560), s.MaxHeight(s.Percent(94)), s.Padding(0), s.Gap(0), s.Overflow(s.Clip))
 		a.agentForm()
+	case "update-release":
+		a.updateReleaseDialog(panel)
+	case "licenses":
+		a.licensesDialog(panel)
 	}
 }
 

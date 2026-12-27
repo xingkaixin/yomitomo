@@ -65,6 +65,15 @@ func (o *onboarding) toggleMusic(volume float64) {
 func (o *onboarding) w(key string) string { return o.t("onboarding." + key) }
 
 func (o *onboarding) finish(command string) {
+	if o.replaying.Peek() {
+		o.stopMusic()
+		o.cover, o.rabbit, o.notes = nil, nil, nil
+		o.replaying.Set(false)
+		if command != "" {
+			o.Command(command)
+		}
+		return
+	}
 	if !o.setting("onboardingCompletedAt", store.NowISO()) {
 		o.notify(noticeError, o.w("enterFailed"))
 		return

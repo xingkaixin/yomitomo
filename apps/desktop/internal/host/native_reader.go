@@ -27,8 +27,8 @@ func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) err
 	if err != nil {
 		return err
 	}
-	if settings.AppLockEnabled || h.store.ReadOnly() {
-		return errors.New("app lock and read-only profiles require the standard reader")
+	if settings.AppLockEnabled {
+		return errors.New("app lock requires the full desktop")
 	}
 	if id == "latest" {
 		items, err := h.store.ListAllArticleSummaries(ctx)
@@ -201,6 +201,9 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 		backgrounds = map[string]string{}
 	}
 	save := func(prefs reader.Preferences) error {
+		if h.store.ReadOnly() {
+			return nil
+		}
 		return h.saveAppearance(readerAppearance{prefs, backgrounds})
 	}
 	return reader.New(resources, reader.Options{
@@ -258,6 +261,9 @@ func (h *Host) nativeArticle(ctx context.Context, resources *reader.Resources, a
 			return err
 		},
 		SaveProgress: func(progress map[string]any) error {
+			if h.store.ReadOnly() {
+				return nil
+			}
 			progress["updatedAt"] = store.NowISO()
 			raw, err := json.Marshal(progress)
 			if err != nil {
@@ -305,9 +311,6 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	if err != nil {
 		return err
 	}
-	if h.store.ReadOnly() {
-		return errors.New("read-only profiles require the standard desktop")
-	}
 	assets, err := reader.Load(files)
 	if err != nil {
 		return err
@@ -315,8 +318,23 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	var win *mygo.Window
 	app := native.New(native.Options{
 		Resources: assets, Store: data, Invoke: h.invokeNative,
+		ReadOnly:   h.store.ReadOnly(),
 		WeReadView: h.weread.ViewSignal().Get,
 		Window:     func() *mygo.Window { return win },
+		WatchUpdates: func(receive func(any)) func() {
+			h.mu.Lock()
+			h.nativeUpdate = receive
+			h.mu.Unlock()
+			h.updateMu.Lock()
+			current := h.updateState
+			h.updateMu.Unlock()
+			receive(current)
+			return func() {
+				h.mu.Lock()
+				h.nativeUpdate = nil
+				h.mu.Unlock()
+			}
+		},
 		MakeReader: func(article *store.ArticleRecord, back func()) (*reader.View, error) {
 			return h.nativeArticle(ctx, assets, article, back)
 		},
@@ -361,6 +379,7 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	})
 	win = mygo.NewWindow(opts)
 	h.setMainWindow(win)
+	h.startUpdateChecks()
 	h.configureWeReadAutoSync()
 	h.InstallAppMenu()
 	win.Show()
