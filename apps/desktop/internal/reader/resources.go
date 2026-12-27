@@ -65,7 +65,7 @@ type Theme struct {
 		DisabledBackground, DisabledForeground          color
 	}
 	FieldBottom                                                                              color
-	Card, Distill                                                                            struct{ Top, Bottom, Edge color }
+	Card, Raised, Distill                                                                    struct{ Top, Bottom, Edge color }
 	Background, Foreground, MutedForeground, Border                                          color
 	BubbleMe, BubbleThem                                                                     struct{ Top, Bottom, Edge, Foreground color }
 	Crate                                                                                    struct{ Top, Bottom, Edge, Inner color }
@@ -78,7 +78,7 @@ type Theme struct {
 	Desk, Panel, Ink, Muted, Primary, Link, Edge, Selection                                  color
 	Paper, Accent, AccentStrong, Selected, SelectedBorder                                    color
 	Progress, Shadow                                                                         color
-	DangerSurface, DangerLine, BrandSurface, Warning                                         color
+	DangerSurface, DangerLine, BrandSurface, Warning, Success, Error                         color
 }
 
 type paperColor struct {

@@ -140,7 +140,7 @@ func (a *App) lock() {
 		return
 	}
 	if _, err := a.invoke("appLock:setLocked", map[string]bool{"locked": true}); err != nil {
-		a.notice.Set(a.t("appLock.lockFailed"))
+		a.notify(noticeError, a.t("appLock.lockFailed"))
 		return
 	}
 	a.parkedWeRead = ""

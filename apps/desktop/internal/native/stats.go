@@ -505,7 +505,7 @@ func (a *App) wereadStats() {
 					window.Post(func() {
 						busy.Set(false)
 						if err != nil {
-							a.notice.Set(w("queryFailed"))
+							a.notify(noticeError, w("queryFailed"))
 							return
 						}
 						refresh.Set(refresh.Peek() + 1)

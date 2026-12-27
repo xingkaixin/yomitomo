@@ -99,7 +99,7 @@ func (a *App) profile() {
 			if img, err := avatarFile(paths[0]); err == nil {
 				picture.Set(img)
 			} else {
-				a.notice.Set(w("saveFailed"))
+				a.notify(noticeError, w("saveFailed"))
 			}
 		}).Style(a.flat(), s.FontSize(13), s.Height(40), s.PaddingX(14), s.Gap(8), s.FontWeight(s.Medium))
 	})

@@ -27,12 +27,12 @@ func (a *App) openWeRead(id, kind, item string) {
 	result, err := a.invoke("weread:get-book", id)
 	detail, _ := result.(*store.WeReadBookDetail)
 	if err != nil || detail == nil {
-		a.notice.Set(a.t("library.articleLoadFailed"))
+		a.notify(noticeError, a.t("library.articleLoadFailed"))
 		return
 	}
 	out, err := a.invoke("weread:get-settings")
 	if err != nil {
-		a.notice.Set(a.t("library.articleLoadFailed"))
+		a.notify(noticeError, a.t("library.articleLoadFailed"))
 		return
 	}
 	method := out.(store.WeReadSettings).OpenMethod
@@ -81,7 +81,7 @@ func (b *weReadBook) sync() {
 			b.syncing.Set(false)
 			detail, _ := result.(*store.WeReadBookDetail)
 			if err != nil || detail == nil {
-				b.notice.Set(b.t("library.weReadSyncFailed"))
+				b.notify(noticeError, b.t("library.weReadSyncFailed"))
 				return
 			}
 			next := b.showWeRead(detail, b.method, "", "")
@@ -283,17 +283,17 @@ func (b *weReadBook) export() {
 		b.menuItem("copy", b.t("markdownExport.copyAction"), func() {
 			open.Set(false)
 			ui.Current().Clipboard().SetText(b.notes.markdown(b.book, b.words))
-			b.notice.Set(b.t("markdownExport.copied"))
 			b.sound("action.copy_success")
+			b.notify(noticeSuccess, b.t("markdownExport.copied"))
 		})
 		b.menuItem("export", b.t("markdownExport.saveAction"), func() {
 			open.Set(false)
 			saved, err := reader.SaveMarkdown(b.opts.Invoke, cmp.Or(b.book.Title, b.t("discussion.untitledArticle")), b.notes.markdown(b.book, b.words))
 			if err != nil {
-				b.notice.Set(b.t("markdownExport.saveFailed"))
+				b.notify(noticeError, b.t("markdownExport.saveFailed"))
 			} else if saved {
-				b.notice.Set(b.t("markdownExport.saved"))
 				b.sound("sync.complete")
+				b.notify(noticeSuccess, b.t("markdownExport.saved"))
 			}
 		})
 	})

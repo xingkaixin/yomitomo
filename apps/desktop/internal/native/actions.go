@@ -140,9 +140,9 @@ func (a *App) bulkChange(action string, targets []store.ContentRef) {
 	}
 	if succeeded == 0 {
 		if action == "pin" || action == "unpin" {
-			a.notice.Set(a.t("library.collection.pinSaveFailed"))
+			a.notify(noticeError, a.t("library.collection.pinSaveFailed"))
 		} else {
-			a.notice.Set(a.t("library.bulk."+action+"FailedToast", "count", len(targets)))
+			a.notify(noticeError, a.t("library.bulk."+action+"FailedToast", "count", len(targets)))
 		}
 		return
 	}
@@ -150,10 +150,10 @@ func (a *App) bulkChange(action string, targets []store.ContentRef) {
 		a.sound("library.delete_item")
 	}
 	if failed := len(targets) - succeeded; failed > 0 {
-		a.notice.Set(a.t("library.bulk."+action+"PartialToast", "succeeded", succeeded, "failed", failed))
+		a.notify(noticeWarning, a.t("library.bulk."+action+"PartialToast", "succeeded", succeeded, "failed", failed))
 	} else {
 		key := map[string]string{"pin": "pinned", "unpin": "unpinned", "removeFromCollection": "removedFromCollection", "delete": "deleted"}[action]
-		a.notice.Set(a.t("library.bulk."+key+"Toast", "count", succeeded))
+		a.notify(noticeSuccess, a.t("library.bulk."+key+"Toast", "count", succeeded))
 	}
 	a.selection.Set(nil)
 	a.refresh()
@@ -250,7 +250,7 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 				return
 			}
 			if _, err := a.invoke(channel, a.targets[0].ID); err != nil {
-				a.notice.Set(a.t("library.actions.deleteArticleFailed"))
+				a.notify(noticeError, a.t("library.actions.deleteArticleFailed"))
 				return
 			}
 			a.refresh()
@@ -351,7 +351,7 @@ func (a *App) collectionForm(mode string) {
 		}
 		out, err := a.invoke("library-collection:create", input)
 		if err != nil {
-			a.notice.Set(a.t("library.collection.saveFailed"))
+			a.notify(noticeError, a.t("library.collection.saveFailed"))
 			return
 		}
 		col := out.(map[string]any)["collection"].(store.Collection)

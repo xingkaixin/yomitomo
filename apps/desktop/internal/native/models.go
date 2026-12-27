@@ -125,7 +125,7 @@ func (a *App) localMemorySettings() {
 	run := func(action string, args ...any) {
 		value, err := a.invoke("reading-memory:"+action, args...)
 		if err != nil {
-			a.notice.Set(w("actionFailed"))
+			a.notify(noticeError, w("actionFailed"))
 			return
 		}
 		state, _ := value.(map[string]any)

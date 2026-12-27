@@ -39,13 +39,14 @@ type App struct {
 	cloneFrom                      string
 	provider                       store.LlmProvider
 	agent                          reader.Persona
-	dropping                       bool
+	dropping, notice               *ui.Signal[*notice]
+	dedicatedSound                 time.Time
 	textSource                     string
 	targets                        []store.ContentRef
 	opts                           Options
 	data                           *ui.Signal[*store.DesktopStore]
 	current                        *ui.Signal[readingSurface]
-	route, section, dialog, notice *ui.Signal[string]
+	route, section, dialog         *ui.Signal[string]
 	collapsed                      *ui.Signal[bool]
 	locked                         *ui.Signal[bool]
 	weReadSyncing                  *ui.Signal[bool]
@@ -70,7 +71,7 @@ func New(opts Options) *App {
 	return &App{
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
 		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
-		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal(""),
+		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal[*notice](nil), dropping: ui.NewSignal[*notice](nil),
 		weReadSyncing: ui.NewSignal(false),
 		dataBusy:      ui.NewSignal(""), backup: ui.NewSignal(backupReceipt{}),
 		locked:    ui.NewSignal(opts.Store.Settings.AppLockEnabled && opts.Store.Settings.AppLockLocked),
@@ -87,11 +88,6 @@ func (a *App) Show() {
 	if a.data.Peek().Settings.OnboardingCompletedAt == nil {
 		welcome = a.newOnboarding()
 	}
-	ui.Watch(a.notice.Get, func(next, _ string) {
-		if next != "" {
-			ui.OnCleanup(ctx.After(time.Second*3, func() { a.notice.Set("") }))
-		}
-	})
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() { a.Command("quick-search") })
 	// A regular Shortcut is suspended while a modal owns the keyboard.
 	ui.Watch(func() bool { return ctx.KeyDown(ui.KeyL) && ctx.Modifiers() == ui.Cmd }, func(down, _ bool) {
@@ -123,18 +119,16 @@ func (a *App) Show() {
 			Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Desk.Color), s.TextColor(t.Ink.Color), s.Font(t.UI), s.FontSize(14), s.CaretColor(t.Ink.Color)).Children(func() {
 			if welcome != nil && cfg.OnboardingCompletedAt == nil {
 				welcome.show(cfg, cfg.ThemeID == "dark" || cfg.ThemeID == "system" && ctx.Theme().Dark)
-				return
-			}
-			if view != nil {
-				view.Show()
 			} else {
-				a.shell(data)
+				if view != nil {
+					view.Show()
+				} else {
+					a.shell(data)
+				}
+				a.quickSearch()
+				ui.DynamicOn(a.dialog.Get, a.dialogView)
 			}
-			a.quickSearch()
-			ui.DynamicOn(a.dialog.Get, a.dialogView)
-			ui.Show(func() bool { return a.notice.Get() != "" }, func() {
-				ui.Text(a.notice.Get).Style(a.panel(), s.Position(s.Absolute), s.Bottom(24), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.MaxWidth(s.Percent(85)), s.Padding(10, 18))
-			})
+			a.notices()
 		})
 	})
 }
@@ -268,7 +262,7 @@ func (a *App) refresh() {
 	snapshot, _ := result.(map[string]any)
 	data, ok := snapshot["store"].(store.DesktopStore)
 	if err != nil || !ok {
-		a.notice.Set(a.t("common.saveFailed"))
+		a.notify(noticeError, a.t("common.saveFailed"))
 		return
 	}
 	if data.Settings.AppLockEnabled && data.Settings.AppLockLocked {
@@ -287,19 +281,19 @@ func (a *App) open(id, annotation string) {
 	out, err := a.invoke("article:get", id)
 	article, ok := out.(*store.ArticleRecord)
 	if err != nil || !ok || article == nil {
-		a.notice.Set(a.t("library.articleLoadFailed"))
+		a.notify(noticeError, a.t("library.articleLoadFailed"))
 		return
 	}
 	view, err := a.opts.MakeReader(article, a.ReturnToLibrary)
 	if errors.Is(err, reader.ErrUnsupported) {
 		a.closeParkedWeRead()
 		if err := a.opts.UseWeb(id, annotation); err != nil {
-			a.notice.Set(a.t("library.articleLoadFailed"))
+			a.notify(noticeError, a.t("library.articleLoadFailed"))
 		}
 		return
 	}
 	if err != nil {
-		a.notice.Set(a.t("library.articleLoadFailed"))
+		a.notify(noticeError, a.t("library.articleLoadFailed"))
 		return
 	}
 	view.SetNavigation(annotation, a.open)
@@ -313,7 +307,7 @@ func (a *App) invoke(channel string, input ...any) (any, error) {
 
 func (a *App) save(channel string, value any) bool {
 	if _, err := a.invoke(channel, value); err != nil {
-		a.notice.Set(a.t("common.saveFailed"))
+		a.notify(noticeError, a.t("common.saveFailed"))
 		return false
 	}
 	a.refresh()
@@ -326,7 +320,18 @@ func (a *App) setting(name string, value any) bool {
 
 func (a *App) t(key string, args ...any) string { return a.words.T(key, args...) }
 
-func (a *App) sound(id string) { a.resources.PlaySound(id, a.data.Peek().Settings) }
+func (a *App) sound(id string) {
+	// The renderer gives a dedicated confirmation sound precedence for 350 ms.
+	switch id {
+	case "island.success":
+		if time.Since(a.dedicatedSound) < 350*time.Millisecond {
+			return
+		}
+	case "action.copy_success", "library.collection_drop", "library.delete_item", "library.import_success_multiple", "library.import_success_single", "reader.distillation_committed", "sync.complete":
+		a.dedicatedSound = time.Now()
+	}
+	a.resources.PlaySound(id, a.data.Peek().Settings)
+}
 
 func shortcutModifier() string {
 	if runtime.GOOS == "darwin" {

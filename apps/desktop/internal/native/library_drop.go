@@ -1,8 +1,6 @@
 package native
 
 import (
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -28,7 +26,7 @@ func (a *App) libraryDropTarget() {
 }
 
 func (a *App) dropFiles(paths []string) {
-	if a.dropping {
+	if a.dropping.Peek() != nil {
 		return
 	}
 	groups := map[string][]string{}
@@ -39,11 +37,12 @@ func (a *App) dropFiles(paths []string) {
 	skipped := len(groups[""])
 	supported := len(paths) - skipped
 	if supported == 0 {
-		a.notice.Set(a.t("library.import.dropUnsupported"))
+		a.notify(noticeError, a.t("library.import.dropUnsupported"))
 		return
 	}
-	a.dropping = true
-	a.notice.Set(a.t("library.import.dropImporting", "count", supported))
+	progress := &notice{tone: noticeInfo, title: a.t("library.import.dropImporting", "count", supported), done: ui.NewSignal(0), total: supported}
+	a.dropping.Set(progress)
+	a.ctx.Announce(progress.title)
 	ctx := ui.Current()
 	go func() {
 		added, duplicates := 0, 0
@@ -51,6 +50,7 @@ func (a *App) dropFiles(paths []string) {
 			for _, path := range groups[kind] {
 				item := bookFile(kind, path)
 				a.readBook(kind, &item, false)
+				ctx.Post(func() { progress.done.Set(progress.done.Peek() + 1) })
 				if item.duplicate {
 					duplicates++
 				} else if item.id != "" {
@@ -70,31 +70,33 @@ func (a *App) dropFiles(paths []string) {
 			}
 		}
 		ctx.Post(func() {
-			a.dropping = false
+			a.dropping.Set(nil)
 			failed := supported - added - duplicates
 			word := func(key string, n int) string { return a.t("library.import."+key, "count", n) }
 			if added == 0 {
 				if duplicates > 0 && failed == 0 {
-					a.notice.Set(word("dropAllDuplicate", duplicates))
+					a.notify(noticeInfo, word("dropAllDuplicate", duplicates))
 				} else {
-					a.notice.Set(word("dropFailed", failed))
+					a.notify(noticeError, word("dropFailed", failed))
 				}
 				return
 			}
-			summary := []string{word("dropSuccess", added)}
+			var details []string
 			for _, r := range []struct {
 				n   int
 				key string
 			}{{duplicates, "dropDuplicateCount"}, {failed, "dropFailedCount"}, {skipped, "dropSkippedCount"}} {
 				if r.n > 0 {
-					summary = append(summary, word(r.key, r.n))
+					details = append(details, word(r.key, r.n))
 				}
 			}
-			if a.dialog.Peek() == "" {
-				a.refresh()
-			}
-			a.notice.Set(strings.Join(summary, " · "))
+			ui.Refresh(a.catalogResults)
 			a.importSound(added)
+			tone := noticeSuccess
+			if failed > 0 || skipped > 0 {
+				tone = noticeWarning
+			}
+			a.notify(tone, word("dropSuccess", added), details...)
 		})
 	}()
 }

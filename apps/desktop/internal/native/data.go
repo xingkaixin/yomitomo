@@ -54,25 +54,25 @@ func (a *App) runDataAction(command string) {
 			a.dataBusy.Set("")
 			w := func(key string, args ...any) string { return a.t("settings.data."+key, args...) }
 			if err != nil {
-				a.notice.Set(w(action.failure) + "\n" + a.dataError(err))
+				a.notify(noticeError, w(action.failure), a.dataError(err))
 				return
 			}
 			details, _ := output.(map[string]any)
 			if details["canceled"] == true {
 				switch command {
 				case "backup-database":
-					a.notice.Set(w("toast.backupCanceledTitle") + "\n" + w("toast.backupCanceledDescription"))
+					a.notify(noticeInfo, w("toast.backupCanceledTitle"), w("toast.backupCanceledDescription"))
 				case "restore-database":
-					a.notice.Set(w("toast.restoreCanceledTitle") + "\n" + w("toast.restoreCanceledDescription"))
+					a.notify(noticeInfo, w("toast.restoreCanceledTitle"), w("toast.restoreCanceledDescription"))
 				}
 				return
 			}
 			switch command {
 			case "clear-log":
-				a.notice.Set(w("toast.logClearedTitle") + "\n" + w("toast.logClearedDescription"))
+				a.notify(noticeSuccess, w("toast.logClearedTitle"), w("toast.logClearedDescription"))
 				return
 			case "clear-browser-capture":
-				a.notice.Set(w("toast.browserCaptureClearedTitle") + "\n" + w("toast.browserCaptureClearedDescription"))
+				a.notify(noticeSuccess, w("toast.browserCaptureClearedTitle"), w("toast.browserCaptureClearedDescription"))
 				return
 			case "full-restore", "restore-database":
 				a.current.Set(nil)
@@ -81,7 +81,8 @@ func (a *App) runDataAction(command string) {
 				if command == "full-restore" {
 					title, detail = "fullRestoreDone", "fullRestoreDoneDescription"
 				}
-				a.notice.Set(w(title) + "\n" + w(detail, "path", details["backupPath"]))
+				a.sound("sync.complete")
+				a.notify(noticeSuccess, w(title), w(detail, "path", details["backupPath"]))
 			case "full-backup", "backup-database":
 				path, _ := details["filePath"].(string)
 				title := "toast.backupDoneTitle"
@@ -89,9 +90,9 @@ func (a *App) runDataAction(command string) {
 					title = "fullBackupDone"
 					a.backup.Set(backupReceipt{path, time.Now()})
 				}
-				a.notice.Set(w(title) + "\n" + w("toast.backupDoneDescription", "path", path))
+				a.sound("sync.complete")
+				a.notify(noticeSuccess, w(title), w("toast.backupDoneDescription", "path", path))
 			}
-			a.sound("sync.complete")
 		})
 	}()
 }
@@ -163,11 +164,12 @@ func (a *App) storage(cfg store.ResolvedAppSettings) {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					a.iconButton("copy", w("copyPath", "label", label), func() {
 						ui.Current().Clipboard().SetText(path)
-						a.notice.Set(a.t("common.copied"))
+						a.sound("action.copy_success")
+						a.notify(noticeSuccess, a.t("common.copied"))
 					}).Style(s.Width(40), s.Height(40))
 					a.iconButton("folderOpen", w("openPath", "label", label), func() {
 						if _, err := a.invoke("data:open-path", item.key); err != nil {
-							a.notice.Set(a.dataError(err))
+							a.notify(noticeError, a.dataError(err))
 						}
 					}).Style(s.Width(30), s.Height(30))
 				})
@@ -183,7 +185,7 @@ func (a *App) storage(cfg store.ResolvedAppSettings) {
 						Disabled(busy).OnClick(func() {
 						if !selected && a.setting("logRetentionDays", days) {
 							a.sound("ui.segment_switch")
-							a.notice.Set(w("retentionSavedDays", "count", days))
+							a.notify(noticeSuccess, w("retentionSavedDays", "count", days))
 						}
 					})
 				}

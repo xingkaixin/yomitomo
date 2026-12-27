@@ -288,7 +288,7 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 				stop()
 				pending.Set(false)
 				if err != nil {
-					a.notice.Set(w("generationFailed"))
+					a.notify(noticeError, w("generationFailed"))
 					return
 				}
 				data, _ := out.(map[string]any)
@@ -350,7 +350,7 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 			ui.Button(w(confirm)).Style(a.primary()).OnClick(func() {
 				privacy.Set(false)
 				if _, err := a.invoke("reading-memory:confirm-privacy"); err != nil {
-					a.notice.Set(a.t("common.saveFailed"))
+					a.notify(noticeError, a.t("common.saveFailed"))
 					return
 				}
 				answer()
@@ -449,6 +449,7 @@ func (a *App) memoryAnswer(j memory.JudgmentResult, items []memory.Evidence) {
 	}
 	a.menuItem("copy", a.t("readingMemory.library.answer.copyMarkdown"), func() {
 		a.ctx.WriteClipboard(markdown.String())
-		a.notice.Set(a.t("readingMemory.library.answer.copiedMarkdown"))
+		a.sound("action.copy_success")
+		a.notify(noticeSuccess, a.t("readingMemory.library.answer.copiedMarkdown"))
 	})
 }

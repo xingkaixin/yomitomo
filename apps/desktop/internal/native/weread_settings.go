@@ -22,7 +22,7 @@ func (a *App) weReadSettings() {
 	save := func(patch map[string]any) bool {
 		out, err := a.invoke("weread:save-settings", patch)
 		if err != nil {
-			a.notice.Set(w("saveFailed"))
+			a.notify(noticeError, w("saveFailed"))
 			return false
 		}
 		state.Set(out.(store.WeReadState).Settings)
@@ -187,7 +187,7 @@ func (a *App) weReadSettings() {
 				} else {
 					a.closeParkedWeRead()
 					if _, err := a.invoke("weread:clear-web-login"); err != nil {
-						a.notice.Set(w("saveFailed"))
+						a.notify(noticeError, w("saveFailed"))
 						return
 					}
 					signedIn.Set(false)

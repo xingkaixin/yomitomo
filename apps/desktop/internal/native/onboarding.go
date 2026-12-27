@@ -66,7 +66,7 @@ func (o *onboarding) w(key string) string { return o.t("onboarding." + key) }
 
 func (o *onboarding) finish(command string) {
 	if !o.setting("onboardingCompletedAt", store.NowISO()) {
-		o.notice.Set(o.w("enterFailed"))
+		o.notify(noticeError, o.w("enterFailed"))
 		return
 	}
 	o.stopMusic()
@@ -122,7 +122,6 @@ func (o *onboarding) show(cfg store.ResolvedAppSettings, dark bool) {
 						ui.Text(o.w("local"))
 					}
 					ui.Spacer()
-					ui.Text(o.notice.Get).Style(s.TextColor(t.Danger.Color), s.MaxLines(2))
 					if reading {
 						o.action("add", o.w("import"), o.flat(), func() { o.importing.Set(true) })
 						o.action("", o.w("library"), o.primary(), func() { o.finish("") })
@@ -186,7 +185,7 @@ func (o *onboarding) tools(cfg store.ResolvedAppSettings, dark bool) {
 				o.menuItem("", names[id], func() {
 					open.Set(false)
 					if id != lang && !o.setting("uiLanguage", id) {
-						o.notice.Set(o.w("languageFailed"))
+						o.notify(noticeError, o.w("languageFailed"))
 					}
 				}).Style(o.tab(func() bool { return lang == id }), s.Justify(s.Start))
 			}

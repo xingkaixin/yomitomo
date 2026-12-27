@@ -50,9 +50,9 @@ func (a *App) closeParkedWeRead() {
 func (a *App) openWeReadTarget(method string, target weread.OpenTarget) bool {
 	if _, err := a.invoke("weread:open", target); err != nil {
 		if method == "deeplink" {
-			a.notice.Set(a.t("wereadBook.nativeAppMissing"))
+			a.notify(noticeError, a.t("wereadBook.nativeAppMissing"))
 		} else {
-			a.notice.Set(a.t("wereadBook.openFailed"))
+			a.notify(noticeError, a.t("wereadBook.openFailed"))
 		}
 		return false
 	}

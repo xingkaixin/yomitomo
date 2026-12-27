@@ -288,11 +288,11 @@ func (a *App) shortcuts(cfg store.ResolvedAppSettings) {
 						code = ""
 					}
 					if slices.Contains([]string{"Mod+A", "Mod+Alt+N", "Mod+C", "Mod+F", "Mod+H", "Mod+K", "Mod+L", "Mod+M", "Mod+N", "Mod+Q", "Mod+Shift+N", "Mod+Shift+Z", "Mod+V", "Mod+W", "Mod+X", "Mod+Z"}, code) {
-						a.notice.Set(a.t("settings.shortcuts.reservedShortcut", "shortcut", code))
+						a.notify(noticeWarning, a.t("settings.shortcuts.reservedShortcut", "shortcut", code))
 						return true
 					}
 					if code != "" && entry.key != "readerChat" && code != entry.value && slices.Contains([]string{keys.Copy, keys.Annotate, keys.Ask}, code) {
-						a.notice.Set(a.t("settings.shortcuts.conflict", "shortcut", code, "action", w("otherAction")))
+						a.notify(noticeWarning, a.t("settings.shortcuts.conflict", "shortcut", code, "action", w("otherAction")))
 						return true
 					}
 					a.setting("selectionActionShortcuts", map[string]string{entry.key: code})
@@ -323,7 +323,7 @@ func (a *App) dataCommand(command string) {
 			ctx.Post(func() {
 				a.weReadSyncing.Set(false)
 				if err != nil {
-					a.notice.Set(a.t("library.weReadSyncFailed"))
+					a.notify(noticeError, a.t("library.weReadSyncFailed"))
 					return
 				}
 				state, _ := out.(store.WeReadState)
@@ -332,8 +332,8 @@ func (a *App) dataCommand(command string) {
 					bookmarks += book.BookmarkCount
 					reviews += book.ReviewCount
 				}
-				a.notice.Set(a.t("library.weReadSyncSuccess") + "\n" + a.t("library.weReadSyncSuccessDescription", "books", len(state.Books), "bookmarks", bookmarks, "reviews", reviews))
 				a.sound("sync.complete")
+				a.notify(noticeSuccess, a.t("library.weReadSyncSuccess"), a.t("library.weReadSyncSuccessDescription", "books", len(state.Books), "bookmarks", bookmarks, "reviews", reviews))
 			})
 		}()
 	case "check-updates":
@@ -350,7 +350,11 @@ func (a *App) dataCommand(command string) {
 				} else if key == "not-available" {
 					key = "notAvailable"
 				}
-				a.notice.Set(a.t("about.updateState." + key))
+				tone := noticeInfo
+				if key == "error" {
+					tone = noticeError
+				}
+				a.notify(tone, a.t("about.updateState."+key))
 			})
 		}()
 	}

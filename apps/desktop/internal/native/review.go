@@ -46,7 +46,7 @@ func (a *App) reconsider() {
 		id := store.RandomID("review")
 		_, err := a.invoke("reading-memory:review:start", map[string]any{"asset": item.Asset, "requestId": id})
 		if err != nil {
-			a.notice.Set(w("startFailed"))
+			a.notify(noticeError, w("startFailed"))
 			return
 		}
 		closeReview()
@@ -126,7 +126,7 @@ func (a *App) reconsider() {
 			reveal := func(value string) {
 				data, err := a.invoke("reading-memory:review:reveal", map[string]string{"requestId": current.id, "answer": value})
 				if err != nil {
-					a.notice.Set(w("revealFailed"))
+					a.notify(noticeError, w("revealFailed"))
 					return
 				}
 				next := *current
@@ -163,9 +163,9 @@ func (a *App) reconsider() {
 					_, err := a.invoke("reading-memory:review:submit", map[string]string{"requestId": current.id, "eventId": eventID, "decision": decision})
 					if err != nil {
 						if strings.Contains(err.Error(), "concurrently") {
-							a.notice.Set(w("conflict"))
+							a.notify(noticeWarning, w("conflict"))
 						} else {
-							a.notice.Set(w("submitFailed"))
+							a.notify(noticeError, w("submitFailed"))
 						}
 						return
 					}
@@ -209,7 +209,7 @@ func (a *App) reconsider() {
 				ui.Button(w("history.loadMore")).Style(a.raised()).OnClick(func() {
 					out, err := a.invoke("reading-memory:review:history", map[string]any{"requestId": current.id, "cursor": page.NextCursor})
 					if err != nil {
-						a.notice.Set(w("history.failed"))
+						a.notify(noticeError, w("history.failed"))
 						return
 					}
 					next, _ := out.(memory.ReviewHistoryPage)

@@ -95,7 +95,7 @@ func (a *App) volumeControl(cfg store.ResolvedAppSettings, label string) {
 			if _, err := a.invoke("settings:save", map[string]float64{"soundEffectsVolume": v / 100}); err != nil {
 				value.Set(saved)
 				shown.Set(float32(saved))
-				a.notice.Set(a.t("common.saveFailed"))
+				a.notify(noticeError, a.t("common.saveFailed"))
 				return
 			}
 			saved = v

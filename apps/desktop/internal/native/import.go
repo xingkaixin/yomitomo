@@ -32,7 +32,7 @@ func fileType(path string) string {
 func (a *App) chooseFiles(kind string) []string {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.opts.Window(), Multiple: true, Filters: []mygo.FileFilter{{Name: a.addTitle(kind), Extensions: formats[kind]}}})
 	if err != nil {
-		a.notice.Set(a.t("library.import.noFiles"))
+		a.notify(noticeError, a.t("library.import.noFiles"))
 	}
 	return paths
 }
@@ -207,8 +207,8 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 		a.close()
 		a.collection("")
 		a.refresh()
-		a.notice.Set(a.t("library.import.dropSuccess", "count", len(items)))
 		a.importSound(len(items))
+		a.notify(noticeSuccess, a.t("library.import.dropSuccess", "count", len(items)))
 	}
 	field := func(name string, value *ui.Signal[string]) {
 		ui.Column().Style(s.Gap(4)).Children(func() {
