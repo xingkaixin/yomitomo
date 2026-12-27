@@ -22,7 +22,8 @@ func main() {
 	dbFlag := flag.String("db", "", "Explicit path to yomitomo.sqlite (writable)")
 	readOnly := flag.Bool("readonly", false, "Open the Electron profile database as a safe read-only snapshot copy")
 	useReal := flag.Bool("use-electron-profile", false, "Open the existing Electron profile database directly (read-write)")
-	nativeApp := flag.Bool("native", false, "Preview the native desktop (development only)")
+	nativeApp := flag.Bool("native", true, "Use the native MyGo desktop UI")
+	useWeb := flag.Bool("web", false, "Open the fallback web desktop UI instead of native")
 	nativeReader := flag.String("native-reader", "", "Preview native reading (article ID or latest plain text, development only)")
 	flag.Parse()
 
@@ -73,18 +74,18 @@ func main() {
 			_ = mygo.App.Dock.SetIcon(frontend.AppIconPNG)
 		}
 		h.ApplyStartupSettings(ctx)
-		if *nativeApp && !mygo.App.IsPackaged() {
-			if err := h.OpenNativeDesktop(ctx, distFS); err == nil {
-				return
-			} else {
-				log.Printf("[Yomitomo] native desktop unavailable, opening library: %v", err)
-			}
-		}
 		if *nativeReader != "" && !mygo.App.IsPackaged() {
 			if err := h.OpenNativeReader(ctx, distFS, *nativeReader); err == nil {
 				return
 			} else {
-				log.Printf("[Yomitomo] native reader unavailable, opening library: %v", err)
+				log.Printf("[Yomitomo] native reader unavailable, opening desktop: %v", err)
+			}
+		}
+		if *nativeApp && !*useWeb {
+			if err := h.OpenNativeDesktop(ctx, distFS); err == nil {
+				return
+			} else {
+				log.Printf("[Yomitomo] native desktop unavailable, falling back to web UI: %v", err)
 			}
 		}
 		h.InstallAppMenu()

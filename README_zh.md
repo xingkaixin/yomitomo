@@ -82,24 +82,24 @@ pnpm --filter @yomitomo/desktop dev
 - 提供用户、provider、助手、阅读库、统计和日志视图。
 - 支持从阅读库导入网页 URL、本地 EPUB/AZW3/MOBI 文件或本地 PDF 文件。
 
-### 预览原生桌面端
+### 在隔离目录中运行原生桌面端
 
-从仓库根目录运行以下命令，在单独的目录里用空书库体验 MyGo 原生界面。
+桌面端在默认启动、正式包和只读快照模式下均直接启动 MyGo 原生界面。要在单独目录里用空书库运行，可在仓库根目录执行：
 
 ```bash
 cd apps/desktop
 pnpm build
 profile=$(mktemp -d)
-YOMITOMO_USER_DATA_DIR="$profile" CGO_ENABLED=0 go run ./cmd/yomitomo -db="$profile/yomitomo.sqlite" -native
+YOMITOMO_USER_DATA_DIR="$profile" CGO_ENABLED=0 go run ./cmd/yomitomo -db="$profile/yomitomo.sqlite"
 ```
 
-再次启动时使用同一个 `profile` 目录即可保留书籍、偏好和笔记。要使用现有开发书库，可直接运行 `CGO_ENABLED=0 go run ./cmd/yomitomo -native`。开发数据库是副本，导入文件和偏好可能与 Electron 开发版共用目录。
+再次启动时使用同一个 `profile` 目录即可保留书籍、偏好和笔记。要使用现有开发书库，可直接运行 `CGO_ENABLED=0 go run ./cmd/yomitomo`。开发数据库是副本，导入文件和偏好可能与 Electron 开发版共用目录。
 
-原生预览包含书库、搜索、设置、讨论、AI 对话和阅读器，支持纯文本、Markdown、已保存的网页文章、EPUB 和 PDF。抓取网页和在线阅读微信读书时会按需打开 WebView。遇到无法可靠排版或定位已有划线的文档，应用会打开 React 阅读器，返回原生书库时释放 WebView。
+原生桌面端包含书库、搜索、设置、应用更新、讨论、AI 对话和阅读器，支持纯文本、Markdown、已保存的网页文章、EPUB 和 PDF。抓取网页和在线阅读微信读书时会按需打开 WebView。遇到无法可靠排版（如 MathML、嵌套表格）或无法定位已有划线的文档，应用会按需打开 React 阅读器，返回原生书库时释放 WebView。
 
-要验证本地阅读可以完全脱离 WebView，在上面的 `go run` 后紧接着加上 `-tags mygo_nowebview`，保留 `-native`。这个测试版本不包含浏览器组件，无法在浏览器中抓取网页、在应用内打开微信读书或回退到 React 阅读器。
+要验证本地阅读可以完全脱离 WebView，在上面的 `go run` 后紧接着加上 `-tags mygo_nowebview`。这个测试版本不包含浏览器组件，无法在浏览器中抓取网页、在应用内打开微信读书或回退到 React 阅读器。
 
-预览参数仅在开发版生效。默认启动、正式包和只读快照仍用 React。单独测试阅读器时，可将 `-native` 换成 `-native-reader=latest`（最近更新的纯文本文章）或 `-native-reader=<文章 ID>`。这个快捷入口要求应用锁未启用，退出正文后返回 React 书库。
+如需显式切回旧版 Web 界面，可传入 `-web`。开发期单独测试阅读器可传入 `-native-reader=latest`（最近更新的纯文本文章）或 `-native-reader=<文章 ID>`（要求应用锁未启用）。
 
 ### 运行官网
 

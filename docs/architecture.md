@@ -6,7 +6,7 @@
 
 - **desktop 宿主**（`apps/desktop/internal/host`）管理窗口、文件、系统 keyring、IPC、导入、微信读书同步、更新和后台任务。SQLite 读写归 `internal/store`。
 - **React 界面** 由 MyGo 的 `mygo://localhost` 加载，`src/mygo/mygo-bridge.ts` 暴露 `window.yomitomoDesktop`。组件不直接访问文件或密钥。
-- **原生界面** 的书库、设置与搜索归 `internal/native`，正文、批注、讨论与问一问归 `internal/reader`。开发版用 `-native` 启动。默认启动和正式包仍用 React。
+- **原生界面** 的书库、设置、更新与搜索归 `internal/native`，正文、批注、讨论与问一问归 `internal/reader`。默认启动、正式包与只读快照均直接运行原生界面；传入 `-web` 可显式切回 React 兜底界面。
 - **`apps/web`**：Astro 官网、文档、changelog 与更新说明 JSON；**`apps/download`**：R2 优先 + GitHub Release 回退分发；**`apps/telemetry`**：匿名 heartbeat 与阅读记忆计数。
 
 ```text
@@ -40,9 +40,9 @@ web → shared
 
 ## 阅读器、AI 与异步边界
 
-- `-native` 由 MyGo 直接排版纯文本、Markdown、保存的网页正文和 EPUB。`internal/pdfium` 加载 PDFium WASM，按页绘制 PDF。遇到无法可靠呈现的内容或无法恢复的旧锚点，宿主为该文档创建 React 阅读器，返回书库时销毁 WebView。只读快照从 React 启动。
-- `-native-reader=latest` 或 `-native-reader=<文章 ID>` 仅用于单独验证阅读器，返回时进入 React 书库。启用应用锁时使用 `-native` 验证完整流程。
-- 在 `apps/desktop` 运行 `pnpm build` 后，可用 `CGO_ENABLED=0 go run -tags mygo_nowebview ./cmd/yomitomo -native` 检查本地流程是否依赖 WebView。隔离书库的设置见 [原生预览说明](../README_zh.md#预览原生桌面端)。
+- 默认原生桌面由 MyGo 直接排版纯文本、Markdown、保存的网页正文（含外链图片异步加载与常见 HTML 标签）和 EPUB。`internal/pdfium` 加载 PDFium WASM，按页绘制 PDF。遇到极少数无法可靠呈现的内容（如 MathML、嵌套表格）或无法恢复的旧锚点，宿主按需为该文档创建 React 阅读器，返回书库时销毁 WebView。只读快照同样从原生界面启动。
+- `-native-reader=latest` 或 `-native-reader=<文章 ID>` 仅用于开发期单独验证阅读器，返回时进入 React 书库。启用应用锁时直接正常启动验证完整流程。
+- 在 `apps/desktop` 运行 `pnpm build` 后，可用 `CGO_ENABLED=0 go run -tags mygo_nowebview ./cmd/yomitomo` 检查本地流程是否依赖 WebView。隔离书库的设置见 [隔离运行说明](../README_zh.md#在隔离目录中运行原生桌面端)。
 - Web/EPUB/PDF 只共享“选区产出可恢复锚点”契约，source 差异止于各自 adapter，不为减重复合并总控 hook。
 - 两套界面的讨论、想法、问一问和沉淀审阅共用 `internal/assistant` 和 `internal/llm`。正文由工具按可读范围（选区章末或当前阅读进度）按需读取。批注 AI 输出以评论写入已有批注，助手不生成新锚定批注。
 - 阅读记忆混合关键词与语义检索，无模型或 provider 时降级。保存不等待投影或远程 AI。
