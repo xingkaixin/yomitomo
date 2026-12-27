@@ -159,8 +159,47 @@ func (a *App) bulkChange(action string, targets []store.ContentRef) {
 	a.refresh()
 }
 
-func (a *App) dialogView(name string, panel ui.Element) {
-	panel.Style(a.panel(), s.Padding(22), s.Width(460), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(12))
+func (a *App) dialogBackdrop(name string) (s.Color, float32) {
+	switch name {
+	case "edit", "create", "rename", "move", "picker", "add-members":
+		return a.theme.Background.Alpha(.68), 10
+	case "import-web", "import-text", "import-ebook", "import-pdf":
+		return a.theme.Scrim.Color, 3
+	}
+	return a.theme.Scrim.Color, 0
+}
+
+func (a *App) dialogView(name string) {
+	if name == "" {
+		return
+	}
+	open := ui.NewSignal(true)
+	ui.DialogBase(open, func(back, panel ui.Element) {
+		color, _ := a.dialogBackdrop(name)
+		back.Style(s.Background(color), s.Padding(24))
+		t := a.theme
+		panel.Style(a.panel(), s.Padding(22), s.Width(460), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(12),
+			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: t.Shadow.Alpha(.12)}, s.BoxShadow{Y: 24, Blur: 48, Spread: -12, Color: t.Shadow.Alpha(.2)}))
+		var busy func() bool
+		if name == "import-web" {
+			busy = a.webImport(panel)
+		} else {
+			a.dialogContent(name, panel)
+		}
+		ui.Watch(open.Get, func(shown, _ bool) {
+			if shown {
+				return
+			}
+			if busy != nil && busy() {
+				open.Set(true)
+			} else {
+				a.close()
+			}
+		})
+	})
+}
+
+func (a *App) dialogContent(name string, panel ui.Element) {
 	switch name {
 	case "app-lock":
 		a.lockDialog(panel)

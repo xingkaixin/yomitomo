@@ -130,7 +130,7 @@ func (a *App) Show() {
 				a.shell(data)
 			}
 			a.quickSearch()
-			ui.DialogFor(a.dialog, a.dialogView)
+			ui.DynamicOn(a.dialog.Get, a.dialogView)
 			ui.Show(func() bool { return a.notice.Get() != "" }, func() {
 				ui.Text(a.notice.Get).Style(a.panel(), s.Position(s.Absolute), s.Bottom(24), s.Left(s.Percent(50)), s.TranslatePercent(-50, 0), s.MaxWidth(s.Percent(85)), s.Padding(10, 18))
 			})
@@ -177,7 +177,11 @@ func (a *App) shell(data *store.DesktopStore) {
 			recede.Set(0)
 		}
 	})
-	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).OnFileDrop(a.dropFiles).Children(func() {
+	backdrop := s.Blur(func() float32 {
+		_, blur := a.dialogBackdrop(a.dialog.Get())
+		return blur
+	})
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch), backdrop).OnFileDrop(a.dropFiles).Children(func() {
 		ui.Box().Hidden(func() bool { return slide.Get() == 0 }).AccessHidden(a.collapsed).IgnoreInput(a.collapsed).Style(s.Position(s.Absolute), s.Top(top), s.Bottom(8), s.Left(8), s.Width(216)).Children(func() { a.sidebar(data) })
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginLeft(func() float32 { return 232 * slide.Get() }), s.MarginTop(panelTop), s.MarginRight(inset), s.MarginBottom(inset), s.BorderColor(func() s.Color {
 			if a.collapsed.Get() {
@@ -205,7 +209,7 @@ func (a *App) shell(data *store.DesktopStore) {
 			})
 		})
 	})
-	ui.Row().DragWindow().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 {
+	ui.Row().DragWindow().Style(backdrop, s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 {
 		if runtime.GOOS == "windows" {
 			return window.Get().Width
 		}

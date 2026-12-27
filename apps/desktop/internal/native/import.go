@@ -63,10 +63,6 @@ func (a *App) importForm(kind string, panel ui.Element) {
 	t := a.theme
 	panel.Style(s.Width(560), s.Gap(12))
 	w := func(key string) string { return a.t("library.import." + kind + "." + key) }
-	if kind == "web" {
-		a.webImport(panel)
-		return
-	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 		ui.Text(w("title")).Style(s.Font(t.Serif), s.FontSize(21), s.FontWeight(s.Semibold))
 		ui.Spacer()

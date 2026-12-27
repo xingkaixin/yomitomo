@@ -42,7 +42,7 @@ func webImportFailure(err error) string {
 	}
 }
 
-func (a *App) webImport(panel ui.Element) {
+func (a *App) webImport(panel ui.Element) func() bool {
 	ctx, t := ui.Current(), a.theme
 	w := func(key string) string { return a.t("library.import.article." + key) }
 	input, state := ui.NewSignal(""), ui.NewSignal(webImportState{})
@@ -54,11 +54,6 @@ func (a *App) webImport(panel ui.Element) {
 		}
 		if state.Peek().status == "imported" {
 			ctx.Post(a.refresh)
-		}
-	})
-	ui.Watch(a.dialog.Get, func(next, prev string) {
-		if next == "" && state.Peek().busy() {
-			a.dialog.Set(prev)
 		}
 	})
 	run := func(address string, interactive bool) {
@@ -137,16 +132,19 @@ func (a *App) webImport(panel ui.Element) {
 		}
 		return w("idleFooter")
 	}
-	surface := func(rest s.Color) func() s.Color {
-		return func() s.Color {
-			v := state.Get()
-			if v.failure != "" {
-				return t.DangerSurface.Color
+	surface := func(top, bottom s.Color, radius, shade float32) func(*ui.Painter, ui.Rect) {
+		return func(p *ui.Painter, b ui.Rect) {
+			inner := ui.Rect{X: b.X + 1, Y: b.Y + 1, W: b.W - 2, H: b.H - 2}
+			if v := state.Peek(); v.failure != "" {
+				p.Fill(inner, t.DangerSurface.Color, radius)
+			} else if v.status == "duplicate" {
+				p.Fill(inner, t.BrandSurface.Color, radius)
+			} else {
+				p.FillGradient(inner, ui.LinearGradient{From: top, To: bottom, Angle: 180}, radius)
+				if shade > 0 {
+					p.InsetShadow(inner, radius, 0, 1, 2, 0, t.Shadow.Alpha(shade))
+				}
 			}
-			if v.status == "duplicate" {
-				return t.BrandSurface.Color
-			}
-			return rest
 		}
 	}
 	border := func() s.Color {
@@ -159,7 +157,7 @@ func (a *App) webImport(panel ui.Element) {
 		}
 		return t.Stroke.Color
 	}
-	panel.Style(s.Gap(16), s.Radius(16), s.BorderColor(border), s.Background(surface(t.Card.Top.Color)))
+	panel.Style(s.Width(560), s.Gap(16), s.Radius(16), s.BorderColor(border)).Draw(surface(t.Card.Top.Color, t.Card.Bottom.Color, 15, 0))
 	ui.Row().Style(s.Align(s.Start), s.Gap(14)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 			ui.Text(w("title")).Style(s.Font(t.Serif), s.FontSize(22), s.FontWeight(s.Regular), s.FixedLineHeight(25.52))
@@ -167,13 +165,18 @@ func (a *App) webImport(panel ui.Element) {
 		})
 		a.iconButton("close", w("close"), a.close).Style(s.Height(32)).Disabled(busy)
 	})
-	box := ui.Column().Style(s.Padding(20), s.Align(s.Center), s.Background(surface(t.WellBottom.Color)), s.Radius(12), s.BorderWidth(1), s.BorderColor(border), s.Gap(12))
+	box := ui.Column().Style(s.Padding(20), s.Align(s.Center), s.Radius(12), s.BorderWidth(1), s.BorderColor(border), s.Gap(12)).
+		Draw(surface(t.Well.Color, t.WellBottom.Color, 11, .12))
 	box.Children(func() {
 		ui.Column().Style(s.Width(460), s.MaxWidth(s.Percent(100)), s.Gap(8)).Children(func() {
 			ui.Text(w("urlLabel")).Style(s.FontSize(12), s.FixedLineHeight(14.4), s.FontWeight(s.Medium), s.TextColor(t.MutedForeground.Color))
-			ui.Row().Style(s.Height(46), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Height(46), s.Align(s.Center)).Draw(func(p *ui.Painter, b ui.Rect) {
+				inner := ui.Rect{X: b.X + 1, Y: b.Y + 1, W: b.W - 2, H: b.H - 2}
+				p.FillGradient(inner, ui.LinearGradient{From: t.Field.Color, To: t.FieldBottom.Color, Angle: 180}, 11)
+				p.InsetShadow(inner, 11, 0, 1, 2, 0, t.Shadow.Alpha(.08))
+			}).Children(func() {
 				field := a.input(input, w("urlLabel"), w("placeholder"), submit)
-				field.Style(s.Width(s.Fill), s.Height(s.Fill), s.FontSize(13), s.FontWeight(s.Medium), s.PaddingLeft(40), s.Radius(12), s.Background(t.FieldBottom.Color), s.Focused(s.BorderColor(t.Stroke.Color)))
+				field.Style(s.Width(s.Fill), s.Height(s.Fill), s.FontSize(13), s.FontWeight(s.Medium), s.PaddingLeft(40), s.Radius(12), s.Background(s.Transparent), s.Focused(s.BorderColor(t.Stroke.Color)))
 				field.Disabled(func() bool { return busy() || state.Get().status == "imported" })
 				field.OnChange(func() { state.Set(webImportState{}) })
 				ui.Watch(func() string {
@@ -260,6 +263,7 @@ func (a *App) webImport(panel ui.Element) {
 			ui.Button("").Label(w("openDuplicate")).Style(a.raised(), s.NoShrink(true), s.Height(32), s.FontSize(12), s.FontWeight(s.Medium), s.Gap(6)).OnClick(func() { id := state.Peek().id; a.close(); a.open(id, "") }).Children(func() { a.icon("external", 14); ui.Text(w("openDuplicate")) })
 		})
 	})
+	return busy
 }
 
 func (a *App) importProgress(label string, v webImportState) {
