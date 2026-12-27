@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
+
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
 func TestTextImportGB18030AndMarkdownFrontMatter(t *testing.T) {
@@ -130,5 +132,29 @@ func TestPDFThumbnail(t *testing.T) {
 	}
 	if len(thumb) < 1000 || thumb[0] != 0xff || thumb[1] != 0xd8 {
 		t.Fatalf("expected valid JPEG thumbnail from CoreGraphics, got %d bytes", len(thumb))
+	}
+}
+
+func TestWebShellRejectionAndStubReplacement(t *testing.T) {
+	shellHTML := `<!doctype html><html><head><title>X</title><script>boot()</script></head><body><div id="loading-x-anim-svgs"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg></div><noscript><h1>JavaScript is not available.</h1></noscript></body></html>`
+	if !IsSpaShellHTML(shellHTML) {
+		t.Fatal("expected X loading shell to be detected as SPA shell")
+	}
+	if _, err := ExtractHTMLArticle("https://x.com/mitchellh/status/2052397933522506079", shellHTML); err == nil {
+		t.Fatal("expected unhydrated spinner shell to fail instead of saving empty SVGs")
+	}
+
+	brokenStub := &store.ArticleRecord{
+		Title:       "X",
+		ContentHash: "abc",
+		ContentHTML: `<div id="loading-x-anim-svgs"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M0 0"/></svg></div>`,
+	}
+	if CanReuseWebArticle(brokenStub) {
+		t.Fatal("expected broken spinner-only stub to be replaceable on re-import")
+	}
+
+	spaWithNoscript := `<html><head><script src="app.js"></script></head><body><div id="react-root"><!-- mount --><noscript>Enable JS</noscript></div></body></html>`
+	if !IsSpaShellHTML(spaWithNoscript) {
+		t.Fatal("expected SPA mount with comments and noscript to be detected")
 	}
 }

@@ -107,6 +107,7 @@ type Host struct {
 	nextTransitionID       int
 	importCancels          map[string]context.CancelFunc
 	streamCancels          map[string]context.CancelFunc
+	extractorPages         map[*mygo.Page]struct{}
 	updateMu               sync.Mutex
 	updateState            appUpdateState
 	stopUpdateChecks       context.CancelFunc
@@ -136,6 +137,7 @@ func New(st *store.Store, profile store.Profile) *Host {
 		discTransitions: map[int]*activeDiscussionTransition{},
 		importCancels:   map[string]context.CancelFunc{},
 		streamCancels:   map[string]context.CancelFunc{},
+		extractorPages:  map[*mygo.Page]struct{}{},
 		updateState:     appUpdateState{Status: "unsupported", CurrentVersion: AppVersion},
 	}
 	if mygo.Updater.Enabled() {

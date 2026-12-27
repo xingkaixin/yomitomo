@@ -130,16 +130,10 @@ func IsSpaShellHTML(rawHTML string) bool {
 	return spaMountRe.MatchString(rawHTML) || strings.Contains(rawHTML, `id="loading-x-anim-svgs"`)
 }
 
-// CanReuseWebArticle mirrors Electron's canReuseWebArticleImport check so broken
-// empty/challenge stubs with zero annotations are replaced on re-import.
-func CanReuseWebArticle(art *store.ArticleRecord) bool {
-	if art == nil || strings.TrimSpace(art.Title) == "" || strings.TrimSpace(art.ContentHash) == "" || strings.TrimSpace(art.ContentHTML) == "" {
-		return false
-	}
-	if IsChallengePage(art.Title, art.ContentHTML, art.ContentHTML) {
-		return false
-	}
-	doc, err := xhtml.Parse(strings.NewReader("<html><body>" + art.ContentHTML + "</body></html>"))
+// HasMeaningfulContent reports whether an extracted HTML fragment has visible text
+// or non-decorative visual media (ignoring aria-hidden spinner SVGs).
+func HasMeaningfulContent(contentHTML string) bool {
+	doc, err := xhtml.Parse(strings.NewReader("<html><body>" + contentHTML + "</body></html>"))
 	if err != nil {
 		return false
 	}
@@ -150,6 +144,37 @@ func CanReuseWebArticle(art *store.ArticleRecord) bool {
 	stripNoiseNodes(body)
 	plain := strings.Join(strings.Fields(extractPlainText(body)), " ")
 	return plain != "" || hasMeaningfulVisualMedia(body)
+}
+
+// ExtractedPlainText returns normalized visible text from an HTML fragment.
+func ExtractedPlainText(contentHTML string) string {
+	doc, err := xhtml.Parse(strings.NewReader("<html><body>" + contentHTML + "</body></html>"))
+	if err != nil {
+		return ""
+	}
+	body := findTag(doc, "body")
+	if body == nil {
+		return ""
+	}
+	stripNoiseNodes(body)
+	return strings.Join(strings.Fields(extractPlainText(body)), " ")
+}
+
+// ExtractedTextLen returns the rune length of visible text in an HTML fragment.
+func ExtractedTextLen(contentHTML string) int {
+	return len([]rune(ExtractedPlainText(contentHTML)))
+}
+
+// CanReuseWebArticle mirrors Electron's canReuseWebArticleImport check so broken
+// empty/challenge stubs with zero annotations are replaced on re-import.
+func CanReuseWebArticle(art *store.ArticleRecord) bool {
+	if art == nil || strings.TrimSpace(art.Title) == "" || strings.TrimSpace(art.ContentHash) == "" || strings.TrimSpace(art.ContentHTML) == "" {
+		return false
+	}
+	if IsChallengePage(art.Title, art.ContentHTML, art.ContentHTML) {
+		return false
+	}
+	return HasMeaningfulContent(art.ContentHTML)
 }
 
 type FetchURLOutcome struct {
@@ -249,9 +274,6 @@ func ExtractHTMLArticle(pageURL, rawHTML string) (store.ArticleRecord, error) {
 	doc, err := xhtml.Parse(strings.NewReader(rawHTML))
 	if err != nil {
 		return store.ArticleRecord{}, &SourceImportError{Code: "ARTICLE_IMPORT_PARSE_FAILED", Message: err.Error()}
-	}
-	if rec, ok := extractRenderedXArticle(pageURL, baseURL, doc); ok {
-		return rec, nil
 	}
 
 	var title, byline, siteName, leadImg, siteIcon, canonicalURL, themeColor, excerpt string

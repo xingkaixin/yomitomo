@@ -349,3 +349,16 @@ func TestLogRetentionRemovesOnlyExpiredEntries(t *testing.T) {
 	}
 	check(unknown + recent)
 }
+
+func TestExtractorFetchGuardsUnauthorizedAndPrivateTargets(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+	if _, err := h.IPC().ExtractorFetch(ctx, ExtractorFetchRequest{URL: "https://example.com"}); err == nil {
+		t.Fatal("expected unauthorized caller page to be rejected")
+	}
+	for _, blocked := range []string{"http://127.0.0.1:8080/secret", "http://localhost/test", "file:///etc/passwd"} {
+		if _, err := doExtractorFetch(ctx, ExtractorFetchRequest{URL: blocked}); err == nil {
+			t.Fatalf("expected blocked URL %q to be rejected", blocked)
+		}
+	}
+}

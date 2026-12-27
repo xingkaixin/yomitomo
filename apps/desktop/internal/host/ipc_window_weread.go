@@ -534,7 +534,7 @@ func (h *Host) importURLHiddenWebView(ctx context.Context, rawURL string) (store
 		if finalURL == "" {
 			finalURL = rawURL
 		}
-		return importer.ExtractHTMLArticle(finalURL, lastHTML)
+		return h.extractArticle(ctx, finalURL, lastHTML)
 	}
 	if importer.IsChallengePage(lastTitle, lastText, lastHTML) {
 		return store.ArticleRecord{}, &importer.SourceImportError{Code: "ARTICLE_IMPORT_CHALLENGE_BLOCKED"}
@@ -544,7 +544,7 @@ func (h *Host) importURLHiddenWebView(ctx context.Context, rawURL string) (store
 		if finalURL == "" {
 			finalURL = rawURL
 		}
-		return importer.ExtractHTMLArticle(finalURL, lastHTML)
+		return h.extractArticle(ctx, finalURL, lastHTML)
 	}
 	return store.ArticleRecord{}, &importer.SourceImportError{Code: "ARTICLE_IMPORT_TIMEOUT"}
 }
@@ -649,15 +649,6 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 		if finalURL == "" {
 			finalURL = rawURL
 		}
-		rec, err := importer.ExtractHTMLArticle(finalURL, r.html)
-		if err != nil {
-			if _, _, _, isX := importer.ParseXPostURL(finalURL); isX {
-				if xRec, xErr := importer.FetchXPost(ctx, finalURL); xErr == nil {
-					return xRec, nil
-				}
-			}
-			return store.ArticleRecord{}, err
-		}
-		return rec, nil
+		return h.extractArticle(ctx, finalURL, r.html)
 	}
 }

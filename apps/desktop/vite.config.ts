@@ -218,7 +218,10 @@ export default defineConfig({
     emptyOutDir: true,
     minify: true,
     rollupOptions: {
-      input: resolve(rendererRoot, 'index.html'),
+      input: {
+        main: resolve(rendererRoot, 'index.html'),
+        'article-extractor': resolve(rendererRoot, 'article-extractor.html'),
+      },
     },
   },
   plugins: [

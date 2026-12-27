@@ -898,40 +898,20 @@ func (h *Host) handleArticleImportURL(ctx context.Context, args []json.RawMessag
 	if interactive {
 		rec, err = h.importURLInteractively(impCtx, rawURL)
 	} else {
-		var resolved bool
-		if _, _, _, isX := importer.ParseXPostURL(rawURL); isX {
-			rec, err = importer.FetchXPost(impCtx, rawURL)
-			if err == nil || impCtx.Err() != nil {
-				resolved = true
-			}
-		}
-		if !resolved {
-			var outcome importer.FetchURLOutcome
-			outcome, err = importer.FetchURLDirect(impCtx, rawURL)
-			if err == nil {
-				if _, _, _, isX := importer.ParseXPostURL(outcome.FinalURL); isX {
-					if xRec, xErr := importer.FetchXPost(impCtx, outcome.FinalURL); xErr == nil {
-						rec, err = xRec, nil
-						resolved = true
-					} else if impCtx.Err() != nil {
-						err = xErr
-						resolved = true
+		var outcome importer.FetchURLOutcome
+		outcome, err = importer.FetchURLDirect(impCtx, rawURL)
+		if err == nil {
+			if outcome.NeedsWebView {
+				rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
+			} else {
+				rec, err = h.extractArticle(impCtx, outcome.FinalURL, outcome.RawHTML)
+				// SPA shell fallback: if page looks like an unhydrated JS app with very little extracted text, re-render in hidden WebView.
+				if err == nil && importer.IsSpaShellHTML(outcome.RawHTML) && importer.ExtractedTextLen(rec.ContentHTML) <= 120 {
+					if rendered, rErr := h.importURLHiddenWebView(impCtx, outcome.FinalURL); rErr == nil {
+						rec = rendered
 					}
-				}
-			}
-			if !resolved && err == nil {
-				if outcome.NeedsWebView {
+				} else if err != nil && impCtx.Err() == nil && importer.IsSpaShellHTML(outcome.RawHTML) {
 					rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
-				} else {
-					rec, err = importer.ExtractHTMLArticle(outcome.FinalURL, outcome.RawHTML)
-					// SPA shell fallback: if page looks like an unhydrated JS app with very little extracted text, re-render in hidden WebView.
-					if err == nil && importer.IsSpaShellHTML(outcome.RawHTML) && len([]rune(rec.Excerpt)) <= 120 {
-						if rendered, rErr := h.importURLHiddenWebView(impCtx, outcome.FinalURL); rErr == nil {
-							rec = rendered
-						}
-					} else if err != nil && importer.IsSpaShellHTML(outcome.RawHTML) {
-						rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
-					}
 				}
 			}
 		}
