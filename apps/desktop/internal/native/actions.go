@@ -184,7 +184,7 @@ func (a *App) dialogView(name string) {
 		if kind, ok := strings.CutPrefix(name, "import-"); ok {
 			busy = a.importForm(kind, panel)
 		} else {
-			a.dialogContent(name, panel)
+			busy = a.dialogContent(name, panel)
 		}
 		ui.Watch(open.Get, func(shown, _ bool) {
 			if shown {
@@ -199,7 +199,7 @@ func (a *App) dialogView(name string) {
 	})
 }
 
-func (a *App) dialogContent(name string, panel ui.Element) {
+func (a *App) dialogContent(name string, panel ui.Element) func() bool {
 	switch name {
 	case "app-lock":
 		a.lockDialog(panel)
@@ -263,7 +263,7 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 		if name == "add-members" {
 			id = a.target.Collection.ID
 		}
-		a.collectionPicker(id)
+		return a.collectionPicker(id, panel)
 	case "restore-database", "full-restore", "clear-log", "clear-browser-capture":
 		action := dataActions[name]
 		a.title(a.t("settings.data." + action.confirm + "Title"))
@@ -307,6 +307,7 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 	case "licenses":
 		a.licensesDialog(panel)
 	}
+	return nil
 }
 
 func (a *App) collectionForm(mode string) {
@@ -365,24 +366,4 @@ func (a *App) collectionForm(mode string) {
 	}
 	a.input(name, a.t("library.collection.nameLabel"), a.t("library.collection.namePlaceholder"), save).Focus()
 	a.submitRow(a.t("library.collection.saveName"), func() bool { return strings.TrimSpace(name.Get()) == "" }, save)
-}
-
-func (a *App) collectionPicker(id string) {
-	a.title(a.t("library.collection.pickerTitle"))
-	query := ui.NewSignal("")
-	a.input(query, a.t("library.collection.pickerSearchLabel"), a.t("library.collection.pickerSearchPlaceholder"), nil).Focus()
-	ui.ScrollView().Style(s.MaxHeight(360)).Children(func() {
-		ui.Dynamic(func() {
-			out, err := a.invoke("library-catalog:list", store.LibraryCatalogListInput{Query: query.Get(), Scope: store.LibraryCatalogScope{Kind: "picker", CollectionID: id}, PageSize: 100})
-			result, _ := out.(store.LibraryCatalogListResult)
-			if err != nil || len(result.Entities) == 0 {
-				a.hint(a.t("library.collection.pickerNoItems"))
-				return
-			}
-			for _, e := range result.Entities {
-				a.menuItem("add", e.Title(), func() { a.addToCollection(id, e) })
-			}
-		})
-	})
-	ui.Button(a.t("common.cancel")).Style(a.flat()).OnClick(a.close)
 }

@@ -9,6 +9,7 @@ import {
   ComputerIcon,
   BlocksIcon,
   Download04Icon,
+  DragDropVerticalIcon,
   Key02Icon,
   Message01Icon,
   PackageIcon,
@@ -111,6 +112,7 @@ import {
 import { enResources } from '../renderer/src/i18n/locales/en';
 import { jaResources } from '../renderer/src/i18n/locales/ja';
 import { zhCNResources, type AppLocaleResource } from '../renderer/src/i18n/locales/zh-CN';
+import { CollectionIcon } from '../renderer/src/reading-library/collection-icon';
 
 export { recordedSoundEffects } from '../renderer/src/sound/app-sound-effects';
 import {
@@ -299,6 +301,8 @@ export const nativeReaderResources = {
     pdf: renderIcon(Pdf01Icon),
     text: renderIcon(TextIcon),
     collection: renderIcon(Folder01Icon),
+    crate: renderIcon(CollectionIcon),
+    drag: renderIcon(DragDropVerticalIcon),
     pin: renderIcon(PinIcon),
     filter: renderIcon(FilterIcon),
     select: renderIcon(CheckListIcon),
