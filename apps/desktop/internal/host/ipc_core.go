@@ -870,8 +870,7 @@ func (h *Host) handleArticleImportURL(ctx context.Context, args []json.RawMessag
 	// Fast pre-fetch duplicate hit when non-interactive and URL has no query/fragment.
 	if !interactive && !strings.ContainsAny(rawURL, "?#") {
 		if existing, _ := h.store.FindArticleByURLOrCanonical(ctx, rawURL); existing != nil &&
-			existing.URL == rawURL && existing.Title != "" && existing.ContentHTML != "" &&
-			!importer.IsChallengePage(existing.Title, existing.ContentHTML, existing.ContentHTML) {
+			existing.URL == rawURL && importer.CanReuseWebArticle(existing) {
 			return map[string]any{"status": "duplicate", "article": existing}, nil
 		}
 	}
@@ -899,20 +898,40 @@ func (h *Host) handleArticleImportURL(ctx context.Context, args []json.RawMessag
 	if interactive {
 		rec, err = h.importURLInteractively(impCtx, rawURL)
 	} else {
-		var outcome importer.FetchURLOutcome
-		outcome, err = importer.FetchURLDirect(impCtx, rawURL)
-		if err == nil {
-			if outcome.NeedsWebView {
-				rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
-			} else {
-				rec, err = importer.ExtractHTMLArticle(outcome.FinalURL, outcome.RawHTML)
-				// SPA shell fallback: if page looks like an unhydrated JS app with very little extracted text, re-render in hidden WebView.
-				if err == nil && importer.IsSpaShellHTML(outcome.RawHTML) && len([]rune(rec.Excerpt)) <= 120 {
-					if rendered, rErr := h.importURLHiddenWebView(impCtx, outcome.FinalURL); rErr == nil {
-						rec = rendered
+		var resolved bool
+		if _, _, _, isX := importer.ParseXPostURL(rawURL); isX {
+			rec, err = importer.FetchXPost(impCtx, rawURL)
+			if err == nil || impCtx.Err() != nil {
+				resolved = true
+			}
+		}
+		if !resolved {
+			var outcome importer.FetchURLOutcome
+			outcome, err = importer.FetchURLDirect(impCtx, rawURL)
+			if err == nil {
+				if _, _, _, isX := importer.ParseXPostURL(outcome.FinalURL); isX {
+					if xRec, xErr := importer.FetchXPost(impCtx, outcome.FinalURL); xErr == nil {
+						rec, err = xRec, nil
+						resolved = true
+					} else if impCtx.Err() != nil {
+						err = xErr
+						resolved = true
 					}
-				} else if err != nil && importer.IsSpaShellHTML(outcome.RawHTML) {
+				}
+			}
+			if !resolved && err == nil {
+				if outcome.NeedsWebView {
 					rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
+				} else {
+					rec, err = importer.ExtractHTMLArticle(outcome.FinalURL, outcome.RawHTML)
+					// SPA shell fallback: if page looks like an unhydrated JS app with very little extracted text, re-render in hidden WebView.
+					if err == nil && importer.IsSpaShellHTML(outcome.RawHTML) && len([]rune(rec.Excerpt)) <= 120 {
+						if rendered, rErr := h.importURLHiddenWebView(impCtx, outcome.FinalURL); rErr == nil {
+							rec = rendered
+						}
+					} else if err != nil && importer.IsSpaShellHTML(outcome.RawHTML) {
+						rec, err = h.importURLHiddenWebView(impCtx, outcome.FinalURL)
+					}
 				}
 			}
 		}
@@ -924,16 +943,16 @@ func (h *Host) handleArticleImportURL(ctx context.Context, args []json.RawMessag
 		return nil, mapSourceImportErr(err, "ARTICLE_IMPORT_REQUEST_FAILED")
 	}
 
-	// Dedup check against existing records (replaces prior challenge-page stubs with 0 annotations).
+	// Dedup check against existing records (replaces prior challenge/empty stubs with 0 annotations).
 	if existing, _ := h.store.GetArticle(ctx, rec.ID); existing != nil {
-		if len(existing.Annotations) == 0 && importer.IsChallengePage(existing.Title, existing.ContentHTML, existing.ContentHTML) {
+		if len(existing.Annotations) == 0 && !importer.CanReuseWebArticle(existing) {
 			rec.ID = existing.ID
 			rec.CreatedAt = existing.CreatedAt
 		} else {
 			return map[string]any{"status": "duplicate", "article": existing}, nil
 		}
 	} else if existing, _ := h.store.FindArticleByURLOrCanonical(ctx, rec.CanonicalURL); existing != nil {
-		if len(existing.Annotations) == 0 && importer.IsChallengePage(existing.Title, existing.ContentHTML, existing.ContentHTML) {
+		if len(existing.Annotations) == 0 && !importer.CanReuseWebArticle(existing) {
 			rec.ID = existing.ID
 			rec.CreatedAt = existing.CreatedAt
 		} else {

@@ -121,10 +121,35 @@ func IsChallengePage(title, text, rawHTML string) bool {
 	return false
 }
 
-var spaMountRe = regexp.MustCompile(`(?i)<(?:div|main|section|span)\b[^>]*\bid\s*=\s*["'](?:root|app|__next|__nuxt|react-root|app-root)["'][^>]*>\s*</(?:div|main|section|span)>`)
+var spaMountRe = regexp.MustCompile(`(?is)<(?:div|main|section|span)\b[^>]*\bid\s*=\s*["'](?:root|app|__next|__nuxt|react-root|app-root)["'][^>]*>\s*(?:(?:<!--.*?-->|<noscript\b[^>]*>.*?</noscript>)\s*)*</(?:div|main|section|span)>`)
 
 func IsSpaShellHTML(rawHTML string) bool {
-	return strings.Contains(strings.ToLower(rawHTML), "<script") && spaMountRe.MatchString(rawHTML)
+	if !strings.Contains(strings.ToLower(rawHTML), "<script") {
+		return false
+	}
+	return spaMountRe.MatchString(rawHTML) || strings.Contains(rawHTML, `id="loading-x-anim-svgs"`)
+}
+
+// CanReuseWebArticle mirrors Electron's canReuseWebArticleImport check so broken
+// empty/challenge stubs with zero annotations are replaced on re-import.
+func CanReuseWebArticle(art *store.ArticleRecord) bool {
+	if art == nil || strings.TrimSpace(art.Title) == "" || strings.TrimSpace(art.ContentHash) == "" || strings.TrimSpace(art.ContentHTML) == "" {
+		return false
+	}
+	if IsChallengePage(art.Title, art.ContentHTML, art.ContentHTML) {
+		return false
+	}
+	doc, err := xhtml.Parse(strings.NewReader("<html><body>" + art.ContentHTML + "</body></html>"))
+	if err != nil {
+		return false
+	}
+	body := findTag(doc, "body")
+	if body == nil {
+		return false
+	}
+	stripNoiseNodes(body)
+	plain := strings.Join(strings.Fields(extractPlainText(body)), " ")
+	return plain != "" || hasMeaningfulVisualMedia(body)
 }
 
 type FetchURLOutcome struct {
@@ -225,6 +250,9 @@ func ExtractHTMLArticle(pageURL, rawHTML string) (store.ArticleRecord, error) {
 	if err != nil {
 		return store.ArticleRecord{}, &SourceImportError{Code: "ARTICLE_IMPORT_PARSE_FAILED", Message: err.Error()}
 	}
+	if rec, ok := extractRenderedXArticle(pageURL, baseURL, doc); ok {
+		return rec, nil
+	}
 
 	var title, byline, siteName, leadImg, siteIcon, canonicalURL, themeColor, excerpt string
 	var wechatNode, articleNode, mainNode, bodyNode *xhtml.Node
@@ -307,10 +335,15 @@ func ExtractHTMLArticle(pageURL, rawHTML string) (store.ArticleRecord, error) {
 	}
 	contentHTML := strings.TrimSpace(buf.String())
 	plain := strings.Join(strings.Fields(extractPlainText(root)), " ")
-	if contentHTML == "" || (plain == "" && !hasVisualMediaTag(contentHTML)) {
+	if contentHTML == "" || (plain == "" && !hasMeaningfulVisualMedia(root)) {
 		return store.ArticleRecord{}, &SourceImportError{Code: "ARTICLE_IMPORT_RENDER_EMPTY"}
 	}
 
+	return buildWebArticleRecord(pageURL, canonicalURL, title, byline, excerpt, siteName, siteIcon, leadImg, themeColor, contentHTML, plain), nil
+}
+
+func buildWebArticleRecord(pageURL, canonicalURL, title, byline, excerpt, siteName, siteIcon, leadImg, themeColor, contentHTML, plain string) store.ArticleRecord {
+	baseURL, _ := url.Parse(pageURL)
 	if baseURL != nil {
 		host := strings.TrimPrefix(baseURL.Hostname(), "www.")
 		if siteName == "" {
@@ -370,7 +403,7 @@ func ExtractHTMLArticle(pageURL, rawHTML string) (store.ArticleRecord, error) {
 		Annotations:  []store.AnnotationRecord{},
 		CreatedAt:    now,
 		UpdatedAt:    now,
-	}, nil
+	}
 }
 
 // InlineArticleAssets inlines favicon (always) and lead/body images (when saveImages=true).
@@ -1107,9 +1140,34 @@ func isHexColor(s string) bool {
 	return true
 }
 
-func hasVisualMediaTag(htmlStr string) bool {
-	low := strings.ToLower(htmlStr)
-	return strings.Contains(low, "<img") || strings.Contains(low, "<video") || strings.Contains(low, "<audio") || strings.Contains(low, "<svg")
+func hasMeaningfulVisualMedia(root *xhtml.Node) bool {
+	if root == nil {
+		return false
+	}
+	found := false
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if found {
+			return
+		}
+		if n.Type == xhtml.ElementNode {
+			switch n.Data {
+			case "img", "video", "audio":
+				found = true
+				return
+			case "svg":
+				if !strings.EqualFold(strings.TrimSpace(attrVal(n, "aria-hidden")), "true") {
+					found = true
+					return
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return found
 }
 
 func findTag(n *xhtml.Node, tag string) *xhtml.Node {
@@ -1206,6 +1264,17 @@ func stripNoiseNodes(n *xhtml.Node) {
 		if c.Type == xhtml.ElementNode {
 			switch c.Data {
 			case "script", "style", "noscript", "iframe", "nav", "footer", "form":
+				n.RemoveChild(c)
+				c = next
+				continue
+			case "svg":
+				if strings.EqualFold(strings.TrimSpace(attrVal(c, "aria-hidden")), "true") {
+					n.RemoveChild(c)
+					c = next
+					continue
+				}
+			}
+			if attrVal(c, "id") == "loading-x-anim-svgs" {
 				n.RemoveChild(c)
 				c = next
 				continue

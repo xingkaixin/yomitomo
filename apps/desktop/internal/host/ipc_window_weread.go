@@ -649,6 +649,15 @@ func (h *Host) importURLInteractively(ctx context.Context, rawURL string) (store
 		if finalURL == "" {
 			finalURL = rawURL
 		}
-		return importer.ExtractHTMLArticle(finalURL, r.html)
+		rec, err := importer.ExtractHTMLArticle(finalURL, r.html)
+		if err != nil {
+			if _, _, _, isX := importer.ParseXPostURL(finalURL); isX {
+				if xRec, xErr := importer.FetchXPost(ctx, finalURL); xErr == nil {
+					return xRec, nil
+				}
+			}
+			return store.ArticleRecord{}, err
+		}
+		return rec, nil
 	}
 }
