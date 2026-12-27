@@ -33,27 +33,20 @@ type pickerCatalogState struct {
 }
 
 type pickerCoverCache struct {
-	images map[string]ui.ImageSource
-	loaded map[string]bool
+	sources map[string]string
+	loaded  map[string]bool
 }
 
-func (c *pickerCoverCache) resolve(a *App, e store.LibraryCatalogEntity) ui.ImageSource {
+func (c *pickerCoverCache) resolveSource(a *App, e store.LibraryCatalogEntity) string {
 	if e.Weread != nil {
-		key := "weread:" + e.Weread.BookID
-		if c.loaded[key] {
-			return c.images[key]
-		}
-		c.loaded[key] = true
-		img := reader.DataImage(e.Weread.Cover)
-		c.images[key] = img
-		return img
+		return e.Weread.Cover
 	}
 	if e.Article == nil {
-		return nil
+		return ""
 	}
 	key := "article:" + e.Article.ID
 	if c.loaded[key] {
-		return c.images[key]
+		return c.sources[key]
 	}
 	c.loaded[key] = true
 	var src string
@@ -70,9 +63,8 @@ func (c *pickerCoverCache) resolve(a *App, e store.LibraryCatalogEntity) ui.Imag
 	case "web":
 		src = e.Article.SiteIconURL
 	}
-	img := reader.DataImage(src)
-	c.images[key] = img
-	return img
+	c.sources[key] = src
+	return src
 }
 
 func (a *App) collectionNameByID(id string) string {
@@ -109,7 +101,7 @@ func (a *App) collectionPicker(id string, panel ui.Element) func() bool {
 	submitting := ui.NewSignal(false)
 	showWeRead := ui.NewSignal(weRead.Configured)
 	catalogState := ui.NewSignalFunc(pickerCatalogState{}, nil)
-	covers := &pickerCoverCache{images: map[string]ui.ImageSource{}, loaded: map[string]bool{}}
+	covers := &pickerCoverCache{sources: map[string]string{}, loaded: map[string]bool{}}
 
 	req := ui.NewMemo(func() pickerQuery {
 		return pickerQuery{Query: query.Get(), TypeScope: typeScope.Get(), Page: page.Get()}
@@ -668,52 +660,57 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 
 	switch kind {
 	case "ebook", "weread":
-		ratio := float32(.72)
-		bg, fg := a.resources.Books.Shell.Color, s.Hex("#ffffff")
-		title := e.Title()
-		img := covers.resolve(a, e)
-		if img != nil {
-			if w, h := ui.ImageSize(img); w > 0 && h > 0 {
-				ratio = w / h
-			}
-		} else if e.Article != nil {
-			ratio = .75
-			bg, fg = a.resources.BookColors(e.Article.ID, e.Article.CanonicalURL, title, e.Article.ContentHash)
-		} else if e.Weread != nil {
-			letters := []rune(title)
-			title = string(letters[:min(6, len(letters))])
-		}
-		w := min(maxWidth, max(32, height*ratio))
-		ui.Box().Style(
-			s.Width(w), s.Height(height), s.NoShrink(true),
-			s.Radius(4, 3, 3, 4), s.Background(bg), s.TextColor(fg),
-			s.Overflow(s.Clip), shadow,
-		).Children(func() {
+		src := covers.resolveSource(a, e)
+		ui.Dynamic(func() {
+			ratio := float32(.72)
+			bg, fg := a.resources.Books.Shell.Color, s.Hex("#ffffff")
+			title := e.Title()
+			img := a.coverImage(src)
 			if img != nil {
-				reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-			} else {
-				ui.Text(title).Style(
-					s.Margin(5, 4, 4, 7), s.FontSize(max(6, w*.15)),
-					s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(4),
-				)
+				if w, h := ui.ImageSize(img); w > 0 && h > 0 {
+					ratio = max(.45, min(1.5, w/h))
+				}
+			} else if e.Article != nil {
+				ratio = .75
+				bg, fg = a.resources.BookColors(e.Article.ID, e.Article.CanonicalURL, title, e.Article.ContentHash)
+			} else if e.Weread != nil {
+				letters := []rune(title)
+				title = string(letters[:min(6, len(letters))])
 			}
-			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(2), s.Width(2), s.Background(t.Shadow.Alpha(.16)))
+			w := min(maxWidth, max(32, height*ratio))
+			ui.Box().Style(
+				s.Width(w), s.Height(height), s.NoShrink(true),
+				s.Radius(4, 3, 3, 4), s.Background(bg), s.TextColor(fg),
+				s.Overflow(s.Clip), shadow,
+			).Children(func() {
+				if img != nil {
+					reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+				} else {
+					ui.Text(title).Style(
+						s.Margin(5, 4, 4, 7), s.FontSize(max(6, w*.15)),
+						s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(4),
+					)
+				}
+				ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(2), s.Width(2), s.Background(t.Shadow.Alpha(.16)))
+			})
 		})
 	case "pdf":
 		w := min(maxWidth, height*.7)
-		img := covers.resolve(a, e)
+		src := covers.resolveSource(a, e)
 		ui.Box().Style(
 			s.Width(w), s.Height(height), s.NoShrink(true),
 			s.Radius(4), s.Background(t.Panel.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color),
 			s.Overflow(s.Clip), shadow,
 		).Children(func() {
-			if img != nil {
-				reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-			} else {
-				for n := range 6 {
-					ui.Box().Style(s.Position(s.Absolute), s.Left(6), s.Right(6), s.Top(float32(9+6*n)), s.Height(2), s.Background(t.Muted.Alpha(.18)))
+			ui.Dynamic(func() {
+				if img := a.coverImage(src); img != nil {
+					reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+				} else {
+					for n := range 6 {
+						ui.Box().Style(s.Position(s.Absolute), s.Left(6), s.Right(6), s.Top(float32(9+6*n)), s.Height(2), s.Background(t.Muted.Alpha(.18)))
+					}
 				}
-			}
+			})
 		})
 	case "text":
 		w := min(maxWidth, height*.7)
@@ -744,19 +741,21 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 		if article != nil {
 			domain = sourceHost(article)
 		}
-		icon := covers.resolve(a, e)
+		iconSrc := covers.resolveSource(a, e)
 		ui.Column().Style(
 			s.Width(w), s.Height(height), s.NoShrink(true),
 			s.Radius(4), s.Background(t.Panel.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color),
 			s.Padding(5, 4), s.Overflow(s.Clip), shadow,
 		).Children(func() {
 			ui.Box().Style(s.Width(11), s.Height(11), s.Background(t.Desk.Color), s.Radius(3), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if icon != nil {
-					reader.Image(icon).Fit(ui.Contain).Style(s.Width(10), s.Height(10))
-				} else {
-					letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, e.Title(), "·"))
-					ui.Text(strings.ToUpper(string(letter))).Style(s.FontSize(6.5), s.FontWeight(s.Bold))
-				}
+				ui.Dynamic(func() {
+					if icon := a.coverImage(iconSrc); icon != nil {
+						reader.Image(icon).Fit(ui.Contain).Style(s.Width(10), s.Height(10))
+					} else {
+						letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, e.Title(), "·"))
+						ui.Text(strings.ToUpper(string(letter))).Style(s.FontSize(6.5), s.FontWeight(s.Bold))
+					}
+				})
 			})
 			ui.Text(e.Title()).Style(s.MarginTop(3), s.FontSize(6), s.LineHeight(1.22), s.FontWeight(s.Bold), s.MaxLines(4))
 		})

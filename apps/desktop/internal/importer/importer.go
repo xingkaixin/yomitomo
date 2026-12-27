@@ -531,6 +531,8 @@ func FetchImageBytes(ctx context.Context, rawURL, referer string, maxBytes int64
 	if err != nil {
 		return nil, ""
 	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8")
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 	}
@@ -542,16 +544,23 @@ func FetchImageBytes(ctx context.Context, rawURL, referer string, maxBytes int64
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, ""
 	}
-	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
-	if !strings.HasPrefix(ct, "image/") {
-		return nil, ""
-	}
 	if resp.ContentLength > maxBytes {
 		return nil, ""
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil || len(raw) == 0 || int64(len(raw)) > maxBytes {
 		return nil, ""
+	}
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	if !strings.HasPrefix(ct, "image/") {
+		if ct != "" && ct != "application/octet-stream" {
+			return nil, ""
+		}
+		sniffed := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(raw), ";")[0]))
+		if !strings.HasPrefix(sniffed, "image/") {
+			return nil, ""
+		}
+		ct = sniffed
 	}
 	return raw, ct
 }

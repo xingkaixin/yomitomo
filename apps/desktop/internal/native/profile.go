@@ -59,15 +59,17 @@ func handle(value string) string {
 
 func (a *App) avatar(src, nick string, size float32) {
 	t := a.theme
-	if img := reader.DataImage(src); img != nil {
-		reader.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.Radius(size/2))
-		return
-	}
-	name := []rune(strings.TrimSpace(nick))
-	if len(name) == 0 {
-		name = []rune(a.t("settings.profile.selfFallback"))
-	}
-	ui.Box().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2), s.FontWeight(s.Semibold), s.FontSize(max(14, size*.34))).Children(func() { ui.Text(string(name[:min(len(name), 1)])).Style(s.Font(t.Serif)) })
+	ui.Dynamic(func() {
+		if img := a.coverImage(src); img != nil {
+			reader.Image(img).Fit(ui.Cover).Style(s.Width(size), s.Height(size), s.Radius(size/2))
+			return
+		}
+		name := []rune(strings.TrimSpace(nick))
+		if len(name) == 0 {
+			name = []rune(a.t("settings.profile.selfFallback"))
+		}
+		ui.Box().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2), s.FontWeight(s.Semibold), s.FontSize(max(14, size*.34))).Children(func() { ui.Text(string(name[:min(len(name), 1)])).Style(s.Font(t.Serif)) })
+	})
 }
 
 func (a *App) profile() {

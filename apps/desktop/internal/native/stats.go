@@ -437,8 +437,8 @@ type wereadPeriod struct {
 		ReadStat                                                 []struct{ Stat, Counts string }
 		ReadTimes                                                map[string]int64
 		ReadLongest                                              []struct {
-			Title, Author string
-			ReadTime      int64
+			Title, Author, Cover string
+			ReadTime             int64
 		}
 	}
 }
@@ -567,7 +567,21 @@ func (a *App) wereadStats() {
 					if name == "" {
 						name = w("untitledBook")
 					}
-					a.settingRow("ebook", name, book.Author, func() { ui.Text(duration(book.ReadTime)) })
+					if book.Cover != "" {
+						coverBook := store.WeReadBookRecord{Title: name, Cover: book.Cover}
+						ui.Row().Style(s.Align(s.Center), s.Gap(12), s.PaddingY(4)).Children(func() {
+							a.smallCover(store.LibraryCatalogEntity{Weread: &coverBook}, 29, 40)
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+								ui.Text(name).Style(s.FontWeight(s.Medium), s.MaxLines(1))
+								if book.Author != "" {
+									a.hint(book.Author)
+								}
+							})
+							ui.Text(duration(book.ReadTime)).Style(s.TextColor(a.theme.Muted.Color), s.FontSize(13), s.NoShrink(true))
+						})
+					} else {
+						a.settingRow("ebook", name, book.Author, func() { ui.Text(duration(book.ReadTime)) })
+					}
 				}
 			})
 		}

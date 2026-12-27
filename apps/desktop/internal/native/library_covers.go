@@ -1,7 +1,9 @@
 package native
 
 import (
+	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"net/url"
 	"strconv"
@@ -11,9 +13,85 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/reader"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
+
+func decodeCoverImage(raw []byte, contentType string) ui.ImageSource {
+	if len(raw) == 0 {
+		return nil
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if strings.Contains(strings.ToLower(contentType), "svg") || bytes.HasPrefix(trimmed, []byte("<svg")) || (bytes.HasPrefix(trimmed, []byte("<?xml")) && bytes.Contains(trimmed, []byte("<svg"))) {
+		if svg, err := ui.ParseSVG(raw); err == nil {
+			if w, h := svg.Size(); w > 0 && h > 0 {
+				return svg
+			}
+		}
+		return nil
+	}
+	if bmp, err := ui.DecodeBitmapScaled(raw, 640); err == nil {
+		return bmp
+	}
+	img, _ := ui.DecodeImage(raw)
+	return img
+}
+
+func (a *App) coverImage(src string) ui.ImageSource {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return nil
+	}
+	if strings.HasPrefix(src, "data:image/") {
+		return reader.DataImage(src)
+	}
+	if strings.HasPrefix(src, "//") {
+		src = "https:" + src
+	}
+	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
+		return nil
+	}
+	a.remoteImageMu.Lock()
+	if a.remoteImages == nil {
+		a.remoteImages = map[string]*ui.Signal[ui.ImageSource]{}
+	}
+	sig, ok := a.remoteImages[src]
+	if !ok {
+		sig = ui.NewSignalFunc[ui.ImageSource](nil, nil)
+		a.remoteImages[src] = sig
+	}
+	a.remoteImageMu.Unlock()
+	if !ok {
+		ctx := ui.Current()
+		if ctx == nil {
+			ctx = a.ctx
+		}
+		fetch := a.opts.FetchImage
+		sem := a.remoteImageSem
+		go func() {
+			if sem != nil {
+				sem <- struct{}{}
+				defer func() { <-sem }()
+			}
+			var raw []byte
+			var ct string
+			if fetch != nil {
+				raw, ct = fetch(context.Background(), src)
+			} else {
+				raw, ct = importer.FetchImageBytes(context.Background(), src, "", 4<<20, 12*time.Second)
+			}
+			img := decodeCoverImage(raw, ct)
+			if img == nil || ctx == nil {
+				return
+			}
+			ctx.Post(func() {
+				sig.Set(img)
+			})
+		}()
+	}
+	return sig.Get()
+}
 
 func (a *App) smallCover(e store.LibraryCatalogEntity, width, height float32) {
 	t := a.theme
@@ -27,12 +105,14 @@ func (a *App) smallCover(e store.LibraryCatalogEntity, width, height float32) {
 	} else if e.Article != nil {
 		src = e.Article.LeadImageURL
 	}
-	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(3), s.Background(bg), s.TextColor(fg), s.Shadow(s.BoxShadow{Y: 2, Blur: 5, Color: t.Shadow.Alpha(.16)})).Children(func() {
-		if img := reader.DataImage(src); img != nil {
-			reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
-		} else {
-			ui.Text(title).Style(s.Margin(max(3, width/10)), s.FontSize(max(6, width/8)), s.FontWeight(s.Semibold), s.MaxLines(4))
-		}
+	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(3), s.Background(bg), s.TextColor(fg), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{Y: 2, Blur: 5, Color: t.Shadow.Alpha(.16)})).Children(func() {
+		ui.Dynamic(func() {
+			if img := a.coverImage(src); img != nil {
+				reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(3))
+			} else {
+				ui.Text(title).Style(s.Margin(max(3, width/10)), s.FontSize(max(6, width/8)), s.FontWeight(s.Semibold), s.MaxLines(4))
+			}
+		})
 	})
 }
 
@@ -213,12 +293,14 @@ func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool], prog
 				domain := sourceHost(article)
 				ui.Column().Style(s.Padding(9, 8)).Children(func() {
 					ui.Box().Style(s.Width(17), s.Height(17), s.Background(t.Desk.Color), s.Radius(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						if icon := reader.DataImage(article.SiteIconURL); icon != nil {
-							reader.Image(icon).Fit(ui.Contain).Style(s.Width(16), s.Height(16))
-						} else {
-							letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, article.Title, "·"))
-							ui.Text(strings.ToUpper(string(letter))).Style(s.FontSize(10), s.FontWeight(s.Bold))
-						}
+						ui.Dynamic(func() {
+							if icon := a.coverImage(article.SiteIconURL); icon != nil {
+								reader.Image(icon).Fit(ui.Contain).Style(s.Width(16), s.Height(16))
+							} else {
+								letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, article.Title, "·"))
+								ui.Text(strings.ToUpper(string(letter))).Style(s.FontSize(10), s.FontWeight(s.Bold))
+							}
+						})
 					})
 					if domain != "" {
 						ui.Text(domain).Style(s.FontSize(6), s.MaxLines(1), s.FontWeight(s.Semibold), s.TextColor(t.Muted.Color), s.Margin(5, 0, 3))
@@ -254,26 +336,31 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		}
 		by = article.Byline
 	}
-	img := reader.DataImage(src)
-	if img != nil {
-		w, h := ui.ImageSize(img)
-		ratio = w / h
-	} else if e.Article != nil {
-		ratio = .8167
-		article := e.Article
-		bg, fg = a.resources.BookColors(article.ID, article.CanonicalURL, title, article.ContentHash)
-	}
-	height := min(152, max(128, 100/ratio))
-	width := height * ratio
-	ui.Box().Style(s.Width(width), s.MaxWidth(s.Percent(100)), s.AspectRatio(ratio), s.Perspective(920), s.RotateY(pose(0, -20)), s.Scale(pose(1, 1.066)), s.Y(pose(0, -2)), s.X(pose(0, -8)), motion,
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 4, Color: t.Shadow.Alpha(.12)}, s.BoxShadow{X: 3, Y: 8, Blur: 12, Spread: -4, Color: t.Shadow.Alpha(.22)}),
-		s.Background(bg), s.TextColor(fg), s.Radius(6, 4, 4, 6), s.Overflow(s.Clip)).Children(func() {
+	ui.Dynamic(func() {
+		coverRatio := ratio
+		coverBg, coverFg := bg, fg
+		img := a.coverImage(src)
 		if img != nil {
-			reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-		} else {
-			generatedCover(title, by, width)
+			if w, h := ui.ImageSize(img); w > 0 && h > 0 {
+				coverRatio = max(.45, min(1.5, w/h))
+			}
+		} else if e.Article != nil {
+			coverRatio = .8167
+			article := e.Article
+			coverBg, coverFg = a.resources.BookColors(article.ID, article.CanonicalURL, title, article.ContentHash)
 		}
-		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(4), s.Width(4), s.Background(t.Shadow.Alpha(.14)), s.BorderWidth(0, 1, 0, 1), s.BorderColor(s.Hex("#ffffff28")))
+		height := min(152, max(128, 100/coverRatio))
+		width := height * coverRatio
+		ui.Box().Style(s.Width(width), s.MaxWidth(s.Percent(100)), s.AspectRatio(coverRatio), s.Perspective(920), s.RotateY(pose(0, -20)), s.Scale(pose(1, 1.066)), s.Y(pose(0, -2)), s.X(pose(0, -8)), motion,
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 4, Color: t.Shadow.Alpha(.12)}, s.BoxShadow{X: 3, Y: 8, Blur: 12, Spread: -4, Color: t.Shadow.Alpha(.22)}),
+			s.Background(coverBg), s.TextColor(coverFg), s.Radius(6, 4, 4, 6), s.Overflow(s.Clip)).Children(func() {
+			if img != nil {
+				reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+			} else {
+				generatedCover(title, by, width)
+			}
+			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(4), s.Width(4), s.Background(t.Shadow.Alpha(.14)), s.BorderWidth(0, 1, 0, 1), s.BorderColor(s.Hex("#ffffff28")))
+		})
 	})
 }
 
