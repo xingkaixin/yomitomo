@@ -202,8 +202,8 @@ pnpm lint
 pnpm format:check
 pnpm typecheck
 pnpm test
+pnpm test:go
 pnpm build
-pnpm test:app:e2e:from-dist
 ```
 
 On headless Linux, run the full gate through Xvfb:

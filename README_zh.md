@@ -202,8 +202,8 @@ pnpm lint
 pnpm format:check
 pnpm typecheck
 pnpm test
+pnpm test:go
 pnpm build
-pnpm test:app:e2e:from-dist
 ```
 
 无图形环境的 Linux 通过 Xvfb 运行完整门禁：
