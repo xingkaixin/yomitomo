@@ -80,11 +80,14 @@ func (a *App) profile() {
 			user.Set(id)
 		}
 	})
-	ui.Row().Style(s.Gap(12)).Children(func() {
-		a.icon("profile", 20)
-		ui.Column().Style(s.Gap(4)).Children(func() { ui.Text(w("title")).Style(s.FontSize(18), s.FontWeight(s.Semibold)); a.hint(w("description")) })
+	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center)).Draw(gradient(t.Well.Color, t.WellBottom.Color, 19)).Children(func() { a.icon("profile", 19) })
+		ui.Column().Style(s.Gap(5)).Children(func() {
+			ui.Text(w("title")).Style(s.FontSize(19), s.FixedLineHeight(22.8), s.FontWeight(s.Semibold))
+			ui.Text(w("description")).Style(s.FontSize(13), s.FixedLineHeight(19.5), s.TextColor(t.MutedForeground.Color))
+		})
 	})
-	ui.Row().Style(s.Padding(14), s.Gap(16), s.Radius(12), s.Background(t.Well.Color), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(14), s.Gap(14), s.MarginBottom(-2), s.Align(s.Center)).Draw(gradient(t.Well.Color, t.WellBottom.Color, 12)).Children(func() {
 		ui.Box().Style(s.Radius(38), s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color)).Children(func() {
 			ui.Dynamic(func() { a.avatar(picture.Get(), nick.Get(), 76) })
 		})
@@ -98,7 +101,7 @@ func (a *App) profile() {
 			} else {
 				a.notice.Set(w("saveFailed"))
 			}
-		}).Style(a.raised())
+		}).Style(a.flat(), s.FontSize(13), s.Height(40), s.PaddingX(14), s.Gap(8), s.FontWeight(s.Medium))
 	})
 	invalid := func() bool {
 		return strings.TrimSpace(nick.Get()) == "" || user.Get() == "" || (user.Get() == p.Username && nick.Get() == p.Nickname && picture.Get() == p.Avatar)
@@ -119,11 +122,16 @@ func (a *App) profile() {
 			v *ui.Signal[string]
 		}{{"nickname", nick}, {"username", user}} {
 			ui.Column().Style(s.Width(0), s.Grow(1), s.Gap(4)).Children(func() {
-				ui.Text(strings.ToUpper(w(field.k))).Style(s.FontSize(12), s.FontWeight(s.Semibold))
-				a.hint(w(field.k + "Description"))
-				a.input(field.v, w(field.k), "", save).Style(s.Height(44))
+				ui.Text(strings.ToUpper(w(field.k))).Style(s.FontSize(12), s.FixedLineHeight(16), s.FontWeight(s.Semibold))
+				ui.Text(w(field.k+"Description")).Style(s.FontSize(12), s.FixedLineHeight(17.4), s.TextColor(t.MutedForeground.Color))
+				ui.Box().Style(s.MarginTop(4), s.Height(44)).Draw(a.fieldSurface(12)).Children(func() {
+					a.input(field.v, w(field.k), "", save).Style(s.Height(s.Fill), s.Width(s.Fill), s.Radius(12), s.Background(s.Transparent))
+				})
 			})
 		}
 	})
-	a.submitRow(w("save"), invalid, save)
+	ui.Row().Style(s.Align(s.Center), s.Justify(s.End), s.Gap(16), s.PaddingTop(2), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border.Alpha(.62))).Children(func() {
+		ui.Button(w("cancel")).Style(dialogButton(a.raised())).OnClick(a.close)
+		ui.Button("").Label(w("save")).Style(dialogButton(a.primary())).OnClick(save).Disabled(invalid).Children(func() { a.icon("save", 16); ui.Text(w("save")) })
+	})
 }

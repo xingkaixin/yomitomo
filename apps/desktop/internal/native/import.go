@@ -61,17 +61,13 @@ func (a *App) chooseFiles(kind string) []string {
 
 func (a *App) importForm(kind string, panel ui.Element) {
 	t := a.theme
-	panel.Style(s.Width(560), s.Gap(12))
+	panel.Style(s.Width(560), s.Gap(16), s.Radius(16), s.BorderColor(t.Stroke.Color)).Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 16))
 	w := func(key string) string { return a.t("library.import." + kind + "." + key) }
-	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Text(w("title")).Style(s.Font(t.Serif), s.FontSize(21), s.FontWeight(s.Semibold))
-		ui.Spacer()
-		a.iconButton("close", w("close"), a.close)
-	})
 	switch kind {
 	case "text":
 		a.textImport(w, panel)
 	default:
+		a.importHeader(w("close"), func() string { return w("title") }, func() string { return a.t("library.import."+kind+".idle", "count", 10) }, func() bool { return true })
 		process := func(paths []string) {
 			if len(paths) > 0 {
 				a.close()
@@ -83,6 +79,23 @@ func (a *App) importForm(kind string, panel ui.Element) {
 			ui.Column().Style(s.Align(s.Center), s.Gap(12)).Children(func() { a.icon("upload", 38); ui.Text(w("idleDropTitle")); a.hint(w("dropHint")) })
 		})
 	}
+}
+
+func (a *App) importHeader(closeLabel string, title, hint func() string, local func() bool) ui.Element {
+	t := a.theme
+	var closeButton ui.Element
+	ui.Row().Style(s.Align(s.Start), s.Gap(14)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
+			ui.Text(title).Style(s.Font(t.Serif), s.FontSize(22), s.FontWeight(s.Regular), s.FixedLineHeight(25.52))
+			copyStyle := s.Of(s.FontSize(13), s.FixedLineHeight(18.85), s.TextColor(t.MutedForeground.Color), s.FontWeight(s.Medium))
+			ui.Text(hint).Style(copyStyle)
+			if local != nil {
+				ui.Show(local, func() { ui.Text(a.t("library.import.localOnlyNotice")).Style(copyStyle) })
+			}
+		})
+		closeButton = a.iconButton("close", closeLabel, a.close)
+	})
+	return closeButton
 }
 
 func (a *App) importSound(added int) {
@@ -154,6 +167,12 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 	upload, md := ui.NewSignal(len(a.files) > 0), ui.NewSignal(false)
 	files := ui.NewSignalFunc(a.files, nil)
 	drafts := ui.NewSignalFunc[[]textDraft](nil, nil)
+	a.importHeader(w("close"), func() string { return w("title") }, func() string {
+		if len(drafts.Get()) != 0 {
+			return w("confirmHint")
+		}
+		return w("hint")
+	}, func() bool { return true })
 	panel.OnFileDrop(func(paths []string) { files.Set(paths); upload.Set(true); drafts.Set(nil) })
 	prepare := func() {
 		failed.Set("")
@@ -230,80 +249,121 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 		a.notice.Set(a.t("library.import.dropSuccess", "count", len(items)))
 		a.importSound(len(items))
 	}
-	ui.Show(func() bool { return failed.Get() != "" }, func() { ui.Text(failed.Get).Style(s.TextColor(t.Danger.Color)) })
+	field := func(name string, value *ui.Signal[string]) {
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Text(w(name+"Label")).Style(s.FontSize(12), s.FixedLineHeight(18), s.FontWeight(s.Semibold), s.TextColor(t.MutedForeground.Color))
+			ui.Box().Style(s.Height(37.5)).Draw(a.fieldSurface(8)).Children(func() {
+				a.input(value, w(name+"Label"), w(name+"Placeholder"), commit).Style(s.Width(s.Fill), s.Height(s.Fill), s.FontSize(13), s.Padding(8, 10), s.Radius(8), s.Background(s.Transparent))
+			})
+		})
+	}
 	ui.Dynamic(func() {
 		if rows := drafts.Get(); len(rows) > 0 {
-			a.hint(w("confirmHint"))
-			ui.ScrollView().Style(s.MaxHeight(400), s.Gap(12)).Children(func() {
+			ui.ScrollView().Style(s.MaxHeight(360), s.Gap(14)).Children(func() {
 				for _, row := range rows {
-					if row.item.FileName != "" {
-						a.hint(row.item.FileName)
-					}
-					ui.Text(w("titleLabel"))
-					a.input(row.title, w("titleLabel"), w("titlePlaceholder"), commit)
-					ui.Text(w("authorLabel"))
-					a.input(row.by, w("authorLabel"), w("authorPlaceholder"), commit)
-				}
-			})
-			ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-				ui.Button(w("back")).Style(a.flat()).OnClick(func() { drafts.Set(nil) })
-				ui.Button(w("import")).Style(a.primary()).Disabled(func() bool {
-					for _, row := range rows {
-						if strings.TrimSpace(row.title.Get()) == "" {
-							return true
+					ui.Column().Style(a.panel(), s.Padding(12), s.Gap(8), s.BorderColor(t.Stroke.Color), s.NoShrink(true)).Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 12)).Children(func() {
+						if row.item.FileName != "" {
+							ui.Text(row.item.FileName).Style(s.FontSize(12), s.TextColor(t.MutedForeground.Color))
 						}
-					}
-					return false
-				}).OnClick(commit)
+						field("title", row.title)
+						field("author", row.by)
+					})
+				}
 			})
 			return
 		}
-		a.hint(w("hint"))
-		a.hint(a.t("library.import.localOnlyNotice"))
-		ui.Row().Style(s.Width(240), s.Padding(3), s.Radius(10), s.Background(t.Well.Color)).Children(func() {
-			for _, key := range []string{"modePaste", "modeUpload"} {
-				ui.Button(w(key)).Style(a.tab(func() bool { return upload.Get() == (key == "modeUpload") }), s.Grow(1), s.Basis(0)).OnClick(func() { upload.Set(key == "modeUpload") })
-			}
-		})
-		ui.Dynamic(func() {
-			if upload.Get() {
-				ui.Button("").Label(w("dropTitle")).Style(a.raised(), s.Height(224), s.Background(t.Field.Color)).OnClick(func() {
-					if picked := a.chooseFiles("text"); len(picked) > 0 {
-						files.Set(picked)
-					}
-				}).Children(func() {
-					ui.Column().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-						a.icon("upload", 32)
-						ui.Text(func() string {
-							if n := len(files.Get()); n > 0 {
-								return a.t("library.import.text.filesSelected", "count", n)
-							}
-							return w("dropTitle")
+		ui.Column().Style(s.Gap(12)).Children(func() {
+			ui.Row().Style(s.AlignSelf(s.Start), s.Padding(3), s.Gap(2), s.Radius(10)).Draw(gradient(t.Well.Color, t.WellBottom.Color, 10)).Children(func() {
+				for i, key := range []string{"modePaste", "modeUpload"} {
+					ui.Button("").Label(w(key)).Style(a.tab(func() bool { return upload.Get() == (i == 1) }), s.Height(28), s.Gap(6), s.FontSize(12), s.FontWeight(s.Medium), s.Padding(0, 12)).
+						OnClick(func() { upload.Set(i == 1) }).Children(func() { a.icon([]string{"paste", "upload"}[i], 15); ui.Text(w(key)) })
+				}
+			})
+			ui.Dynamic(func() {
+				if upload.Get() {
+					ui.Button("").Label(w("dropTitle")).Style(a.raised(), s.Height(220), s.Radius(12)).Draw(a.dropArea).OnClick(func() {
+						if picked := a.chooseFiles("text"); len(picked) > 0 {
+							files.Set(picked)
+						}
+					}).Children(func() {
+						ui.Column().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+							ui.Box().Style(a.raised(), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), s.Width(58), s.Height(58), s.MarginBottom(34), s.TextColor(t.MutedForeground.Color)).Children(func() { a.icon("upload", 24) })
+							ui.Text(func() string {
+								if n := len(files.Get()); n > 0 {
+									return a.t("library.import.text.filesSelected", "count", n)
+								}
+								return w("dropTitle")
+							}).Style(s.FontSize(15), s.FixedLineHeight(18), s.FontWeight(s.Semibold))
+							ui.Text(w("dropHint")).Style(s.FontSize(12), s.FixedLineHeight(16.8), s.TextColor(t.MutedForeground.Color))
 						})
-						a.hint(w("dropHint"))
 					})
-				})
-				return
-			}
-			if a.textSource != "" {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.FontSize(12), s.TextColor(t.Muted.Color)).Children(func() {
-					a.icon("web", 15)
-					ui.Text(w("sourceUrlLabel"))
-					ui.Text(a.textSource).Tooltip(a.textSource).Style(s.Grow(1), s.MaxLines(1))
-				})
-			}
-			field := ui.TextAreaBase(content).Placeholder(w("pastePlaceholder")).Lines(8, 10)
-			field.Label(w("pasteLabel")).Style(a.field(), s.Height(200), s.LineHeight(1.55))
-			field.Focus()
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Checkbox(md, w("asMarkdown")).Style(s.TextColor(t.Muted.Color))
+					return
+				}
+				if a.textSource != "" {
+					ui.Row().Style(s.Gap(6), s.Padding(8, 10), s.Align(s.Center), s.FontSize(12), s.Radius(10), s.TextColor(t.MutedForeground.Color)).Draw(gradient(t.Well.Color, t.WellBottom.Color, 10)).Children(func() {
+						a.icon("web", 14)
+						ui.Text(w("sourceUrlLabel"))
+						ui.Text(a.textSource).Tooltip(a.textSource).Style(s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.TextColor(t.Ink.Color))
+					})
+				}
+				a.pasteField(panel, content, w("pasteLabel"), w("pastePlaceholder"))
+				ui.Checkbox(md, w("asMarkdown")).Style(s.Height(19.5), s.FontSize(13), s.TextColor(t.MutedForeground.Color))
 			})
 		})
-		a.submitRow(w("next"), func() bool {
-			if upload.Get() {
-				return len(files.Get()) == 0
+	})
+	ui.Show(func() bool { return failed.Get() != "" }, func() { ui.Text(failed.Get).Style(s.FontSize(12), s.TextColor(t.Danger.Color)) })
+	ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+		ui.Dynamic(func() {
+			if rows := drafts.Get(); len(rows) > 0 {
+				ui.Button(w("back")).Style(dialogButton(a.flat()), s.BorderWidth(1), s.BorderColor(s.Transparent)).OnClick(func() { drafts.Set(nil) })
+				ui.Button(w("import")).Style(dialogButton(a.primary())).Disabled(func() bool {
+					return slices.ContainsFunc(rows, func(row textDraft) bool { return strings.TrimSpace(row.title.Get()) == "" })
+				}).OnClick(commit)
+				return
 			}
-			return strings.TrimSpace(content.Get()) == ""
-		}, prepare)
+			ui.Button(w("cancel")).Style(dialogButton(a.flat()), s.BorderWidth(1), s.BorderColor(s.Transparent)).OnClick(a.close)
+			ui.Button(w("next")).Style(dialogButton(a.primary())).Disabled(func() bool {
+				if upload.Get() {
+					return len(files.Get()) == 0
+				}
+				return strings.TrimSpace(content.Get()) == ""
+			}).OnClick(prepare)
+		})
+	})
+}
+
+func (a *App) dropArea(p *ui.Painter, b ui.Rect) {
+	t := a.theme
+	p.FillGradient(b, ui.LinearGradient{From: t.Well.Color, To: t.WellBottom.Color, Angle: 180}, 12)
+	p.InsetShadow(b, 12, 0, 1, 2, 0, t.Shadow.Alpha(.12))
+	p.StrokeDashed(b, t.Stroke.Color, 12, 1)
+}
+
+func (a *App) pasteField(panel ui.Element, content *ui.Signal[string], label, placeholder string) {
+	t := a.theme
+	height := ui.NewSignal(float32(200))
+	area := ui.Box().Style(s.Height(height)).Draw(a.fieldSurface(12))
+	area.Children(func() {
+		field := ui.TextAreaBase(content).Placeholder(placeholder).Lines(8, 10)
+		field.Label(label).Style(a.field(), s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Transparent), s.Radius(12), s.Padding(12, 14), s.FontSize(13), s.LineHeight(1.6), s.Focused(s.BorderColor(t.Stroke.Color)))
+		field.Focus()
+		var start, initial, limit float32
+		ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Bottom(0), s.Width(15), s.Height(15), s.Cursor(s.CursorResizeNS)).
+			Draw(func(p *ui.Painter, b ui.Rect) {
+				for _, d := range []float32{5, 8} {
+					p.Line(b.X+13-d, b.Y+13, b.X+13, b.Y+13-d, 1, t.Muted.Alpha(.5))
+				}
+			}).OnPointer(func(e ui.PointerEvent) {
+			if e.Button != 0 {
+				return
+			}
+			switch e.Kind {
+			case ui.PointerPress:
+				start, initial = e.Window.Y, area.Bounds().H
+				limit = (a.ctx.Size().Peek().Height-48)*.9 - panel.Bounds().H + initial
+			case ui.PointerMove:
+				height.Set(max(200, min(limit, initial+e.Window.Y-start)))
+			}
+		})
 	})
 }

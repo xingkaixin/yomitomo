@@ -274,7 +274,7 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 		}
 		a.submitRow(a.t("settings.data."+confirm), nil, func() { a.close(); a.runDataAction(name) })
 	case "profile":
-		panel.Style(s.Width(720), s.Padding(18), s.Gap(16))
+		panel.Style(s.Width(720), s.Padding(18), s.Gap(18))
 		a.profile()
 	case "remove-provider":
 		key := "deleteProviderConfirmDescription"

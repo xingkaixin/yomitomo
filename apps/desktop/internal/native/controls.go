@@ -11,6 +11,15 @@ func gradient(top, bottom s.Color, radius float32) func(*ui.Painter, ui.Rect) {
 	}
 }
 
+func (a *App) fieldSurface(radius float32) func(*ui.Painter, ui.Rect) {
+	t := a.theme
+	return func(p *ui.Painter, b ui.Rect) {
+		inner := ui.Rect{X: b.X + 1, Y: b.Y + 1, W: b.W - 2, H: b.H - 2}
+		p.FillGradient(inner, ui.LinearGradient{From: t.Field.Color, To: t.FieldBottom.Color, Angle: 180}, radius-1)
+		p.InsetShadow(inner, radius-1, 0, 1, 2, 0, t.Shadow.Alpha(.08))
+	}
+}
+
 func (a *App) flat() s.Attr {
 	t := a.theme
 	return s.Of(s.Padding(6, 10), s.Height(32), s.Font(t.UI), s.FontSize(14), s.FontWeight(s.Regular), s.BorderWidth(0), s.Radius(8), s.Background(s.Transparent), s.TextColor(t.Muted.Color), s.Hover(s.Background(t.Ink.Alpha(.05)), s.TextColor(t.Ink.Color)), s.Pressed(s.Background(t.Ink.Alpha(.1))))
@@ -41,6 +50,10 @@ func (a *App) raised() s.Attr {
 func (a *App) primary() s.Attr {
 	t := a.theme
 	return s.Of(a.raised(), s.Background(t.Contrast.Color), s.TextColor(t.OnContrast.Color), s.Hover(s.Background(t.Contrast.Alpha(.9)), s.TextColor(t.OnContrast.Color)), s.Pressed(s.Background(t.Contrast.Alpha(.8))))
+}
+
+func dialogButton(style s.Attr) s.Attr {
+	return s.Of(style, s.Height(40), s.Radius(20), s.PaddingX(16), s.Gap(8), s.FontWeight(s.Medium), s.Disabled(s.Opacity(.55)))
 }
 func (a *App) field() s.Attr {
 	t := a.theme
