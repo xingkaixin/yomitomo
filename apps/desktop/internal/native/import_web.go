@@ -233,7 +233,7 @@ func (a *App) webImport(panel ui.Element) func() bool {
 							action("web", "openInBrowser", func() { run(v.address, true) })
 						}
 					}
-					action("text", "pasteText", func() { a.files = nil; a.textSource = v.address; a.dialog.Set("import-text") })
+					action("text", "pasteText", func() { a.textSource = v.address; a.dialog.Set("import-text") })
 				})
 			}
 			if v.status == "duplicate" {

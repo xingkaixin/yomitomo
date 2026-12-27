@@ -39,7 +39,7 @@ type App struct {
 	cloneFrom                      string
 	provider                       store.LlmProvider
 	agent                          reader.Persona
-	files                          []string
+	dropping                       bool
 	textSource                     string
 	targets                        []store.ContentRef
 	opts                           Options
@@ -181,7 +181,7 @@ func (a *App) shell(data *store.DesktopStore) {
 		_, blur := a.dialogBackdrop(a.dialog.Get())
 		return blur
 	})
-	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch), backdrop).OnFileDrop(a.dropFiles).Children(func() {
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch), backdrop).Children(func() {
 		ui.Box().Hidden(func() bool { return slide.Get() == 0 }).AccessHidden(a.collapsed).IgnoreInput(a.collapsed).Style(s.Position(s.Absolute), s.Top(top), s.Bottom(8), s.Left(8), s.Width(216)).Children(func() { a.sidebar(data) })
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MarginLeft(func() float32 { return 232 * slide.Get() }), s.MarginTop(panelTop), s.MarginRight(inset), s.MarginBottom(inset), s.BorderColor(func() s.Color {
 			if a.collapsed.Get() {
@@ -196,7 +196,7 @@ func (a *App) shell(data *store.DesktopStore) {
 			ui.Dynamic(func() {
 				switch a.route.Get() {
 				case "library":
-					a.library()
+					a.libraryDropTarget()
 				case "settings":
 					a.settings(data)
 				case "agents":
@@ -255,7 +255,6 @@ func (a *App) Command(command string) {
 		a.section.Set(map[string]string{"open-settings": "general", "open-model-settings": "models", "open-about": "about"}[command])
 		a.route.Set("settings")
 	case "import-web", "import-pdf", "import-ebook", "import-text":
-		a.files = nil
 		a.textSource = ""
 		a.dialog.Set(command)
 	case "backup-database", "restore-database", "sync-weread", "check-updates":

@@ -984,7 +984,7 @@ func (h *Host) handleEbookImport(ctx context.Context, args []json.RawMessage) (a
 	}
 	patch := map[string]any{"type": "article-upsert", "article": summary}
 	h.broadcastExceptCaller(ctx, evArticlePatched, patch)
-	return map[string]any{"article": rec, "patch": patch, "status": "imported"}, nil
+	return map[string]any{"article": &rec, "patch": patch, "status": "imported"}, nil
 }
 
 func (h *Host) handlePDFImport(ctx context.Context, args []json.RawMessage) (any, error) {
@@ -1024,7 +1024,7 @@ func (h *Host) handlePDFImport(ctx context.Context, args []json.RawMessage) (any
 	}
 	patch := map[string]any{"type": "article-upsert", "article": summary}
 	h.broadcastExceptCaller(ctx, evArticlePatched, patch)
-	return map[string]any{"article": rec, "patch": patch, "status": "imported"}, nil
+	return map[string]any{"article": &rec, "patch": patch, "status": "imported"}, nil
 }
 
 func (h *Host) handleRelinkSourceFile(ctx context.Context, args []json.RawMessage) (any, error) {

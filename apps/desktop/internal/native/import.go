@@ -29,28 +29,6 @@ func fileType(path string) string {
 	return ""
 }
 
-func (a *App) dropFiles(paths []string) {
-	var text, books []string
-	for _, path := range paths {
-		switch fileType(path) {
-		case "text":
-			text = append(text, path)
-		case "pdf", "ebook":
-			books = append(books, path)
-		}
-	}
-	if len(books) > 0 {
-		a.importBooks(books)
-	}
-	if len(text) > 0 {
-		a.files = text
-		a.textSource = ""
-		a.dialog.Set("import-text")
-	} else if len(books) == 0 {
-		a.notice.Set(a.t("library.import.dropUnsupported"))
-	}
-}
-
 func (a *App) chooseFiles(kind string) []string {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.opts.Window(), Multiple: true, Filters: []mygo.FileFilter{{Name: a.addTitle(kind), Extensions: formats[kind]}}})
 	if err != nil {
@@ -106,54 +84,43 @@ func (a *App) importSound(added int) {
 	}
 }
 
-func (a *App) importBooks(paths []string) {
-	ctx := ui.Current()
-	a.notice.Set(a.t("library.import.dropImporting", "count", len(paths)))
-	go func() {
-		added, duplicates, failed := 0, 0, 0
-		for _, path := range paths {
-			kind := fileType(path)
-			limit := int64(80 << 20)
-			if kind == "pdf" {
-				limit = 120 << 20
-			}
-			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-				failed++
-				continue
-			}
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				failed++
-				continue
-			}
-			result, err := a.invoke(kind+":import-file", map[string]any{"fileName": filepath.Base(path), "data": raw})
-			if err != nil {
-				failed++
-				continue
-			}
-			if result.(map[string]any)["status"] == "duplicate" {
-				duplicates++
-			} else {
-				added++
-			}
+func acceptedTexts(paths []string, drop bool) []string {
+	var selected []string
+	var total int64
+	for _, path := range paths {
+		if len(selected) == 50 {
+			break
 		}
-		ctx.Post(func() {
-			var summary []string
-			for _, r := range []struct {
-				n   int
-				key string
-			}{{added, "dropSuccess"}, {duplicates, "dropDuplicateCount"}, {failed, "dropFailedCount"}} {
-				if r.n > 0 {
-					summary = append(summary, a.t("library.import."+r.key, "count", r.n))
-				}
-			}
-			if a.dialog.Peek() == "" {
-				a.refresh()
-			}
-			a.notice.Set(strings.Join(summary, " · "))
-			a.importSound(added)
-		})
-	}()
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || (drop && info.Size() > 20<<20) {
+			continue
+		}
+		total += info.Size()
+		if total > 64<<20 {
+			break
+		}
+		selected = append(selected, path)
+	}
+	return selected
+}
+
+func prepareTextFile(path string) importer.PreparedTextItem {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || fileType(path) != "text" {
+		return importer.PreparedTextItem{Reason: "read"}
+	}
+	if info.Size() > 20<<20 {
+		return importer.PreparedTextItem{Reason: "oversize"}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return importer.PreparedTextItem{Reason: "read"}
+	}
+	return importer.PrepareTextItem(filepath.Base(path), data)
+}
+
+func textPayload(item importer.PreparedTextItem, title, by string) map[string]any {
+	return map[string]any{"title": strings.TrimSpace(title), "author": strings.TrimSpace(by), "format": item.Format, "body": item.Body, "frontMatter": item.FrontMatter}
 }
 
 type textDraft struct {
@@ -164,8 +131,8 @@ type textDraft struct {
 func (a *App) textImport(w func(string) string, panel ui.Element) {
 	t := a.theme
 	content, failed := ui.NewSignal(""), ui.NewSignal("")
-	upload, md := ui.NewSignal(len(a.files) > 0), ui.NewSignal(false)
-	files := ui.NewSignalFunc(a.files, nil)
+	upload, md := ui.NewSignal(false), ui.NewSignal(false)
+	files := ui.NewSignalFunc[[]string](nil, nil)
 	drafts := ui.NewSignalFunc[[]textDraft](nil, nil)
 	a.importHeader(w("close"), func() string { return w("title") }, func() string {
 		if len(drafts.Get()) != 0 {
@@ -173,11 +140,21 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 		}
 		return w("hint")
 	}, func() bool { return true })
-	panel.OnFileDrop(func(paths []string) { files.Set(paths); upload.Set(true); drafts.Set(nil) })
+	tooLarge := func() { failed.Set(a.t("library.import.text.batchTooLarge", "count", 50, "megabytes", 64)) }
+	selectFiles := func(paths []string) {
+		accepted := acceptedTexts(paths, false)
+		files.Set(accepted)
+		failed.Set("")
+		if len(accepted) != len(paths) {
+			tooLarge()
+		}
+		upload.Set(true)
+		drafts.Set(nil)
+	}
+	panel.OnFileDrop(selectFiles)
 	prepare := func() {
 		failed.Set("")
 		var items []importer.PreparedTextItem
-		tooLarge := func() { failed.Set(a.t("library.import.text.batchTooLarge", "count", 50, "megabytes", 64)) }
 		if !upload.Peek() {
 			format := "plain"
 			if md.Peek() {
@@ -194,38 +171,29 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 			}
 			items = append(items, item)
 		} else {
-			if len(files.Peek()) > 50 {
-				tooLarge()
-				return
-			}
-			var total int64
 			for _, path := range files.Peek() {
-				info, err := os.Stat(path)
-				if err != nil || !info.Mode().IsRegular() || fileType(path) != "text" {
-					failed.Set(w("prepareFailed"))
-					return
-				}
-				total += info.Size()
-				if info.Size() > 20<<20 || total > 64<<20 {
+				item := prepareTextFile(path)
+				if item.Reason == "oversize" {
 					tooLarge()
 					return
 				}
-				data, err := os.ReadFile(path)
-				if err != nil {
+				if item.Reason == "read" {
 					failed.Set(w("prepareFailed"))
 					return
 				}
-				items = append(items, importer.PrepareTextItem(filepath.Base(path), data))
+				items = append(items, item)
 			}
 		}
+		var errors []string
 		var rows []textDraft
 		for _, item := range items {
 			if !item.OK {
-				failed.Set(a.t("library.import.text.reason."+item.Reason, "fileName", item.FileName))
+				errors = append(errors, a.t("library.import.text.reason."+item.Reason, "fileName", item.FileName))
 				continue
 			}
 			rows = append(rows, textDraft{item, ui.NewSignal(item.SuggestedTitle), ui.NewSignal(item.SuggestedAuthor)})
 		}
+		failed.Set(strings.Join(errors, "\n"))
 		if len(rows) > 0 {
 			drafts.Set(rows)
 		}
@@ -237,7 +205,7 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 			if title == "" {
 				return
 			}
-			items = append(items, map[string]any{"title": title, "author": strings.TrimSpace(row.by.Peek()), "body": row.item.Body, "format": row.item.Format, "frontMatter": row.item.FrontMatter})
+			items = append(items, textPayload(row.item, title, row.by.Peek()))
 		}
 		if _, err := a.invoke("text:import-commit", map[string]any{"items": items}); err != nil {
 			failed.Set(w("commitFailed"))
@@ -283,7 +251,7 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 				if upload.Get() {
 					ui.Button("").Label(w("dropTitle")).Style(a.raised(), s.Height(220), s.Radius(12)).Draw(a.dropArea).OnClick(func() {
 						if picked := a.chooseFiles("text"); len(picked) > 0 {
-							files.Set(picked)
+							selectFiles(picked)
 						}
 					}).Children(func() {
 						ui.Column().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -311,7 +279,9 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 			})
 		})
 	})
-	ui.Show(func() bool { return failed.Get() != "" }, func() { ui.Text(failed.Get).Style(s.FontSize(12), s.TextColor(t.Danger.Color)) })
+	ui.Show(func() bool { return failed.Get() != "" }, func() {
+		ui.ScrollView().Style(s.MaxHeight(78)).Children(func() { ui.Text(failed.Get).Style(s.FontSize(12), s.TextColor(t.Danger.Color)) })
+	})
 	ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 		ui.Dynamic(func() {
 			if rows := drafts.Get(); len(rows) > 0 {
