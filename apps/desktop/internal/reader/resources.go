@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"net/url"
 	"strings"
 	"unicode/utf16"
 
@@ -138,12 +139,17 @@ type Persona struct {
 	ID, Kind, Name, Username, Pinyin, Role, Description, Introduction string
 }
 
+type LicensePackage struct {
+	Name, Versions, License, Homepage string
+}
+
 type Resources struct {
 	Books struct {
 		Generated             []struct{ Color, Text color }
 		Shell, Text, Markdown color
 	}
 	Logos               map[string]string
+	Licenses            []LicensePackage
 	Files               fs.FS `json:"-"`
 	Providers           []store.LlmProvider
 	Personas            map[string][]Persona
@@ -265,14 +271,24 @@ func DataImage(src string) ui.ImageSource {
 	if !strings.HasPrefix(src, "data:image/") {
 		return nil
 	}
-	_, data, ok := strings.Cut(src, ";base64,")
+	meta, data, ok := strings.Cut(src, ",")
 	if !ok {
 		return nil
 	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return nil
+	if strings.HasSuffix(meta, ";base64") {
+		raw, err := base64.StdEncoding.DecodeString(data)
+		if err != nil {
+			return nil
+		}
+		image, _ := ui.DecodeImage(raw)
+		return image
 	}
-	image, _ := ui.DecodeImage(raw)
-	return image
+	if strings.HasPrefix(meta, "data:image/svg+xml") {
+		if decoded, err := url.PathUnescape(data); err == nil {
+			if svg, err := ui.ParseSVG([]byte(decoded)); err == nil {
+				return svg
+			}
+		}
+	}
+	return nil
 }

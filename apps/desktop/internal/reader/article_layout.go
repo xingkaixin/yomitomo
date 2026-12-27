@@ -1,12 +1,74 @@
 package reader
 
 import (
+	"bytes"
+	"context"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 )
+
+type remoteImageState struct {
+	img  ui.ImageSource
+	done bool
+}
+
+func decodeRemoteImage(raw []byte, contentType string) ui.ImageSource {
+	if len(raw) == 0 {
+		return nil
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if strings.Contains(strings.ToLower(contentType), "svg") || bytes.HasPrefix(trimmed, []byte("<svg")) || (bytes.HasPrefix(trimmed, []byte("<?xml")) && bytes.Contains(trimmed, []byte("<svg"))) {
+		if svg, err := ui.ParseSVG(raw); err == nil {
+			if w, h := svg.Size(); w > 0 && h > 0 {
+				return svg
+			}
+		}
+		return nil
+	}
+	if bmp, err := ui.DecodeBitmapScaled(raw, 2400); err == nil {
+		return bmp
+	}
+	img, _ := ui.DecodeImage(raw)
+	return img
+}
+
+func (v *View) remoteImage(ctx *ui.Context, rawURL string) *ui.Signal[remoteImageState] {
+	if sig, ok := v.remoteImages[rawURL]; ok {
+		return sig
+	}
+	sig := ui.NewSignal(remoteImageState{})
+	v.remoteImages[rawURL] = sig
+	reqCtx := v.remoteCtx
+	if reqCtx == nil {
+		reqCtx = context.Background()
+	}
+	referer := v.opts.Article.CanonicalURL
+	if referer == "" {
+		referer = v.opts.Article.URL
+	}
+	fetch := v.opts.FetchImage
+	go func() {
+		var raw []byte
+		var ct string
+		if fetch != nil {
+			raw, ct = fetch(reqCtx, rawURL, referer)
+		} else {
+			raw, ct = importer.FetchImageBytes(reqCtx, rawURL, referer, 12<<20, 15*time.Second)
+		}
+		img := decodeRemoteImage(raw, ct)
+		if reqCtx.Err() != nil {
+			return
+		}
+		ctx.Post(func() {
+			sig.Set(remoteImageState{img: img, done: true})
+		})
+	}()
+	return sig
+}
 
 func (v *View) articleLayout(ctx *ui.Context, width float32) (*Document, float32) {
 	doc := *v.doc
@@ -148,6 +210,31 @@ func (v *View) articleElement(b *blockStyle, para *paragraph, render func() ui.E
 	if img := info.image; img != nil {
 		w, h := ui.ImageSize(img)
 		return Image(img).Fit(ui.Contain).Label(info.alt).Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Width(w), s.AspectRatio(w/h), s.Radius(14), s.AlignSelf(s.Start))
+	}
+	if info.imageURL != "" {
+		sig := v.remoteImage(ui.Current(), info.imageURL)
+		return ui.Box().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+			ui.Dynamic(func() {
+				st := sig.Get()
+				if st.img != nil {
+					w, h := ui.ImageSize(st.img)
+					Image(st.img).Fit(ui.Contain).Label(info.alt).Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Width(w), s.AspectRatio(w/h), s.Radius(14), s.AlignSelf(s.Start))
+					return
+				}
+				if !st.done {
+					placeholder := ui.Box().Style(s.MarginTop(b.margin), s.MaxWidth(s.Fill), s.Radius(14), s.Background(v.theme.Well.Color), s.AlignSelf(s.Start))
+					if info.imgW > 0 && info.imgH > 0 {
+						placeholder.Style(s.Width(info.imgW), s.AspectRatio(info.imgW/info.imgH))
+					} else {
+						placeholder.Style(s.Width(s.Fill), s.Height(180))
+					}
+					return
+				}
+				if info.alt != "" {
+					ui.Text(info.alt).Unselectable().Style(s.MarginTop(b.margin), s.Font(v.theme.UI), s.FontSize(12), s.TextColor(v.theme.MutedForeground.Color))
+				}
+			})
+		})
 	}
 	outer := ui.Column().Style(s.NoShrink(true), s.MarginTop(b.margin), s.PaddingLeft(b.indent))
 	if info.quote {

@@ -38,6 +38,7 @@ type Options struct {
 	Back                func()
 	SaveAnnotation      func(store.AnnotationRecord) error
 	SaveProgress        func(map[string]any) error
+	FetchImage          func(ctx context.Context, rawURL, referer string) ([]byte, string)
 }
 
 type View struct {
@@ -69,6 +70,8 @@ type View struct {
 	draftField      *ui.TextAreaElement
 	showChoices     func(ui.Point, []string)
 	inlineDrafts    map[string]*ui.Signal[string]
+	remoteImages    map[string]*ui.Signal[remoteImageState]
+	remoteCtx       context.Context
 	scroll          *ui.ScrollState
 	selection       *ui.Signal[*Anchor]
 	flash           *ui.Signal[*passageFlash]
@@ -124,6 +127,7 @@ func New(resources *Resources, opts Options) (*View, error) {
 		paperTone: ui.NewSignal(tone), marks: ui.NewSignalFunc(marks, nil), markCursor: ui.NewSignal(markCursor{}),
 		scroll: ui.NewScrollState(), active: ui.NewSignal(""), selection: ui.NewSignal[*Anchor](nil), flash: ui.NewSignal[*passageFlash](nil),
 		inlineDrafts: make(map[string]*ui.Signal[string]),
+		remoteImages: make(map[string]*ui.Signal[remoteImageState]),
 		composing:    ui.NewSignal(false), saveFailed: ui.NewSignal(false),
 	}, nil
 }
@@ -187,6 +191,9 @@ func (v *View) openSource() {
 func (v *View) showReader() {
 	t := v.theme
 	ctx := ui.Current()
+	remoteCtx, cancelRemote := context.WithCancel(context.Background())
+	v.remoteCtx = remoteCtx
+	ui.OnCleanup(cancelRemote)
 	size := ctx.Size()
 	search := v.newSearch()
 	ui.Shortcut(ui.Cmd, ui.KeyF, search.show)

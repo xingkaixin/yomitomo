@@ -1,12 +1,14 @@
 package reader
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -192,10 +194,83 @@ func TestIncompatibleReaderFallsBack(t *testing.T) {
 	a := importer.BuildTextArticle("Test", "", "plain", "Text", nil)
 	a.Annotations = []store.AnnotationRecord{{Anchor: json.RawMessage(`{"start":0,"end":4,"exact":"Lost"}`)}}
 	mathArticle := store.ArticleRecord{Title: "Formula", SourceType: "web", ContentHTML: "<p>A <math><msqrt><mi>x</mi></msqrt></math> term</p>"}
-	for _, article := range []*store.ArticleRecord{&a, &mathArticle} {
+	nestedTable := store.ArticleRecord{Title: "Nested", SourceType: "web", ContentHTML: "<table><tr><td><table><tr><td>Inner</td></tr></table></td></tr></table>"}
+	for _, article := range []*store.ArticleRecord{&a, &mathArticle, &nestedTable} {
 		if _, err := New(&Resources{}, Options{Article: article}); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("would open %q without its original formatting or highlights", article.Title)
 		}
+	}
+}
+
+func TestWebArticleHandlesRemoteImagesCommonTagsAndTableBlocks(t *testing.T) {
+	article := store.ArticleRecord{
+		Title:        "Rich Web Post",
+		URL:          "https://example.com/posts/rich",
+		CanonicalURL: "https://example.com/posts/rich",
+		SourceType:   "web",
+		ContentHTML: `<article>
+<p>Before <ruby>漢字<rt>かんじ</rt></ruby> and <u>underlined</u>.</p>
+<picture><source srcset="/hero.webp"><img src="/hero.svg" alt="Hero diagram" width="120" height="60"></picture>
+<img src="https://cdn.example.com/missing.png" alt="Offline caption">
+<svg viewBox="0 0 24 12" width="24" height="12" aria-label="Inline vector"><rect width="24" height="12" fill="#222"/></svg>
+<details><summary>More details</summary><p>Hidden note.</p></details>
+<blockquote><table><caption>Schedule</caption><colgroup><col></colgroup><tr><th>Route</th><th>Notes</th></tr><tr><td><p>North</p><ul><li>Express</li></ul></td><td><img src="/badge.png" alt="">On time</td></tr></table></blockquote>
+<p>After everything.</p>
+</article>`,
+	}
+	const svgPayload = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60" width="120" height="60"><rect width="120" height="60" fill="#336699"/></svg>`
+	var mu sync.Mutex
+	fetched := map[string]int{}
+	v, w := openReader(t, Options{
+		Article:  &article,
+		Settings: store.DefaultSettings(),
+		FetchImage: func(_ context.Context, rawURL, referer string) ([]byte, string) {
+			if referer != "https://example.com/posts/rich" {
+				t.Errorf("unexpected referer %q", referer)
+			}
+			mu.Lock()
+			fetched[rawURL]++
+			mu.Unlock()
+			if rawURL == "https://example.com/hero.svg" {
+				return []byte(svgPayload), "image/svg+xml"
+			}
+			return nil, ""
+		},
+	})
+	// Wait for background image fetches to settle into the view.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		w.Frame()
+		st1 := v.remoteImages["https://example.com/hero.svg"]
+		st2 := v.remoteImages["https://cdn.example.com/missing.png"]
+		if st1 != nil && st1.Peek().done && st2 != nil && st2.Peek().done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	w.Frame()
+	if st := v.remoteImages["https://example.com/hero.svg"]; st == nil || st.Peek().img == nil {
+		t.Fatalf("expected remote hero SVG to decode and load, got %+v", st)
+	}
+	if st := v.remoteImages["https://cdn.example.com/missing.png"]; st == nil || !st.Peek().done || st.Peek().img != nil {
+		t.Fatalf("expected missing remote image to settle as failed, got %+v", st)
+	}
+	mu.Lock()
+	heroFetches := fetched["https://example.com/hero.svg"]
+	mu.Unlock()
+	if heroFetches != 1 {
+		t.Fatalf("expected remote image to be fetched once, got %d", heroFetches)
+	}
+	// Verify selecting and copying text after remote/failed images and inline SVG keeps exact text.
+	matches := v.doc.find("After everything.")
+	if len(matches) != 1 || v.doc.slice(matches[0].Start, matches[0].End) != "After everything." {
+		t.Fatalf("expected exact trailing text match, got %+v", matches)
+	}
+	lastIdx := len(v.paper.doc.paragraphs) - 1
+	w.Drag(caret(v, lastIdx, 0), caret(v, lastIdx, len("After everything.")))
+	w.Key(ui.Cmd, ui.KeyC)
+	if got := w.Clipboard(); got != "After everything." {
+		t.Fatalf("copied %q after remote images and table blocks", got)
 	}
 }
 

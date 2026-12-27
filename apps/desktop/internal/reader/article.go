@@ -1,9 +1,11 @@
 package reader
 
 import (
+	"bytes"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -35,11 +37,14 @@ type articleBlock struct {
 	first, last  bool
 	label        string
 	image        ui.ImageSource
+	imageURL     string
+	imgW, imgH   float32
 	alt          string
 }
 
 type articleParser struct {
 	doc                   *Document
+	baseURL               *url.URL
 	text                  strings.Builder
 	offsets               []int
 	runs                  []importer.TextRun
@@ -49,6 +54,16 @@ type articleParser struct {
 }
 
 var chapterPattern = regexp.MustCompile(`^(?:第?[一二三四五六七八九十百]+|[0-9]+)[、.．]`)
+
+func parseArticleBaseURL(article *store.ArticleRecord) *url.URL {
+	for _, raw := range []string{article.CanonicalURL, article.URL} {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			return u
+		}
+	}
+	return nil
+}
 
 func parseArticle(article *store.ArticleRecord) (*Document, error) {
 	raw := article.ContentHTML
@@ -65,12 +80,62 @@ func parseArticle(article *store.ArticleRecord) (*Document, error) {
 	}
 	body := &articleContent{targets: map[string]int{}}
 	doc := &Document{article: body}
-	parser := articleParser{doc: doc, web: article.SourceType == "web"}
+	parser := articleParser{doc: doc, baseURL: parseArticleBaseURL(article), web: article.SourceType == "web"}
 	if !parser.visit(root, articleBlock{}, importer.TextRun{}) || len(doc.paragraphs) == 0 {
 		return nil, ErrUnsupported
 	}
 	doc.inferHeadings()
 	return doc, nil
+}
+
+func parsePixelDimension(raw string) float32 {
+	raw = strings.TrimSpace(strings.TrimSuffix(strings.ToLower(raw), "px"))
+	v, err := strconv.ParseFloat(raw, 32)
+	if err != nil || v <= 0 || v > 16000 {
+		return 0
+	}
+	return float32(v)
+}
+
+func resolveArticleMediaURL(raw string, base *url.URL) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "data:image/") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if base != nil {
+		u = base.ResolveReference(u)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return u.String()
+}
+
+func firstImageSrc(n *html.Node, base *url.URL) string {
+	for _, key := range []string{"src", "data-src", "data-original", "data-lazy-src", "data-actualsrc"} {
+		if resolved := resolveArticleMediaURL(attr(n, key), base); resolved != "" {
+			return resolved
+		}
+	}
+	for _, key := range []string{"srcset", "data-srcset"} {
+		for candidate := range strings.SplitSeq(attr(n, key), ",") {
+			fields := strings.Fields(candidate)
+			if len(fields) == 0 {
+				continue
+			}
+			if resolved := resolveArticleMediaURL(fields[0], base); resolved != "" {
+				return resolved
+			}
+		}
+	}
+	return ""
 }
 
 func attr(node *html.Node, key string) string {
@@ -111,7 +176,7 @@ func (a *articleParser) flush(block articleBlock) {
 		text = strings.TrimSuffix(text, " ")
 		a.offsets = a.offsets[:len(a.offsets)-1]
 	}
-	if text != "" || block.tag == "hr" || block.tag == "td" || block.tag == "th" || block.image != nil {
+	if text != "" || block.tag == "hr" || block.tag == "td" || block.tag == "th" || block.image != nil || block.imageURL != "" {
 		offsets := append(a.offsets, len(a.doc.source))
 		b := &blockStyle{article: &block, runs: a.runs}
 		a.doc.paragraphs = append(a.doc.paragraphs, paragraph{text: text, offsets: offsets, block: b})
@@ -140,8 +205,31 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 	}
 	name := n.Data
 	separate := false
+	inCell := block.table != nil && (block.tag == "td" || block.tag == "th")
+	cellBreak := func() {
+		if a.text.Len() > 0 && !strings.HasSuffix(a.text.String(), "\n") {
+			a.offsets = append(a.offsets, len(a.doc.source))
+			a.text.WriteByte('\n')
+			a.space = false
+		}
+	}
+	emitImage := func(src, alt string, w, h float32) {
+		if src == "" {
+			return
+		}
+		imgBlock := articleBlock{tag: "img", alt: alt, imgW: w, imgH: h}
+		if img := DataImage(src); img != nil {
+			imgBlock.image = img
+		} else if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+			imgBlock.imageURL = src
+		} else {
+			return
+		}
+		a.flush(block)
+		a.flush(imgBlock)
+	}
 	switch name {
-	case "style", "link", "script", "meta", "noscript":
+	case "style", "link", "script", "meta", "noscript", "source", "track", "colgroup", "col", "input", "area":
 		return true
 	case "br":
 		a.offsets = append(a.offsets, len(a.doc.source))
@@ -149,11 +237,28 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		a.space = false
 		return true
 	case "table":
-		if block.table != nil || block.list > 0 || block.quote {
+		if block.table != nil {
 			return false
 		}
 		a.flush(block)
-		block.table = &articleTable{}
+		block = articleBlock{table: &articleTable{}}
+	case "caption":
+		if block.table != nil {
+			if len(block.table.cells) > 0 {
+				return false
+			}
+			captionBlock := articleBlock{tag: "figcaption"}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if !a.visit(c, captionBlock, run) {
+					return false
+				}
+			}
+			a.flush(captionBlock)
+			return true
+		}
+		a.flush(block)
+		block.tag = "figcaption"
+		separate = true
 	case "thead", "tbody", "tfoot", "tr":
 		if block.table == nil {
 			return false
@@ -168,38 +273,88 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		}
 		block.tag = name
 		separate = true
-	case "hr", "img":
+	case "hr":
 		if block.table != nil {
+			if inCell {
+				cellBreak()
+				return true
+			}
 			return false
 		}
 		a.flush(block)
-		block.tag = name
-		if name == "img" {
-			block.image = DataImage(attr(n, "src"))
-			if block.image == nil {
-				return false
-			}
-			block.alt = attr(n, "alt")
-		}
-		a.flush(block)
+		a.flush(articleBlock{tag: "hr"})
 		return true
+	case "img":
+		if block.table != nil {
+			return true
+		}
+		emitImage(firstImageSrc(n, a.baseURL), attr(n, "alt"), parsePixelDimension(attr(n, "width")), parsePixelDimension(attr(n, "height")))
+		return true
+	case "svg":
+		// Keep DOM textContent offsets aligned if the inline SVG contains text or title nodes.
+		for _, r := range nodeText(n) {
+			a.doc.source = utf16.AppendRune(a.doc.source, r)
+		}
+		if block.table == nil && attr(n, "aria-hidden") != "true" {
+			var buf bytes.Buffer
+			if html.Render(&buf, n) == nil {
+				if svg, err := ui.ParseSVG(buf.Bytes()); err == nil {
+					if w, h := svg.Size(); w > 0 && h > 0 {
+						a.flush(block)
+						a.flush(articleBlock{tag: "img", image: svg, alt: attr(n, "aria-label")})
+					}
+				}
+			}
+		}
+		return true
+	case "video", "audio":
+		if block.table == nil {
+			if poster := resolveArticleMediaURL(attr(n, "poster"), a.baseURL); poster != "" {
+				emitImage(poster, attr(n, "title"), parsePixelDimension(attr(n, "width")), parsePixelDimension(attr(n, "height")))
+			}
+		}
 	case "dt":
 		if block.table != nil {
-			return false
+			if !inCell {
+				return false
+			}
+			cellBreak()
 		}
 		run.Bold = true
 	case "dd":
 		if block.table != nil {
-			return false
+			if !inCell {
+				return false
+			}
+			cellBreak()
+			break
 		}
 		if prev := n.PrevSibling; prev != nil && prev.Data == "dt" {
 			block.label = nodeText(prev)
 		}
 		block.tag = "metadata"
 		separate = true
-	case "p", "div", "section", "article", "header", "main", "footer", "aside", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "figure", "figcaption", "ul", "ol", "li", "dl":
+	case "summary":
+		run.Bold = true
 		if block.table != nil {
-			return false
+			if !inCell {
+				return false
+			}
+			cellBreak()
+			break
+		}
+		a.flush(block)
+		block.tag = "p"
+		separate = true
+	case "p", "div", "section", "article", "header", "main", "footer", "aside", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "figure", "figcaption", "ul", "ol", "li", "dl", "details", "center", "hgroup", "nav", "search", "fieldset", "dialog":
+		if block.table != nil {
+			if !inCell {
+				return false
+			}
+			if name != "ul" && name != "ol" && name != "dl" {
+				cellBreak()
+			}
+			break
 		}
 		a.flush(block)
 		separate = true
@@ -219,11 +374,11 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		run.Italic = true
 	case "del", "s", "strike":
 		run.Strike = true
-	case "code", "kbd", "samp":
+	case "code", "kbd", "samp", "tt", "var":
 		run.Code = block.tag != "pre"
 	case "a":
 		run.Href = strings.TrimSpace(attr(n, "href"))
-	case "span", "time", "mark", "abbr", "small", "wbr", "bdi", "data", "address":
+	case "span", "time", "mark", "abbr", "small", "wbr", "bdi", "bdo", "data", "address", "picture", "map", "u", "ins", "q", "dfn", "big", "font", "ruby", "rb", "rt", "rp", "rtc", "label", "legend", "output", "meter", "progress":
 	default:
 		return false
 	}
@@ -262,7 +417,9 @@ func (a *articleParser) visit(n *html.Node, block articleBlock, run importer.Tex
 		}
 		if name == "blockquote" {
 			for i := start + 1; i < len(a.doc.paragraphs); i++ {
-				a.doc.paragraphs[i].block.article.continuation = true
+				if a.doc.paragraphs[i].block.article.table == nil {
+					a.doc.paragraphs[i].block.article.continuation = true
+				}
 			}
 		}
 	}

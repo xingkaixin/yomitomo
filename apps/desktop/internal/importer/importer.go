@@ -513,9 +513,9 @@ func InlineArticleAssets(ctx context.Context, rec *store.ArticleRecord, saveImag
 	}
 }
 
-func FetchImageDataURL(ctx context.Context, rawURL, referer string, maxBytes int64, timeout time.Duration) string {
+func FetchImageBytes(ctx context.Context, rawURL, referer string, maxBytes int64, timeout time.Duration) ([]byte, string) {
 	if IsBlockedImportURL(rawURL) {
-		return ""
+		return nil, ""
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -529,28 +529,36 @@ func FetchImageDataURL(ctx context.Context, rawURL, referer string, maxBytes int
 	}
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return ""
+		return nil, ""
 	}
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return ""
+		return nil, ""
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ""
+		return nil, ""
 	}
 	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	if !strings.HasPrefix(ct, "image/") {
-		return ""
+		return nil, ""
 	}
 	if resp.ContentLength > maxBytes {
-		return ""
+		return nil, ""
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil || len(raw) == 0 || int64(len(raw)) > maxBytes {
+		return nil, ""
+	}
+	return raw, ct
+}
+
+func FetchImageDataURL(ctx context.Context, rawURL, referer string, maxBytes int64, timeout time.Duration) string {
+	raw, ct := FetchImageBytes(ctx, rawURL, referer, maxBytes, timeout)
+	if len(raw) == 0 {
 		return ""
 	}
 	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(raw)
