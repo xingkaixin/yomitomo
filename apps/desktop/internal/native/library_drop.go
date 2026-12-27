@@ -1,13 +1,10 @@
 package native
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
 func (a *App) libraryDropTarget() {
@@ -52,10 +49,11 @@ func (a *App) dropFiles(paths []string) {
 		added, duplicates := 0, 0
 		for _, kind := range []string{"ebook", "pdf"} {
 			for _, path := range groups[kind] {
-				article, duplicate, _ := a.importBook(kind, path)
-				if duplicate {
+				item := bookFile(kind, path)
+				a.readBook(kind, &item, false)
+				if item.duplicate {
 					duplicates++
-				} else if article != nil {
+				} else if item.id != "" {
 					added++
 				}
 			}
@@ -99,28 +97,4 @@ func (a *App) dropFiles(paths []string) {
 			a.importSound(added)
 		})
 	}()
-}
-
-func (a *App) importBook(kind, path string) (*store.ArticleRecord, bool, string) {
-	limit := int64(80 << 20)
-	if kind == "pdf" {
-		limit = 120 << 20
-	}
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || fileType(path) != kind {
-		return nil, false, "invalidFile"
-	}
-	if info.Size() > limit {
-		return nil, false, "oversize"
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false, "errorFallback"
-	}
-	result, err := a.invoke(kind+":import-file", map[string]any{"fileName": filepath.Base(path), "data": raw})
-	if err != nil {
-		return nil, false, "errorFallback"
-	}
-	out := result.(map[string]any)
-	return out["article"].(*store.ArticleRecord), out["status"] == "duplicate", ""
 }

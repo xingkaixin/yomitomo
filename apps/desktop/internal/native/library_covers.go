@@ -241,7 +241,6 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 	ratio := float32(.72)
 	bg, fg := colors.Shell.Color, s.Hex("#ffffff")
 	title, by, src := e.Title(), "", ""
-	size := float32(9)
 	if e.Weread != nil {
 		src = e.Weread.Cover
 		letters := []rune(title)
@@ -263,18 +262,6 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		ratio = .8167
 		article := e.Article
 		bg, fg = a.resources.BookColors(article.ID, article.CanonicalURL, title, article.ContentHash)
-		switch length := utf8.RuneCountInString(title); {
-		case length <= 6:
-			size = 16.7
-		case length <= 12:
-			size = 12.54
-		case length <= 20:
-			size = 9.93
-		case length <= 30:
-			size = 8.15
-		default:
-			size = 6.48
-		}
 	}
 	height := min(152, max(128, 100/ratio))
 	width := height * ratio
@@ -284,11 +271,36 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		if img != nil {
 			reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 		} else {
-			ui.Text(title).Style(s.Margin(width*.08, width*.07, 0, width*.14), s.FontSize(size), s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(6))
-			if by != "" {
-				ui.Text(by).Style(s.Position(s.Absolute), s.Bottom(height*.09), s.Left(width*.14), s.Right(width*.07), s.FontSize(6), s.MaxLines(2))
-			}
+			generatedCover(title, by, width)
 		}
 		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(4), s.Width(4), s.Background(t.Shadow.Alpha(.14)), s.BorderWidth(0, 1, 0, 1), s.BorderColor(s.Hex("#ffffff28")))
 	})
+}
+
+func generatedCover(title, by string, width float32) {
+	scale := float32(.062)
+	switch length := utf8.RuneCountInString(title); {
+	case length <= 6:
+		scale = .16
+	case length <= 12:
+		scale = .12
+	case length <= 20:
+		scale = .095
+	case length <= 30:
+		scale = .078
+	}
+	ui.Text(title).Style(s.Margin(width*.08, width*.07, 0, width*.14), s.FontSize(max(6, width*scale)), s.LineHeight(1.2), s.FontWeight(s.Bold), s.MaxLines(6))
+	if by == "" {
+		return
+	}
+	scale = .039
+	switch length := utf8.RuneCountInString(by); {
+	case length <= 10:
+		scale = .06
+	case length <= 20:
+		scale = .052
+	case length <= 36:
+		scale = .046
+	}
+	ui.Text(by).Style(s.Position(s.Absolute), s.Bottom(s.Percent(7)), s.Left(width*.14), s.Right(width*.07), s.FontSize(max(4, width*scale)), s.FontWeight(s.Semibold), s.LineHeight(1.25), s.Opacity(.68), s.MaxLines(2))
 }

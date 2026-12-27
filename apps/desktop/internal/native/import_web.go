@@ -157,7 +157,7 @@ func (a *App) webImport(panel ui.Element) func() bool {
 		}
 		return t.Stroke.Color
 	}
-	panel.Style(s.Width(560), s.Gap(16), s.Radius(16), s.BorderColor(border)).Draw(surface(t.Card.Top.Color, t.Card.Bottom.Color, 15, 0))
+	panel.Style(s.BorderColor(border)).Draw(surface(t.Card.Top.Color, t.Card.Bottom.Color, 15, 0))
 	a.importHeader(w("close"), func() string { return w("title") }, func() string { return message(true) }, nil).Disabled(busy)
 	box := ui.Column().Style(s.Padding(20), s.Align(s.Center), s.Radius(12), s.BorderWidth(1), s.BorderColor(border), s.Gap(12)).
 		Draw(surface(t.Well.Color, t.WellBottom.Color, 11, .12))
@@ -279,16 +279,24 @@ func (a *App) importProgress(label string, v webImportState) {
 	percent := func() int { return int(progress.Get()*100 + .5) }
 	ui.Column().Style(s.Width(280), s.MaxWidth(s.Percent(100)), s.MarginTop(2), s.Gap(7), s.TextAlign(s.Center)).Children(func() {
 		ui.ProgressBar(progress).Label(label).Style(s.Height(4), s.Radius(2), s.Background(t.Faint.Color), s.TextColor(fill))
-		if sprite := a.resources.MediaImage("rabbit-walk.webp"); sprite != nil && initial < 1 {
-			ui.Box().IgnoreInput(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Width(23), s.Height(22), s.Top(-19), s.Left(func() s.Length { return s.Percent(float32(percent())) }), s.X(-11.5)).Draw(func(p *ui.Painter, r ui.Rect) {
-				var frame float32
-				if !p.ReduceMotion() {
-					frame = float32(p.Now().UnixMilli() / 50 % 12)
-					p.RepaintAfter(50 * time.Millisecond)
-				}
-				p.Clip(r, 0, func() { p.Image(sprite, ui.Rect{X: r.X - frame*r.W, Y: r.Y, W: 12 * r.W, H: r.H}, ui.FillBox) })
-			})
+		if initial < 1 {
+			a.importRabbit(true, s.Width(23), s.Height(22), s.Top(-19), s.Left(func() s.Length { return s.Percent(float32(percent())) }), s.X(-11.5))
 		}
 		ui.Text(func() string { return strconv.Itoa(percent()) + "%" }).Style(s.FontSize(11), s.FixedLineHeight(11), s.TextColor(t.MutedForeground.Color), s.FontWeight(s.Medium))
+	})
+}
+
+func (a *App) importRabbit(walk bool, attrs ...s.Attr) {
+	sprite := a.resources.MediaImage("rabbit-walk.webp")
+	if sprite == nil {
+		return
+	}
+	ui.Box().IgnoreInput(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Of(attrs...)).Draw(func(p *ui.Painter, r ui.Rect) {
+		var frame float32
+		if walk && !p.ReduceMotion() {
+			frame = float32(p.Now().UnixMilli() / 50 % 12)
+			p.RepaintAfter(50 * time.Millisecond)
+		}
+		p.Clip(r, 0, func() { p.Image(sprite, ui.Rect{X: r.X - frame*r.W, Y: r.Y, W: 12 * r.W, H: r.H}, ui.FillBox) })
 	})
 }

@@ -54,6 +54,7 @@ type App struct {
 	search                         *ui.Signal[bool]
 	query                          *ui.Signal[string]
 	catalog                        *ui.Signal[catalogQuery]
+	catalogResults                 *ui.Async[*store.LibraryCatalogListResult]
 	selection                      *ui.Signal[map[store.ContentRef]bool]
 	target                         store.LibraryCatalogEntity
 	resources                      *reader.Resources

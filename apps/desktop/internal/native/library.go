@@ -57,6 +57,8 @@ func (a *App) library() {
 		result, _ := out.(store.LibraryCatalogListResult)
 		return &result, err
 	})
+	a.catalogResults = catalog
+	ui.OnCleanup(func() { a.catalogResults = nil })
 	ui.Errored(func(_ error, reset func()) { ui.Button(a.t("quickSearch.error")).Style(a.flat()).OnClick(reset) }, func() {
 		ui.Watch(catalog.Get, func(result, _ *store.LibraryCatalogListResult) {
 			if result == nil {

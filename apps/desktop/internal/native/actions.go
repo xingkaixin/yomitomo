@@ -181,8 +181,8 @@ func (a *App) dialogView(name string) {
 		panel.Style(a.panel(), s.Padding(22), s.Width(460), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Gap(12),
 			s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: t.Shadow.Alpha(.12)}, s.BoxShadow{Y: 24, Blur: 48, Spread: -12, Color: t.Shadow.Alpha(.2)}))
 		var busy func() bool
-		if name == "import-web" {
-			busy = a.webImport(panel)
+		if kind, ok := strings.CutPrefix(name, "import-"); ok {
+			busy = a.importForm(kind, panel)
 		} else {
 			a.dialogContent(name, panel)
 		}
@@ -302,8 +302,6 @@ func (a *App) dialogContent(name string, panel ui.Element) {
 	case "agent":
 		panel.Style(s.Width(560), s.MaxHeight(s.Percent(94)), s.Padding(0), s.Gap(0), s.Overflow(s.Clip))
 		a.agentForm()
-	default:
-		a.importForm(strings.TrimPrefix(name, "import-"), panel)
 	}
 }
 

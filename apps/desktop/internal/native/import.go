@@ -37,26 +37,19 @@ func (a *App) chooseFiles(kind string) []string {
 	return paths
 }
 
-func (a *App) importForm(kind string, panel ui.Element) {
+func (a *App) importForm(kind string, panel ui.Element) func() bool {
 	t := a.theme
-	panel.Style(s.Width(560), s.Gap(16), s.Radius(16), s.BorderColor(t.Stroke.Color)).Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 16))
-	w := func(key string) string { return a.t("library.import." + kind + "." + key) }
-	switch kind {
-	case "text":
-		a.textImport(w, panel)
-	default:
-		a.importHeader(w("close"), func() string { return w("title") }, func() string { return a.t("library.import."+kind+".idle", "count", 10) }, func() bool { return true })
-		process := func(paths []string) {
-			if len(paths) > 0 {
-				a.close()
-				a.dropFiles(paths)
-			}
-		}
-		panel.OnFileDrop(process)
-		ui.Button("").Label(w("idleDropTitle")).Style(a.raised(), s.Height(220), s.Background(t.Field.Color)).OnClick(func() { process(a.chooseFiles(kind)) }).Children(func() {
-			ui.Column().Style(s.Align(s.Center), s.Gap(12)).Children(func() { a.icon("upload", 38); ui.Text(w("idleDropTitle")); a.hint(w("dropHint")) })
-		})
+	panel.Style(s.Width(560), s.Gap(16), s.Radius(16), s.BorderColor(t.Stroke.Color))
+	if kind == "web" {
+		return a.webImport(panel)
 	}
+	w := func(key string) string { return a.t("library.import." + kind + "." + key) }
+	if kind == "text" {
+		panel.Draw(gradient(t.Card.Top.Color, t.Card.Bottom.Color, 16))
+		a.textImport(w, panel)
+		return nil
+	}
+	return a.bookImport(kind, w, panel)
 }
 
 func (a *App) importHeader(closeLabel string, title, hint func() string, local func() bool) ui.Element {
@@ -249,19 +242,20 @@ func (a *App) textImport(w func(string) string, panel ui.Element) {
 			})
 			ui.Dynamic(func() {
 				if upload.Get() {
-					ui.Button("").Label(w("dropTitle")).Style(a.raised(), s.Height(220), s.Radius(12)).Draw(a.dropArea).OnClick(func() {
+					label := func() string {
+						if n := len(files.Get()); n > 0 {
+							return a.t("library.import.text.filesSelected", "count", n)
+						}
+						return w("dropTitle")
+					}
+					ui.Button("").Label(label).Style(a.raised(), s.Height(220), s.Radius(12)).Draw(a.dropArea).OnClick(func() {
 						if picked := a.chooseFiles("text"); len(picked) > 0 {
 							selectFiles(picked)
 						}
 					}).Children(func() {
 						ui.Column().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 							ui.Box().Style(a.raised(), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), s.Width(58), s.Height(58), s.MarginBottom(34), s.TextColor(t.MutedForeground.Color)).Children(func() { a.icon("upload", 24) })
-							ui.Text(func() string {
-								if n := len(files.Get()); n > 0 {
-									return a.t("library.import.text.filesSelected", "count", n)
-								}
-								return w("dropTitle")
-							}).Style(s.FontSize(15), s.FixedLineHeight(18), s.FontWeight(s.Semibold))
+							ui.Text(label).Style(s.FontSize(15), s.FixedLineHeight(18), s.FontWeight(s.Semibold))
 							ui.Text(w("dropHint")).Style(s.FontSize(12), s.FixedLineHeight(16.8), s.TextColor(t.MutedForeground.Color))
 						})
 					})
