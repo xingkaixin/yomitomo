@@ -379,7 +379,7 @@ func (h *Host) OpenNativeDesktop(ctx context.Context, files fs.FS) error {
 	})
 	win = mygo.NewWindow(opts)
 	h.setMainWindow(win)
-	h.startUpdateChecks()
+	h.startBackgroundServices()
 	h.configureWeReadAutoSync()
 	h.InstallAppMenu()
 	win.Show()

@@ -87,6 +87,10 @@ type Host struct {
 	assistant          *assistant.Runtime
 	memory             *memory.Engine
 	weread             *weread.ReaderManager
+	telemetry          *telemetryClient
+	pricing            *modelPriceSyncer
+	bgServicesOnce     sync.Once
+	closeOnce          sync.Once
 	logPath            string
 	logMu              sync.Mutex
 	weReadSync         sync.Mutex
@@ -130,6 +134,8 @@ func New(st *store.Store, profile store.Profile) *Host {
 		llm:             llmClient,
 		chatgpt:         llm.NewChatGptOAuthManager(st, vault),
 		weread:          weread.NewReaderManager(),
+		telemetry:       newTelemetryClient(st),
+		pricing:         newModelPriceSyncer(st),
 		logPath:         filepath.Join(logDir, "desktop.log"),
 		mainViewSig:     ui.NewSignal[ui.NativeWebView](nil),
 		annWindows:      map[string]*annotationWindowEntry{},
@@ -180,17 +186,64 @@ func (h *Host) ApplyStartupSettings(ctx context.Context) {
 }
 
 func (h *Host) Close() {
-	if h.stopUpdateChecks != nil {
-		h.stopUpdateChecks()
+	h.closeOnce.Do(func() {
+		if h.stopUpdateChecks != nil {
+			h.stopUpdateChecks()
+		}
+		if h.telemetry != nil {
+			h.telemetry.Dispose()
+		}
+		if h.pricing != nil {
+			h.pricing.Close()
+		}
+		h.weReadSettings.Lock()
+		if h.stopWeReadAutoSync != nil {
+			h.stopWeReadAutoSync()
+		}
+		h.weReadSettings.Unlock()
+		if h.memory != nil {
+			h.memory.Close()
+		}
+	})
+}
+
+func (h *Host) startBackgroundServices() {
+	h.bgServicesOnce.Do(func() {
+		h.startUpdateChecks()
+		if h.telemetry != nil {
+			h.telemetry.Start()
+		}
+		if h.pricing != nil {
+			h.pricing.Start()
+		}
+	})
+}
+
+func (h *Host) CheckTelemetryFocus() {
+	if h.telemetry != nil {
+		h.telemetry.Check("focus")
 	}
-	h.weReadSettings.Lock()
-	if h.stopWeReadAutoSync != nil {
-		h.stopWeReadAutoSync()
+}
+
+func (h *Host) HasMainWindow() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.mainWin != nil
+}
+
+func (h *Host) FocusMainWindow() bool {
+	h.mu.Lock()
+	win := h.mainWin
+	h.mu.Unlock()
+	if win == nil {
+		return false
 	}
-	h.weReadSettings.Unlock()
-	if h.memory != nil {
-		h.memory.Close()
+	if win.IsMinimized() {
+		win.Restore()
 	}
+	win.Show()
+	win.Focus()
+	return true
 }
 
 func (h *Host) IPC() *DesktopIPC { return &DesktopIPC{host: h} }
@@ -207,9 +260,24 @@ func (h *Host) AttachMainWindow(win *mygo.Window) error {
 
 func (h *Host) setMainWindow(win *mygo.Window) {
 	h.mu.Lock()
+	changed := h.mainWin != win
 	h.mainWin = win
 	h.mu.Unlock()
 	h.weread.AttachWindow(win)
+	if changed && win != nil {
+		win.OnClosed(func() {
+			h.mu.Lock()
+			if h.mainWin == win {
+				h.mainWin = nil
+				h.mainView = nil
+				h.nativeCommand = nil
+				h.nativeBack = nil
+			}
+			h.mu.Unlock()
+			h.mainViewSig.Set(nil)
+			h.weread.Close()
+		})
+	}
 }
 
 func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
@@ -243,7 +311,7 @@ func (h *Host) attachMainWindow(win *mygo.Window, location string) error {
 	h.mainViewSig.Set(mv)
 	mv.Focus()
 	if location == "/" {
-		h.startUpdateChecks()
+		h.startBackgroundServices()
 		h.configureWeReadAutoSync()
 	}
 	return nil

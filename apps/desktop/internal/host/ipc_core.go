@@ -114,6 +114,9 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 				return nil, err
 			}
 		}
+		if _, changed := patch["telemetryEnabled"]; changed && h.telemetry != nil {
+			h.telemetry.Check("manual")
+		}
 		h.syncAppLockGlobalShortcut(ctx)
 		st, err := h.store.ReadShellStore(ctx)
 		if err != nil {

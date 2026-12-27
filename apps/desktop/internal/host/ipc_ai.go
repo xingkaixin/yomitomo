@@ -450,6 +450,10 @@ func (h *Host) cancelStream(channel, requestID string) {
 func (h *Host) dispatchReadingMemory(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
 	switch channel {
 	case "reading-memory:record-usage":
+		key, _ := decodeArg[string](args, 0)
+		if h.telemetry != nil {
+			h.telemetry.RecordReadingMemoryUsage(key)
+		}
 		return nil, nil
 
 	case "reading-memory:confirm-privacy":

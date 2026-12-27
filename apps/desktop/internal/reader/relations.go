@@ -12,6 +12,9 @@ import (
 
 func (v *View) relations(quote string, panel ui.Element) {
 	t, w := v.theme, v.words
+	if v.opts.Invoke != nil {
+		_, _ = v.opts.Invoke(context.Background(), "reading-memory:record-usage", "feature_opened")
+	}
 	panel.Style(v.dialogStyle(), s.Width(600))
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
 		ui.Text(w.T("readingMemory.relations.title")).Style(s.FontSize(17), s.FontWeight(s.Semibold))
@@ -29,7 +32,10 @@ func (v *View) relations(quote string, panel ui.Element) {
 			return nil, err
 		}
 		_, _ = v.opts.Invoke(context.Background(), "reading-memory:relations:cancel", map[string]string{"requestId": id})
-		return out.(map[string]any)["evidence"].([]memory.Evidence), nil
+		res, _ := out.(map[string]any)
+		v.recordRelationsQuery(res)
+		hits, _ := res["evidence"].([]memory.Evidence)
+		return hits, nil
 	})
 	search := func() {
 		q := strings.TrimSpace(draft.Peek())
@@ -57,7 +63,13 @@ func (v *View) relations(quote string, panel ui.Element) {
 					for _, hit := range hits {
 						row := ui.Column().Style(s.Background(t.Paper.Color), s.Radius(10), s.Padding(12), s.Gap(6))
 						if v.opts.OpenEvidence != nil {
-							row.Role(ui.RoleButton).Label(hit.Source.Title).Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Ink.Alpha(.06)))).OnClick(func() { v.related.Set(""); v.opts.OpenEvidence(hit.Source.Ref.ID, hit.Location.AnnotationID) })
+							row.Role(ui.RoleButton).Label(hit.Source.Title).Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Ink.Alpha(.06)))).OnClick(func() {
+								if v.opts.Invoke != nil {
+									_, _ = v.opts.Invoke(context.Background(), "reading-memory:record-usage", "source_jump")
+								}
+								v.related.Set("")
+								v.opts.OpenEvidence(hit.Source.Ref.ID, hit.Location.AnnotationID)
+							})
 						}
 						row.Children(func() {
 							ui.Text(hit.Source.Title).Style(s.FontWeight(s.Semibold), s.MaxLines(1))
@@ -68,4 +80,56 @@ func (v *View) relations(quote string, panel ui.Element) {
 			})
 		})
 	})
+}
+
+func (v *View) recordRelationsQuery(res map[string]any) {
+	if v.opts.Invoke == nil || res == nil {
+		return
+	}
+	record := func(key string) {
+		_, _ = v.opts.Invoke(context.Background(), "reading-memory:record-usage", key)
+	}
+	record("query_completed")
+	if mode, _ := res["mode"].(string); mode == "keyword" {
+		record("fallback_keyword")
+	}
+	if isPartialReadingMemoryIndex(res) {
+		record("fallback_partial_index")
+	}
+	if res["provider"] == nil {
+		record("fallback_no_provider")
+	}
+}
+
+func isPartialReadingMemoryIndex(res map[string]any) bool {
+	if proj, ok := res["projection"].(map[string]any); ok {
+		if cov, ok := proj["coverage"].(map[string]any); ok {
+			if asInt64(cov["projectedAssetCount"]) < asInt64(cov["eligibleAssetCount"]) {
+				return true
+			}
+		}
+	}
+	if sem, ok := res["semantic"].(map[string]any); ok {
+		if qVer, ok := sem["queryModelVersion"].(*string); ok && qVer != nil && *qVer != "" {
+			if cov, ok := sem["coverage"].(map[string]any); ok {
+				if asInt64(cov["indexedEntryCount"]) < asInt64(cov["eligibleEntryCount"]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func asInt64(v any) int64 {
+	switch x := v.(type) {
+	case int64:
+		return x
+	case int:
+		return int64(x)
+	case float64:
+		return int64(x)
+	default:
+		return 0
+	}
 }

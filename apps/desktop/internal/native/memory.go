@@ -18,7 +18,13 @@ func (a *App) memory() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.Padding(28, 34, 20, 34), s.NoShrink(true)).Children(func() {
 		a.title(a.t("readingMemory.title"))
 		ui.Spacer()
-		a.tabs([]string{"distillations", "library", "review"}, a.memoryTab.Get, func(k string) string { return a.t("readingMemory.tabs." + k) }, func(k string) { a.memoryTab.Set(k) })
+		a.tabs([]string{"distillations", "library", "review"}, a.memoryTab.Get, func(k string) string { return a.t("readingMemory.tabs." + k) }, func(k string) {
+			prev := a.memoryTab.Peek()
+			a.memoryTab.Set(k)
+			if k != prev && k != "distillations" {
+				a.recordMemoryUsage("feature_opened")
+			}
+		})
 	})
 	ui.Dynamic(func() {
 		tab := a.memoryTab.Get()
@@ -300,7 +306,13 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 		if pending.Peek() {
 			return
 		}
-		run(remote, func(data map[string]any) { result.Set(data); a.sound("assistant.reply_ready") })
+		run(remote, func(data map[string]any) {
+			result.Set(data)
+			if judge, ok := data["judgment"].(memory.JudgmentResult); ok && judge.State == "local" && judge.Reason == "failed" {
+				a.recordMemoryUsage("fallback_call_failure")
+			}
+			a.sound("assistant.reply_ready")
+		})
 	}
 	compare := func() {
 		if pending.Peek() {
@@ -317,6 +329,7 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 		}
 		run(search, func(data map[string]any) {
 			result.Set(data)
+			a.recordMemoryQuery(data)
 			evidence, _ := data["evidence"].([]memory.Evidence)
 			if len(evidence) == 0 || data["provider"] == nil || data["providerChanged"] == true {
 				return
@@ -398,7 +411,10 @@ func (a *App) evidenceSearch(reviewID string, info map[string]any, question *ui.
 		for i, item := range items {
 			a.group("", func() {
 				ui.Text(item.Content).Style(s.LineHeight(1.6), s.MarginY(7))
-				a.menuItem("reply", strconv.Itoa(i+1)+" · "+item.Source.Title, func() { a.open(item.Source.Ref.ID, item.Location.AnnotationID) })
+				a.menuItem("reply", strconv.Itoa(i+1)+" · "+item.Source.Title, func() {
+					a.recordMemoryUsage("source_jump")
+					a.open(item.Source.Ref.ID, item.Location.AnnotationID)
+				})
 			})
 		}
 	})
@@ -452,4 +468,57 @@ func (a *App) memoryAnswer(j memory.JudgmentResult, items []memory.Evidence) {
 		a.sound("action.copy_success")
 		a.notify(noticeSuccess, a.t("readingMemory.library.answer.copiedMarkdown"))
 	})
+}
+
+func (a *App) recordMemoryUsage(key string) {
+	_, _ = a.invoke("reading-memory:record-usage", key)
+}
+
+func (a *App) recordMemoryQuery(res map[string]any) {
+	if res == nil {
+		return
+	}
+	a.recordMemoryUsage("query_completed")
+	if mode, _ := res["mode"].(string); mode == "keyword" {
+		a.recordMemoryUsage("fallback_keyword")
+	}
+	if isPartialMemoryIndex(res) {
+		a.recordMemoryUsage("fallback_partial_index")
+	}
+	if res["provider"] == nil {
+		a.recordMemoryUsage("fallback_no_provider")
+	}
+}
+
+func isPartialMemoryIndex(res map[string]any) bool {
+	if proj, ok := res["projection"].(map[string]any); ok {
+		if cov, ok := proj["coverage"].(map[string]any); ok {
+			if memoryInt64(cov["projectedAssetCount"]) < memoryInt64(cov["eligibleAssetCount"]) {
+				return true
+			}
+		}
+	}
+	if sem, ok := res["semantic"].(map[string]any); ok {
+		if qVer, ok := sem["queryModelVersion"].(*string); ok && qVer != nil && *qVer != "" {
+			if cov, ok := sem["coverage"].(map[string]any); ok {
+				if memoryInt64(cov["indexedEntryCount"]) < memoryInt64(cov["eligibleEntryCount"]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func memoryInt64(v any) int64 {
+	switch x := v.(type) {
+	case int64:
+		return x
+	case int:
+		return int64(x)
+	case float64:
+		return int64(x)
+	default:
+		return 0
+	}
 }

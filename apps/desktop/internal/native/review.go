@@ -169,6 +169,7 @@ func (a *App) reconsider() {
 						}
 						return
 					}
+					a.recordMemoryUsage("review_" + decision)
 					completed.Set(completed.Peek() + 1)
 					next := *current
 					next.decision = decision

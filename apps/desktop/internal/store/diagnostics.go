@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 )
@@ -125,7 +124,7 @@ func (s *Store) InsertAssistantExecutionRun(ctx context.Context, rec AssistantEx
 			tot = rec.Usage.InputTokens + rec.Usage.OutputTokens + rec.Usage.ReasoningTokens + rec.Usage.CacheWriteTokens
 		}
 		totTok = tot
-		if micros, cur, ok := s.estimateCostMicros(ctx, rec.ProviderID, rec.ModelName, *rec.Usage); ok {
+		if micros, cur, ok := s.estimateCostMicros(ctx, rec.ProviderID, rec.ProviderName, rec.ModelName, *rec.Usage); ok {
 			costMicros = micros
 			currency = cur
 		}
@@ -149,53 +148,6 @@ func (s *Store) InsertAssistantExecutionRun(ctx context.Context, rec AssistantEx
 		inTok, outTok, reasTok, cacheIn, cacheWr, totTok,
 		costMicros, currency, rec.DurationMs, rec.StepCount, traceJSON)
 	return err
-}
-
-func (s *Store) estimateCostMicros(ctx context.Context, providerID, modelName string, u ExecutionUsage) (int64, string, bool) {
-	db, err := s.conn()
-	if err != nil || !s.objectExists(ctx, "model_price_records") {
-		return 0, "", false
-	}
-	rows, err := db.Query(ctx, `
-		SELECT input_cost_per_million, output_cost_per_million,
-		       cache_read_cost_per_million, cache_write_cost_per_million, coalesce(currency,'USD')
-		FROM model_price_records
-		WHERE model_id = ? OR (provider_id = ? AND model_id = ?)
-		ORDER BY CASE WHEN provider_id = ? THEN 0 ELSE 1 END
-		LIMIT 1
-	`, modelName, providerID, modelName, providerID)
-	if err != nil || len(rows.Values) == 0 {
-		return 0, "", false
-	}
-	r := rows.Values[0]
-	if r[0] == nil || r[1] == nil {
-		return 0, "", false
-	}
-	inCost := asFloat64(r[0])
-	outCost := asFloat64(r[1])
-	cacheReadCost := inCost
-	if r[2] != nil {
-		cacheReadCost = asFloat64(r[2])
-	}
-	cacheWriteCost := inCost
-	if r[3] != nil {
-		cacheWriteCost = asFloat64(r[3])
-	}
-	cached := u.CachedInputTokens
-	if cached > u.InputTokens {
-		cached = u.InputTokens
-	}
-	billableIn := u.InputTokens - cached
-	if billableIn < 0 {
-		billableIn = 0
-	}
-	micros := math.Round(
-		float64(billableIn)*inCost +
-			float64(cached)*cacheReadCost +
-			float64(u.CacheWriteTokens)*cacheWriteCost +
-			float64(u.OutputTokens)*outCost,
-	)
-	return int64(micros), asString(r[4]), true
 }
 
 func (s *Store) ListAssistantExecutions(ctx context.Context, q AssistantExecutionQuery) ([]AssistantExecutionRunListItem, error) {
