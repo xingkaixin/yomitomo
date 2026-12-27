@@ -5,5 +5,5 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "electron.vite.config.ts"]
+  "include": ["src", "vite.config.ts", "mygo.config.ts"]
 }

@@ -161,6 +161,19 @@ export const annotationWindowIpcInvokeDescriptors = {
     roles: annotationAndMain,
     validation: 'schema',
   }),
+  'annotation-sedimentation:get-draft': desktopIpcInvoke<[], { content: string | null } | null>()({
+    route: ['annotations', 'sedimentation', 'getDraft'],
+    roles: ['annotation'],
+    validation: { exempt: 'no-args' },
+  }),
+  'annotation-sedimentation:save-draft': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'annotation-sedimentation:save-draft'>,
+    void
+  >()({
+    route: ['annotations', 'sedimentation', 'saveDraft'],
+    roles: ['annotation'],
+    validation: 'schema',
+  }),
   'annotation-sedimentation:commit': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'annotation-sedimentation:commit'>,
     AnnotationSedimentationCommitResult
@@ -193,6 +206,14 @@ export const appIpcInvokeDescriptors = {
     roles: mainOnly,
     validation: { exempt: 'no-args' },
     databaseIndependent: true,
+  }),
+  'app:save-reader-appearance': desktopIpcInvoke<
+    DesktopIpcSchemaArgs<'app:save-reader-appearance'>,
+    void
+  >()({
+    route: ['app', 'saveReaderAppearance'],
+    roles: mainOnly,
+    validation: 'schema',
   }),
   'app:save-markdown-file': desktopIpcInvoke<
     DesktopIpcSchemaArgs<'app:save-markdown-file'>,

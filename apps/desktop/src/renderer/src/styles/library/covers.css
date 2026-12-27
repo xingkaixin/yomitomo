@@ -371,11 +371,11 @@
 /* ===== 文本（稿纸）封面：装订色条 + 标题 + 横线 + 作者，后层叠纸 hover 扇出 ===== */
 .article-book.is-text-cover {
   --book-cover-ratio: 0.7;
-  --text-tone: 28 52% 50%;
+  --text-tone: var(--app-text-spine);
 }
 
 .article-book.is-text-cover.is-md {
-  --text-tone: 211 45% 46%;
+  --text-tone: var(--app-markdown-spine);
 }
 
 .text-cover-sheet {

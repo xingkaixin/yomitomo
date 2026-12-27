@@ -3,6 +3,7 @@ import i18next from 'i18next';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import type { ArticleRecord, ArticleSummaryRecord } from '@yomitomo/shared';
 import { articleDisplayTitle } from '../reading-library/app-reading-library-utils';
+import { bookCoverColors } from '../theme/app-theme';
 import { getOptionalDesktopApi } from './app-desktop-api';
 
 type BookCoverFrameStyle = React.CSSProperties & {
@@ -34,17 +35,6 @@ type FormatPdfAuthorsOptions = {
   maxLength?: number;
 };
 
-const PDF_COVER_PALETTES = [
-  { color: '#2b4570', text: '#ffffff' },
-  { color: '#2a3d45', text: '#ffffff' },
-  { color: '#8b585f', text: '#ffffff' },
-  { color: '#e49273', text: '#000000' },
-  { color: '#add8e2', text: '#000000' },
-  { color: '#8b9094', text: '#ffffff' },
-  { color: '#d9aa73', text: '#000000' },
-] as const;
-
-const NATIVE_COVER_SHELL = '#151515';
 const DEFAULT_NATIVE_RATIO = 0.72;
 // Covers and thumbnails are data URLs of up to a few MB; keep the recently shown ones only.
 const articleCoverCache = createRecentCache(96);
@@ -322,7 +312,7 @@ function nativeCoverRatioReducer(
 
 export function nativeBookCoverStyle(ratio: number | null): BookCoverFrameStyle {
   return {
-    '--book-color': NATIVE_COVER_SHELL,
+    '--book-color': bookCoverColors.shell,
     '--book-cover-ratio': String(ratio || DEFAULT_NATIVE_RATIO),
     '--book-text-color': '#ffffff',
   };
@@ -385,7 +375,7 @@ function pdfPalette(article: ArticleBookRecord) {
   const seed = stableHash(
     [article.id, article.canonicalUrl, articleDisplayTitle(article), article.contentHash].join('|'),
   );
-  return PDF_COVER_PALETTES[seed % PDF_COVER_PALETTES.length];
+  return bookCoverColors.generated[seed % bookCoverColors.generated.length];
 }
 
 export function formatPdfAuthors(value: string, options: FormatPdfAuthorsOptions) {

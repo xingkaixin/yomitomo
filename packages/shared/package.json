@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./agent-presets": "./src/agents/agent-presets.ts",
     "./sound-synth": "./src/sound-synth.ts"
   },
   "scripts": {

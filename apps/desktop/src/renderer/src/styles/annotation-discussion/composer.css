@@ -154,13 +154,16 @@
 .floating-composer-textarea {
   position: relative;
   z-index: 1;
+  display: block;
   width: 100%;
   min-width: 0;
   min-height: 40px;
   max-height: 168px;
   resize: none;
+  appearance: none;
   border: 0;
   background: transparent;
+  box-shadow: none;
   color: hsl(var(--foreground));
   font: inherit;
   font-size: 13px;
@@ -223,8 +226,10 @@
   word-break: inherit;
 }
 
-.floating-composer-textarea:focus {
+.floating-composer-textarea:focus,
+.floating-composer-textarea:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 
 .floating-composer-bar {

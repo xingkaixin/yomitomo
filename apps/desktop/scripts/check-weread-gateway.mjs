@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { WEREAD_SKILL_VERSION } from '../src/main/weread/weread-protocol.ts';
+
+const WEREAD_SKILL_VERSION = '1.0.5';
 
 const GATEWAY_URL = 'https://i.weread.qq.com/api/agent/gateway';
 const snapshotUrl = new URL('weread-gateway-snapshot.json', import.meta.url);

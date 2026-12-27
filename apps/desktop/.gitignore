@@ -1,0 +1,11 @@
+internal/frontend/dist/
+resources/frontend-dist/
+resources/darwin-arm64/
+resources/windows-amd64/
+native/yomitomo-embed/target
+build/
+mygo.ts
+*.app
+*.dmg
+*.zip
+*.exe

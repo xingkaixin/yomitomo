@@ -253,7 +253,7 @@ export function StructuredReviewItems({ items }: { items: AnnotationDistillation
               className={`annotation-sedimentation-review-item is-overview is-${item.stance}`}
               key={item.id}
             >
-              <span>{reviewStanceLabel(item.stance)}</span>
+              <span>{i18next.t(`sedimentation.stance.${item.stance}`)}</span>
               <p>
                 <AssistantReferenceText text={item.content} />
               </p>
@@ -267,8 +267,8 @@ export function StructuredReviewItems({ items }: { items: AnnotationDistillation
           >
             <header>
               <span>
-                {reviewFindingCategoryLabel(item.category)} ·{' '}
-                {reviewFindingSeverityLabel(item.severity)}
+                {i18next.t(`sedimentation.category.${item.category}`)} ·{' '}
+                {i18next.t(`sedimentation.severity.${item.severity}`)}
               </span>
               <strong>
                 <AssistantReferenceText text={item.title} />
@@ -402,39 +402,6 @@ function ReviewProposalList({
       })}
     </section>
   );
-}
-
-function reviewStanceLabel(
-  value: Extract<AnnotationDistillationReviewItem, { type: 'overview' }>['stance'],
-) {
-  if (i18next.language.startsWith('zh')) {
-    if (value === 'solid') return '基本站得住';
-    if (value === 'weak') return '仍需补强';
-    return '有亮点也有缺口';
-  }
-  if (value === 'solid') return 'Solid';
-  if (value === 'weak') return 'Needs work';
-  return 'Mixed';
-}
-
-function reviewFindingCategoryLabel(
-  value: Extract<AnnotationDistillationReviewItem, { type: 'finding' }>['category'],
-) {
-  const zh = i18next.language.startsWith('zh');
-  if (value === 'evidence') return zh ? '证据' : 'Evidence';
-  if (value === 'logic') return zh ? '逻辑' : 'Logic';
-  if (value === 'coverage') return zh ? '覆盖' : 'Coverage';
-  if (value === 'clarity') return zh ? '表达' : 'Clarity';
-  return zh ? '行动' : 'Action';
-}
-
-function reviewFindingSeverityLabel(
-  value: Extract<AnnotationDistillationReviewItem, { type: 'finding' }>['severity'],
-) {
-  const zh = i18next.language.startsWith('zh');
-  if (value === 'high') return zh ? '关键' : 'High';
-  if (value === 'low') return zh ? '轻微' : 'Low';
-  return zh ? '一般' : 'Medium';
 }
 
 export function proposalKindLabel(kind: AnnotationDistillationProposal['kind']) {

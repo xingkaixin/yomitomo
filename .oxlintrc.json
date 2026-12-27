@@ -97,54 +97,6 @@
   "overrides": [
     {
       "files": [
-        "apps/desktop/src/main/**/*.ts",
-        "apps/desktop/src/main/**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-properties": [
-          "error",
-          {
-            "object": "ipcMain",
-            "property": "handle",
-            "message": "Register desktop invoke handlers through handleDesktopIpc in apps/desktop/src/main/ipc/ipc.ts so sender, app-lock, and Zod schema checks always run."
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/desktop/src/main/ipc/ipc.ts"
-      ],
-      "rules": {
-        "no-restricted-properties": "off"
-      }
-    },
-    {
-      "files": [
-        "apps/desktop/src/preload/**/*.ts",
-        "apps/desktop/src/preload/**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-properties": [
-          "error",
-          {
-            "object": "ipcRenderer",
-            "property": "invoke",
-            "message": "Call desktop invoke channels through invokeDesktopIpc in apps/desktop/src/preload/desktop-api-fragments.ts instead of raw ipcRenderer.invoke."
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/desktop/src/preload/desktop-api-fragments.ts"
-      ],
-      "rules": {
-        "no-restricted-properties": "off"
-      }
-    },
-    {
-      "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "**/__tests__/**"
@@ -178,6 +130,9 @@
     "**/dist/**",
     "**/out/**",
     "**/build/**",
+    "**/target/**",
+    "**/resources/frontend-dist/**",
+    "**/mygo.ts",
     "**/coverage/**",
     "**/vendor/foliate-js/**",
     "public/scripts/**"

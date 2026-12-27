@@ -9,10 +9,54 @@ import {
   readerBackgroundTone,
   type ReaderBackgroundTone,
 } from '@yomitomo/reader-ui/reader-settings';
+import { getOptionalDesktopApi } from '../shell/app-desktop-api';
 
 const DESKTOP_READER_SETTINGS_KEY = 'yomitomo.desktop.readerSettings';
 const DESKTOP_READER_SETTINGS_EVENT = 'yomitomo:desktop-reader-settings';
 const DESKTOP_READER_BACKGROUNDS_BY_TONE_KEY = 'yomitomo.desktop.readerBackgroundsByTone';
+
+const PDF_EYE_CARE_STORAGE_KEY = 'yomitomo.desktop.pdfEyeCareMode';
+const PDF_EYE_CARE_EVENT = 'yomitomo:desktop-pdf-eye-care';
+
+export function readPdfEyeCareMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PDF_EYE_CARE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writePdfEyeCareMode(enabled: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PDF_EYE_CARE_STORAGE_KEY, enabled ? '1' : '0');
+    void saveReaderAppearance();
+    window.dispatchEvent(new CustomEvent<boolean>(PDF_EYE_CARE_EVENT, { detail: enabled }));
+  } catch {
+    // Eye-care preference is local; persistence failure should not interrupt reading.
+  }
+}
+
+export function subscribePdfEyeCareMode(listener: () => void) {
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener(PDF_EYE_CARE_EVENT, listener);
+  return () => window.removeEventListener(PDF_EYE_CARE_EVENT, listener);
+}
+
+let pendingAppearance = Promise.resolve();
+
+export function saveReaderAppearance() {
+  const save = getOptionalDesktopApi()?.app?.saveReaderAppearance;
+  if (!save) return pendingAppearance;
+  const appearance = {
+    ...readDesktopReaderSettings(),
+    backgrounds: readDesktopReaderBackgroundsByTone(),
+    pdfEyeCare: readPdfEyeCareMode(),
+  };
+  pendingAppearance = pendingAppearance.then(() => save(appearance)).catch(() => undefined);
+  return pendingAppearance;
+}
 
 let cachedReaderSettings: { raw: string | null; settings: ReaderSettings } = {
   raw: null,
@@ -68,6 +112,7 @@ export function writeDesktopReaderSettings(settings: ReaderSettings) {
   try {
     window.localStorage.setItem(DESKTOP_READER_SETTINGS_KEY, JSON.stringify(normalizedSettings));
     writeDesktopReaderBackgroundForTone(normalizedSettings.backgroundColor);
+    void saveReaderAppearance();
     window.dispatchEvent(
       new CustomEvent<ReaderSettings>(DESKTOP_READER_SETTINGS_EVENT, {
         detail: normalizedSettings,

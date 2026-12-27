@@ -6,16 +6,13 @@
   "scripts": {
     "dev": "turbo dev",
     "dev:app": "pnpm --filter @yomitomo/desktop dev",
-    "dev:app:debug": "YOMITOMO_OPEN_DEVTOOLS=1 pnpm --filter @yomitomo/desktop dev",
     "dev:web": "pnpm --filter @yomitomo/web dev",
     "licenses:generate": "node scripts/generate-third-party-notices.mjs",
     "licenses:check": "node scripts/generate-third-party-notices.mjs --check",
     "providers:check": "node scripts/check-provider-models.mjs",
     "make": "pnpm run make:app:mac-arm",
     "make:app:mac-arm": "pnpm --filter @yomitomo/desktop make:mac-arm",
-    "make:app:mac-arm:from-dist": "pnpm --filter @yomitomo/desktop make:mac-arm:from-dist",
     "make:app:win-x64": "pnpm --filter @yomitomo/desktop make:win-x64",
-    "make:app:win-x64:from-dist": "pnpm --filter @yomitomo/desktop make:win-x64:from-dist",
     "deploy:cf": "pnpm --filter @yomitomo/web deploy:cf",
     "deploy:download": "pnpm --filter @yomitomo/download deploy:cf",
     "deploy:telemetry": "pnpm --filter @yomitomo/telemetry deploy:cf",
@@ -28,11 +25,9 @@
     "format": "turbo run format",
     "format:check": "turbo run format:check",
     "test": "turbo test",
+    "test:go": "pnpm --filter @yomitomo/desktop test:go",
     "test:changed": "pnpm -r --parallel exec vitest run --passWithNoTests --changed",
-    "test:since-last-run": "pnpm -r --parallel exec vitest run --passWithNoTests --since-last-run",
-    "test:app:e2e": "pnpm --filter @yomitomo/desktop test:e2e",
-    "test:app:e2e:from-dist": "pnpm --filter @yomitomo/desktop test:e2e:from-dist",
-    "test:app:e2e:ui": "pnpm --filter @yomitomo/desktop test:e2e:ui"
+    "test:since-last-run": "pnpm -r --parallel exec vitest run --passWithNoTests --since-last-run"
   },
   "devDependencies": {
     "@testing-library/dom": "catalog:",

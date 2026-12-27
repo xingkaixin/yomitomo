@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useCallback, useMemo, useReducer, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useStableCallback } from '@yomitomo/reader-ui/use-stable-callback';
 import { useMountEffect } from '@yomitomo/reader-ui/use-mount-effect';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +41,7 @@ import { getDesktopApi, getOptionalDesktopApi } from '../shell/app-desktop-api';
 import { useDesktopStoreApi } from '../shell/app-desktop-store';
 import { useLibrarySession, type LibrarySourceTarget } from '../shell/app-session';
 import { useDesktopEvent } from '../shell/use-desktop-event';
+import { saveReaderAppearance } from '../settings/app-reader-settings';
 import { emptyDesktopStore } from '../../../app-store';
 import { useLibraryQuerySession } from './use-library-query-session';
 import { useMinimizedDiscussionWindows } from './use-minimized-discussion-windows';
@@ -381,6 +383,13 @@ export function ReadingLibrary({
 
   function openLibraryShelf() {
     sourceJumpRef.current = null;
+    const back = getOptionalDesktopApi()?.app?.returnToNativeLibrary;
+    if (back) {
+      // Unmount the reader and flush pending progress before releasing this WebView.
+      flushSync(navigation.actions.returnToLibrary);
+      void saveReaderAppearance().then(back);
+      return;
+    }
     const ref: ContentRef | null = selectedArticle
       ? { kind: 'article', id: selectedArticle.id }
       : selectedWeReadBook

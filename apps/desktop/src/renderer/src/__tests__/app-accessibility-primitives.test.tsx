@@ -12,7 +12,13 @@ import type {
 import { ReaderTooltipProvider } from '@yomitomo/reader-ui/reader-component-primitives';
 import { AddThoughtDialog } from '../annotation-discussion/app-annotation-discussion-add-dialog';
 import { initializeAppI18n } from '../i18n/app-i18n';
+import {
+  LibraryImportControls,
+  useLibraryImportDialogs,
+} from '../reading-library/app-reading-library-imports';
 import { TextImportDialog } from '../reading-library/app-reading-library-text-import';
+import { createDesktopStore } from '../shell/app-desktop-store';
+import { AppSessionStoreProvider, createAppSessionStore } from '../shell/app-session';
 import { ReadingStatsPanel } from '../reading-stats/app-reading-stats';
 import type { ProviderDraft } from '../settings/app-settings';
 import { GeneralSettings } from '../settings/app-settings-general-panel';
@@ -228,6 +234,53 @@ describe('TextImportDialog tabs accessibility', () => {
       expect(pasteTab.getAttribute('aria-selected')).toBe('true');
       expect(document.activeElement).toBe(pasteTab);
     });
+  });
+
+  it('focuses the URL input and paste textarea when opening import dialogs from the add menu', async () => {
+    const store = createAppSessionStore(createDesktopStore());
+    function ImportMenuHarness() {
+      const importDialogs = useLibraryImportDialogs({
+        settings: createResolvedAppSettings(),
+        onImportArticleUrl: vi.fn(),
+        onImportEbookFile: vi.fn(),
+        onImportPdfFile: vi.fn(),
+        onCommitTextImport: vi.fn(),
+        onOpenArticle: vi.fn(),
+      });
+      return (
+        <>
+          <LibraryImportControls
+            onAddWebArticle={importDialogs.openArticleImport}
+            onAddEbook={importDialogs.openEbookImport}
+            onAddPdf={importDialogs.openPdfImport}
+            onAddText={importDialogs.openTextImport}
+          />
+          {importDialogs.dialogs}
+        </>
+      );
+    }
+
+    render(
+      <AppSessionStoreProvider store={store}>
+        <ImportMenuHarness />
+      </AppSessionStoreProvider>,
+    );
+
+    const addTrigger = screen.getByRole('button', { name: '添加内容' });
+    fireEvent.click(addTrigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '添加网页文章' }));
+
+    const urlInput = await screen.findByRole('textbox', { name: '网页地址' });
+    await waitFor(() => expect(document.activeElement).toBe(urlInput));
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭网页文章导入' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '网页地址' })).toBeNull());
+
+    fireEvent.click(addTrigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '文本文件' }));
+
+    const pasteTextarea = await screen.findByRole('textbox', { name: '文本内容' });
+    await waitFor(() => expect(document.activeElement).toBe(pasteTextarea));
   });
 });
 

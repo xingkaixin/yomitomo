@@ -1,33 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { useHotkeys } from '@tanstack/react-hotkeys';
-
-const PDF_EYE_CARE_STORAGE_KEY = 'yomitomo.desktop.pdfEyeCareMode';
-const PDF_EYE_CARE_EVENT = 'yomitomo:desktop-pdf-eye-care';
-
-export function readPdfEyeCareMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.localStorage.getItem(PDF_EYE_CARE_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function writePdfEyeCareMode(enabled: boolean) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PDF_EYE_CARE_STORAGE_KEY, enabled ? '1' : '0');
-    window.dispatchEvent(new CustomEvent<boolean>(PDF_EYE_CARE_EVENT, { detail: enabled }));
-  } catch {
-    // Eye-care preference is local; persistence failure should not interrupt reading.
-  }
-}
-
-function subscribePdfEyeCareMode(listener: () => void) {
-  if (typeof window === 'undefined') return () => undefined;
-  window.addEventListener(PDF_EYE_CARE_EVENT, listener);
-  return () => window.removeEventListener(PDF_EYE_CARE_EVENT, listener);
-}
+import {
+  readPdfEyeCareMode,
+  subscribePdfEyeCareMode,
+  writePdfEyeCareMode,
+} from '../../settings/app-reader-settings';
 
 export function usePdfEyeCareMode() {
   const enabled = useSyncExternalStore(subscribePdfEyeCareMode, readPdfEyeCareMode, () => false);

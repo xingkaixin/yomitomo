@@ -375,6 +375,14 @@ function waitForPaper(
     if (active !== run) return;
     const now = elapsed(run);
     const paper = findPaper(shape.paperSelector);
+    // A failed load has no paper. Reveal the file recovery controls immediately.
+    if (
+      !paper &&
+      document.querySelector('.ebook-page-stage.is-error, .pdf-reader-status.is-error')
+    ) {
+      finishRun(run);
+      return;
+    }
     // 纸面第一次排版后可能还会居中或缩放一次，位置连续两帧不变再展开。
     const stable = paper && previous && sameBox(paper.box, previous);
     previous = paper?.box ?? null;

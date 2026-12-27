@@ -4,14 +4,15 @@
 
 ## 模块边界
 
-- renderer 设置业务放 `src/renderer/src/settings`，通用外壳与工具放 `src/renderer/src/shell`；桌面端可复用的阅读器 UI/hooks 放 `packages/reader-ui/src`，不要把 Electron 专用逻辑放进共享包。
-- 微信读书同步逻辑放 `src/main/weread`，共享包仅放协议类型。
+- renderer 设置业务放 `src/renderer/src/settings`，通用外壳与工具放 `src/renderer/src/shell`；桌面端可复用的阅读器 UI/hooks 放 `packages/reader-ui/src`，不要把宿主专用逻辑放进共享包。
+- 桌面端原生宿主用 Go + MyGo 实现（`cmd/yomitomo`、`internal/`），本地向量推理桥放 `native/yomitomo-embed`（Rust `ort` + `tokenizers`），通过 `src/mygo/mygo-bridge.ts` 挂载现有 React 渲染层。
+- 微信读书同步逻辑放 `internal/weread` 与 `internal/store/weread.go`，共享包仅放协议类型。
 - `src/renderer/src/vendor/foliate-js` 是自维护 fork（不跟随上游、lint 跳过）；改动后在同目录 `UPSTREAM.md` 的 Local changes 中记录。
 
 ## 数据与凭据
 
-- 数据库迁移只追加在 `src/main/db/migrations.ts`。旧版客户端读不了的迁移必须提升 `minReaderLevel`（`src/main/db/compatibility.ts`）；不通过删迁移或降级兼容级别来回退。
-- 新写入的 API key 与 OAuth 凭据存系统 keyring，SQLite 只存引用；不为新流程写入明文列。
+- 数据库结构维护在 `internal/store/db.go`，保持与历史 Electron SQLite Schema 向前兼容，不破坏现有用户数据与索引。
+- 新写入的 API key 与 OAuth 凭据存系统 keyring（`internal/secrets`），SQLite 只存引用；不为新流程写入明文列。
 
 ## IPC 与状态更新
 

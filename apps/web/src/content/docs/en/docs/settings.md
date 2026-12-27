@@ -90,4 +90,4 @@ When the local model or a model provider is not ready, Reading Memory panels lin
 
 Yomitomo checks for updates in the background on startup and every 24 hours. An update card in the sidebar lets you view release notes and start downloading. Once the download finishes, you can restart to install.
 
-Starting with 0.16.0, macOS uses Sparkle. The first upgrade from an older version still downloads a full ZIP. After installation and restart, subsequent releases can use delta updates, falling back to a full package when no suitable delta is available or delta verification fails. macOS packages continue to use Developer ID signing and notarization; Windows keeps its existing update mechanism.
+Both macOS and Windows use built-in signed updates with delta support, falling back to a full package when no suitable delta is available or verification fails. macOS packages continue to use Developer ID signing and notarization, and upgrades from earlier versions preserve existing libraries, annotations, and OS keyring credentials.

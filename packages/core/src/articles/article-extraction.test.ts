@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { fallbackCurrentArticle } from './article-extraction';
+import { extractArticleFromDocument, fallbackCurrentArticle } from './article-extraction';
 
 afterEach(() => {
   document.head.innerHTML = '';
@@ -43,5 +43,42 @@ describe('article extraction', () => {
     expect(article.content).not.toContain('script');
     expect(article.content).not.toContain('style=');
     expect(article.contentHash).toMatch(/^[a-z0-9]+$/);
+  });
+
+  it('forwards custom fetch into Defuddle async extractors for detached documents', async () => {
+    const html =
+      '<!doctype html><html><head><title>X</title></head><body><div id="loading-x-anim-svgs"><svg aria-hidden="true"></svg></div><noscript>JavaScript is not available.</noscript></body></html>';
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    let requestedUrl = '';
+    const customFetch = (async (input: RequestInfo | URL) => {
+      requestedUrl =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return new Response(
+        JSON.stringify({
+          code: 200,
+          tweet: {
+            url: 'https://x.com/mitchellh/status/2052397933522506079',
+            id: '2052397933522506079',
+            text: 'First paragraph.\n\nSecond paragraph.',
+            author: { screen_name: 'mitchellh', name: 'Mitchell Hashimoto' },
+            created_at: 'Thu May 07 14:39:33 +0000 2026',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const article = await extractArticleFromDocument(
+      parsed,
+      'https://x.com/mitchellh/status/2052397933522506079',
+      { fetch: customFetch },
+    );
+
+    expect(requestedUrl).toBe('https://api.fxtwitter.com/mitchellh/status/2052397933522506079');
+    expect(article.title).toBe('Post by @mitchellh on X');
+    expect(article.byline).toBe('@mitchellh');
+    expect(article.siteName).toBe('X (Twitter)');
+    expect(article.content).toContain('<p>First paragraph.</p>');
+    expect(article.content).toContain('<p>Second paragraph.</p>');
   });
 });

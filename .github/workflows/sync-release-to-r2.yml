@@ -70,8 +70,10 @@ jobs:
           INPUT_TAG = os.environ.get("INPUT_TAG", "").strip()
 
           SEMVER_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-          VERSIONED_SUFFIXES = (".dmg", ".zip", ".exe", ".blockmap", ".delta")
+          VERSIONED_SUFFIXES = (".dmg", ".zip", ".exe", ".blockmap", ".delta", ".tar.gz")
           MANIFEST_NAMES = {
+              "update-darwin-arm64.json": "application/json",
+              "update-windows-amd64.json": "application/json",
               "appcast-mac-arm64.xml": "application/xml; charset=utf-8",
               "latest-mac.yml": "text/yaml; charset=utf-8",
               "latest.yml": "text/yaml; charset=utf-8",

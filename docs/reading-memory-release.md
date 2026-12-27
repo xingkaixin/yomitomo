@@ -1,5 +1,8 @@
 # 阅读记忆发布门禁
 
+> [!NOTE]
+> 本文记录的人工验收标准和门禁指标仍然有效；文中引用的 `packages/ai/scripts/*`、`export-reading-memory-human-review-template.mjs`、`native:verify` 等命令属于 Electron 时代（`v0.19.1` 及之前）的离线工具，MyGo 桌面端运行期已迁至 `apps/desktop/internal/memory` 与 `apps/desktop/native/yomitomo-embed`。
+
 本文区分“开发交付完成”和“对外发布验收通过”。三个入口已启用，供开发环境持续验证；
 开发交付完成不等于发布产品，模型能运行或 CI 通过也不代表人工质量验收通过。
 

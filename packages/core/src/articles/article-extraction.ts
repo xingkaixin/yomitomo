@@ -19,12 +19,22 @@ export type ExtractedArticle = {
   contentHash: string;
 };
 
+export type ExtractArticleOptions = {
+  fetch?: typeof fetch;
+};
+
 export async function extractArticleFromDocument(
   articleDocument: Document,
   pageUrl = documentPageUrl(articleDocument),
+  options?: ExtractArticleOptions,
 ): Promise<ExtractedArticle> {
   const canonicalUrl = getCanonicalUrl(articleDocument, pageUrl);
-  const defuddleArticle = await extractWithDefuddle(articleDocument, canonicalUrl, pageUrl);
+  const defuddleArticle = await extractWithDefuddle(
+    articleDocument,
+    canonicalUrl,
+    pageUrl,
+    options,
+  );
   if (defuddleArticle) return defuddleArticle;
   const metadata = extractArticleMetadata(articleDocument, canonicalUrl);
 
@@ -140,12 +150,16 @@ async function extractWithDefuddle(
   articleDocument: Document,
   canonicalUrl: string,
   pageUrl: string,
+  options?: ExtractArticleOptions,
 ): Promise<ExtractedArticle | null> {
   try {
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- tsgolint resolves this import as any; tsc sees the typed module, which lacks the publishedAt/date fields read below.
     const { default: Defuddle } = (await import('defuddle')) as { default: any };
     const cloned = cloneArticleDocument(articleDocument);
-    const result = await new Defuddle(cloned, { url: pageUrl }).parseAsync();
+    const result = await new Defuddle(cloned, {
+      url: pageUrl,
+      ...(options?.fetch ? { fetch: options.fetch } : {}),
+    }).parseAsync();
     if (!result?.content) return null;
 
     const content = sanitizeArticleContentHtml(articleDocument, result.content, canonicalUrl);

@@ -5,7 +5,7 @@ import {
   themeRegistry,
   watchSystemThemeTone,
 } from '../theme/app-theme';
-import { annotationWindowActions } from './app-annotation-window-actions';
+import { annotationWindowActions, distillationDraftKey } from './app-annotation-window-actions';
 
 export type AnnotationWindowRoute = {
   annotationId: string;
@@ -27,7 +27,7 @@ export function readAnnotationWindowRoute(): AnnotationWindowRoute {
  * unsubscribe function.
  */
 export function bindAnnotationWindowArticle(
-  { annotationId, articleId }: AnnotationWindowRoute,
+  { annotationId, articleId, params }: AnnotationWindowRoute,
   events: {
     failed: (error: unknown) => void;
     loaded: (input: {
@@ -64,7 +64,12 @@ export function bindAnnotationWindowArticle(
   });
 
   void annotationWindowActions
-    .loadWindow(articleId)
+    .loadWindow(
+      articleId,
+      params.get('window') === 'annotation-sedimentation'
+        ? distillationDraftKey(articleId, annotationId)
+        : undefined,
+    )
     .then(({ article, store }) => {
       if (!active) return;
       const currentArticle = patchedArticle === undefined ? article : patchedArticle;

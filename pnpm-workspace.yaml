@@ -4,14 +4,9 @@ packages:
 catalog:
   "@base-ui/react": "^1.10.0"
   "@cloudflare/workers-types": "^5.20261223.1"
-  "@earendil-works/chord": "1.12.0"
-  "@earendil-works/pi-ai": "1.12.0"
-  "@earendil-works/pi-durable": "1.12.0"
-  "@earendil-works/pi-schema": "1.12.0"
-  "@effect/vitest": "4.2.2"
+  "@descript/web-audio-js": "0.15.3-patched.6"
   "@hugeicons/core-free-icons": "^4.5.1"
   "@hugeicons/react": "^1.1.11"
-  "@huggingface/transformers": "4.2.0"
   "@tailwindcss/postcss": "^4.3.5"
   "@tanstack/react-hotkeys": "^1.1.0"
   "@testing-library/dom": "^10.4.2"
@@ -30,9 +25,6 @@ catalog:
   "wrangler": "^4.177.0"
 allowBuilds:
   "@google/genai": false
-  better-sqlite3: false
-  electron: true
-  electron-winstaller: true
   esbuild: true
   msgpackr-extract: false
   onnxruntime-node: true
@@ -42,7 +34,6 @@ allowBuilds:
   workerd: true
 minimumReleaseAge: 0
 overrides:
-  "@electron/get>undici": "7.30.5"
   "@babel/core@<=7.29.0": "7.29.7"
   "@xmldom/xmldom@>=0.7.0 <0.8.15": "0.8.15"
   "adm-zip@<0.6.1": "0.6.1"
@@ -52,7 +43,6 @@ overrides:
   "cross-spawn@>=7.0.0 <7.1.2": "7.1.2"
   "css-what@>=8.0.0 <8.1.0": "8.1.0"
   "domutils@>=4.0.0 <4.1.0": "4.1.2"
-  "electron-publish>form-data": "4.0.6"
   "es-toolkit@>=1.26.0 <1.53.1": "1.54.0"
   "esbuild@<=0.28.1": "0.28.2"
   "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
