@@ -44,19 +44,20 @@ Bundled font notices are discovered from:
 
 | License | Packages |
 | --- | ---: |
+| (BSD-2-Clause AND MIT) | 1 |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 |
 | (MIT OR CC0-1.0) | 1 |
 | (MPL-2.0 OR Apache-2.0) | 1 |
 | 0BSD | 1 |
-| Apache-2.0 | 15 |
+| Apache-2.0 | 16 |
 | Apache-2.0 OR MIT | 19 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 2 |
-| BSD-2-Clause | 9 |
+| BSD-2-Clause | 8 |
 | BSD-2-Clause OR Apache-2.0 OR MIT | 2 |
 | BSD-3-Clause | 11 |
 | BSL-1.0 | 1 |
 | ISC | 18 |
-| MIT | 173 |
+| MIT | 172 |
 | MIT AND ISC AND BSD-3-Clause | 1 |
 | MIT OR Apache-2.0 | 83 |
 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 1 |
@@ -75,7 +76,7 @@ Bundled font notices are discovered from:
 | @babel/helper-string-parser | 7.29.20 | MIT | [link](https://babel.dev/docs/en/next/babel-helper-string-parser) |
 | @babel/helper-validator-identifier | 7.29.20 | MIT | [link](https://github.com/babel/babel#readme) |
 | @babel/parser | 7.29.21 | MIT | [link](https://babel.dev/docs/en/next/babel-parser) |
-| @babel/runtime | 7.29.7 | MIT | [link](https://babel.dev/docs/en/next/babel-runtime) |
+| @babel/runtime | 8.1.8 | MIT | [link](https://babel.dev/docs/en/next/babel-runtime) |
 | @babel/types | 7.29.20 | MIT | [link](https://babel.dev/docs/en/next/babel-types) |
 | @base-ui/react | 1.10.0 | MIT | [link](https://base-ui.com) |
 | @base-ui/utils | 0.6.0 | MIT | [link](https://github.com/mui/base-ui#readme) |
@@ -107,28 +108,28 @@ Bundled font notices are discovered from:
 | @embedpdf/plugin-viewport | 2.15.1 | MIT | [link](https://www.embedpdf.com/docs) |
 | @embedpdf/plugin-zoom | 2.15.1 | MIT | [link](https://www.embedpdf.com/docs) |
 | @embedpdf/utils | 2.15.1 | MIT | [link](https://www.embedpdf.com/docs) |
-| @floating-ui/core | 1.8.0 | MIT | [link](https://floating-ui.com) |
-| @floating-ui/dom | 1.8.0 | MIT | [link](https://floating-ui.com) |
-| @floating-ui/react-dom | 2.1.9 | MIT | [link](https://floating-ui.com/docs/react-dom) |
-| @floating-ui/utils | 0.2.12 | MIT | [link](https://floating-ui.com) |
-| @hugeicons/core-free-icons | 4.5.1 | MIT | [link](https://hugeicons.com) |
+| @floating-ui/core | 1.8.1 | MIT | [link](https://floating-ui.com) |
+| @floating-ui/dom | 1.8.1 | MIT | [link](https://floating-ui.com) |
+| @floating-ui/react-dom | 2.1.10 | MIT | [link](https://floating-ui.com/docs/react-dom) |
+| @floating-ui/utils | 0.2.13 | MIT | [link](https://floating-ui.com) |
+| @hugeicons/core-free-icons | 4.5.2 | MIT | [link](https://hugeicons.com) |
 | @hugeicons/react | 1.1.11 | MIT | [link](https://hugeicons.com) |
 | @jridgewell/gen-mapping | 0.3.13 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping) |
 | @jridgewell/remapping | 2.3.5 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping) |
-| @jridgewell/resolve-uri | 3.1.2 | MIT | [link](https://github.com/jridgewell/resolve-uri#readme) |
+| @jridgewell/resolve-uri | 3.1.3 | MIT | [link](https://github.com/jridgewell/resolve-uri#readme) |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec) |
 | @jridgewell/trace-mapping | 0.3.31 | MIT | [link](https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping) |
-| @mixmark-io/domino | 2.2.0 | BSD-2-Clause | [link](https://github.com/mixmark-io/domino#readme) |
+| @mixmark-io/domino | 2.3.0 | (BSD-2-Clause AND MIT) | [link](https://github.com/mixmark-io/domino#readme) |
 | @mozilla/readability | 0.6.0 | Apache-2.0 | [link](https://github.com/mozilla/readability) |
-| @preact/signals-core | 1.14.4 | MIT | [link](https://preactjs.com) |
-| @reduxjs/toolkit | 2.12.0 | MIT | [link](https://redux-toolkit.js.org) |
+| @preact/signals-core | 1.15.0 | MIT | [link](https://preactjs.com) |
+| @reduxjs/toolkit | 2.17.0 | MIT | [link](https://redux-toolkit.js.org) |
 | @standard-schema/spec | 1.1.0 | MIT | [link](https://standardschema.dev) |
 | @standard-schema/utils | 0.3.0 | MIT | [link](https://github.com/standard-schema/standard-schema#readme) |
-| @sveltejs/acorn-typescript | 1.0.10 | MIT | [link](https://github.com/sveltejs/acorn-typescript#readme) |
+| @sveltejs/acorn-typescript | 1.0.13 | MIT | [link](https://github.com/sveltejs/acorn-typescript#readme) |
 | @tanstack/hotkeys | 1.1.0 | MIT | [link](https://tanstack.com/hotkeys) |
-| @tanstack/query-core | 5.108.10 | MIT | [link](https://tanstack.com/query) |
+| @tanstack/query-core | 5.109.0 | MIT | [link](https://tanstack.com/query) |
 | @tanstack/react-hotkeys | 1.1.0 | MIT | [link](https://tanstack.com/hotkeys) |
-| @tanstack/react-query | 5.108.10 | MIT | [link](https://tanstack.com/query) |
+| @tanstack/react-query | 5.109.0 | MIT | [link](https://tanstack.com/query) |
 | @vue/compiler-core | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-core#readme) |
 | @vue/compiler-dom | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-dom#readme) |
 | @vue/compiler-sfc | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/compiler-sfc#readme) |
@@ -139,7 +140,7 @@ Bundled font notices are discovered from:
 | @vue/server-renderer | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/server-renderer#readme) |
 | @vue/shared | 3.5.48 | MIT | [link](https://github.com/vuejs/core/tree/main/packages/shared#readme) |
 | @xmldom/xmldom | 0.9.12 | MIT | [link](https://github.com/xmldom/xmldom) |
-| acorn | 8.18.0 | MIT | [link](https://github.com/acornjs/acorn) |
+| acorn | 8.19.2 | MIT | [link](https://github.com/acornjs/acorn) |
 | adm-zip | 0.6.1 | MIT | [link](https://github.com/cthackers/adm-zip) |
 | aria-query | 5.3.1 | Apache-2.0 | [link](https://github.com/A11yance/aria-query#readme) |
 | audio-type | 1.0.2 | MIT | [link](https://github.com/hemanth/audio-type#readme) |
@@ -245,7 +246,7 @@ Bundled font notices are discovered from:
 | cargo:potential_utf | 0.1.6 | Unicode-3.0 | [link](https://icu4x.unicode.org) |
 | cargo:ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 | [link](https://github.com/cryptocorrosion/cryptocorrosion) |
 | cargo:prefetch-index | 0.2.1 | MIT | [link](https://github.com/RagnarGrootKoerkamp/prefetch-index) |
-| cargo:proc-macro2 | 1.0.109 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/proc-macro2) |
+| cargo:proc-macro2 | 1.0.113 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/proc-macro2) |
 | cargo:ptr_hash | 2.1.5 | MIT | [link](https://curiouscoding.nl/posts/ptrhash) |
 | cargo:quote | 1.0.47 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/quote) |
 | cargo:r-efi | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [link](https://github.com/r-efi/r-efi/wiki) |
@@ -272,12 +273,12 @@ Bundled font notices are discovered from:
 | cargo:smallvec | 1.16.7 | MIT OR Apache-2.0 | [link](https://smallvec.rs) |
 | cargo:spm_precompiled | 0.1.4 | Apache-2.0 | [link](https://github.com/huggingface/spm_precompiled) |
 | cargo:stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | [link](https://github.com/storyyeller/stable_deref_trait) |
-| cargo:syn | 2.0.119, 3.0.10 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/syn) |
+| cargo:syn | 2.0.119, 3.0.12 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/syn) |
 | cargo:synstructure | 0.14.0 | MIT | [link](https://github.com/mystor/synstructure) |
 | cargo:tap | 1.0.1 | MIT | [link](https://github.com/myrrlyn/tap) |
 | cargo:tempfile | 3.27.0 | MIT OR Apache-2.0 | [link](https://stebalien.com/projects/tempfile-rs/) |
-| cargo:thiserror | 2.0.24 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
-| cargo:thiserror-impl | 2.0.24 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
+| cargo:thiserror | 2.0.27 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
+| cargo:thiserror-impl | 2.0.27 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
 | cargo:tikv-jemalloc-sys | 0.5.4+5.3.0-patched | MIT OR Apache-2.0 | [link](https://github.com/tikv/jemallocator) |
 | cargo:tikv-jemallocator | 0.5.4 | MIT OR Apache-2.0 | [link](https://github.com/tikv/jemallocator) |
 | cargo:tinystr | 0.8.5 | Unicode-3.0 | [link](https://github.com/unicode-org/icu4x) |
@@ -286,7 +287,7 @@ Bundled font notices are discovered from:
 | cargo:tk-encode | 0.1.1 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers) |
 | cargo:tk-serialize | 0.1.1 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers) |
 | cargo:tokenizers | 1.0.1 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers) |
-| cargo:tokio | 1.55.0 | MIT | [link](https://tokio.rs) |
+| cargo:tokio | 1.55.1 | MIT | [link](https://tokio.rs) |
 | cargo:tracing | 0.1.45 | MIT | [link](https://tokio.rs) |
 | cargo:tracing-core | 0.1.37 | MIT | [link](https://tokio.rs) |
 | cargo:unicode_categories | 0.1.1 | MIT OR Apache-2.0 | [link](https://github.com/swgillespie/unicode-categories) |
@@ -325,26 +326,26 @@ Bundled font notices are discovered from:
 | commander | 12.1.0 | MIT | [link](https://github.com/tj/commander.js#readme) |
 | css-select | 7.0.0 | BSD-2-Clause | [link](https://github.com/fb55/css-select#readme) |
 | css-what | 8.1.0 | BSD-2-Clause | [link](https://github.com/fb55/css-what#readme) |
-| cssom | 0.5.0 | MIT | [link](https://github.com/NV/CSSOM#readme) |
+| cssomnom | 0.1.13 | Apache-2.0 | [link](https://github.com/GoogleChromeLabs/cssomnom#readme) |
 | csstype | 3.2.4 | MIT | [link](https://github.com/frenic/csstype#readme) |
-| d3-array | 3.2.4 | ISC | [link](https://d3js.org/d3-array/) |
-| d3-color | 3.1.0 | ISC | [link](https://d3js.org/d3-color/) |
-| d3-ease | 3.0.1 | BSD-3-Clause | [link](https://d3js.org/d3-ease/) |
-| d3-format | 3.1.2 | ISC | [link](https://d3js.org/d3-format/) |
-| d3-interpolate | 3.0.1 | ISC | [link](https://d3js.org/d3-interpolate/) |
-| d3-path | 3.1.0 | ISC | [link](https://d3js.org/d3-path/) |
-| d3-scale | 4.0.2 | ISC | [link](https://d3js.org/d3-scale/) |
-| d3-shape | 3.2.0 | ISC | [link](https://d3js.org/d3-shape/) |
-| d3-time | 3.1.0 | ISC | [link](https://d3js.org/d3-time/) |
-| d3-time-format | 4.1.0 | ISC | [link](https://d3js.org/d3-time-format/) |
-| d3-timer | 3.0.1 | ISC | [link](https://d3js.org/d3-timer/) |
+| d3-array | 3.2.5 | ISC | [link](https://d3js.org/d3-array/) |
+| d3-color | 3.1.1 | ISC | [link](https://d3js.org/d3-color/) |
+| d3-ease | 3.0.2 | BSD-3-Clause | [link](https://d3js.org/d3-ease/) |
+| d3-format | 3.1.3 | ISC | [link](https://d3js.org/d3-format/) |
+| d3-interpolate | 3.0.2 | ISC | [link](https://d3js.org/d3-interpolate/) |
+| d3-path | 3.1.1 | ISC | [link](https://d3js.org/d3-path/) |
+| d3-scale | 4.0.3 | ISC | [link](https://d3js.org/d3-scale/) |
+| d3-shape | 3.2.1 | ISC | [link](https://d3js.org/d3-shape/) |
+| d3-time | 3.1.1 | ISC | [link](https://d3js.org/d3-time/) |
+| d3-time-format | 4.1.1 | ISC | [link](https://d3js.org/d3-time-format/) |
+| d3-timer | 3.0.2 | ISC | [link](https://d3js.org/d3-timer/) |
 | date-fns | 4.4.0 | MIT | [link](https://github.com/date-fns/date-fns#readme) |
 | decimal.js-light | 2.5.1 | MIT | [link](https://github.com/MikeMcl/decimal.js-light#readme) |
 | define-data-property | 1.1.4 | MIT | [link](https://github.com/ljharb/define-data-property#readme) |
 | define-properties | 1.2.1 | MIT | [link](https://github.com/ljharb/define-properties#readme) |
 | defuddle | 0.19.13 | MIT | [link](https://github.com/kepano/defuddle) |
 | detect-node | 2.1.0 | MIT | [link](https://github.com/iliakan/detect-node) |
-| devalue | 5.9.4 | MIT | [link](https://github.com/sveltejs/devalue#readme) |
+| devalue | 6.0.4 | MIT | [link](https://github.com/sveltejs/devalue#readme) |
 | dom-serializer | 2.0.0, 3.2.0 | MIT | [link](https://github.com/cheeriojs/dom-serializer#readme) |
 | domelementtype | 2.3.0, 3.0.0 | BSD-2-Clause | [link](https://github.com/fb55/domelementtype#readme) |
 | domhandler | 5.0.3, 6.0.1 | BSD-2-Clause | [link](https://github.com/fb55/domhandler#readme) |
@@ -364,8 +365,8 @@ Bundled font notices are discovered from:
 | foliate-js | vendored 78914ae | MIT | [link](https://github.com/johnfactotum/foliate-js) |
 | fourier-transform | 1.1.2 | MIT | [link](https://github.com/scijs/fourier-transform#readme) |
 | framer-motion | 15.0.3 | MIT |  |
-| github.com/ebitengine/purego | v0.11.1 | Apache-2.0 | [link](https://github.com/ebitengine/purego) |
-| github.com/egoist/mygo | v1.0.0-beta.16 | MIT | [link](https://github.com/egoist/mygo) |
+| github.com/ebitengine/purego | v0.11.3 | Apache-2.0 | [link](https://github.com/ebitengine/purego) |
+| github.com/egoist/mygo | v1.0.0-beta.17 | MIT | [link](https://github.com/egoist/mygo) |
 | github.com/go-text/typesetting | v0.3.5 | Unlicense OR BSD-3-Clause | [link](https://github.com/go-text/typesetting) |
 | github.com/golang/snappy | v0.0.0-20180518054509-2e65f85255db | BSD-3-Clause | [link](https://github.com/golang/snappy) |
 | github.com/syndtr/goleveldb | v1.0.0 | BSD-2-Clause | [link](https://github.com/syndtr/goleveldb) |
@@ -374,18 +375,18 @@ Bundled font notices are discovered from:
 | github.com/tphakala/simd | v1.16.0 | MIT | [link](https://github.com/tphakala/simd) |
 | global-agent | 3.0.0 | BSD-3-Clause | [link](https://github.com/gajus/global-agent#readme) |
 | globalthis | 1.0.4 | MIT | [link](https://github.com/ljharb/System.global#readme) |
-| golang.org/x/crypto | v0.57.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/crypto) |
-| golang.org/x/image | v0.46.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/image) |
-| golang.org/x/net | v0.59.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/net) |
-| golang.org/x/sys | v0.50.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/sys) |
-| golang.org/x/text | v0.43.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/text) |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/crypto) |
+| golang.org/x/image | v0.49.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/image) |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/net) |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/sys) |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | [link](https://pkg.go.dev/golang.org/x/text) |
 | gopd | 1.2.0 | MIT | [link](https://github.com/ljharb/gopd#readme) |
 | has-property-descriptors | 1.0.2 | MIT | [link](https://github.com/inspect-js/has-property-descriptors#readme) |
 | html-escaper | 3.0.3 | MIT | [link](https://github.com/WebReflection/html-escaper) |
 | html-parse-stringify | 4.0.1 | MIT | [link](https://github.com/i18next/html-parse-stringify) |
 | htmlparser2 | 10.1.0 | MIT | [link](https://github.com/fb55/htmlparser2#readme) |
 | i18next | 27.2.17 | MIT | [link](https://www.i18next.com) |
-| immer | 11.1.18 | MIT | [link](https://github.com/immerjs/immer#readme) |
+| immer | 11.2.26 | MIT | [link](https://github.com/immerjs/immer#readme) |
 | input-otp | 1.5.0 | MIT | [link](https://input-otp.rodz.dev/) |
 | internmap | 2.0.3 | ISC | [link](https://github.com/mbostock/internmap/) |
 | is-flac | 1.1.3 | MIT | [link](https://github.com/hemanth/is-flac#readme) |
@@ -396,9 +397,9 @@ Bundled font notices are discovered from:
 | is-wav | 1.1.3 | MIT | [link](https://github.com/hemanth/is-wav#readme) |
 | JetBrains Mono | 2.304 | OFL-1.1 | [link](https://github.com/JetBrains/JetBrainsMono) |
 | json-stringify-safe | 5.0.1 | ISC | [link](https://github.com/isaacs/json-stringify-safe) |
-| linkedom | 0.18.13 | ISC | [link](https://github.com/WebReflection/linkedom#readme) |
+| linkedom | 0.18.15 | ISC | [link](https://github.com/WebReflection/linkedom#readme) |
 | locate-character | 3.0.0 | MIT | [link](https://gitlab.com/Rich-Harris/locate-character#README) |
-| magic-string | 0.30.21 | MIT | [link](https://github.com/Rich-Harris/magic-string#readme) |
+| magic-string | 0.30.21 | MIT | [link](https://github.com/made-in-common/magic-string#readme) |
 | matcher | 3.0.0 | MIT | [link](https://github.com/sindresorhus/matcher#readme) |
 | mathml-to-latex | 1.8.0 | MIT | [link](https://github.com/asnunes/mathml-to-latex#readme) |
 | motion-dom | 15.0.3 | MIT | [link](https://github.com/motiondivision/motion#readme) |
@@ -413,20 +414,20 @@ Bundled font notices are discovered from:
 | picocolors | 1.1.1 | ISC | [link](https://github.com/alexeyraspopov/picocolors#readme) |
 | pify | 3.0.0 | MIT | [link](https://github.com/sindresorhus/pify#readme) |
 | postcss | 8.5.35 | MIT | [link](https://postcss.org/) |
-| preact | 10.29.2 | MIT | [link](https://preactjs.com) |
+| preact | 10.29.8 | MIT | [link](https://preactjs.com) |
 | react | 19.3.1 | MIT | [link](https://react.dev/) |
 | react-day-picker | 10.0.3 | MIT | [link](https://daypicker.dev) |
 | react-dom | 19.3.1 | MIT | [link](https://react.dev/) |
 | react-i18next | 18.0.5 | MIT | [link](https://www.i18next.com/react) |
 | react-is | 17.0.2 | MIT | [link](https://reactjs.org/) |
-| react-redux | 9.3.0 | MIT | [link](https://github.com/reduxjs/react-redux) |
+| react-redux | 9.3.3 | MIT | [link](https://github.com/reduxjs/react-redux) |
 | read-chunk | 2.1.0 | MIT | [link](https://github.com/sindresorhus/read-chunk#readme) |
 | recharts | 3.11.3 | MIT | [link](https://github.com/recharts/recharts) |
 | redux | 5.0.1 | MIT | [link](http://redux.js.org) |
 | redux-thunk | 3.1.0 | MIT | [link](https://github.com/reduxjs/redux-thunk) |
-| reselect | 5.2.0, 5.3.0 | MIT | [link](https://github.com/reduxjs/reselect#readme) |
+| reselect | 5.2.0, 5.4.0 | MIT | [link](https://github.com/reduxjs/reselect#readme) |
 | roarr | 2.15.4 | BSD-3-Clause | [link](https://github.com/gajus/roarr#readme) |
-| safe-buffer | 5.1.2 | MIT | [link](https://github.com/feross/safe-buffer) |
+| safe-buffer | 5.2.1 | MIT | [link](https://github.com/feross/safe-buffer) |
 | scheduler | 0.28.0 | MIT | [link](https://react.dev/) |
 | scijs-window-functions | 2.0.2 | MIT | [link](https://github.com/scijs/window-functions#readme) |
 | semver | 7.8.6 | ISC | [link](https://github.com/npm/node-semver#readme) |
@@ -435,20 +436,20 @@ Bundled font notices are discovered from:
 | Source Serif 4 | 4.005 | OFL-1.1 | [link](https://github.com/adobe-fonts/source-serif) |
 | source-map-js | 1.3.0 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
 | sprintf-js | 1.1.3 | BSD-3-Clause | [link](https://github.com/alexei/sprintf.js#readme) |
-| svelte | 5.55.9 | MIT | [link](https://svelte.dev) |
+| svelte | 5.63.0 | MIT | [link](https://svelte.dev) |
 | tailwind-merge | 3.7.3 | MIT | [link](https://github.com/dcastil/tailwind-merge) |
 | tailwindcss | 4.3.5 | MIT | [link](https://tailwindcss.com) |
 | temml | 0.13.5 | MIT | [link](https://temml.org) |
 | tiny-invariant | 1.3.3 | MIT | [link](https://github.com/alexreardon/tiny-invariant#readme) |
-| tslib | 2.8.1 | 0BSD | [link](https://www.typescriptlang.org/) |
-| turndown | 7.2.4 | MIT | [link](https://github.com/mixmark-io/turndown#readme) |
+| tslib | 2.9.1 | 0BSD | [link](https://www.typescriptlang.org/) |
+| turndown | 7.2.5 | MIT | [link](https://github.com/mixmark-io/turndown#readme) |
 | type-fest | 0.13.1 | (MIT OR CC0-1.0) | [link](https://github.com/sindresorhus/type-fest#readme) |
 | uhyphen | 0.2.0 | ISC | [link](https://github.com/WebReflection/uhyphen#readme) |
 | use-sync-external-store | 1.7.0 | MIT | [link](https://github.com/react/react#readme) |
-| victory-vendor | 38.1.1 | MIT AND ISC AND BSD-3-Clause | [link](https://commerce.nearform.com/open-source/victory) |
+| victory-vendor | 38.2.1 | MIT AND ISC AND BSD-3-Clause | [link](https://commerce.nearform.com/open-source/victory) |
 | vue | 3.5.48 | MIT | [link](https://vuejs.org/) |
 | wav-decoder | 1.3.0 | MIT | [link](https://github.com/mohayonao/wav-decoder/) |
 | wav-encoder | 1.3.0 | MIT | [link](https://github.com/mohayonao/wav-encoder/) |
-| zimmerframe | 1.1.4 | MIT | [link](https://github.com/sveltejs/zimmerframe#readme) |
+| zimmerframe | 1.1.5 | MIT | [link](https://github.com/sveltejs/zimmerframe#readme) |
 | zod | 4.6.7 | MIT | [link](https://zod.dev) |
 | zustand | 5.1.1 | MIT | [link](https://github.com/pmndrs/zustand) |
