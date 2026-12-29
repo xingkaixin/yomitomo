@@ -1,6 +1,7 @@
 ---
-title: "Why Local-First Architecture Matters: Building Lifelong Intellectual Assets"
-description: Understand what stays on your computer, what network requests Yomitomo makes, how API keys are stored, and how local backups work.
+title: "Local-First AI Reader: Privacy & Data Boundaries"
+description: See what stays in local SQLite and your OS keyring, every outbound network request Yomitomo makes, and how full backups work.
+datePublished: 2026-06-09
 ---
 
 Most reading apps store your documents, highlights, and notes on vendor servers. That makes multi-device sync convenient, but it ties years of personal notes to someone else's pricing, terms of service, and uptime.

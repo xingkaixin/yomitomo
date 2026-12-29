@@ -1,6 +1,7 @@
 ---
-title: "From Deep Reading to Second Brain: Closing the Knowledge Loop with Yomitomo and Obsidian"
-description: Process highlights and AI discussions inside Yomitomo first, then export clean Markdown files or copy cited notes into Obsidian, Logseq, or Notion.
+title: "Yomitomo + Obsidian: Distill Reading Into Markdown"
+description: Highlight PDFs and EPUBs, discuss passages with AI in Yomitomo, then export clean Markdown notes into Obsidian, Logseq, or Notion.
+datePublished: 2026-09-01
 ---
 
 A common problem with Obsidian or Logseq vaults is dumping raw reading highlights straight into your notes folder. Hundreds of decontextualized quotes pile up, organizing them without the surrounding page is tedious, and the vault turns into an unread clipping archive.

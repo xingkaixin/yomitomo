@@ -1,6 +1,7 @@
 ---
-title: "WeRead Notes Migration Guide: Bring Your Highlights and Thoughts Local"
-description: Sync your WeRead books, highlights, thoughts, and reading duration locally via the official WeRead Skill API, browse them offline, open the web reader in-app, and export clean Markdown.
+title: "Sync & Export WeRead Highlights to Markdown"
+description: Sync WeRead books, highlights, thoughts, and reading duration locally via the official Skill API, browse offline, and export Markdown.
+datePublished: 2026-06-09
 lastUpdated: 2026-10-03
 ---
 

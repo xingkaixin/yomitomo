@@ -1,6 +1,7 @@
 ---
-title: "PDF Annotation in Practice: Review Contracts, Whitepapers, and Reports"
-description: Review dense contracts, industry reports, and technical whitepapers locally in Yomitomo with PDFium rendering, anchored notes, Reading Companions, Distillation review, and Markdown export.
+title: "Local AI PDF Annotation for Reports & Contracts"
+description: Review contracts, whitepapers, and reports locally with PDFium rendering, passage-anchored notes, AI discussion, and Markdown export.
+datePublished: 2026-06-09
 ---
 
 Contracts, equity research, policy whitepapers, and technical specifications usually arrive as long PDFs packed with dense clauses and charts. Standard PDF viewers give you colored markers and sticky notes, which quickly turn into an unsearchable pile of comments when you need to compile questions or a review memo.

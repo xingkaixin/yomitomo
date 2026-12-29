@@ -1,7 +1,8 @@
 ---
-title: "Readwise Reader 代替（無料・ローカル）：Yomitomo との徹底比較ガイド"
-description: 無料・オープンソースのReadwise Reader代替をお探しですか？YomitomoとReadwise Readerをローカル保存、PDF・EPUB対応、Ollama/BYOKのAI対話、Markdown出力、料金の観点から比較します。
-lastUpdated: 2026-11-27
+title: "Readwise Reader 無料ローカル代替：Yomitomo 徹底比較"
+description: 無料オープンソースのReadwise Reader代替を比較。ローカル保存、PDF・EPUB精読、Ollama/BYOKのAI対話、Markdown出力、料金の違いを整理。
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 デジタル読書や「あとで読む」ツールの分野で、Readwise ReaderはRSS集約、マルチデバイス同期、外部ノートアプリへの自動転送に強みがあります。一方で、ローカルへのデータ保存、AIモデルの選択自由度、継続課金を抑えた運用を重視する読者のあいだでは、ローカルファーストのデスクトップ環境を選ぶ動きも広がっています。

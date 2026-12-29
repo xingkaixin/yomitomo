@@ -1,6 +1,8 @@
 ---
-title: "Academic Research Pipeline: Zotero Literature Management + Yomitomo Deep Reading"
-description: Pair Zotero for citation management and BibTeX with Yomitomo for close PDF reading, passage-level AI discussion, distillation review, Reading Memory, and Markdown export.
+title: "Zotero + AI PDF Reading Workflow for Researchers"
+description: Pair Zotero citations and BibTeX with Yomitomo for local PDF annotation, passage-level AI discussion, Ollama support, and Markdown export.
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 Managing references and reading papers closely are two different jobs:

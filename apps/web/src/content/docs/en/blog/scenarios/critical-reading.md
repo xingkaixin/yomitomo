@@ -1,6 +1,7 @@
 ---
-title: "Critical Reading in Practice: Deconstruct Arguments with AI Review Agents"
-description: Test claims while reading with Reading Companions, then audit your own distilled conclusions in the Distillation window with Yomitomo's six Review Assistants.
+title: "Critical Reading with AI Review Assistants"
+description: Test arguments beside the text with AI reading companions, then audit your distilled notes with six structured review assistants.
+datePublished: 2026-06-09
 ---
 
 After finishing a dense report or policy brief, it is easy to walk away with only a vague impression: "this sounds convincing" or "something feels off." Turning that hunch into a concrete critique requires checking premises, causal links, evidence quality, and missing edge cases—hard to keep track of all at once while reading.

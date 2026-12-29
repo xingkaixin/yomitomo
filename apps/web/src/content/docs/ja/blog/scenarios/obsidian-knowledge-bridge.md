@@ -1,6 +1,7 @@
 ---
 title: "精読から第二の脳へ：Yomitomo と Obsidian で築く知識循環ループ"
 description: 読書で得た知見をObsidianのノート資産へ無理なくつなげる手順を解説します。Yomitomoでのハイライト・対話・まとめ（蒸留）と、内蔵のMarkdownエクスポート／コピーを活用した実践ワークフローです。
+datePublished: 2026-09-01
 ---
 
 個人のナレッジベースやZettelkasten（ツェッテルカステン）を運用していると、多くの人が同じ壁にぶつかります。

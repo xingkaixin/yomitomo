@@ -1,6 +1,7 @@
 ---
-title: "The Right Way to Use AI Reading Companions: Partner with Models, Don't Outsource Thinking"
-description: Use Yomitomo's reading companions and review assistants on demand—anchored to passages you choose—without handing over your judgment to generic book summaries.
+title: "AI Reading Companion Without Auto-Summaries"
+description: Use passage-anchored AI reading companions and review assistants on demand—without handing your judgment to generic book summaries.
+datePublished: 2026-06-09
 ---
 
 "Read an entire book in 30 seconds with AI" is a common pitch: upload a file, click summarize, and skim a list of bullets. You get a quick overview, but you skip the parts that actually make reading stick—noticing weak assumptions, questioning unfamiliar terms, and testing whether an argument holds up.

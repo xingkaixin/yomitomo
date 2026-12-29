@@ -1,6 +1,7 @@
 ---
-title: "Escaping the Read-It-Later Black Hole: Turn Saved Articles into Synthesized Knowledge"
-description: Capture web articles locally, preserve images against link rot, discuss passages with Reading Companions, distill key threads, and query across saved essays with Reading Memory.
+title: "Local Read-It-Later Workflow for Web Articles"
+description: Save web articles and images locally against link rot, discuss passages with AI, distill takeaways, and query notes across essays.
+datePublished: 2026-06-09
 ---
 
 Most read-it-later queues fail the same way: saving a link takes one click, so hundreds of articles pile up in bookmarks or cloud queues with no real workflow for reading and processing them. When you finally open an article, all you can do is skim and archive it.
