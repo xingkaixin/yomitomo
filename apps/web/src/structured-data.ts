@@ -6,7 +6,9 @@ const organizationId = `${siteUrl}/#organization`;
 const authorId = `${siteUrl}/#author`;
 const websiteId = `${siteUrl}/#website`;
 const softwareId = `${siteUrl}/#software`;
-const ogImageUrl = `${siteUrl}/assets/og-image.jpg`;
+export const ogImageUrl = `${siteUrl}/assets/og-image.jpg`;
+export const ogImageWidth = '2400';
+export const ogImageHeight = '1260';
 
 const organization = {
   '@type': 'Organization',

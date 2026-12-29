@@ -1,7 +1,40 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import type { StarlightRouteData } from '@astrojs/starlight/route-data';
 import { compareVersionLabelsDesc } from './changelog-utils';
-import { buildBlogArticleStructuredData, isBlogScenarioPath, siteUrl } from './structured-data';
+import {
+  buildBlogArticleStructuredData,
+  isBlogScenarioPath,
+  ogImageHeight,
+  ogImageUrl,
+  ogImageWidth,
+  siteUrl,
+} from './structured-data';
+
+const upsertHeadLink = (
+  head: StarlightRouteData['head'],
+  rel: string,
+  hreflang: string,
+  href: string,
+) => {
+  const existing = head.find(
+    (item) => item.tag === 'link' && item.attrs?.rel === rel && item.attrs?.hreflang === hreflang,
+  );
+  if (existing?.attrs) {
+    existing.attrs.href = href;
+  } else {
+    head.push({ tag: 'link', attrs: { rel, hreflang, href } });
+  }
+};
+
+const ensureMeta = (
+  head: StarlightRouteData['head'],
+  attrName: 'name' | 'property',
+  attrValue: string,
+  content: string,
+) => {
+  if (head.some((item) => item.tag === 'meta' && item.attrs?.[attrName] === attrValue)) return;
+  head.push({ tag: 'meta', attrs: { [attrName]: attrValue, content } });
+};
 
 const flattenSidebarGroup = (sidebar: StarlightRouteData['sidebar'], label: string) => {
   const group = sidebar.find((item) => item.type === 'group' && item.label === label);
@@ -54,24 +87,37 @@ export const onRequest = defineRouteMiddleware((context) => {
   }
 
   const pathWithoutLocale = pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
+  const zhHref = new URL(pathWithoutLocale, siteUrl).href;
   const xDefaultHref = new URL(
     pathWithoutLocale === '/' ? '/en/' : `/en${pathWithoutLocale}`,
     siteUrl,
   ).href;
-  const xDefaultLink = route.head.find(
-    (item) =>
-      item.tag === 'link' &&
-      item.attrs?.rel === 'alternate' &&
-      item.attrs?.hreflang === 'x-default',
-  );
-  if (xDefaultLink?.attrs) {
-    xDefaultLink.attrs.href = xDefaultHref;
-  } else {
-    route.head.push({
-      tag: 'link',
-      attrs: { rel: 'alternate', hreflang: 'x-default', href: xDefaultHref },
-    });
+  upsertHeadLink(route.head, 'alternate', 'zh', zhHref);
+  upsertHeadLink(route.head, 'alternate', 'x-default', xDefaultHref);
+
+  const isBlogPage = pathname.startsWith(blogPrefix);
+  const titleTag = route.head.find((item) => item.tag === 'title');
+  const rawTitle = route.entry.data.title;
+  if (titleTag && rawTitle) {
+    if (/yomitomo/i.test(rawTitle)) {
+      titleTag.content = rawTitle;
+    } else if (isBlogPage) {
+      titleTag.content = `${rawTitle} | Yomitomo`;
+    }
   }
+  if (isBlogPage) {
+    const siteNameMeta = route.head.find(
+      (item) => item.tag === 'meta' && item.attrs?.property === 'og:site_name',
+    );
+    if (siteNameMeta?.attrs) {
+      siteNameMeta.attrs.content = 'Yomitomo';
+    }
+  }
+
+  ensureMeta(route.head, 'property', 'og:image', ogImageUrl);
+  ensureMeta(route.head, 'property', 'og:image:width', ogImageWidth);
+  ensureMeta(route.head, 'property', 'og:image:height', ogImageHeight);
+  ensureMeta(route.head, 'name', 'twitter:image', ogImageUrl);
 
   if (isBlogScenarioPath(pathname) && route.entry.data.description) {
     route.head.push({
