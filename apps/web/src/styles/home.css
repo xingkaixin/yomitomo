@@ -1286,8 +1286,10 @@ html:lang(en) .intro h1 {
   flex: none;
   padding: 4cqw;
 }
-#peek h3 {
+#peek .peek-title {
   font-size: 4.1cqw;
+  font-weight: 650;
+  line-height: 1.32;
   margin: 8px 0;
 }
 #peek b {
@@ -1692,7 +1694,7 @@ html:lang(en) .intro h1 {
   #peek > div {
     margin-top: 1cqw;
   }
-  #peek h3 {
+  #peek .peek-title {
     font-size: 16px;
     line-height: 1.15;
     margin: 4px 0;

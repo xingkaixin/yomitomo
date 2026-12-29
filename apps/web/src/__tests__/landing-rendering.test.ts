@@ -104,4 +104,23 @@ describe('landing page rendering', () => {
       expect(accessibleName.toLowerCase().startsWith(visibleText.toLowerCase())).toBe(true);
     },
   );
+
+  it.each(['zh-CN', 'en', 'ja'] as const)(
+    'renders non-empty headings and SoftwareApplication featureList on the %s landing page',
+    async (lang) => {
+      const page = await renderLandingPage(lang);
+      const headings = [...page.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+      expect(headings.length).toBeGreaterThan(0);
+      for (const heading of headings) {
+        expect(heading.textContent?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+
+      const jsonLdScript = page.querySelector('script[type="application/ld+json"]');
+      const parsed = JSON.parse(jsonLdScript?.textContent ?? '{}') as {
+        '@graph'?: { '@type'?: string; featureList?: string[] }[];
+      };
+      const software = parsed['@graph']?.find((node) => node['@type'] === 'SoftwareApplication');
+      expect(software?.featureList?.length).toBeGreaterThan(0);
+    },
+  );
 });

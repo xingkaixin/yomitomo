@@ -1,12 +1,13 @@
 ---
-title: "OllamaローカルAI読書ガイド：無料でPDF・EPUBをオフライン精読（Yomitomo）"
-description: 無料オープンソース読書アプリYomitomoをローカルのOllamaモデルに接続し、PDF・EPUBの注釈とAI対話をオフラインで試す手順。localhost設定、モデル割り当て、通信範囲とトラブル対処を解説。
-lastUpdated: 2026-11-27
+title: "Ollama PDF・EPUB 読み込みガイド：無料ローカル AI 読書"
+description: 無料オープンソースのYomitomoをローカルのOllamaに接続し、PDF・EPUBをオフラインで注釈・AI対話する手順。localhost設定と対処法を解説。
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 YomitomoはOpenAI互換の接続を通じて、同じ端末で動くOllamaモデルに読書の質問を送信できます。Base URLを `http://localhost:11434/v1` に設定し、取得済みのローカルモデルを読書タスクに割り当てます。
 
-Yomitomoプロジェクトがv0.18.2の設定と [Ollama公式の互換API文書](https://docs.ollama.com/api/openai-compatibility)に基づいてまとめました。ハードウェアの実測レポートではありません。
+Yomitomoプロジェクトがv0.19.1の設定と [Ollama公式の互換API文書](https://docs.ollama.com/api/openai-compatibility)に基づいてまとめました。ハードウェアの実測レポートではありません。
 
 ## 1. ローカルモデルを用意する
 

@@ -1,6 +1,7 @@
 ---
-title: "Knowledge Distillation Workflow: From Fragmented Highlights to Structured Cards"
-description: Turn a single highlight and its discussion into a clear, verified distilled note—then connect distilled notes across your library with Reading Memory and Markdown export.
+title: "Distill Reading Highlights Into Structured Notes"
+description: Turn passage highlights and AI discussions into verified distilled notes, then connect insights across books with Reading Memory.
+datePublished: 2026-06-09
 ---
 
 Highlighting is easy; turning highlights into notes you can actually use months later is the hard part. Most reading apps stop at collecting excerpts, leaving you with hundreds of disconnected quotes and no record of why you cared about them.

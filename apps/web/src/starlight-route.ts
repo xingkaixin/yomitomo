@@ -1,7 +1,44 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import type { StarlightRouteData } from '@astrojs/starlight/route-data';
 import { compareVersionLabelsDesc } from './changelog-utils';
-import { buildBlogArticleStructuredData, isBlogScenarioPath, siteUrl } from './structured-data';
+import {
+  buildBlogArticleStructuredData,
+  buildPageStructuredData,
+  extractFaqItemsFromMarkdown,
+  isBlogScenarioPath,
+  ogImageHeight,
+  ogImageUrl,
+  ogImageWidth,
+  siteUrl,
+  type BreadcrumbItem,
+  type SupportedLanguage,
+} from './structured-data';
+
+const upsertHeadLink = (
+  head: StarlightRouteData['head'],
+  rel: string,
+  hreflang: string,
+  href: string,
+) => {
+  const existing = head.find(
+    (item) => item.tag === 'link' && item.attrs?.rel === rel && item.attrs?.hreflang === hreflang,
+  );
+  if (existing?.attrs) {
+    existing.attrs.href = href;
+  } else {
+    head.push({ tag: 'link', attrs: { rel, hreflang, href } });
+  }
+};
+
+const ensureMeta = (
+  head: StarlightRouteData['head'],
+  attrName: 'name' | 'property',
+  attrValue: string,
+  content: string,
+) => {
+  if (head.some((item) => item.tag === 'meta' && item.attrs?.[attrName] === attrValue)) return;
+  head.push({ tag: 'meta', attrs: { [attrName]: attrValue, content } });
+};
 
 const flattenSidebarGroup = (sidebar: StarlightRouteData['sidebar'], label: string) => {
   const group = sidebar.find((item) => item.type === 'group' && item.label === label);
@@ -54,38 +91,91 @@ export const onRequest = defineRouteMiddleware((context) => {
   }
 
   const pathWithoutLocale = pathname.replace(/^\/(?:en|ja)(?=\/|$)/, '') || '/';
+  const zhHref = new URL(pathWithoutLocale, siteUrl).href;
   const xDefaultHref = new URL(
     pathWithoutLocale === '/' ? '/en/' : `/en${pathWithoutLocale}`,
     siteUrl,
   ).href;
-  const xDefaultLink = route.head.find(
-    (item) =>
-      item.tag === 'link' &&
-      item.attrs?.rel === 'alternate' &&
-      item.attrs?.hreflang === 'x-default',
-  );
-  if (xDefaultLink?.attrs) {
-    xDefaultLink.attrs.href = xDefaultHref;
-  } else {
-    route.head.push({
-      tag: 'link',
-      attrs: { rel: 'alternate', hreflang: 'x-default', href: xDefaultHref },
-    });
+  upsertHeadLink(route.head, 'alternate', 'zh', zhHref);
+  upsertHeadLink(route.head, 'alternate', 'x-default', xDefaultHref);
+
+  const isBlogPage = pathname.startsWith(blogPrefix);
+  const titleTag = route.head.find((item) => item.tag === 'title');
+  const rawTitle = route.entry.data.title;
+  if (titleTag && rawTitle) {
+    if (/yomitomo/i.test(rawTitle)) {
+      titleTag.content = rawTitle;
+    } else if (isBlogPage) {
+      titleTag.content = `${rawTitle} | Yomitomo`;
+    }
+  }
+  if (isBlogPage) {
+    const siteNameMeta = route.head.find(
+      (item) => item.tag === 'meta' && item.attrs?.property === 'og:site_name',
+    );
+    if (siteNameMeta?.attrs) {
+      siteNameMeta.attrs.content = 'Yomitomo';
+    }
   }
 
-  if (isBlogScenarioPath(pathname) && route.entry.data.description) {
+  ensureMeta(route.head, 'property', 'og:image', ogImageUrl);
+  ensureMeta(route.head, 'property', 'og:image:width', ogImageWidth);
+  ensureMeta(route.head, 'property', 'og:image:height', ogImageHeight);
+  ensureMeta(route.head, 'name', 'twitter:image', ogImageUrl);
+
+  const language: SupportedLanguage = isEnglish ? 'en' : isJapanese ? 'ja' : 'zh-CN';
+  const canonicalUrl = new URL(pathname, siteUrl).href;
+
+  if (!isVersionedChangelog) {
+    const homeName = isEnglish ? 'Home' : isJapanese ? 'ホーム' : '首页';
+    const homeUrl = new URL(`${localePrefix}/`, siteUrl).href;
+    const breadcrumbs: BreadcrumbItem[] = [{ name: homeName, url: homeUrl }];
+
+    if (pathname.startsWith(blogPrefix)) {
+      const blogUrl = new URL(`${blogPrefix}/`, siteUrl).href;
+      const blogName = isEnglish ? 'Blog' : isJapanese ? 'ブログ' : '博客';
+      breadcrumbs.push({ name: blogName, url: blogUrl });
+      if (pathname !== `${blogPrefix}/`) {
+        breadcrumbs.push({ name: route.entry.data.title, url: canonicalUrl });
+      }
+    } else if (pathname.startsWith(docsPrefix)) {
+      const docsUrl = new URL(`${docsPrefix}/`, siteUrl).href;
+      const docsName = isEnglish ? 'Docs' : isJapanese ? 'ドキュメント' : '文档';
+      breadcrumbs.push({ name: docsName, url: docsUrl });
+      if (pathname !== `${docsPrefix}/`) {
+        breadcrumbs.push({ name: route.entry.data.title, url: canonicalUrl });
+      }
+    } else if (pathname === `${changelogsPrefix}/`) {
+      const changelogsName = isEnglish ? 'Release Notes' : isJapanese ? '更新履歴' : '更新日志';
+      breadcrumbs.push({ name: changelogsName, url: canonicalUrl });
+    }
+
+    const faqItems = extractFaqItemsFromMarkdown(route.entry.body ?? '');
+    const structuredData =
+      isBlogScenarioPath(pathname) && route.entry.data.description
+        ? buildBlogArticleStructuredData({
+            breadcrumbs,
+            canonicalUrl,
+            dateModified: route.lastUpdated,
+            datePublished: route.entry.data.datePublished,
+            description: route.entry.data.description,
+            faqItems,
+            language,
+            title: route.entry.data.title,
+          })
+        : buildPageStructuredData({
+            breadcrumbs,
+            canonicalUrl,
+            description: route.entry.data.description,
+            faqItems,
+            language,
+            title: route.entry.data.title,
+          });
+
     route.head.push({
       tag: 'script',
       attrs: { type: 'application/ld+json' },
-      content: JSON.stringify(
-        buildBlogArticleStructuredData({
-          canonicalUrl: new URL(pathname, siteUrl).href,
-          dateModified: route.lastUpdated,
-          description: route.entry.data.description,
-          language: isEnglish ? 'en' : isJapanese ? 'ja' : 'zh-CN',
-          title: route.entry.data.title,
-        }),
-      ),
+      content: JSON.stringify(structuredData),
     });
   }
 

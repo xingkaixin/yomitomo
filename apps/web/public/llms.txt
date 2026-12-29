@@ -1,6 +1,6 @@
 # Yomitomo
 
-> Free, MIT open-source, local-first AI reading companion desktop app for macOS (Apple Silicon) and Windows (x64). Read PDF, EPUB, AZW3, MOBI, web articles, Markdown/text files, and synced WeRead notes with passage-anchored highlights, knowledge distillation, and Markdown export. Your library, highlights, notes, and discussions are stored locally in SQLite with no cloud account required. AI features only run when explicitly triggered by the user, sending the required passage and note context to your configured remote provider or staying on-device with local Ollama.
+> Free, MIT open-source, local-first AI reading companion native desktop app (v0.19.1) for macOS (Apple Silicon) and Windows (x64). Read PDF, EPUB, AZW3, MOBI, web articles, Markdown/text files, and synced WeRead notes with passage-anchored highlights, explicit AI discussion, single-highlight distillation, local Reading Memory, and Markdown export. Your library, highlights, thoughts, and discussions are stored locally in SQLite with no cloud account required. AI features only run when explicitly triggered by the user, sending the required passage and note context to your configured provider (BYOK API key or Sign in with ChatGPT) or staying on-device with local Ollama.
 
 ## Language Homepages
 
@@ -20,31 +20,40 @@
 
 - [Documentation Home](https://yomitomo.app/en/docs/): Overview of Yomitomo features and setup.
 - [Library & Import](https://yomitomo.app/en/docs/library/): Supported formats (PDF, EPUB, AZW3, MOBI, web URLs, Markdown/text, WeRead notes).
-- [Reader & Annotations](https://yomitomo.app/en/docs/reader/): Passage-anchored highlights, notes, and reading tools.
-- [AI Reading Companions](https://yomitomo.app/en/docs/ai-companions/): Explicit `@`-mention companions, Reader Q&A, and review personas.
-- [Knowledge Sedimentation](https://yomitomo.app/en/docs/sedimentation/): Distilling discussions into structured notes and Markdown export.
-- [Settings, Models & Data](https://yomitomo.app/en/docs/settings/): BYOK API keys, Ollama localhost setup, and local SQLite storage.
-- [Free Local AI PDF & EPUB Reader with Ollama](https://yomitomo.app/en/blog/scenarios/local-ai-reading-with-ollama/): Offline localhost setup with Ollama.
+- [Reader & Annotations](https://yomitomo.app/en/docs/reader/): Passage-anchored highlights, notes, bilingual translation, and reading tools.
+- [AI Reading Companions](https://yomitomo.app/en/docs/ai-companions/): Explicit `@`-mention companions, Reader Q&A, and review assistants.
+- [Distilled Notes & Review](https://yomitomo.app/en/docs/sedimentation/): Distilling discussions into structured notes and Markdown export.
+- [Settings, Models & Data](https://yomitomo.app/en/docs/settings/): BYOK API keys, Ollama localhost setup, backups, and local SQLite storage.
+- [Get a WeRead API Key](https://yomitomo.app/en/docs/weread-api-key/): Official WeRead Skill API key setup via web and mobile app.
 - [Free Open-Source Readwise Reader Alternative](https://yomitomo.app/en/blog/scenarios/readwise-reader-alternative/): Comparison with Readwise Reader, NotebookLM, and Zotero.
-- [Zotero + Yomitomo Academic Workflow](https://yomitomo.app/en/blog/scenarios/zotero-academic-workflow/): Close-reading research PDFs with AI while keeping citations in Zotero.
-- [PDF Annotation Workflow](https://yomitomo.app/en/blog/scenarios/pdf-annotation/): Highlighting, margin discussion, and Markdown export for PDFs.
-- [Obsidian Knowledge Bridge](https://yomitomo.app/en/blog/scenarios/obsidian-knowledge-bridge/): Exporting reading highlights and distillations as Markdown for Obsidian.
-- [Local-First Privacy Architecture](https://yomitomo.app/en/blog/scenarios/local-first-privacy/): How local storage and explicit AI requests protect reading data.
+- [Local AI PDF & EPUB Reader with Ollama (Offline)](https://yomitomo.app/en/blog/scenarios/local-ai-reading-with-ollama/): Offline localhost setup with Ollama.
+- [Zotero + AI PDF Reading Workflow for Researchers](https://yomitomo.app/en/blog/scenarios/zotero-academic-workflow/): Close-reading research PDFs with AI while keeping citations in Zotero.
+- [Local AI PDF Annotation for Reports & Contracts](https://yomitomo.app/en/blog/scenarios/pdf-annotation/): Highlighting, margin discussion, and Markdown export for dense PDFs.
+- [Yomitomo + Obsidian: Distill Reading Into Markdown](https://yomitomo.app/en/blog/scenarios/obsidian-knowledge-bridge/): Exporting distilled reading notes as Markdown for Obsidian.
+- [AI Academic Paper Reading Workflow for PDFs](https://yomitomo.app/en/blog/scenarios/academic-paper-reading/): Close-reading research papers with anchored notes and Reading Memory.
+- [Deep EPUB & Ebook Reading with AI Companions](https://yomitomo.app/en/blog/scenarios/deep-ebook-reading/): Reading DRM-free EPUB, AZW3, and MOBI books with spoiler-safe AI companions.
+- [Distill Reading Highlights Into Structured Notes](https://yomitomo.app/en/blog/scenarios/knowledge-distillation/): Turning highlights and discussions into structured notes.
+- [Local Read-It-Later Workflow for Web Articles](https://yomitomo.app/en/blog/scenarios/web-article-collection/): Saving web articles and images locally for close reading.
+- [Local-First AI Reader: Privacy & Data Boundaries](https://yomitomo.app/en/blog/scenarios/local-first-privacy/): Complete local storage scope and outbound network boundary.
+- [Sync & Export WeRead Highlights to Markdown](https://yomitomo.app/en/blog/scenarios/weread-migration/): Syncing WeRead highlights and thoughts locally via official Skill API.
 
 ## Japanese Documentation & Guides (日本語)
 
 - [ドキュメント一覧](https://yomitomo.app/ja/docs/): 機能概要と初期設定。
-- [Zotero × AI 論文精読ワークフロー](https://yomitomo.app/ja/blog/scenarios/zotero-academic-workflow/): Zotero で管理する論文 PDF をローカル AI や自分の API キーと精読する手順。
+- [Zotero AI 連携ガイド：PDF 注釈とローカル AI 論文精読](https://yomitomo.app/ja/blog/scenarios/zotero-academic-workflow/): Zotero で管理する論文 PDF をローカル AI や自分の API キーと精読する手順。
+- [Ollama PDF・EPUB 読み込みガイド：無料ローカル AI 読書](https://yomitomo.app/ja/blog/scenarios/local-ai-reading-with-ollama/): ローカルモデルでオフライン精読する設定手順。
+- [Readwise Reader 無料ローカル代替：Yomitomo 徹底比較](https://yomitomo.app/ja/blog/scenarios/readwise-reader-alternative/): Readwise Reader との機能・プライバシー・料金比較。
 - [PDF に注釈を付けて AI と読む](https://yomitomo.app/ja/blog/scenarios/pdf-annotation/): PDF ハイライト、メモ、AI 対話、Markdown 出力ガイド。
-- [Ollama を使ったローカル AI 読書](https://yomitomo.app/ja/blog/scenarios/local-ai-reading-with-ollama/): ローカルモデルでオフライン精読する設定手順。
-- [Readwise Reader の無料オープンソース代替](https://yomitomo.app/ja/blog/scenarios/readwise-reader-alternative/): Readwise Reader・NotebookLM・Zotero との比較。
+- [EPUB・電子書籍を AI と精読](https://yomitomo.app/ja/blog/scenarios/deep-ebook-reading/): EPUB・AZW3・MOBI 電子書籍をローカルで精読する手順。
+- [Yomitomo と Obsidian で築く知識循環ループ](https://yomitomo.app/ja/blog/scenarios/obsidian-knowledge-bridge/): 蒸留ノートを Markdown で Obsidian へ連携。
 - [AI 伴読アシスタント](https://yomitomo.app/ja/docs/ai-companions/): 原文に紐づく AI 対話とレビュー担当者の設定。
 
 ## Chinese Documentation & Guides (简体中文)
 
 - [产品文档首页](https://yomitomo.app/docs/): 产品功能总览与上手指南。
-- [微信读书 API Key 获取教程](https://yomitomo.app/docs/weread-api-key/): 通过官方微信读书 Skill 网页与手机 App 获取 API Key 并测试连接。
-- [微信读书笔记同步与导出 Markdown 指南](https://yomitomo.app/blog/scenarios/weread-migration/): 本地同步微信读书划线与想法并导出 Markdown。
-- [使用 Ollama 本地 AI 伴读 PDF 与 EPUB](https://yomitomo.app/blog/scenarios/local-ai-reading-with-ollama/): 接入本地 Ollama 模型离线精读。
-- [免费开源 Readwise Reader 替代方案](https://yomitomo.app/blog/scenarios/readwise-reader-alternative/): 对比 Readwise Reader、NotebookLM 与 Zotero。
+- [微信读书 API Key 怎么获取？官方入口与免费导出笔记教程](https://yomitomo.app/docs/weread-api-key/): 通过官方微信读书 Skill 网页与手机 App 获取 API Key 并测试连接。
+- [微信读书笔记免费导出 Markdown 指南](https://yomitomo.app/blog/scenarios/weread-migration/): 本地同步微信读书划线与想法并导出 Markdown。
+- [Ollama 本地 AI 阅读器配置：离线精读 PDF 与 EPUB](https://yomitomo.app/blog/scenarios/local-ai-reading-with-ollama/): 接入本地 Ollama 模型离线精读。
+- [免费本地 Readwise Reader 替代方案：Yomitomo 深度对比](https://yomitomo.app/blog/scenarios/readwise-reader-alternative/): 对比 Readwise Reader 与 Yomitomo 的本地优先精读体验。
 - [Zotero 学术论文精读工作流](https://yomitomo.app/blog/scenarios/zotero-academic-workflow/): Zotero 管文献、Yomitomo 做段落级 AI 精读。
+- [本地优先架构与隐私边界](https://yomitomo.app/blog/scenarios/local-first-privacy/): 本地 SQLite 存储范围、系统凭据托管与全部外发请求说明。

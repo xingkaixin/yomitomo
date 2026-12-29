@@ -1,19 +1,20 @@
 ---
-title: "Free Open-Source Readwise Reader Alternative (Local-First) — Yomitomo"
-description: Looking for a free, local-first Readwise Reader alternative? Compare Yomitomo vs Readwise Reader, NotebookLM, and Zotero across local PDF & EPUB storage, BYOK/Ollama AI, Markdown export, and pricing.
-lastUpdated: 2026-11-27
+title: "Free Open-Source Readwise Reader Alternative"
+description: "Compare Yomitomo vs Readwise Reader, NotebookLM, and Zotero: free local-first PDF & EPUB reader with BYOK/Ollama AI and Markdown export."
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
-Yomitomo is a free, open-source desktop app for reading PDFs, ebooks and web articles with passage-level notes, AI discussion, and Markdown export. Readwise Reader is a better fit when you need a reading queue across mobile and desktop, RSS feeds, or automatic highlight sync to other tools; NotebookLM fits quick multi-source synthesis in the browser; Zotero excels at academic citations and BibTeX. Choose around the workflow you use every day.
+Yomitomo is a free, MIT open-source, native desktop app (macOS and Windows) for reading PDFs, ebooks, and web articles with passage-anchored notes, explicit AI discussion, and Markdown export. Readwise Reader fits better when you need a cross-device mobile reading queue, RSS feeds, or automatic highlight sync to other tools; NotebookLM fits quick cloud multi-source synthesis; Zotero excels at academic citations and BibTeX. Choose around the workflow you use every day.
 
-Maintained by the Yomitomo project. Yomitomo features refer to v0.18.2. Readwise, NotebookLM, and Zotero product details were checked against their official pages.
+Maintained by the Yomitomo project. Yomitomo features refer to v0.19.1. Readwise, NotebookLM, and Zotero product details were checked against their official pages.
 
 ## Compare the workflows: Yomitomo vs Readwise Reader vs NotebookLM vs Zotero
 
 | Need | Yomitomo | Readwise Reader | NotebookLM | Zotero |
 | --- | --- | --- | --- | --- |
 | Primary focus | Local-first close reading, passage-anchored AI discussion & distillation | Cloud read-it-later queue, RSS, and highlight sync hub | Cloud AI notebook for multi-source Q&A, study guides & Audio Overviews | Open-source reference manager, citation & BibTeX engine |
-| Devices | macOS and Windows desktop | Web, desktop and mobile apps | Web and mobile apps (Google account) | Desktop (macOS, Windows, Linux), web & mobile |
+| Devices | Native macOS (Apple Silicon) and Windows (x64) desktop app | Web, desktop and mobile apps | Web and mobile apps (Google account) | Desktop (macOS, Windows, Linux), web & mobile |
 | Reading material | PDF, EPUB, AZW3, MOBI, web articles, text/Markdown, and WeRead notes | Articles, PDFs, EPUBs, newsletters, RSS, and transcripts | Uploaded PDFs, Docs, web URLs, YouTube, and audio sources | PDFs, EPUBs, web snapshots, and bibliographic metadata |
 | Reading data | Stored locally in SQLite and local source files (no account) | Synced through a Readwise cloud account | Stored in Google cloud notebooks | Stored locally with optional Zotero cloud sync |
 | AI workflow | Explicit BYOK API or local Ollama; passage-anchored companions, single-highlight distillation review, and local Reading Memory | Built-in Ghostreader for summaries, Q&A, and term lookup | Cloud Gemini models over uploaded notebooks; no local model or margin reader | No built-in AI companions (relies on third-party plugins) |
@@ -53,6 +54,20 @@ See [Library and Import](/en/docs/library/) for supported file types and import 
 Reading data is stored locally. If you configure a remote model, the context needed for that AI task is sent to that endpoint. A model running on your own computer can handle inference locally; it does not make every application feature independent of the network.
 
 For a local setup, follow [Read PDFs and EPUBs with local AI: Yomitomo + Ollama setup](/en/blog/scenarios/local-ai-reading-with-ollama/). For backups, model routing, and privacy controls, see [Settings, Models, and Data](/en/docs/settings/).
+
+## Frequently Asked Questions (FAQ)
+
+### Q1: Is Yomitomo completely free compared to Readwise Reader?
+Yes. Yomitomo is free and open source under the MIT license with no software subscription fee. Manual reading, highlights, thoughts, keyword search, and Markdown export cost nothing. For AI features, you only pay your own API provider usage (BYOK), or run at $0 API cost with a local Ollama model.
+
+### Q2: Can I import my Readwise Reader highlights into Yomitomo?
+There is no direct Readwise account connection or CSV highlight importer. You can import original PDF, EPUB, AZW3, MOBI, `.txt`, and `.md` files, or import exported Markdown notes as local text documents, though original Readwise passage anchors are not recreated.
+
+### Q3: Does Yomitomo have a mobile app or cloud sync?
+No. Yomitomo focuses on local-first close reading on macOS and Windows desktop, with manual full or database-only backups instead of a hosted cloud account. If cross-device mobile sync and RSS triage are essential, Readwise Reader is the better fit.
+
+### Q4: How do I move notes from Yomitomo into Obsidian or Notion?
+Yomitomo does not run automatic background sync to Obsidian or Notion. Instead, you distill key discussions in context first and use built-in **Export Markdown (.md)** or **Copy Markdown** for single distillations, full document notes, WeRead notes, or **Ask library** answers. See [Yomitomo + Obsidian: Distill Reading Into Markdown](/en/blog/scenarios/obsidian-knowledge-bridge/).
 
 ## Try it with one document
 

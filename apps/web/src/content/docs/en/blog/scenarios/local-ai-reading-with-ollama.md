@@ -1,12 +1,13 @@
 ---
-title: "Free Local AI PDF & EPUB Reader with Ollama (Offline Setup)"
-description: Use Ollama to read, annotate, and discuss PDFs and EPUBs locally with Yomitomo—a free, open-source desktop reader. Includes localhost endpoint setup, model routing, and offline limits.
-lastUpdated: 2026-11-27
+title: "Local AI PDF & EPUB Reader with Ollama (Offline)"
+description: Connect Yomitomo to local Ollama to read, annotate, and discuss PDFs and EPUBs offline. Includes localhost setup, model routing, and limits.
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 Yomitomo can send reading questions to an Ollama model running on the same computer. Configure an `OpenAI compatible` provider at `http://localhost:11434/v1`, select a downloaded local model, and assign it to reading tasks. Your local model handles those AI requests; remote providers send the required context to their configured servers.
 
-Maintained by the Yomitomo project, based on the v0.18.2 configuration and [Ollama's OpenAI compatibility documentation](https://docs.ollama.com/api/openai-compatibility). This is a setup guide, not a hardware performance benchmark.
+Maintained by the Yomitomo project, based on the v0.19.1 configuration and [Ollama's OpenAI compatibility documentation](https://docs.ollama.com/api/openai-compatibility). This is a setup guide, not a hardware performance benchmark.
 
 ## 1. Prepare a local model
 
@@ -71,5 +72,16 @@ See [Settings, Models, and Data](/en/docs/settings/) for model routing and priva
 | A request still goes to a remote provider | Check the **Default model** and every per-task override in **Settings > Models & routing**. |
 
 Local inference can consume substantial memory, power and GPU time. We do not promise a fixed tokens-per-second rate or negligible battery use.
+
+## Frequently Asked Questions (FAQ)
+
+### Q1: Can Yomitomo read and discuss PDFs completely offline with Ollama?
+Yes for already imported text-based PDFs and DRM-free ebooks, manual highlights and thoughts, keyword search, and a locally downloaded Ollama model. Download Yomitomo and pull your Ollama model while online first, then verify that your default model and all per-task overrides point to the local Ollama provider.
+
+### Q2: Which Ollama model should I start with?
+Start with an instruction-following model that fits comfortably in your machine's memory (for example, a 7B or 8B quantized model such as `qwen2.5:7b`). If structured distillation reviews or long-context answers feel weak, switch that specific task override to a larger local model or a remote API provider.
+
+### Q3: Does configuring Ollama disable every network request in Yomitomo?
+No. Configuring Ollama keeps AI inference on your computer, but web imports, WeRead sync, optional embedding model downloads, update checks, opt-out anonymous telemetry, and the public `models.dev` pricing catalog fetch are separate features.
 
 <a href="/en/#download" data-umami-event="download_section_click" data-umami-event-language="en" data-umami-event-placement="guide">Download Yomitomo and try reading with a local model</a>. For everyday annotation controls, see [Reader, Annotations, and Discussions](/en/docs/reader/).

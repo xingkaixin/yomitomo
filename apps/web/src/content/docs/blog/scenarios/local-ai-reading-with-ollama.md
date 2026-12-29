@@ -1,12 +1,13 @@
 ---
-title: 'Ollama 本地 AI 阅读器配置指南：免费离线精读 PDF 与 EPUB（Yomitomo）'
-description: 用免费开源的 Yomitomo 连接本机 Ollama，离线阅读、划线批注并与本地大模型讨论 PDF 和 EPUB。含 localhost 接口配置、按任务模型路由、离线边界与排查方法。
-lastUpdated: 2026-11-27
+title: 'Ollama 本地 AI 阅读器配置：离线精读 PDF 与 EPUB'
+description: 用免费开源的 Yomitomo 连接本机 Ollama，离线批注并与本地模型讨论 PDF 和 EPUB。含 localhost 接口配置、模型路由与排查。
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 Yomitomo 可以通过 OpenAI 兼容接口连接本机 Ollama。把 Base URL 设置为 `http://localhost:11434/v1`，选择已下载的本地模型，并将它分配给阅读任务，即可围绕原文划线与本地 AI 讨论。
 
-本文由 Yomitomo 项目维护，根据 v0.18.2 的配置和 [Ollama 官方兼容接口文档](https://docs.ollama.com/api/openai-compatibility)整理，不是硬件性能实测报告。
+本文由 Yomitomo 项目维护，根据 v0.19.1 的配置和 [Ollama 官方兼容接口文档](https://docs.ollama.com/api/openai-compatibility)整理，不是硬件性能实测报告。
 
 ## 1. 准备本地模型
 

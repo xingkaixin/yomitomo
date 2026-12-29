@@ -1,6 +1,7 @@
 ---
 title: '科研文献全流程：Zotero 文献管理 + Yomitomo 深度精读协同'
 description: 用 Zotero 管理海量文献元数据与 BibTeX 引用，用 Yomitomo 精读核心 PDF、展开 AI 伴读讨论、整理单条沉淀并通过 Markdown 导出回流写作。
+datePublished: 2026-09-01
 ---
 
 在科研与技术调研中，**文献管理**和**深度精读**是两项目标不同的工作：

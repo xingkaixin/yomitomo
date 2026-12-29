@@ -1,6 +1,7 @@
 ---
-title: "Deep Reading for Non-Fiction eBooks: From Passive Highlighting to Cognitive Mastery"
-description: Read DRM-free EPUB, AZW3, and MOBI non-fiction ebooks in Yomitomo with anchored notes, spoiler-safe reading companions, single-highlight distillation, Reading Memory, and Markdown export.
+title: "Deep EPUB & Ebook Reading with AI Companions"
+description: Read DRM-free EPUB, AZW3, and MOBI books locally with anchored notes, spoiler-safe AI companions, distillation, and Markdown export.
+datePublished: 2026-06-09
 ---
 
 It is common to finish a dense non-fiction book with dozens of highlighted sentences, only to forget the book's actual argument a month later. Highlighting marks what sounded good at the time, but it does not force you to test unfamiliar terms, write down your own reaction, or connect an idea to what you already know.

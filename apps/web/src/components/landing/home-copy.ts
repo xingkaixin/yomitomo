@@ -55,8 +55,10 @@ const copy = {
       {
         title: '阅读场景',
         links: [
+          { label: '微信读书 API Key', href: '/docs/weread-api-key/' },
           { label: '微信读书同步', href: '/blog/scenarios/weread-migration/' },
           { label: 'Ollama 本地模型', href: '/blog/scenarios/local-ai-reading-with-ollama/' },
+          { label: 'Readwise 替代对比', href: '/blog/scenarios/readwise-reader-alternative/' },
           { label: '学术论文精读', href: '/blog/scenarios/academic-paper-reading/' },
           { label: '本地隐私边界', href: '/blog/scenarios/local-first-privacy/' },
         ],
@@ -124,11 +126,15 @@ const copy = {
         title: 'Workflows',
         links: [
           {
+            label: 'Readwise Reader Alternative',
+            href: '/en/blog/scenarios/readwise-reader-alternative/',
+          },
+          {
             label: 'Ollama Local Models',
             href: '/en/blog/scenarios/local-ai-reading-with-ollama/',
           },
+          { label: 'Zotero AI PDF Workflow', href: '/en/blog/scenarios/zotero-academic-workflow/' },
           { label: 'PDF Annotation', href: '/en/blog/scenarios/pdf-annotation/' },
-          { label: 'Zotero Academic Flow', href: '/en/blog/scenarios/zotero-academic-workflow/' },
           { label: 'Local-First Privacy', href: '/en/blog/scenarios/local-first-privacy/' },
         ],
       },
@@ -194,9 +200,13 @@ const copy = {
       {
         title: '活用シーン',
         links: [
+          { label: 'Zotero AI 論文精読', href: '/ja/blog/scenarios/zotero-academic-workflow/' },
           { label: 'Ollama ローカルAI', href: '/ja/blog/scenarios/local-ai-reading-with-ollama/' },
+          {
+            label: 'Readwise Reader 代替',
+            href: '/ja/blog/scenarios/readwise-reader-alternative/',
+          },
           { label: 'PDF精読と注釈', href: '/ja/blog/scenarios/pdf-annotation/' },
-          { label: 'Zotero 論文精読', href: '/ja/blog/scenarios/zotero-academic-workflow/' },
           { label: 'ローカルプライバシー', href: '/ja/blog/scenarios/local-first-privacy/' },
         ],
       },

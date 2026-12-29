@@ -1,6 +1,7 @@
 ---
-title: "Academic Paper Deep Reading: An AI-Powered Workflow for Researchers"
-description: Read academic PDFs closely with Yomitomo—anchored highlights, passage-level AI discussion, per-highlight distillation, cross-paper Reading Memory, and Markdown export.
+title: "AI Academic Paper Reading Workflow for PDFs"
+description: Read academic PDFs closely with anchored highlights, passage-level AI discussion, distillation, Reading Memory, and Markdown export.
+datePublished: 2026-06-09
 ---
 
 Suppose your lab discusses two preprints in a morning seminar and you need to write a literature synthesis next week. You highlight lines in a PDF viewer and close the file thinking you followed the argument. A week later, you remember a comparison chart, but not the paper's assumptions or why a claim looked shaky.

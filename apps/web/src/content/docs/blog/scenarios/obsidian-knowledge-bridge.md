@@ -1,6 +1,7 @@
 ---
 title: '从精读到第二大脑：Yomitomo 与 Obsidian 知识沉淀闭环'
 description: 如何在 Yomitomo 中完成原文划线、AI 讨论与单条沉淀，再通过内置 Markdown 导出把高密度笔记带入 Obsidian 或 Logseq 建立双链。
+datePublished: 2026-09-01
 ---
 
 维护 Obsidian、Logseq 等双链笔记库时，一个常见问题是“输入过载”：把阅读器里成百上千条原始高亮直接同步进笔记库，结果库里堆满脱离上下文的零碎摘抄，时间一长既不想翻看，也很难整理。

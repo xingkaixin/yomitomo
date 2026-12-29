@@ -13,15 +13,30 @@ const prunedSitemap = rawSitemap.replace(
   /<url><loc>([^<]+)<\/loc>([\s\S]*?)<\/url>/g,
   (entry, loc) => {
     if (/\/changelogs\/v\d/.test(loc)) return '';
-    if (entry.includes('hreflang="x-default"')) return entry;
-    const enAlternate = entry.match(
-      /<xhtml:link rel="alternate" hreflang="en" href="([^"]+)"\s*\/>/,
-    );
-    if (!enAlternate) return entry;
-    return entry.replace(
-      /<\/url>$/,
-      `<xhtml:link rel="alternate" hreflang="x-default" href="${enAlternate[1]}"/></url>`,
-    );
+    let next = entry;
+    if (!next.includes('hreflang="zh"')) {
+      const zhCnAlternate = next.match(
+        /<xhtml:link rel="alternate" hreflang="zh-CN" href="([^"]+)"\s*\/>/,
+      );
+      if (zhCnAlternate) {
+        next = next.replace(
+          /<\/url>$/,
+          `<xhtml:link rel="alternate" hreflang="zh" href="${zhCnAlternate[1]}"/></url>`,
+        );
+      }
+    }
+    if (!next.includes('hreflang="x-default"')) {
+      const enAlternate = next.match(
+        /<xhtml:link rel="alternate" hreflang="en" href="([^"]+)"\s*\/>/,
+      );
+      if (enAlternate) {
+        next = next.replace(
+          /<\/url>$/,
+          `<xhtml:link rel="alternate" hreflang="x-default" href="${enAlternate[1]}"/></url>`,
+        );
+      }
+    }
+    return next;
   },
 );
 
@@ -41,6 +56,10 @@ for (const url of requiredUrls) {
 
 if (/\/changelogs\/v\d/.test(prunedSitemap)) {
   throw new Error('Generated sitemap should exclude per-version changelog URLs');
+}
+
+if (!prunedSitemap.includes('hreflang="zh"')) {
+  throw new Error('Generated sitemap is missing hreflang="zh" alternates');
 }
 
 if (!prunedSitemap.includes('hreflang="x-default"')) {

@@ -1,6 +1,7 @@
 ---
-title: "Improving Reading Habits with Local Analytics: Building a Data-Driven Cadence"
-description: Track concrete reading output—highlights, thoughts, assistant contributions, and distillations—alongside assistant usage costs and WeRead reading duration in Yomitomo's local Stats view.
+title: "Track Reading Habits with Local Analytics"
+description: Track highlights, thoughts, distillations, assistant usage costs, and WeRead reading duration in Yomitomo's local Stats view.
+datePublished: 2026-06-09
 ---
 
 It is easy to feel busy reading without knowing whether you are actually turning reading into durable notes. Counting open tabs or page flips tells you very little about whether you paused to write down thoughts or finish distillations.

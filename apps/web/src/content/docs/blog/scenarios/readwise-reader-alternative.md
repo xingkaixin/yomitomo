@@ -1,7 +1,8 @@
 ---
-title: '免费本地 Readwise Reader 替代方案：Yomitomo 深度对比与选型指南'
-description: 寻找免费、开源、本地优先的 Readwise Reader 替代工具？从本地存储、PDF/EPUB 精读、自备 API/Ollama 本地模型、微信读书笔记同步与 Markdown 导出全面对比 Yomitomo 与 Readwise Reader。
-lastUpdated: 2026-11-27
+title: '免费本地 Readwise Reader 替代方案：Yomitomo 深度对比'
+description: 寻找免费开源、本地优先的 Readwise Reader 替代工具？从本地存储、PDF/EPUB 精读、BYOK/Ollama 模型、微信读书同步与 Markdown 导出全面对比。
+datePublished: 2026-09-01
+lastUpdated: 2026-12-29
 ---
 
 在数字阅读工具中，Readwise Reader 以 RSS 聚合、全平台云同步和成熟的笔记软件自动导出见长。但如果你更在意本地数据掌控、自选云端或本地模型、避免长期软件订阅费，或者阅读重心在严肃长文与 PDF/电子书精读，Yomitomo 提供了另一条完全不同的路线。
