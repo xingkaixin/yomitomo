@@ -263,14 +263,12 @@ function formatCommentListItem(
 }
 
 function formatBlockquote(text: string): string {
-  return (
-    normalizeLineEndings(text)
-      // CommonMark allows backslash escapes for all ASCII punctuation.
-      .replace(/[!-/:-@[-\x60{-~]/g, '\\$&')
-      .split('\n')
-      .map((line) => (line ? `> ${line}` : '>'))
-      .join('\n')
-  );
+  return normalizeLineEndings(text)
+    // CommonMark allows backslash escapes for all ASCII punctuation.
+    .replace(/[!-/:-@[-\x60{-~]/g, '\\$&')
+    .split('\n')
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n');
 }
 
 function formatWeReadNoteGroup(group: WeReadNoteGroup): string {

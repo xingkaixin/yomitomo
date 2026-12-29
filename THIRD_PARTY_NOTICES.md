@@ -161,7 +161,7 @@ Bundled font notices are discovered from:
 | cargo:bit-set | 0.8.0 | Apache-2.0 OR MIT | [link](https://github.com/contain-rs/bit-set) |
 | cargo:bit-vec | 0.8.0 | Apache-2.0 OR MIT | [link](https://github.com/contain-rs/bit-vec) |
 | cargo:bitcannon | 0.1.1 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers) |
-| cargo:bitflags | 2.13.2 | MIT OR Apache-2.0 | [link](https://github.com/bitflags/bitflags) |
+| cargo:bitflags | 2.13.3 | MIT OR Apache-2.0 | [link](https://github.com/bitflags/bitflags) |
 | cargo:bitvec | 1.1.1 | MIT | [link](https://bitvecto-rs.github.io/bitvec) |
 | cargo:block-pseudorand | 0.1.2 | Apache-2.0 OR MIT | [link](https://crates.io/crates/block-pseudorand) |
 | cargo:bumpalo | 3.20.4 | MIT OR Apache-2.0 | [link](https://github.com/fitzgen/bumpalo) |
@@ -366,7 +366,7 @@ Bundled font notices are discovered from:
 | fourier-transform | 1.1.2 | MIT | [link](https://github.com/scijs/fourier-transform#readme) |
 | framer-motion | 15.0.3 | MIT |  |
 | github.com/ebitengine/purego | v0.11.3 | Apache-2.0 | [link](https://github.com/ebitengine/purego) |
-| github.com/egoist/mygo | v1.0.0-beta.17 | MIT | [link](https://github.com/egoist/mygo) |
+| github.com/egoist/mygo | v1.0.0-beta.18 | MIT | [link](https://github.com/egoist/mygo) |
 | github.com/go-text/typesetting | v0.3.5 | Unlicense OR BSD-3-Clause | [link](https://github.com/go-text/typesetting) |
 | github.com/golang/snappy | v0.0.0-20180518054509-2e65f85255db | BSD-3-Clause | [link](https://github.com/golang/snappy) |
 | github.com/syndtr/goleveldb | v1.0.0 | BSD-2-Clause | [link](https://github.com/syndtr/goleveldb) |
