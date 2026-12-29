@@ -596,6 +596,38 @@ html:lang(en) .sl-markdown-content {
 .pager a[rel='next'] {
   text-align: right;
 }
+.related-guides {
+  margin: 28px 0 8px;
+}
+.related-guides h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.related-guides ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.related-guides li {
+  border-top: 1px solid var(--line);
+}
+.related-guides a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.related-guides a:hover {
+  color: var(--link);
+}
+.related-guides svg {
+  flex: none;
+}
 .docs-promo {
   margin: 48px 0 24px;
   border-block: 1px solid var(--line);

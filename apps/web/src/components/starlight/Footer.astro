@@ -1,7 +1,9 @@
 ---
+import { getCollection } from 'astro:content';
 import DocsDownloadBar from './DocsDownloadBar.astro';
-import { getDocsLabels, helpLinks, siteLanguage } from './docs-nav';
+import { blogGroups, getDocsLabels, groupFor, helpLinks, siteLanguage } from './docs-nav';
 import { getHomeCopy } from '../landing/home-copy';
+import { isBlogScenarioPath } from '../../structured-data';
 import Icon from '../landing/Icon.astro';
 const { lang: routeLang, pagination } = Astro.locals.starlightRoute;
 const lang = siteLanguage(routeLang);
@@ -10,6 +12,34 @@ const { prefix, t } = getHomeCopy(lang);
 const path = Astro.url.pathname.slice(prefix.length);
 const blog = path.startsWith('/blog/');
 const { prev, next } = pagination;
+
+let relatedPosts: { href: string; title: string }[] = [];
+if (isBlogScenarioPath(Astro.url.pathname)) {
+  const currentSlug = path.replace(/^\/blog\/scenarios\/|\/$/g, '');
+  const peerSlugs = blogGroups[groupFor(currentSlug)] ?? [];
+  const prioritySlugs =
+    lang === 'zh-CN'
+      ? ['weread-migration', 'local-ai-reading-with-ollama', 'readwise-reader-alternative']
+      : ['readwise-reader-alternative', 'local-ai-reading-with-ollama', 'zotero-academic-workflow'];
+  const preferredOrder = [...new Set([...peerSlugs, ...prioritySlugs])].filter(
+    (slug) => slug !== currentSlug,
+  );
+  const scenarioEntries = await getCollection(
+    'docs',
+    (entry) =>
+      !entry.data.draft &&
+      `/${entry.id}/` !== Astro.url.pathname &&
+      `/${entry.id}`.startsWith(`${prefix}/blog/scenarios/`),
+  );
+  const entryBySlug = new Map(
+    scenarioEntries.map((entry) => [entry.id.split('/').at(-1) ?? '', entry]),
+  );
+  relatedPosts = preferredOrder
+    .map((slug) => entryBySlug.get(slug))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+    .slice(0, 3)
+    .map((entry) => ({ href: `/${entry.id}/`, title: entry.data.title }));
+}
 ---
 
 {!path.startsWith('/changelogs/') && (
@@ -28,6 +58,21 @@ const { prev, next } = pagination;
         </a>
       ))}
     </div>
+    {relatedPosts.length > 0 && (
+      <nav class="related-guides" aria-label={t('相关阅读指南', 'Related guides', '関連ガイド')}>
+        <h2>{t('相关阅读指南', 'Related guides', '関連ガイド')}</h2>
+        <ul>
+          {relatedPosts.map((post) => (
+            <li>
+              <a href={post.href}>
+                <span>{post.title}</span>
+                <Icon name="arrow" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
     {blog ? (
       <a class="row" href={prefix + '/blog/'}>
         {t('返回博客', 'Back to blog', 'ブログへ')}

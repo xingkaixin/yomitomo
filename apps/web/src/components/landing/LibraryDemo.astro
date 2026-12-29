@@ -319,7 +319,7 @@ const books: [string, string, number, string, string][][] = [
           <span class="jacket"></span>
           <div>
             <small></small>
-            <h3></h3>
+            <div class="peek-title"></div>
             <p></p>
             <b>
               {t('我的想法', 'My note', '私のメモ')}　·　<span></span>
@@ -364,7 +364,7 @@ const books: [string, string, number, string, string][][] = [
       peek.querySelector('.jacket')!.replaceWith(book.querySelector('.jacket')!.cloneNode(true));
       peek.querySelector('small')!.textContent =
         sources[category].textContent + ' · ' + book.querySelector(':scope > small')!.textContent;
-      peek.querySelector('h3')!.textContent = book.querySelector('b')!.textContent;
+      peek.querySelector('.peek-title')!.textContent = book.querySelector('b')!.textContent;
       peek.querySelector('p')!.textContent = book.querySelector('small')!.textContent;
       peek.querySelector('b span')!.textContent = book.dataset.part!;
       peek.querySelector('p:last-child')!.textContent = book.dataset.note!;

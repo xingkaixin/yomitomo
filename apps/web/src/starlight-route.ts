@@ -3,11 +3,15 @@ import type { StarlightRouteData } from '@astrojs/starlight/route-data';
 import { compareVersionLabelsDesc } from './changelog-utils';
 import {
   buildBlogArticleStructuredData,
+  buildPageStructuredData,
+  extractFaqItemsFromMarkdown,
   isBlogScenarioPath,
   ogImageHeight,
   ogImageUrl,
   ogImageWidth,
   siteUrl,
+  type BreadcrumbItem,
+  type SupportedLanguage,
 } from './structured-data';
 
 const upsertHeadLink = (
@@ -119,19 +123,59 @@ export const onRequest = defineRouteMiddleware((context) => {
   ensureMeta(route.head, 'property', 'og:image:height', ogImageHeight);
   ensureMeta(route.head, 'name', 'twitter:image', ogImageUrl);
 
-  if (isBlogScenarioPath(pathname) && route.entry.data.description) {
+  const language: SupportedLanguage = isEnglish ? 'en' : isJapanese ? 'ja' : 'zh-CN';
+  const canonicalUrl = new URL(pathname, siteUrl).href;
+
+  if (!isVersionedChangelog) {
+    const homeName = isEnglish ? 'Home' : isJapanese ? 'ホーム' : '首页';
+    const homeUrl = new URL(`${localePrefix}/`, siteUrl).href;
+    const breadcrumbs: BreadcrumbItem[] = [{ name: homeName, url: homeUrl }];
+
+    if (pathname.startsWith(blogPrefix)) {
+      const blogUrl = new URL(`${blogPrefix}/`, siteUrl).href;
+      const blogName = isEnglish ? 'Blog' : isJapanese ? 'ブログ' : '博客';
+      breadcrumbs.push({ name: blogName, url: blogUrl });
+      if (pathname !== `${blogPrefix}/`) {
+        breadcrumbs.push({ name: route.entry.data.title, url: canonicalUrl });
+      }
+    } else if (pathname.startsWith(docsPrefix)) {
+      const docsUrl = new URL(`${docsPrefix}/`, siteUrl).href;
+      const docsName = isEnglish ? 'Docs' : isJapanese ? 'ドキュメント' : '文档';
+      breadcrumbs.push({ name: docsName, url: docsUrl });
+      if (pathname !== `${docsPrefix}/`) {
+        breadcrumbs.push({ name: route.entry.data.title, url: canonicalUrl });
+      }
+    } else if (pathname === `${changelogsPrefix}/`) {
+      const changelogsName = isEnglish ? 'Release Notes' : isJapanese ? '更新履歴' : '更新日志';
+      breadcrumbs.push({ name: changelogsName, url: canonicalUrl });
+    }
+
+    const faqItems = extractFaqItemsFromMarkdown(route.entry.body ?? '');
+    const structuredData =
+      isBlogScenarioPath(pathname) && route.entry.data.description
+        ? buildBlogArticleStructuredData({
+            breadcrumbs,
+            canonicalUrl,
+            dateModified: route.lastUpdated,
+            datePublished: route.entry.data.datePublished,
+            description: route.entry.data.description,
+            faqItems,
+            language,
+            title: route.entry.data.title,
+          })
+        : buildPageStructuredData({
+            breadcrumbs,
+            canonicalUrl,
+            description: route.entry.data.description,
+            faqItems,
+            language,
+            title: route.entry.data.title,
+          });
+
     route.head.push({
       tag: 'script',
       attrs: { type: 'application/ld+json' },
-      content: JSON.stringify(
-        buildBlogArticleStructuredData({
-          canonicalUrl: new URL(pathname, siteUrl).href,
-          dateModified: route.lastUpdated,
-          description: route.entry.data.description,
-          language: isEnglish ? 'en' : isJapanese ? 'ja' : 'zh-CN',
-          title: route.entry.data.title,
-        }),
-      ),
+      content: JSON.stringify(structuredData),
     });
   }
 
