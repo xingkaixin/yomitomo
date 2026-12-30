@@ -3,7 +3,7 @@ packages:
   - "packages/*"
 catalog:
   "@base-ui/react": "^1.10.0"
-  "@cloudflare/workers-types": "^5.20261225.1"
+  "@cloudflare/workers-types": "^5.20261227.1"
   "@descript/web-audio-js": "0.15.3-patched.6"
   "@hugeicons/core-free-icons": "^4.5.2"
   "@hugeicons/react": "^1.1.11"
@@ -14,7 +14,7 @@ catalog:
   "@types/jsdom": "^30.0.0"
   "@types/react": "^19.3.4"
   "@types/react-dom": "^19.3.0"
-  "effect": "4.2.2"
+  "effect": "4.2.3"
   "jsdom": "^31.3.0"
   "react": "^19.3.1"
   "react-dom": "^19.3.1"
