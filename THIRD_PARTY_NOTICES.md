@@ -49,7 +49,7 @@ Bundled font notices are discovered from:
 | (MIT OR CC0-1.0) | 1 |
 | (MPL-2.0 OR Apache-2.0) | 1 |
 | 0BSD | 1 |
-| Apache-2.0 | 16 |
+| Apache-2.0 | 14 |
 | Apache-2.0 OR MIT | 19 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 2 |
 | BSD-2-Clause | 8 |
@@ -142,9 +142,7 @@ Bundled font notices are discovered from:
 | @xmldom/xmldom | 0.9.12 | MIT | [link](https://github.com/xmldom/xmldom) |
 | acorn | 8.19.2 | MIT | [link](https://github.com/acornjs/acorn) |
 | adm-zip | 0.6.1 | MIT | [link](https://github.com/cthackers/adm-zip) |
-| aria-query | 5.3.1 | Apache-2.0 | [link](https://github.com/A11yance/aria-query#readme) |
 | audio-type | 1.0.2 | MIT | [link](https://github.com/hemanth/audio-type#readme) |
-| axobject-query | 4.1.0 | Apache-2.0 | [link](https://github.com/A11yance/axobject-query#readme) |
 | biquad-coeffs-webaudio | 1.2.0 | MIT | [link](https://mohayonao.github.io/biquad-coeffs/) |
 | biquad-coeffs-webaudio-v1 | 1.2.0 | MIT | [link](https://github.com/mohayonao/biquad-coeffs/) |
 | biquad-coeffs-webaudio-v2 | 1.2.0 | MIT | [link](https://github.com/mohayonao/biquad-coeffs/) |
@@ -351,7 +349,7 @@ Bundled font notices are discovered from:
 | domhandler | 5.0.3, 6.0.1 | BSD-2-Clause | [link](https://github.com/fb55/domhandler#readme) |
 | dompurify | 3.5.2 | (MPL-2.0 OR Apache-2.0) | [link](https://github.com/cure53/DOMPurify) |
 | domutils | 3.2.2, 4.1.2 | BSD-2-Clause | [link](https://github.com/fb55/domutils#readme) |
-| effect | 4.2.2 | MIT | [link](https://effect.website) |
+| effect | 4.2.3 | MIT | [link](https://effect.website) |
 | entities | 4.5.0, 7.0.1, 9.0.0 | BSD-2-Clause | [link](https://github.com/fb55/entities#readme) |
 | es-define-property | 1.0.1 | MIT | [link](https://github.com/ljharb/es-define-property#readme) |
 | es-errors | 1.3.0 | MIT | [link](https://github.com/ljharb/es-errors#readme) |
@@ -366,7 +364,7 @@ Bundled font notices are discovered from:
 | fourier-transform | 1.1.2 | MIT | [link](https://github.com/scijs/fourier-transform#readme) |
 | framer-motion | 15.0.3 | MIT |  |
 | github.com/ebitengine/purego | v0.11.3 | Apache-2.0 | [link](https://github.com/ebitengine/purego) |
-| github.com/egoist/mygo | v1.0.0-beta.18 | MIT | [link](https://github.com/egoist/mygo) |
+| github.com/egoist/mygo | v1.0.0-beta.19 | MIT | [link](https://github.com/egoist/mygo) |
 | github.com/go-text/typesetting | v0.3.5 | Unlicense OR BSD-3-Clause | [link](https://github.com/go-text/typesetting) |
 | github.com/golang/snappy | v0.0.0-20180518054509-2e65f85255db | BSD-3-Clause | [link](https://github.com/golang/snappy) |
 | github.com/syndtr/goleveldb | v1.0.0 | BSD-2-Clause | [link](https://github.com/syndtr/goleveldb) |
@@ -436,7 +434,7 @@ Bundled font notices are discovered from:
 | Source Serif 4 | 4.005 | OFL-1.1 | [link](https://github.com/adobe-fonts/source-serif) |
 | source-map-js | 1.3.0 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
 | sprintf-js | 1.1.3 | BSD-3-Clause | [link](https://github.com/alexei/sprintf.js#readme) |
-| svelte | 5.63.0 | MIT | [link](https://svelte.dev) |
+| svelte | 5.63.1 | MIT | [link](https://svelte.dev) |
 | tailwind-merge | 3.7.3 | MIT | [link](https://github.com/dcastil/tailwind-merge) |
 | tailwindcss | 4.3.5 | MIT | [link](https://tailwindcss.com) |
 | temml | 0.13.5 | MIT | [link](https://temml.org) |
