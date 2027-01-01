@@ -36,7 +36,6 @@
     "./use-stable-callback": "./src/hooks/use-stable-callback.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint . --type-aware",
     "lint:fix": "oxlint . --fix",
