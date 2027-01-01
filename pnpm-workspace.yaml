@@ -3,7 +3,7 @@ packages:
   - "packages/*"
 catalog:
   "@base-ui/react": "^1.10.0"
-  "@cloudflare/workers-types": "^5.20261227.1"
+  "@cloudflare/workers-types": "^5.20261229.1"
   "@descript/web-audio-js": "0.15.3-patched.6"
   "@hugeicons/core-free-icons": "^4.5.2"
   "@hugeicons/react": "^1.1.11"
@@ -42,7 +42,7 @@ overrides:
   "semver@>=7.0.0 <7.8.6": "7.8.6"
   "unifont>undici": "8.14.1"
   "vue@>=3.5.0 <3.5.42": "3.5.48"
-  "ws@>=8.0.0 <8.23.0": "8.23.4"
+  "ws@>=8.0.0 <8.23.4": "8.23.4"
 packageExtensions:
   "@astrojs/astro2tsx":
     dependencies:

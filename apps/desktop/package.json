@@ -52,7 +52,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
-    "framer-motion": "^15.0.3",
+    "framer-motion": "^15.1.0",
     "i18next": "^27.2.17",
     "input-otp": "^1.5.0",
     "onnxruntime-node": "1.24.3",
