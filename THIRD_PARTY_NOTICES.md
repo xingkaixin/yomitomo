@@ -159,7 +159,7 @@ Bundled font notices are discovered from:
 | cargo:bit-set | 0.8.0 | Apache-2.0 OR MIT | [link](https://github.com/contain-rs/bit-set) |
 | cargo:bit-vec | 0.8.0 | Apache-2.0 OR MIT | [link](https://github.com/contain-rs/bit-vec) |
 | cargo:bitcannon | 0.1.1 | Apache-2.0 | [link](https://github.com/huggingface/tokenizers) |
-| cargo:bitflags | 2.13.3 | MIT OR Apache-2.0 | [link](https://github.com/bitflags/bitflags) |
+| cargo:bitflags | 2.13.4 | MIT OR Apache-2.0 | [link](https://github.com/bitflags/bitflags) |
 | cargo:bitvec | 1.1.1 | MIT | [link](https://bitvecto-rs.github.io/bitvec) |
 | cargo:block-pseudorand | 0.1.2 | Apache-2.0 OR MIT | [link](https://crates.io/crates/block-pseudorand) |
 | cargo:bumpalo | 3.20.4 | MIT OR Apache-2.0 | [link](https://github.com/fitzgen/bumpalo) |
@@ -213,7 +213,7 @@ Bundled font notices are discovered from:
 | cargo:is-terminal | 0.4.17 | MIT | [link](https://github.com/sunfishcode/is-terminal) |
 | cargo:itertools | 0.10.5, 0.15.0 | MIT OR Apache-2.0 | [link](https://github.com/rust-itertools/itertools) |
 | cargo:itoa | 1.0.19 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/itoa) |
-| cargo:js-sys | 0.3.108 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
+| cargo:js-sys | 0.3.109 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
 | cargo:libc | 0.2.192 | MIT OR Apache-2.0 | [link](https://github.com/rust-lang/libc) |
 | cargo:libloading | 0.9.1 | ISC | [link](https://github.com/nagisa/rust_libloading/) |
 | cargo:linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [link](https://github.com/sunfishcode/linux-raw-sys) |
@@ -265,18 +265,18 @@ Bundled font notices are discovered from:
 | cargo:serde | 1.0.230 | MIT OR Apache-2.0 | [link](https://serde.rs) |
 | cargo:serde_core | 1.0.230 | MIT OR Apache-2.0 | [link](https://serde.rs) |
 | cargo:serde_derive | 1.0.230 | MIT OR Apache-2.0 | [link](https://serde.rs) |
-| cargo:serde_json | 1.0.157 | MIT OR Apache-2.0 | [link](https://github.com/serde-rs/json) |
+| cargo:serde_json | 1.0.158 | MIT OR Apache-2.0 | [link](https://github.com/serde-rs/json) |
 | cargo:shlex | 2.0.1 | MIT OR Apache-2.0 | [link](https://github.com/comex/rust-shlex) |
 | cargo:slab | 0.4.12 | MIT | [link](https://github.com/tokio-rs/slab) |
-| cargo:smallvec | 1.16.7 | MIT OR Apache-2.0 | [link](https://smallvec.rs) |
+| cargo:smallvec | 1.16.8 | MIT OR Apache-2.0 | [link](https://smallvec.rs) |
 | cargo:spm_precompiled | 0.1.4 | Apache-2.0 | [link](https://github.com/huggingface/spm_precompiled) |
 | cargo:stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | [link](https://github.com/storyyeller/stable_deref_trait) |
-| cargo:syn | 2.0.119, 3.0.12 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/syn) |
+| cargo:syn | 2.0.119, 3.0.15 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/syn) |
 | cargo:synstructure | 0.14.0 | MIT | [link](https://github.com/mystor/synstructure) |
 | cargo:tap | 1.0.1 | MIT | [link](https://github.com/myrrlyn/tap) |
 | cargo:tempfile | 3.27.0 | MIT OR Apache-2.0 | [link](https://stebalien.com/projects/tempfile-rs/) |
-| cargo:thiserror | 2.0.27 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
-| cargo:thiserror-impl | 2.0.27 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
+| cargo:thiserror | 2.0.30 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
+| cargo:thiserror-impl | 2.0.30 | MIT OR Apache-2.0 | [link](https://github.com/dtolnay/thiserror) |
 | cargo:tikv-jemalloc-sys | 0.5.4+5.3.0-patched | MIT OR Apache-2.0 | [link](https://github.com/tikv/jemallocator) |
 | cargo:tikv-jemallocator | 0.5.4 | MIT OR Apache-2.0 | [link](https://github.com/tikv/jemallocator) |
 | cargo:tinystr | 0.8.5 | Unicode-3.0 | [link](https://github.com/unicode-org/icu4x) |
@@ -296,11 +296,11 @@ Bundled font notices are discovered from:
 | cargo:version_check | 0.9.5 | MIT OR Apache-2.0 | [link](https://github.com/SergioBenitez/version_check) |
 | cargo:voracious_radix_sort | 1.2.2 | MIT | [link](https://github.com/lakwet/voracious_sort) |
 | cargo:walkdir | 2.5.1 | Unlicense OR MIT | [link](https://github.com/BurntSushi/walkdir) |
-| cargo:wasm-bindgen | 0.2.131 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen) |
-| cargo:wasm-bindgen-macro | 0.2.131 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
-| cargo:wasm-bindgen-macro-support | 0.2.131 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
-| cargo:wasm-bindgen-shared | 0.2.131 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
-| cargo:web-sys | 0.3.108 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/index.html) |
+| cargo:wasm-bindgen | 0.2.132 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen) |
+| cargo:wasm-bindgen-macro | 0.2.132 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
+| cargo:wasm-bindgen-macro-support | 0.2.132 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
+| cargo:wasm-bindgen-shared | 0.2.132 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/) |
+| cargo:web-sys | 0.3.109 | MIT OR Apache-2.0 | [link](https://wasm-bindgen.github.io/wasm-bindgen/web-sys/index.html) |
 | cargo:wide | 1.8.0 | Zlib OR Apache-2.0 OR MIT | [link](https://github.com/Lokathor/wide) |
 | cargo:winapi-util | 0.1.11 | Unlicense OR MIT | [link](https://github.com/BurntSushi/winapi-util) |
 | cargo:windows-link | 0.101.0, 0.2.1 | MIT OR Apache-2.0 | [link](https://github.com/microsoft/windows-rs) |
@@ -347,7 +347,7 @@ Bundled font notices are discovered from:
 | dom-serializer | 2.0.0, 3.2.0 | MIT | [link](https://github.com/cheeriojs/dom-serializer#readme) |
 | domelementtype | 2.3.0, 3.0.0 | BSD-2-Clause | [link](https://github.com/fb55/domelementtype#readme) |
 | domhandler | 5.0.3, 6.0.1 | BSD-2-Clause | [link](https://github.com/fb55/domhandler#readme) |
-| dompurify | 3.5.2 | (MPL-2.0 OR Apache-2.0) | [link](https://github.com/cure53/DOMPurify) |
+| dompurify | 3.5.3 | (MPL-2.0 OR Apache-2.0) | [link](https://github.com/cure53/DOMPurify) |
 | domutils | 3.2.2, 4.1.2 | BSD-2-Clause | [link](https://github.com/fb55/domutils#readme) |
 | effect | 4.2.3 | MIT | [link](https://effect.website) |
 | entities | 4.5.0, 7.0.1, 9.0.0 | BSD-2-Clause | [link](https://github.com/fb55/entities#readme) |
@@ -362,9 +362,9 @@ Bundled font notices are discovered from:
 | eventemitter3 | 5.0.4 | MIT | [link](https://github.com/primus/eventemitter3#readme) |
 | foliate-js | vendored 78914ae | MIT | [link](https://github.com/johnfactotum/foliate-js) |
 | fourier-transform | 1.1.2 | MIT | [link](https://github.com/scijs/fourier-transform#readme) |
-| framer-motion | 15.0.3 | MIT |  |
+| framer-motion | 15.1.0 | MIT |  |
 | github.com/ebitengine/purego | v0.11.3 | Apache-2.0 | [link](https://github.com/ebitengine/purego) |
-| github.com/egoist/mygo | v1.0.0-beta.19 | MIT | [link](https://github.com/egoist/mygo) |
+| github.com/egoist/mygo | v1.0.0-beta.20 | MIT | [link](https://github.com/egoist/mygo) |
 | github.com/go-text/typesetting | v0.3.5 | Unlicense OR BSD-3-Clause | [link](https://github.com/go-text/typesetting) |
 | github.com/golang/snappy | v0.0.0-20180518054509-2e65f85255db | BSD-3-Clause | [link](https://github.com/golang/snappy) |
 | github.com/syndtr/goleveldb | v1.0.0 | BSD-2-Clause | [link](https://github.com/syndtr/goleveldb) |
@@ -400,8 +400,8 @@ Bundled font notices are discovered from:
 | magic-string | 0.30.21 | MIT | [link](https://github.com/made-in-common/magic-string#readme) |
 | matcher | 3.0.0 | MIT | [link](https://github.com/sindresorhus/matcher#readme) |
 | mathml-to-latex | 1.8.0 | MIT | [link](https://github.com/asnunes/mathml-to-latex#readme) |
-| motion-dom | 15.0.3 | MIT | [link](https://github.com/motiondivision/motion#readme) |
-| motion-utils | 15.0.0 | MIT | [link](https://github.com/motiondivision/motion#readme) |
+| motion-dom | 15.1.0 | MIT | [link](https://github.com/motiondivision/motion#readme) |
+| motion-utils | 15.0.4 | MIT | [link](https://github.com/motiondivision/motion#readme) |
 | nanoid | 3.3.20 | MIT | [link](https://github.com/ai/nanoid#readme) |
 | Noto Sans SC | bundled | OFL-1.1 | [link](https://fonts.google.com/noto/specimen/Noto+Sans+SC) |
 | Noto Serif SC | bundled | OFL-1.1 | [link](https://fonts.google.com/noto/specimen/Noto+Serif+SC) |
@@ -434,7 +434,7 @@ Bundled font notices are discovered from:
 | Source Serif 4 | 4.005 | OFL-1.1 | [link](https://github.com/adobe-fonts/source-serif) |
 | source-map-js | 1.3.0 | BSD-3-Clause | [link](https://github.com/7rulnik/source-map-js) |
 | sprintf-js | 1.1.3 | BSD-3-Clause | [link](https://github.com/alexei/sprintf.js#readme) |
-| svelte | 5.63.1 | MIT | [link](https://svelte.dev) |
+| svelte | 5.64.0 | MIT | [link](https://svelte.dev) |
 | tailwind-merge | 3.7.3 | MIT | [link](https://github.com/dcastil/tailwind-merge) |
 | tailwindcss | 4.3.5 | MIT | [link](https://tailwindcss.com) |
 | temml | 0.13.5 | MIT | [link](https://temml.org) |
