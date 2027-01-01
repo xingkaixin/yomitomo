@@ -37,21 +37,17 @@ fi
 exec emulate start --service ai --port "${EMULATE_AI_PORT:-4014}" --watch --seed scripts/emulate-ai.yaml "$@"
 '''
 
-[tasks."check:fast"]
-run = [
-  { task = "lint" },
-  { task = "format:check" },
-  { task = "typecheck" },
-  { task = "test" },
-  { task = "test:go" },
-]
+[tasks."check:js:fast"]
+hide = true
+run = "pnpm turbo run lint format:check typecheck && pnpm turbo run test"
 
+[tasks."check:fast"]
+depends = ["check:js:fast", "test:go"]
+
+# Keep build after test:go because desktop vite build empties internal/frontend/dist,
+# which native Go tests read for native-reader.json.
 [tasks."check"]
 run = [
-  { task = "lint" },
-  { task = "format:check" },
-  { task = "typecheck" },
-  { task = "test" },
-  { task = "test:go" },
+  { task = "check:fast" },
   { task = "build" },
 ]
