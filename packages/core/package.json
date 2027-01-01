@@ -11,7 +11,6 @@
     "./safe-markdown": "./src/articles/safe-markdown.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint . --type-aware",
     "lint:fix": "oxlint . --fix",

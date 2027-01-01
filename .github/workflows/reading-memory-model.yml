@@ -21,6 +21,7 @@ permissions:
 env:
   CI: true
   TZ: Asia/Shanghai
+  GO_VERSION: '1.27.5'
 
 jobs:
   reading-memory-go-and-rust:
@@ -30,11 +31,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Isolated from ci.yml so this partial Go test never poisons the full MyGo build cache.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27.5'
-          cache-dependency-path: apps/desktop/go.sum
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Cache Go modules and build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-reading-memory-${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-${{ hashFiles('apps/desktop/internal/memory/**/*.go') }}
+          restore-keys: |
+            go-reading-memory-${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-
+            go-reading-memory-${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Rust ONNX bridge
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/native/yomitomo-embed/target
+          key: cargo-yomitomo-embed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/native/yomitomo-embed/Cargo.toml', 'apps/desktop/native/yomitomo-embed/Cargo.lock') }}-${{ hashFiles('apps/desktop/native/yomitomo-embed/src/**') }}
+          restore-keys: |
+            cargo-yomitomo-embed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/native/yomitomo-embed/Cargo.toml', 'apps/desktop/native/yomitomo-embed/Cargo.lock') }}-
+            cargo-yomitomo-embed-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build Rust ONNX embedding bridge
         working-directory: apps/desktop/native/yomitomo-embed

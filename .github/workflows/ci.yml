@@ -19,21 +19,18 @@ permissions:
 env:
   CI: true
   TZ: Asia/Shanghai
+  GO_VERSION: '1.27.5'
 
 jobs:
   preflight:
     name: Repository checks
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.changes.outputs.code }}
       desktop-tests: ${{ steps.changes.outputs.desktop-tests }}
       desktop-go: ${{ steps.changes.outputs.desktop-go }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Paths are filtered here rather than with `paths-ignore`: a skipped workflow would leave
-      # the required `CI OK` check pending forever.
+      # Paths are filtered via GitHub API rather than `paths-ignore` so `CI OK` never stays pending,
+      # and without checkout since only API diff metadata is needed.
       - name: Detect changed paths
         id: changes
         env:
@@ -45,14 +42,12 @@ jobs:
           DOCUMENTATION_PATHS: '^(docs/|(README|README_zh|CHANGELOG|CHANGELOG_zh|CONTEXT|AGENTS|CLAUDE)\.md$|\.github/pull_request_template\.md$|apps/desktop/AGENTS\.md$|apps/desktop/UPGRADE_FROM_ELECTRON\.md$)'
           DESKTOP_GO_PATHS: '^(apps/desktop/(cmd|internal|native|go\.mod|go\.sum|mygo\.config\.ts|packaging)|mise\.toml|\.github/workflows/ci\.yml$)'
         run: |
-          code=true
           desktop_tests=true
           desktop_go=true
           NON_DESKTOP_TEST_PATHS="(${DOCUMENTATION_PATHS})|^apps/(web|download|telemetry)/|^\.github/workflows/(release|sync-release-to-r2|reading-memory-model)\.yml$"
           if [ -n "$PR_NUMBER" ]; then
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
               --jq '.[] | .filename, .previous_filename // empty')
-            grep -qvE "$DOCUMENTATION_PATHS" <<<"$files" || code=false
             grep -qvE "$NON_DESKTOP_TEST_PATHS" <<<"$files" || desktop_tests=false
             grep -qE "$DESKTOP_GO_PATHS" <<<"$files" || desktop_go=false
           elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
@@ -61,14 +56,12 @@ jobs:
               grep -qE "$DESKTOP_GO_PATHS" <<<"$files" || desktop_go=false
             fi
           fi
-          echo "code=$code" >>"$GITHUB_OUTPUT"
           echo "desktop-tests=$desktop_tests" >>"$GITHUB_OUTPUT"
           echo "desktop-go=$desktop_go" >>"$GITHUB_OUTPUT"
 
-  static:
-    name: Lint, format and typecheck
-    needs: preflight
-    if: needs.preflight.outputs.code == 'true'
+  # Starts immediately without waiting on preflight; pure-docs PRs hit a full Turbo cache.
+  check:
+    name: Check, build and test (workspace)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -83,48 +76,20 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-v2-static-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
+          key: turbo-v3-check-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
           restore-keys: |
-            turbo-v2-static-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
+            turbo-v3-check-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
 
-      - name: Lint
-        run: pnpm lint
+      - name: Lint, format, typecheck and build
+        run: pnpm turbo run lint format:check typecheck build
 
-      - name: Format check
-        run: pnpm format:check
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-  test-packages:
-    name: Test (packages)
-    needs: preflight
-    if: needs.preflight.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
-        with:
-          install-args: --ignore-scripts
-
-      - name: Restore Turbo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-v2-test-packages-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
-          restore-keys: |
-            turbo-v2-test-packages-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
-
-      - name: Test
-        run: pnpm test --filter=!@yomitomo/desktop
+      - name: Test (packages)
+        run: pnpm turbo run test --filter=!@yomitomo/desktop
 
   test-desktop:
     name: Test (desktop renderer)
     needs: preflight
-    if: needs.preflight.outputs.code == 'true' && needs.preflight.outputs.desktop-tests == 'true'
+    if: needs.preflight.outputs.desktop-tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -147,7 +112,7 @@ jobs:
         run: pnpm test --filter=@yomitomo/desktop
 
   test-desktop-go:
-    name: Test and cross-compile (MyGo host)
+    name: Test (MyGo host)
     needs: preflight
     if: needs.preflight.outputs.desktop-go == 'true'
     runs-on: ubuntu-latest
@@ -155,64 +120,102 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Disable setup-go's built-in cache: its single go.sum key collides with reading-memory-model.yml
+      # and never updates GOCACHE on Go source changes.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27.5'
-          cache-dependency-path: apps/desktop/go.sum
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/go.sum') }}
+          restore-keys: |
+            go-mod-ci-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-build-ci-${{ env.GO_VERSION }}-linux-amd64-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-${{ hashFiles('apps/desktop/**/*.go') }}
+          restore-keys: |
+            go-build-ci-${{ env.GO_VERSION }}-linux-amd64-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-
+            go-build-ci-${{ env.GO_VERSION }}-linux-amd64-
 
       - name: Install PDFium for native reader tests
         uses: ./.github/actions/setup-workspace
         with:
           install-args: --ignore-scripts --prod --filter @yomitomo/desktop
 
-      - name: Go vet and unit tests
+      - name: Go vet, unit tests and Linux build
         working-directory: apps/desktop
         env:
           CGO_ENABLED: '0'
         run: |
           test -s node_modules/@embedpdf/pdfium/dist/pdfium.wasm
+          go mod download
           go vet ./...
           go test -count=1 ./...
-
-      - name: Verify cross-platform compilation (linux, darwin, windows)
-        working-directory: apps/desktop
-        env:
-          CGO_ENABLED: '0'
-        run: |
           GOOS=linux GOARCH=amd64 go build -o /tmp/yomitomo-linux ./cmd/yomitomo
-          GOOS=darwin GOARCH=arm64 go build -o /tmp/yomitomo-darwin ./cmd/yomitomo
-          GOOS=windows GOARCH=amd64 go build -o /tmp/yomitomo-win.exe ./cmd/yomitomo
-          rm -f /tmp/yomitomo-linux /tmp/yomitomo-darwin /tmp/yomitomo-win.exe
+          rm -f /tmp/yomitomo-linux
 
-  build:
-    name: Build workspace
+  cross-compile-desktop-go:
+    name: Cross-compile (${{ matrix.goos }}/${{ matrix.goarch }})
     needs: preflight
-    if: needs.preflight.outputs.code == 'true'
+    if: needs.preflight.outputs.desktop-go == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+            ext: ''
+          - goos: windows
+            goarch: amd64
+            ext: '.exe'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup workspace
-        uses: ./.github/actions/setup-workspace
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          install-args: --ignore-scripts
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
 
-      - name: Restore Turbo cache
+      - name: Cache Go modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .turbo/cache
-          key: turbo-v2-build-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-${{ github.sha }}
+          path: ~/go/pkg/mod
+          key: go-mod-ci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/go.sum') }}
           restore-keys: |
-            turbo-v2-build-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}-
+            go-mod-ci-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Build
-        run: pnpm build
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-build-ci-${{ env.GO_VERSION }}-${{ matrix.goos }}-${{ matrix.goarch }}-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-${{ hashFiles('apps/desktop/**/*.go') }}
+          restore-keys: |
+            go-build-ci-${{ env.GO_VERSION }}-${{ matrix.goos }}-${{ matrix.goarch }}-${{ hashFiles('apps/desktop/go.mod', 'apps/desktop/go.sum') }}-
+            go-build-ci-${{ env.GO_VERSION }}-${{ matrix.goos }}-${{ matrix.goarch }}-
+
+      - name: Verify cross-platform compilation
+        working-directory: apps/desktop
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go mod download
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build -o "/tmp/yomitomo-${{ matrix.goos }}${{ matrix.ext }}" ./cmd/yomitomo
+          rm -f "/tmp/yomitomo-${{ matrix.goos }}${{ matrix.ext }}"
 
   ci-ok:
     name: CI OK
-    needs: [preflight, static, test-packages, test-desktop, test-desktop-go, build]
+    needs: [preflight, check, test-desktop, test-desktop-go, cross-compile-desktop-go]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
