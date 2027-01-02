@@ -3,6 +3,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as safeMarkdown from '@yomitomo/core/safe-markdown';
 import { ReaderChatPanel } from './reader-chat-panel';
 import type { PublicAgent } from '@yomitomo/shared';
 
@@ -211,5 +212,91 @@ describe('ReaderChatPanel', () => {
     expect(queryByRole('button', { name: '新建会话' })).toBeNull();
     expect(queryByRole('button', { name: '清空当前会话' })).toBeNull();
     expect(getByRole('button', { name: '收起阅读问答' })).toBeTruthy();
+  });
+
+  it('skips markdown rendering while streaming and renders sanitized markdown once settled', () => {
+    const spy = vi.spyOn(safeMarkdown, 'renderSafeMarkdown');
+    const makeState = (content: string) => ({
+      articleId: 'article_1',
+      activeSessionId: 'session_1',
+      selectedAssistantId: 'agent_2',
+      sessions: [
+        {
+          id: 'session_1',
+          articleId: 'article_1',
+          createdAt: now,
+          updatedAt: now,
+          messages: [
+            { id: 'm1', role: 'user' as const, content: '总结这段', createdAt: now },
+            {
+              id: 'm2',
+              role: 'assistant' as const,
+              assistantId: 'agent_2',
+              content,
+              createdAt: now,
+            },
+          ],
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const { container, rerender } = render(
+      <ReaderChatPanel
+        agents={[agent('agent_2', '周砚')]}
+        messageSendShortcut="enter"
+        open
+        selectedAssistantId="agent_2"
+        sending
+        shortcutModifier="⌘"
+        state={makeState('## ')}
+        onClose={vi.fn()}
+        onOpen={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    rerender(
+      <ReaderChatPanel
+        agents={[agent('agent_2', '周砚')]}
+        messageSendShortcut="enter"
+        open
+        selectedAssistantId="agent_2"
+        sending
+        shortcutModifier="⌘"
+        state={makeState('## 核心结论\n\n**加粗结论**')}
+        onClose={vi.fn()}
+        onOpen={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(container.querySelector('.reader-chat-markdown')).toBeNull();
+    expect(container.querySelector('.reader-chat-message.is-assistant p')?.textContent).toBe(
+      '## 核心结论\n\n**加粗结论**',
+    );
+
+    rerender(
+      <ReaderChatPanel
+        agents={[agent('agent_2', '周砚')]}
+        messageSendShortcut="enter"
+        open
+        selectedAssistantId="agent_2"
+        sending={false}
+        shortcutModifier="⌘"
+        state={makeState('## 核心结论\n\n**加粗结论**')}
+        onClose={vi.fn()}
+        onOpen={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    const html = container.querySelector('.reader-chat-markdown')?.innerHTML || '';
+    expect(html).toContain('<h2>核心结论</h2>');
+    expect(html).toContain('<strong>加粗结论</strong>');
+    spy.mockRestore();
   });
 });

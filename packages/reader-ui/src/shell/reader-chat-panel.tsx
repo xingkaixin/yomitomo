@@ -851,7 +851,7 @@ function copyStateReducer(_state: boolean, event: CopyStateEvent) {
   return event.type === 'copied';
 }
 
-function ReaderChatMessageView({
+const ReaderChatMessageView = React.memo(function ReaderChatMessageView({
   agents,
   labels = defaultReaderUiLabels,
   message,
@@ -877,9 +877,13 @@ function ReaderChatMessageView({
   const avatar = isAssistant ? assistant?.avatar : undefined;
   const fallback = nickname.slice(0, 1) || (isAssistant ? labels.assistant.slice(0, 1) : labels.me);
   const canCopy = isAssistant && !streaming && Boolean(message.content.trim());
+  // Streaming renders plain text; skip markdown parsing and DOM sanitization until settled.
   const html = useMemo(
-    () => (isAssistant ? renderSafeMarkdown(message.content || labels.assistantAnswering) : ''),
-    [isAssistant, labels.assistantAnswering, message.content],
+    () =>
+      isAssistant && !streaming
+        ? renderSafeMarkdown(message.content || labels.assistantAnswering)
+        : '',
+    [isAssistant, labels.assistantAnswering, message.content, streaming],
   );
 
   function copyAnswer() {
@@ -969,7 +973,7 @@ function ReaderChatMessageView({
       </div>
     </article>
   );
-}
+});
 
 function sessionDisplayTitle(session: ReaderChatSession, fallback: string) {
   const raw =
