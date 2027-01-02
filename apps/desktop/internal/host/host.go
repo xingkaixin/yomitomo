@@ -102,6 +102,10 @@ type Host struct {
 	appLockMu              sync.Mutex
 	appLockLoaded          atomic.Bool
 	appLockBlocked         atomic.Bool
+	electronStorageMu      sync.Mutex
+	electronStorageLoaded  bool
+	electronStorageDir     string
+	electronStorage        map[string]string
 	translations           sync.Map
 	mu                     sync.Mutex
 	nativeRun              func(assistant.RunEvent)

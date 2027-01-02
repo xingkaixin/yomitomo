@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/syndtr/goleveldb/leveldb"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/weread"
@@ -388,5 +389,51 @@ func TestExtractorFetchGuardsUnauthorizedAndPrivateTargets(t *testing.T) {
 		if _, err := doExtractorFetch(ctx, ExtractorFetchRequest{URL: blocked}); err == nil {
 			t.Fatalf("expected blocked URL %q to be rejected", blocked)
 		}
+	}
+}
+
+func TestElectronReaderStorageCachesPerHostAndRespectsAppLock(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+	ldbDir := filepath.Join(h.store.UserDataDir(), "Local Storage", "leveldb")
+	if err := os.MkdirAll(ldbDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := leveldb.OpenFile(ldbDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := []byte("_file://\x00")
+	key := append(append([]byte(nil), prefix...), 1)
+	key = append(key, []byte("yomitomo.desktop.pdfEyeCareMode")...)
+	if err := db.Put(key, append([]byte{1}, '1'), nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	// Locked host must return nil without populating the cache.
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockEnabled": true, "appLockLocked": true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.IPC().ElectronReaderStorage(ctx); err != nil || got != nil {
+		t.Fatalf("locked ElectronReaderStorage: got=%v err=%v", got, err)
+	}
+
+	// Unlocking reads LevelDB once; deleting the directory proves subsequent calls hit the cache.
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.IPC().ElectronReaderStorage(ctx)
+	if err != nil || got["yomitomo.desktop.pdfEyeCareMode"] != "1" {
+		t.Fatalf("unlocked ElectronReaderStorage: got=%v err=%v", got, err)
+	}
+	got["yomitomo.desktop.pdfEyeCareMode"] = "mutated"
+
+	if err := os.RemoveAll(ldbDir); err != nil {
+		t.Fatal(err)
+	}
+	got2, err := h.IPC().ElectronReaderStorage(ctx)
+	if err != nil || got2["yomitomo.desktop.pdfEyeCareMode"] != "1" {
+		t.Fatalf("cached ElectronReaderStorage failed or leaked caller mutation: got=%v err=%v", got2, err)
 	}
 }
