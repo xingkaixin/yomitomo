@@ -103,28 +103,32 @@ func (s *Store) ListWeReadBooks(ctx context.Context) ([]WeReadBookRecord, error)
 	}
 	out := make([]WeReadBookRecord, 0, len(rows.Values))
 	for _, r := range rows.Values {
-		out = append(out, WeReadBookRecord{
-			BookID:               asString(r[0]),
-			Title:                asString(r[1]),
-			Author:               asString(r[2]),
-			Cover:                asString(r[3]),
-			Intro:                asString(r[4]),
-			ReviewCount:          int(asInt64(r[5])),
-			NoteCount:            int(asInt64(r[6])),
-			BookmarkCount:        int(asInt64(r[7])),
-			ReadingProgress:      int(asInt64(r[8])),
-			MarkedStatus:         asIntPtr(r[9]),
-			Sort:                 asIntPtr(r[10]),
-			CurrentChapterUID:    asIntPtr(r[11]),
-			CurrentChapterOffset: asIntPtr(r[12]),
-			ReadingTime:          asIntPtr(r[13]),
-			RecordReadingTime:    asIntPtr(r[14]),
-			LastReadAt:           asInt64Ptr(r[15]),
-			SyncedAt:             asString(r[16]),
-			UpdatedAt:            asString(r[17]),
-		})
+		out = append(out, scanWeReadBook(r))
 	}
 	return out, nil
+}
+
+func scanWeReadBook(r []any) WeReadBookRecord {
+	return WeReadBookRecord{
+		BookID:               asString(r[0]),
+		Title:                asString(r[1]),
+		Author:               asString(r[2]),
+		Cover:                asString(r[3]),
+		Intro:                asString(r[4]),
+		ReviewCount:          int(asInt64(r[5])),
+		NoteCount:            int(asInt64(r[6])),
+		BookmarkCount:        int(asInt64(r[7])),
+		ReadingProgress:      int(asInt64(r[8])),
+		MarkedStatus:         asIntPtr(r[9]),
+		Sort:                 asIntPtr(r[10]),
+		CurrentChapterUID:    asIntPtr(r[11]),
+		CurrentChapterOffset: asIntPtr(r[12]),
+		ReadingTime:          asIntPtr(r[13]),
+		RecordReadingTime:    asIntPtr(r[14]),
+		LastReadAt:           asInt64Ptr(r[15]),
+		SyncedAt:             asString(r[16]),
+		UpdatedAt:            asString(r[17]),
+	}
 }
 
 func (s *Store) ReadWeReadState(ctx context.Context) (WeReadState, error) {
@@ -140,26 +144,25 @@ func (s *Store) ReadWeReadState(ctx context.Context) (WeReadState, error) {
 }
 
 func (s *Store) GetWeReadBookDetail(ctx context.Context, bookID string) (*WeReadBookDetail, error) {
-	books, err := s.ListWeReadBooks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var book *WeReadBookRecord
-	for i := range books {
-		if books[i].BookID == bookID {
-			book = &books[i]
-			break
-		}
-	}
-	if book == nil {
-		return nil, nil
-	}
 	db, err := s.conn()
 	if err != nil {
 		return nil, err
 	}
+	if !s.objectExists(ctx, "weread_books") {
+		return nil, nil
+	}
+	rows, err := db.Query(ctx, `
+		SELECT book_id, title, coalesce(author,''), coalesce(cover,''), coalesce(intro,''),
+		       review_count, note_count, bookmark_count, reading_progress,
+		       marked_status, sort, current_chapter_uid, current_chapter_offset,
+		       reading_time, record_reading_time, last_read_at, coalesce(synced_at,''), updated_at
+		FROM weread_books WHERE book_id = ? LIMIT 1
+	`, bookID)
+	if err != nil || len(rows.Values) == 0 {
+		return nil, err
+	}
 	detail := &WeReadBookDetail{
-		Book:       *book,
+		Book:       scanWeReadBook(rows.Values[0]),
 		Chapters:   []WeReadChapterRecord{},
 		Highlights: []WeReadHighlightRecord{},
 		Thoughts:   []WeReadThoughtRecord{},

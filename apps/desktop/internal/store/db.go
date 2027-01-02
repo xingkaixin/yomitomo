@@ -46,6 +46,11 @@ type DatabaseStats struct {
 	MinReaderLevel int64
 }
 
+type objectCache struct {
+	db    *sqlite.DB
+	names map[string]bool
+}
+
 type Store struct {
 	mu           sync.RWMutex
 	db           *sqlite.DB
@@ -53,6 +58,18 @@ type Store struct {
 	userDataDir  string
 	readOnly     bool
 	agentPresets []Agent
+	objectsMu    sync.RWMutex
+	objects      *objectCache
+}
+
+func applyPragmas(ctx context.Context, db *sqlite.DB, readOnly bool) {
+	if !readOnly {
+		_, _ = db.Execute(ctx, `PRAGMA journal_mode = WAL`)
+		_, _ = db.Execute(ctx, `PRAGMA synchronous = NORMAL`)
+	}
+	_, _ = db.Execute(ctx, `PRAGMA cache_size = -32000`)
+	_, _ = db.Execute(ctx, `PRAGMA temp_store = MEMORY`)
+	_, _ = db.Execute(ctx, `PRAGMA mmap_size = 268435456`)
 }
 
 func Open(ctx context.Context, path, userDataDir string, readOnly bool) (*Store, error) {
@@ -81,12 +98,13 @@ func Open(ctx context.Context, path, userDataDir string, readOnly bool) (*Store,
 		_ = db.Close()
 		return nil, err
 	}
+	applyPragmas(ctx, db, readOnly)
 	if !readOnly {
-		_, _ = db.Execute(ctx, `PRAGMA journal_mode = WAL`)
 		if err := st.migrate(ctx); err != nil {
 			_ = db.Close()
 			return nil, err
 		}
+		st.invalidateObjectCache()
 	}
 	return st, nil
 }
@@ -94,6 +112,7 @@ func Open(ctx context.Context, path, userDataDir string, readOnly bool) (*Store,
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.invalidateObjectCache()
 	if s.db == nil {
 		return nil
 	}
@@ -105,6 +124,7 @@ func (s *Store) Close() error {
 func (s *Store) Reopen(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.invalidateObjectCache()
 	if s.db != nil {
 		_ = s.db.Close()
 		s.db = nil
@@ -117,7 +137,13 @@ func (s *Store) Reopen(ctx context.Context) error {
 		return err
 	}
 	s.db = db
-	return s.checkCompatibilityLocked(ctx)
+	if err := s.checkCompatibilityLocked(ctx); err != nil {
+		_ = db.Close()
+		s.db = nil
+		return err
+	}
+	applyPragmas(ctx, db, s.readOnly)
+	return nil
 }
 
 func (s *Store) Path() string        { return s.path }
@@ -388,13 +414,37 @@ func (s *Store) ObjectExists(ctx context.Context, name string) bool {
 	return s.objectExists(ctx, name)
 }
 
+func (s *Store) invalidateObjectCache() {
+	s.objectsMu.Lock()
+	s.objects = nil
+	s.objectsMu.Unlock()
+}
+
 func (s *Store) objectExists(ctx context.Context, name string) bool {
 	db, err := s.conn()
 	if err != nil {
 		return false
 	}
-	rows, err := db.Query(ctx, `SELECT 1 FROM sqlite_master WHERE name = ? LIMIT 1`, name)
-	return err == nil && len(rows.Values) > 0
+	s.objectsMu.RLock()
+	cache := s.objects
+	s.objectsMu.RUnlock()
+	if cache != nil && cache.db == db {
+		return cache.names[name]
+	}
+	rows, err := db.Query(ctx, `SELECT name FROM sqlite_master`)
+	if err != nil {
+		return false
+	}
+	names := make(map[string]bool, len(rows.Values))
+	for _, r := range rows.Values {
+		if n := asString(r[0]); n != "" {
+			names[n] = true
+		}
+	}
+	s.objectsMu.Lock()
+	s.objects = &objectCache{db: db, names: names}
+	s.objectsMu.Unlock()
+	return names[name]
 }
 
 func (s *Store) countTable(ctx context.Context, table string) int64 {

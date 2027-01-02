@@ -1160,4 +1160,279 @@ WHERE entry_id IN (SELECT id FROM reading_memory_entries);`,
 ON annotations(distillation_status, id)
 WHERE distillation_status = 'published';`,
 	}},
+	{"0084_fts_rowid_maps_and_hot_indexes", []string{
+		`CREATE TABLE distillation_library_fts_rows (
+  fts_rowid INTEGER PRIMARY KEY,
+  annotation_id TEXT NOT NULL UNIQUE REFERENCES annotations(id)
+    ON UPDATE CASCADE ON DELETE CASCADE
+);`,
+		`INSERT INTO distillation_library_fts_rows (fts_rowid, annotation_id)
+SELECT rowid, annotation_id FROM distillation_library_fts
+WHERE annotation_id IN (
+  SELECT id FROM annotations
+  WHERE distillation_status = 'published'
+    AND trim(coalesce(distillation_content, '')) <> ''
+)
+ON CONFLICT(annotation_id) DO NOTHING;`,
+		`DELETE FROM distillation_library_fts
+WHERE rowid NOT IN (SELECT fts_rowid FROM distillation_library_fts_rows);`,
+		`INSERT INTO distillation_library_fts (annotation_id, article_id, search_text)
+SELECT id, article_id, distillation_content FROM annotations
+WHERE distillation_status = 'published'
+  AND trim(coalesce(distillation_content, '')) <> ''
+  AND id NOT IN (SELECT annotation_id FROM distillation_library_fts_rows)
+LIMIT (SELECT count(*) FROM annotations
+       WHERE distillation_status = 'published'
+         AND trim(coalesce(distillation_content, '')) <> '')
+    - (SELECT count(*) FROM distillation_library_fts_rows);`,
+		`INSERT INTO distillation_library_fts_rows (fts_rowid, annotation_id)
+SELECT rowid, annotation_id FROM distillation_library_fts
+WHERE rowid > (SELECT coalesce(max(fts_rowid), 0) FROM distillation_library_fts_rows);`,
+		`DROP TRIGGER IF EXISTS distillation_library_insert;`,
+		`DROP TRIGGER IF EXISTS distillation_library_update;`,
+		`DROP TRIGGER IF EXISTS distillation_library_delete;`,
+		`CREATE TRIGGER distillation_library_fts_rows_delete
+AFTER DELETE ON distillation_library_fts_rows BEGIN
+  DELETE FROM distillation_library_fts WHERE rowid = old.fts_rowid;
+END;`,
+		`CREATE TRIGGER distillation_library_insert
+AFTER INSERT ON annotations
+WHEN new.distillation_status = 'published'
+  AND trim(coalesce(new.distillation_content, '')) <> ''
+BEGIN
+  DELETE FROM distillation_library_fts_rows WHERE annotation_id = new.id;
+  INSERT INTO distillation_library_fts_rows (annotation_id) VALUES (new.id);
+  INSERT INTO distillation_library_fts (rowid, annotation_id, article_id, search_text)
+  VALUES (last_insert_rowid(), new.id, new.article_id, new.distillation_content);
+END;`,
+		`CREATE TRIGGER distillation_library_update_remove
+AFTER UPDATE OF id, article_id, distillation_status, distillation_content ON annotations
+WHEN (old.distillation_status = 'published' AND trim(coalesce(old.distillation_content, '')) <> '')
+  AND NOT (new.distillation_status = 'published' AND trim(coalesce(new.distillation_content, '')) <> '')
+BEGIN
+  DELETE FROM distillation_library_fts_rows WHERE annotation_id IN (old.id, new.id);
+END;`,
+		`CREATE TRIGGER distillation_library_update_upsert
+AFTER UPDATE OF id, article_id, distillation_status, distillation_content ON annotations
+WHEN (new.distillation_status = 'published' AND trim(coalesce(new.distillation_content, '')) <> '')
+  AND (old.distillation_status IS NOT new.distillation_status
+    OR old.distillation_content IS NOT new.distillation_content
+    OR old.article_id IS NOT new.article_id
+    OR old.id IS NOT new.id)
+BEGIN
+  DELETE FROM distillation_library_fts_rows WHERE annotation_id IN (old.id, new.id);
+  INSERT INTO distillation_library_fts_rows (annotation_id) VALUES (new.id);
+  INSERT INTO distillation_library_fts (rowid, annotation_id, article_id, search_text)
+  VALUES (last_insert_rowid(), new.id, new.article_id, new.distillation_content);
+END;`,
+		`CREATE TABLE library_catalog_fts_rows (
+  fts_rowid INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  UNIQUE (kind, id)
+);`,
+		`INSERT INTO library_catalog_fts_rows (fts_rowid, kind, id)
+SELECT rowid, kind, id FROM library_catalog_fts
+WHERE (kind = 'article' AND id IN (SELECT id FROM articles))
+   OR (kind = 'weread' AND id IN (SELECT book_id FROM weread_books))
+   OR (kind = 'collection' AND id IN (SELECT id FROM collections))
+ON CONFLICT(kind, id) DO NOTHING;`,
+		`DELETE FROM library_catalog_fts
+WHERE rowid NOT IN (SELECT fts_rowid FROM library_catalog_fts_rows);`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text)
+SELECT
+  'article',
+  id,
+  coalesce(title, '') || ' ' ||
+  coalesce(byline, '') || ' ' ||
+  coalesce(site_name, '') || ' ' ||
+  coalesce(excerpt, '') || ' ' ||
+  coalesce(url, '') || ' ' ||
+  coalesce(canonical_url, '') || ' ' ||
+  coalesce(ebook_metadata, '') || ' ' ||
+  coalesce(pdf_metadata, '') || ' ' ||
+  coalesce(text_metadata, '')
+FROM articles
+WHERE id NOT IN (SELECT id FROM library_catalog_fts_rows WHERE kind = 'article')
+LIMIT (SELECT count(*) FROM articles)
+    - (SELECT count(*) FROM library_catalog_fts_rows WHERE kind = 'article');`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text)
+SELECT
+  'weread',
+  book_id,
+  coalesce(title, '') || ' ' || coalesce(author, '') || ' ' || coalesce(intro, '')
+FROM weread_books
+WHERE book_id NOT IN (SELECT id FROM library_catalog_fts_rows WHERE kind = 'weread')
+LIMIT (SELECT count(*) FROM weread_books)
+    - (SELECT count(*) FROM library_catalog_fts_rows WHERE kind = 'weread');`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text)
+SELECT
+  'collection',
+  id,
+  coalesce(name, '') || ' ' || coalesce(desc, '')
+FROM collections
+WHERE id NOT IN (SELECT id FROM library_catalog_fts_rows WHERE kind = 'collection')
+LIMIT (SELECT count(*) FROM collections)
+    - (SELECT count(*) FROM library_catalog_fts_rows WHERE kind = 'collection');`,
+		`INSERT INTO library_catalog_fts_rows (fts_rowid, kind, id)
+SELECT rowid, kind, id FROM library_catalog_fts
+WHERE rowid > (SELECT coalesce(max(fts_rowid), 0) FROM library_catalog_fts_rows);`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_insert;`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_update;`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_delete;`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_insert;`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_update;`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_delete;`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_insert;`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_update;`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_delete;`,
+		`CREATE TRIGGER library_catalog_fts_rows_delete
+AFTER DELETE ON library_catalog_fts_rows BEGIN
+  DELETE FROM library_catalog_fts WHERE rowid = old.fts_rowid;
+END;`,
+		`CREATE TRIGGER library_catalog_articles_insert
+AFTER INSERT ON articles BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'article' AND id = new.id;
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('article', new.id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (
+    last_insert_rowid(),
+    'article',
+    new.id,
+    coalesce(new.title, '') || ' ' ||
+    coalesce(new.byline, '') || ' ' ||
+    coalesce(new.site_name, '') || ' ' ||
+    coalesce(new.excerpt, '') || ' ' ||
+    coalesce(new.url, '') || ' ' ||
+    coalesce(new.canonical_url, '') || ' ' ||
+    coalesce(new.ebook_metadata, '') || ' ' ||
+    coalesce(new.pdf_metadata, '') || ' ' ||
+    coalesce(new.text_metadata, '')
+  );
+END;`,
+		`CREATE TRIGGER library_catalog_articles_update
+AFTER UPDATE OF
+  id,
+  title,
+  byline,
+  site_name,
+  excerpt,
+  url,
+  canonical_url,
+  ebook_metadata,
+  pdf_metadata,
+  text_metadata
+ON articles
+WHEN old.id IS NOT new.id
+  OR old.title IS NOT new.title
+  OR old.byline IS NOT new.byline
+  OR old.site_name IS NOT new.site_name
+  OR old.excerpt IS NOT new.excerpt
+  OR old.url IS NOT new.url
+  OR old.canonical_url IS NOT new.canonical_url
+  OR old.ebook_metadata IS NOT new.ebook_metadata
+  OR old.pdf_metadata IS NOT new.pdf_metadata
+  OR old.text_metadata IS NOT new.text_metadata
+BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'article' AND id IN (old.id, new.id);
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('article', new.id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (
+    last_insert_rowid(),
+    'article',
+    new.id,
+    coalesce(new.title, '') || ' ' ||
+    coalesce(new.byline, '') || ' ' ||
+    coalesce(new.site_name, '') || ' ' ||
+    coalesce(new.excerpt, '') || ' ' ||
+    coalesce(new.url, '') || ' ' ||
+    coalesce(new.canonical_url, '') || ' ' ||
+    coalesce(new.ebook_metadata, '') || ' ' ||
+    coalesce(new.pdf_metadata, '') || ' ' ||
+    coalesce(new.text_metadata, '')
+  );
+END;`,
+		`CREATE TRIGGER library_catalog_articles_delete
+AFTER DELETE ON articles BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'article' AND id = old.id;
+END;`,
+		`CREATE TRIGGER library_catalog_weread_insert
+AFTER INSERT ON weread_books BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'weread' AND id = new.book_id;
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('weread', new.book_id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (
+    last_insert_rowid(),
+    'weread',
+    new.book_id,
+    coalesce(new.title, '') || ' ' || coalesce(new.author, '') || ' ' || coalesce(new.intro, '')
+  );
+END;`,
+		`CREATE TRIGGER library_catalog_weread_update
+AFTER UPDATE OF book_id, title, author, intro ON weread_books
+WHEN old.book_id IS NOT new.book_id
+  OR old.title IS NOT new.title
+  OR old.author IS NOT new.author
+  OR old.intro IS NOT new.intro
+BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'weread' AND id IN (old.book_id, new.book_id);
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('weread', new.book_id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (
+    last_insert_rowid(),
+    'weread',
+    new.book_id,
+    coalesce(new.title, '') || ' ' || coalesce(new.author, '') || ' ' || coalesce(new.intro, '')
+  );
+END;`,
+		`CREATE TRIGGER library_catalog_weread_delete
+AFTER DELETE ON weread_books BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'weread' AND id = old.book_id;
+END;`,
+		`CREATE TRIGGER library_catalog_collections_insert
+AFTER INSERT ON collections BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'collection' AND id = new.id;
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('collection', new.id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (last_insert_rowid(), 'collection', new.id, coalesce(new.name, '') || ' ' || coalesce(new.desc, ''));
+END;`,
+		`CREATE TRIGGER library_catalog_collections_update
+AFTER UPDATE OF id, name, desc ON collections
+WHEN old.id IS NOT new.id
+  OR old.name IS NOT new.name
+  OR old.desc IS NOT new.desc
+BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'collection' AND id IN (old.id, new.id);
+  INSERT INTO library_catalog_fts_rows (kind, id) VALUES ('collection', new.id);
+  INSERT INTO library_catalog_fts (rowid, kind, id, search_text)
+  VALUES (last_insert_rowid(), 'collection', new.id, coalesce(new.name, '') || ' ' || coalesce(new.desc, ''));
+END;`,
+		`CREATE TRIGGER library_catalog_collections_delete
+AFTER DELETE ON collections BEGIN
+  DELETE FROM library_catalog_fts_rows WHERE kind = 'collection' AND id = old.id;
+END;`,
+		`CREATE INDEX IF NOT EXISTS articles_source_url_idx
+ON articles(source_type, url)
+WHERE url IS NOT NULL;`,
+		`CREATE INDEX IF NOT EXISTS articles_source_content_hash_idx
+ON articles(source_type, content_hash)
+WHERE content_hash IS NOT NULL;`,
+		`CREATE INDEX IF NOT EXISTS reading_memory_projection_jobs_article_idx
+ON reading_memory_projection_jobs(article_id);`,
+		`CREATE INDEX IF NOT EXISTS annotations_distillation_library_sort_idx
+ON annotations(distillation_status, distillation_updated_at DESC, updated_at DESC, id DESC)
+WHERE distillation_status = 'published';`,
+		`CREATE INDEX IF NOT EXISTS articles_recent_reading_idx
+ON articles(json_extract(reading_progress, '$.updatedAt') DESC)
+WHERE reading_progress IS NOT NULL AND json_valid(reading_progress);`,
+		`CREATE INDEX IF NOT EXISTS reading_memory_evidence_receipts_projected_at_idx
+ON reading_memory_evidence_receipts(projected_at);`,
+		`CREATE INDEX IF NOT EXISTS annotations_created_at_idx
+ON annotations(created_at, author, id);`,
+		`CREATE INDEX IF NOT EXISTS annotations_review_sessions_idx
+ON annotations(article_id)
+WHERE distillation_review_sessions IS NOT NULL;`,
+		`CREATE INDEX IF NOT EXISTS comments_stats_idx
+ON comments(annotation_id, created_at, author, reply_to);`,
+	}},
 }

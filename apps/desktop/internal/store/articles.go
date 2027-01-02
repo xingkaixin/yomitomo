@@ -34,9 +34,12 @@ func (s *Store) FindArticleByURLOrCanonical(ctx context.Context, rawURL string) 
 		return nil, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT id FROM articles
-		WHERE source_type = 'web' AND (canonical_url = ? OR url = ?)
-		ORDER BY created_at ASC LIMIT 2
+		SELECT id FROM (
+			SELECT id, created_at FROM articles WHERE source_type = 'web' AND canonical_url = ?
+			UNION ALL
+			SELECT id, created_at FROM articles WHERE source_type = 'web' AND url = ?
+		)
+		ORDER BY created_at ASC LIMIT 1
 	`, rawURL, rawURL)
 	if err != nil || len(rows.Values) == 0 {
 		return nil, err
@@ -93,6 +96,140 @@ func (s *Store) UpdateArticleEbookFormat(ctx context.Context, articleID, format 
 		return nil, err
 	}
 	return s.GetArticleSummary(ctx, articleID)
+}
+
+const articleMetadataSelect = `
+	SELECT a.id, a.url, a.canonical_url, a.source_type, a.title,
+	       a.byline, a.excerpt, a.site_name, a.site_icon_url,
+	       a.theme_color, a.content_hash, a.reading_progress,
+	       a.ebook_metadata, a.pdf_metadata, a.text_metadata,
+	       a.created_at, a.updated_at
+	FROM articles a`
+
+func (s *Store) listArticleMetadata(ctx context.Context, suffix string, args ...any) ([]ArticleSummaryRecord, error) {
+	db, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	if !s.objectExists(ctx, "articles") {
+		return []ArticleSummaryRecord{}, nil
+	}
+	rows, err := db.Query(ctx, articleMetadataSelect+suffix, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ArticleSummaryRecord, 0, len(rows.Values))
+	for _, r := range rows.Values {
+		out = append(out, rowToArticleMetadata(r))
+	}
+	return out, nil
+}
+
+func (s *Store) listArticleMetadataByIDs(ctx context.Context, ids []string) (map[string]ArticleSummaryRecord, error) {
+	out := make(map[string]ArticleSummaryRecord, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	db, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	if !s.objectExists(ctx, "articles") {
+		return out, nil
+	}
+	const chunkSize = 500
+	for start := 0; start < len(ids); start += chunkSize {
+		chunk := ids[start:min(start+chunkSize, len(ids))]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := db.Query(ctx, articleMetadataSelect+` WHERE a.id IN (`+sqlPlaceholders(len(chunk))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows.Values {
+			rec := rowToArticleMetadata(r)
+			out[rec.ID] = rec
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) readArticleCovers(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	db, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	const chunkSize = 500
+	for start := 0; start < len(ids); start += chunkSize {
+		chunk := ids[start:min(start+chunkSize, len(ids))]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := db.Query(ctx, `SELECT article_id, coalesce(lead_image_url,'') FROM article_bodies WHERE article_id IN (`+sqlPlaceholders(len(chunk))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows.Values {
+			if cover := asString(r[1]); cover != "" {
+				out[asString(r[0])] = cover
+			}
+		}
+	}
+	return out, nil
+}
+
+func sqlPlaceholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.Repeat("?,", n-1) + "?"
+}
+
+func rowToArticleMetadata(r []any) ArticleSummaryRecord {
+	sourceType := asString(r[3])
+	if sourceType == "" {
+		sourceType = "web"
+	}
+	rec := ArticleSummaryRecord{
+		ID:              asString(r[0]),
+		URL:             asString(r[1]),
+		CanonicalURL:    asString(r[2]),
+		SourceType:      sourceType,
+		Title:           asString(r[4]),
+		Byline:          asString(r[5]),
+		Excerpt:         asString(r[6]),
+		SiteName:        asString(r[7]),
+		SiteIconURL:     asString(r[8]),
+		ThemeColor:      asString(r[9]),
+		ContentHash:     asString(r[10]),
+		ReadingProgress: asRawJSON(r[11]),
+		CreatedAt:       asString(r[15]),
+		UpdatedAt:       asString(r[16]),
+	}
+	switch sourceType {
+	case "ebook":
+		if meta := asRawJSON(r[12]); len(meta) > 0 {
+			rec.Ebook = &EbookSummary{Metadata: meta}
+		}
+	case "pdf":
+		if meta := asRawJSON(r[13]); len(meta) > 0 {
+			rec.Pdf = &PdfPayload{Metadata: meta}
+		}
+	case "text":
+		if meta := asRawJSON(r[14]); len(meta) > 0 {
+			rec.Text = meta
+		} else {
+			rec.Text = json.RawMessage(`{"format":"plain"}`)
+		}
+	}
+	return rec
 }
 
 func (s *Store) ListAllArticleSummaries(ctx context.Context) ([]ArticleSummaryRecord, error) {
@@ -368,21 +505,33 @@ func (s *Store) SaveReaderChatState(ctx context.Context, articleID string, state
 	return now, err
 }
 
+func (s *Store) readReaderChatState(ctx context.Context, articleID string) (json.RawMessage, error) {
+	db, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT reader_chat_state FROM articles WHERE id = ? LIMIT 1`, articleID)
+	if err != nil || len(rows.Values) == 0 {
+		return nil, err
+	}
+	return sanitizeReaderChatState(asRawJSON(rows.Values[0][0])), nil
+}
+
 func (s *Store) MergeReaderChatState(ctx context.Context, articleID string, incoming json.RawMessage) (json.RawMessage, string, error) {
 	if len(incoming) == 0 || string(incoming) == "null" {
 		upd, err := s.SaveReaderChatState(ctx, articleID, nil)
 		return nil, upd, err
 	}
-	existingArt, err := s.GetArticle(ctx, articleID)
+	existingState, err := s.readReaderChatState(ctx, articleID)
 	if err != nil {
 		return nil, "", err
 	}
-	if existingArt == nil || len(existingArt.ReaderChatState) == 0 {
+	if len(existingState) == 0 {
 		upd, err := s.SaveReaderChatState(ctx, articleID, incoming)
 		return incoming, upd, err
 	}
 	var prev, next ReaderChatState
-	if json.Unmarshal(existingArt.ReaderChatState, &prev) != nil || json.Unmarshal(incoming, &next) != nil {
+	if json.Unmarshal(existingState, &prev) != nil || json.Unmarshal(incoming, &next) != nil {
 		return nil, "", fmt.Errorf("invalid reader chat state")
 	}
 	if next.UpdatedAt < prev.UpdatedAt {
@@ -436,14 +585,14 @@ func (s *Store) MergeReaderChatState(ctx context.Context, articleID string, inco
 }
 
 func (s *Store) SelectReaderChatAssistant(ctx context.Context, articleID, selectedAssistantID, initialSessionID string) (json.RawMessage, string, error) {
-	art, err := s.GetArticle(ctx, articleID)
+	existingState, err := s.readReaderChatState(ctx, articleID)
 	if err != nil {
 		return nil, "", err
 	}
 	now := NowISO()
 	var state map[string]any
-	if art != nil && len(art.ReaderChatState) > 0 {
-		_ = json.Unmarshal(art.ReaderChatState, &state)
+	if len(existingState) > 0 {
+		_ = json.Unmarshal(existingState, &state)
 	}
 	if state == nil {
 		sessID := initialSessionID
@@ -770,7 +919,7 @@ func (s *Store) DeleteAnnotation(ctx context.Context, articleID, annotationID st
 	}
 	now := NowISO()
 	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
-		_, _ = tx.Execute(`DELETE FROM reading_memory_reviews WHERE annotation_id = ?`, annotationID)
+		_, _ = tx.Execute(`DELETE FROM reading_memory_reviews WHERE article_id = ? AND annotation_id = ?`, articleID, annotationID)
 		if _, err := tx.Execute(`DELETE FROM annotations WHERE id = ? AND article_id = ?`, annotationID, articleID); err != nil {
 			return err
 		}
