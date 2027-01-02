@@ -19,3 +19,7 @@ func (r *Resources) loadFonts(_ fs.FS) error {
 	defaults.Send(objc.RegisterName("registerDefaults:"), values)
 	return nil
 }
+
+func (r *Resources) ensurePlatformFonts() error {
+	return nil
+}

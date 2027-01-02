@@ -42,6 +42,17 @@ func (g railGroup) height() float32 {
 	return g.rise() + g.front.height
 }
 
+func (g railGroup) frontFor(marks []mark, active string) railNote {
+	if active != "" && len(g.notes) > 1 {
+		for _, n := range g.notes {
+			if marks[n.index].record.ID == active {
+				return n
+			}
+		}
+	}
+	return g.front
+}
+
 func (v *View) articleRailOffset() float32 {
 	return paperPadding(v.paper.ctx.Size().Get().Width) - 6 - v.paper.scope.Bounds().Y
 }
@@ -60,12 +71,11 @@ func (v *View) rail(left func() float32) {
 		if len(marks) == 0 || v.paper.scope.Size().Get().Width == 0 || size.Get().Width == 0 {
 			return nil
 		}
+		if p := v.doc.pdf; p != nil {
+			return v.pdfNotePositions(marks, p.layout.Get().pages, size.Get().Width)
+		}
 		offset := v.articleRailOffset()
-		if v.doc.pdf != nil {
-			v.scroll.Y()
-			v.scroll.X()
-			offset = -v.viewport.Bounds().Y - 6
-		} else if v.book != nil {
+		if v.book != nil {
 			offset = 44 - 6 - v.paper.scope.Bounds().Y
 		}
 		return v.notePositions(marks, size.Get().Width, offset, dual(), window.Get().Width/2)
@@ -74,7 +84,7 @@ func (v *View) rail(left func() float32) {
 		v.markCursor.Set(cursor)
 	})
 	groups := ui.NewMemoFunc(func() []railGroup {
-		return v.groupNotes(v.marks.Get(), positions.Get(), dual())
+		return v.groupNotes(positions.Get(), dual())
 	}, nil)
 	render := func(isLeft bool) {
 		ui.Dynamic(func() {
@@ -95,12 +105,14 @@ func (v *View) rail(left func() float32) {
 			if len(side) == 0 {
 				return
 			}
-			active := v.active.Get()
 			marks := v.marks.Get()
+			pdfMode := v.doc.pdf != nil
 			tops := ui.NewMemoFunc(func() []float32 {
+				active := v.active.Get()
 				var top, height float32
 				switch {
-				case v.doc.pdf != nil:
+				case pdfMode:
+					top = v.scroll.Y()
 					height = window.Get().Height - 138
 				case v.book != nil:
 					height = window.Get().Height - 124
@@ -108,10 +120,38 @@ func (v *View) rail(left func() float32) {
 					top = max(0, v.scroll.Y()-70)
 					height = v.viewport.Size().Get().Height
 				}
-				return railPositions(side, marks, active, top, height)
+				ys := railPositions(side, marks, active, top, height, pdfMode)
+				if pdfMode {
+					for i := range ys {
+						ys[i] -= top
+					}
+				}
+				return ys
 			}, slices.Equal[[]float32])
+			cardWidth := size.Get().Width
+			if pdfMode {
+				visible := ui.NewMemoFunc(func() []int {
+					top := v.scroll.Y()
+					height := window.Get().Height - 138
+					var indices []int
+					for i, g := range side {
+						if height > 0 && (g.notes[0].top-g.rise() > top+height+railOverscan || g.bottom < top-railOverscan) {
+							continue
+						}
+						indices = append(indices, i)
+					}
+					return indices
+				}, slices.Equal[[]int])
+				ui.For(visible, func(i int) int { return i }, func(i int) {
+					cardTop := ui.NewMemo(func() float32 { return tops.Get()[i] })
+					v.railCard(side[i], marks, cardWidth, cardTop.Get)
+				})
+				return
+			}
 			for i, group := range side {
-				v.railCard(group, marks, size.Get().Width, func() float32 { return tops.Get()[i] })
+				idx := i
+				cardTop := ui.NewMemo(func() float32 { return tops.Get()[idx] })
+				v.railCard(group, marks, cardWidth, cardTop.Get)
 			}
 		})
 	}
@@ -164,6 +204,42 @@ func overlappingNotes(items []railNote) []railGroup {
 	return groups
 }
 
+func (v *View) pdfNotePositions(marks []mark, pages []ui.Rect, width float32) []railNote {
+	p := v.doc.pdf
+	var items []railNote
+	for i, m := range marks {
+		var first, bottom, x1, x2 float32
+		count := 0
+		p.docBoxes(m.anchor, pages, func(b ui.Rect) {
+			if count == 0 {
+				first, x1 = b.Y, b.X
+			}
+			x1, x2 = min(x1, b.X), max(x2, b.X+b.W)
+			bottom = max(bottom, b.Y+b.H)
+			count++
+		})
+		if count == 0 {
+			continue
+		}
+		note := summarizeNote(m)
+		height := float32(56.5) + v.paper.ctx.ShapeText(note.body, note.textStyle(v.theme), width-30).Height
+		if !note.published {
+			height += 40
+		}
+		const offset = -6
+		items = append(items, railNote{
+			index:  i,
+			box:    ui.Rect{X: x1, Y: first + offset, W: x2 - x1, H: bottom - first},
+			top:    max(0, first+offset),
+			bottom: bottom + offset,
+			height: height,
+			note:   note,
+		})
+	}
+	slices.SortStableFunc(items, func(a, b railNote) int { return cmp.Compare(a.top, b.top) })
+	return items
+}
+
 func (v *View) notePositions(marks []mark, width, offset float32, dual bool, center float32) []railNote {
 	var items []railNote
 	for i, m := range marks {
@@ -196,8 +272,7 @@ func (v *View) notePositions(marks []mark, width, offset float32, dual bool, cen
 	return items
 }
 
-func (v *View) groupNotes(marks []mark, items []railNote, dual bool) []railGroup {
-	active := v.active.Get()
+func (v *View) groupNotes(items []railNote, dual bool) []railGroup {
 	var groups []railGroup
 	var ends [2]float32
 	for _, group := range overlappingNotes(items) {
@@ -205,9 +280,6 @@ func (v *View) groupNotes(marks []mark, items []railNote, dual bool) []railGroup
 		for _, n := range group.notes {
 			if n.left {
 				left++
-			}
-			if marks[n.index].record.ID == active {
-				group.front = n
 			}
 		}
 		top := group.notes[0].top
@@ -232,9 +304,6 @@ func (v *View) groupNotes(marks []mark, items []railNote, dual bool) []railGroup
 			if last.left == group.left && top < last.notes[0].top+last.height()+railGap {
 				last.notes = append(last.notes, group.notes...)
 				last.bottom = max(last.bottom, group.bottom)
-				if marks[group.front.index].record.ID == active {
-					last.front = group.front
-				}
 				continue
 			}
 		}
@@ -243,7 +312,7 @@ func (v *View) groupNotes(marks []mark, items []railNote, dual bool) []railGroup
 	return groups
 }
 
-func railPositions(groups []railGroup, marks []mark, active string, top, height float32) []float32 {
+func railPositions(groups []railGroup, marks []mark, active string, top, height float32, clampToViewport bool) []float32 {
 	y := make([]float32, len(groups))
 	first, last, selected := len(groups), -1, -1
 	for i, g := range groups {
@@ -252,7 +321,8 @@ func railPositions(groups []railGroup, marks []mark, active string, top, height 
 			continue
 		}
 		first, last = min(first, i), i
-		if marks[g.front.index].record.ID == active {
+		front := g.frontFor(marks, active)
+		if marks[front.index].record.ID == active {
 			selected = i
 		}
 	}
@@ -267,14 +337,18 @@ func railPositions(groups []railGroup, marks []mark, active string, top, height 
 		if selected >= 0 {
 			anchor = selected
 			g := groups[anchor]
-			if g.front.top >= y[anchor]+g.height() {
-				y[anchor] = g.front.top - g.rise()
+			front := g.frontFor(marks, active)
+			if front.top >= y[anchor]+g.height() {
+				y[anchor] = front.top - g.rise()
 			}
 		}
 		y[anchor] = max(top, min(y[anchor], top+height-gap-groups[anchor].height()))
 		bound, next := top, first+1
 		if selected >= 0 {
-			bound, next = 0, selected+1
+			if !clampToViewport {
+				bound = 0
+			}
+			next = selected + 1
 		}
 		for i := anchor - 1; i >= first; i-- {
 			y[i] = max(bound, min(y[i], y[i+1]-groups[i].height()-gap))
@@ -290,19 +364,37 @@ func railPositions(groups []railGroup, marks []mark, active string, top, height 
 }
 
 func (v *View) railCard(group railGroup, marks []mark, width float32, top func() float32) {
+	if len(group.notes) == 1 {
+		v.railCardFace(group, 0, marks, width, top)
+		return
+	}
+	// Only rebuild this single stack when selection moves to a different note inside it.
+	frontIndex := ui.NewMemo(func() int {
+		active := v.active.Get()
+		for i, n := range group.notes {
+			if marks[n.index].record.ID == active {
+				return i
+			}
+		}
+		return 0
+	})
+	ui.Dynamic(func() {
+		v.railCardFace(group, frontIndex.Get(), marks, width, top)
+	})
+}
+
+func (v *View) railCardFace(group railGroup, frontAt int, marks []mark, width float32, top func() float32) {
 	t := v.theme
-	front := group.front
+	front := group.notes[frontAt]
 	m := marks[front.index]
-	active := v.active.Get() == m.record.ID
-	fill, stroke := t.Card, t.Stroke.Color
-	shadows := v.floatShadows()
+	recID := m.record.ID
+	isActive := ui.NewMemo(func() bool { return v.active.Get() == recID })
+	fill, baseStroke := t.Card, t.Stroke.Color
 	if front.note.published {
-		fill, stroke = t.Distill, t.Distill.Edge.Color
+		fill, baseStroke = t.Distill, t.Distill.Edge.Color
 	}
-	if active {
-		stroke = t.SelectedBorder.Color
-		shadows = append(shadows, s.BoxShadow{Spread: 3, Color: t.Selected.Color})
-	}
+	baseShadows := v.floatShadows()
+	activeShadows := append(slices.Clone(baseShadows), s.BoxShadow{Spread: 3, Color: t.Selected.Color})
 	stack := len(group.notes) > 1
 	tab := func(item railNote, depth int) {
 		ink, bg := t.Link.Color, t.Card.Top.Color
@@ -321,7 +413,6 @@ func (v *View) railCard(group railGroup, marks []mark, width float32, top func()
 		ui.Button(strconv.Itoa(item.index+1)).Style(v.buttonStyle(), s.Position(s.Absolute), s.Top(-21), s.Left(14+x), s.FontSize(13), s.FontWeight(s.Semibold), s.Font(t.Serif), s.MinWidth(32), s.Height(22), s.Padding(0, 8), s.Radius(7, 7, 0, 0), s.TextColor(ink), s.Background(bg), s.BorderColor(t.Edge.Color), s.BorderWidth(1, 1, 0, 1)).OnClick(func() { v.active.Set(marks[item.index].record.ID) })
 	}
 	if stack {
-		frontAt := slices.IndexFunc(group.notes, func(n railNote) bool { return n.index == front.index })
 		for i := min(4, len(group.notes)-1); i >= 0; i-- {
 			if i == frontAt {
 				continue
@@ -347,33 +438,58 @@ func (v *View) railCard(group railGroup, marks []mark, width float32, top func()
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(top), s.Height(group.rise()+20), s.Origin(origin, 0), s.Rotate(angle), s.Radius(12, 12, 0, 0), s.Background(bg), s.BorderWidth(1, 1, 0, 1), s.BorderColor(t.Edge.Color)).Children(func() { tab(item, depth) })
 		}
 	}
-	card := ui.Column().Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0), s.Padding(14, 14, 12, 14), s.Radius(12), s.BorderWidth(1), s.BorderColor(stroke), s.Shadow(shadows)).
-		Draw(insetGradient(fill.Top, fill.Bottom, 12))
-	hiddenTranslation := m.anchor.onTranslation() && v.translated.Get() == nil
-	if hiddenTranslation {
-		card.Style(s.Opacity(.5))
-	}
+	card := ui.Column().Style(
+		s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0), s.Padding(14, 14, 12, 14), s.Radius(12), s.BorderWidth(1),
+		s.BorderColor(func() s.Color {
+			if isActive.Get() {
+				return t.SelectedBorder.Color
+			}
+			return baseStroke
+		}),
+		s.Shadow(func() []s.BoxShadow {
+			if isActive.Get() {
+				return activeShadows
+			}
+			return baseShadows
+		}),
+	).Draw(insetGradient(fill.Top, fill.Bottom, 12))
+	hiddenTranslation := ui.NewMemo(func() bool { return m.anchor.onTranslation() && v.translated.Get() == nil })
 	ui.Watch(func() float32 { return card.Size().Get().Height }, func(height, _ float32) { group.measured.Set(height) })
 	card.Children(func() {
 		if stack {
 			tab(front, 0)
 		}
 		body := ui.Column().Style(s.Gap(8))
-		if !active && !front.note.published && !hiddenTranslation {
-			target := card
-			if stack {
-				target = body
-			}
-			hover := ui.NewSignal(false)
-			card.OnHover(func(on bool) { hover.Set(on) })
-			target.Style(s.Opacity(func() float32 {
-				if card.FocusWithin() || hover.Get() {
+		hover := ui.NewSignal(false)
+		card.OnHover(func(on bool) { hover.Set(on) })
+		if stack {
+			card.Style(s.Opacity(func() float32 {
+				if hiddenTranslation.Get() {
+					return .5
+				}
+				return 1
+			}))
+			body.Style(s.Opacity(func() float32 {
+				if hiddenTranslation.Get() || isActive.Get() || front.note.published || card.FocusWithin() || hover.Get() {
 					return 1
 				}
 				return .6
 			}))
 			if !ui.Current().Preferences().ReduceMotion {
-				target.Style(ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(.25, .1, .25, 1)}}))
+				body.Style(ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(.25, .1, .25, 1)}}))
+			}
+		} else {
+			card.Style(s.Opacity(func() float32 {
+				if hiddenTranslation.Get() {
+					return .5
+				}
+				if isActive.Get() || front.note.published || card.FocusWithin() || hover.Get() {
+					return 1
+				}
+				return .6
+			}))
+			if !ui.Current().Preferences().ReduceMotion {
+				card.Style(ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.CubicBezier(.25, .1, .25, 1)}}))
 			}
 		}
 		body.Children(func() { v.card(m, front.index, stack, front.note) })

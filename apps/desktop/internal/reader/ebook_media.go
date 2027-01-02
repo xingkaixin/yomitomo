@@ -17,6 +17,7 @@ import (
 
 type picture struct {
 	importer.EpubImage
+	media  *bookMedia
 	file   *zip.File
 	vector *ui.SVG
 	w, h   float32
@@ -25,6 +26,7 @@ type picture struct {
 type bookMedia struct {
 	weights  []float64
 	pictures map[int][]*picture
+	bitmaps  *lruCache[string, *ui.Bitmap]
 }
 
 func archivePath(raw string) string {
@@ -37,7 +39,11 @@ func archivePath(raw string) string {
 // have no ZIP entry, so their text lengths provide the relative weights.
 func (v *View) openMedia() *bookMedia {
 	book := v.doc.book
-	media := &bookMedia{weights: make([]float64, len(book.Chapters)+1), pictures: map[int][]*picture{}}
+	media := &bookMedia{
+		weights:  make([]float64, len(book.Chapters)+1),
+		pictures: map[int][]*picture{},
+		bitmaps:  newLRU[string, *ui.Bitmap](24, 64<<20),
+	}
 	files := map[string]*zip.File{}
 	if f, err := zip.OpenReader(v.sourcePath); err == nil {
 		ui.OnCleanup(func() { _ = f.Close() })
@@ -108,7 +114,7 @@ func (m *bookMedia) illustrations(file *zip.File, files map[string]*zip.File, ch
 		if entry == nil {
 			continue
 		}
-		img := &picture{EpubImage: ref, file: entry}
+		img := &picture{EpubImage: ref, media: m, file: entry}
 		if !img.measure() {
 			continue
 		}
@@ -151,10 +157,19 @@ func (img *picture) element(b *blockStyle) ui.Element {
 	if img.vector != nil {
 		return ui.Image(img.vector).Fit(ui.Contain).Label(img.Alt).Style(style)
 	}
+	if img.media != nil && img.media.bitmaps != nil {
+		if bmp, ok := img.media.bitmaps.get(img.file.Name); ok {
+			return ui.Image(bmp).Fit(ui.Contain).Label(img.Alt).Style(style)
+		}
+	}
 	if r, err := img.file.Open(); err == nil {
 		defer r.Close()
 		if data, err := io.ReadAll(io.LimitReader(r, 16<<20)); err == nil {
 			if bmp, err := ui.DecodeBitmapScaled(data, 2400); err == nil {
+				if img.media != nil && img.media.bitmaps != nil {
+					w, h := bmp.Size()
+					img.media.bitmaps.put(img.file.Name, bmp, max(int64(4096), int64(w)*int64(h)*4))
+				}
 				return ui.Image(bmp).Fit(ui.Contain).Label(img.Alt).Style(style)
 			}
 		}
@@ -184,15 +199,15 @@ func (v *View) followLink(href string) {
 		return
 	}
 	book := v.doc.book
-	current := archivePath(book.Chapters[v.book.page().chapter].Href)
+	current := archivePath(book.Chapters[v.book.chapter.Peek()].Href)
 	target := current
 	if link.Path != "" {
 		target = path.Join(path.Dir(current), link.Path)
 	}
-	for _, ch := range book.Chapters {
+	for i, ch := range book.Chapters {
 		if archivePath(ch.Href) == target {
 			offset := min(ch.TextEnd-1, ch.TextStart+ch.Targets[link.Fragment])
-			v.book.cursor.Set(bookCursor{offset, -1})
+			v.book.jumpToChapterOffset(i, offset)
 			v.dismiss()
 			return
 		}

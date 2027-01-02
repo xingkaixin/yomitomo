@@ -3,7 +3,6 @@ package reader
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
 	"math"
 	"os"
 	"slices"
@@ -18,10 +17,16 @@ import (
 
 type pdfTextRange struct{ start, end int }
 
+type pdfBitmapCacheKey struct {
+	page int
+	key  pdfBitmap
+}
+
 type pdfView struct {
 	*View
 	file           *pdfium.Document
-	geometry       map[int]pdfium.Text
+	bitmaps        *lruCache[pdfBitmapCacheKey, *ui.Bitmap]
+	geometry       *lruCache[int, pdfium.Text]
 	searchText     *ui.Signal[[]pdfTextRange]
 	pendingPassage func()
 	indexing       bool
@@ -38,7 +43,7 @@ type pdfLayout struct {
 }
 
 func (p *pdfView) load() (*pdfium.Document, error) {
-	wasm, err := fs.ReadFile(p.resources.Files, "pdfium/pdfium.wasm")
+	wasm, err := p.resources.pdfiumWasm()
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +109,8 @@ func (p *pdfView) setup(ctx *ui.Context, finding *ui.Signal[bool]) {
 	p.current = ui.NewSignal(min(len(p.file.Pages)-1, max(0, saved.PageIndex)))
 	p.zoom = ui.NewSignal(float32(0))
 	p.eye = ui.NewSignal(p.opts.Preferences.PDFEyeCare)
-	p.geometry = map[int]pdfium.Text{}
+	p.bitmaps = newLRU[pdfBitmapCacheKey, *ui.Bitmap](12, 128<<20)
+	p.geometry = newLRU[int, pdfium.Text](16, 0)
 	p.searchText = ui.NewSignalFunc[[]pdfTextRange](nil, nil)
 	if p.opts.Invoke != nil {
 		cached, _ := p.opts.Invoke(context.Background(), "assistant:has-article-text", p.opts.Article.ID)
@@ -297,14 +303,19 @@ func (p *pdfView) pageElement(page int, match *ui.Memo[Anchor]) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		cacheKey := pdfBitmapCacheKey{page: page, key: key}
+		if bmp, ok := p.bitmaps.get(cacheKey); ok {
+			return bmp, nil
+		}
 		img, err := p.file.Render(page, key.width, key.height)
 		if err != nil {
 			return nil, err
 		}
 		key.tint(img.Pix)
-		return ui.NewBitmap(img), nil
+		bmp := ui.NewBitmap(img)
+		p.bitmaps.put(cacheKey, bmp, int64(key.width)*int64(key.height)*4)
+		return bmp, nil
 	})
-	ui.OnCleanup(func() { delete(p.geometry, page) })
 	ui.Box().Style(
 		s.Position(s.Absolute), s.Left(func() float32 { return rect().X }), s.Top(func() float32 { return rect().Y }),
 		s.Width(func() float32 { return rect().W }), s.Height(func() float32 { return rect().H }), s.Radius(6), s.Background(func() s.Color { return p.paperTone.Get().Value.Color }),
@@ -325,23 +336,56 @@ func (p *pdfView) pageElement(page int, match *ui.Memo[Anchor]) {
 	})
 }
 
+func clampByte(v int32) byte {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 255 {
+		return 255
+	}
+	return byte(v)
+}
+
 func (key pdfBitmap) tint(pixels []byte) {
 	c := key.paper
 	if !key.eye && c.R == 255 && c.G == 255 && c.B == 255 {
 		return
 	}
-	for i := 0; i+3 < len(pixels); i += 4 {
-		if !key.eye {
-			pixels[i] = uint8((uint32(pixels[i])*uint32(c.R) + 127) / 255)
-			pixels[i+1] = uint8((uint32(pixels[i+1])*uint32(c.G) + 127) / 255)
-			pixels[i+2] = uint8((uint32(pixels[i+2])*uint32(c.B) + 127) / 255)
-			continue
+	n := len(pixels) &^ 3
+	pixels = pixels[:n]
+	if !key.eye {
+		var lutR, lutG, lutB [256]byte
+		for v := range 256 {
+			u := uint32(v)
+			lutR[v] = uint8((u*uint32(c.R) + 127) / 255)
+			lutG[v] = uint8((u*uint32(c.G) + 127) / 255)
+			lutB[v] = uint8((u*uint32(c.B) + 127) / 255)
 		}
-		// CSS invert(.88) hue-rotate(180deg) brightness(.95) contrast(.92).
-		r, g, b := 224.4-.76*float64(pixels[i]), 224.4-.76*float64(pixels[i+1]), 224.4-.76*float64(pixels[i+2])
-		middle := 2 * (.213*r + .715*g + .072*b)
-		filtered := func(x float64) byte { return byte(min(255, max(0, math.Round(.874*(middle-x)+10.2)))) }
-		pixels[i], pixels[i+1], pixels[i+2] = filtered(r), filtered(g), filtered(b)
+		for i := 0; i < n; i += 4 {
+			p := pixels[i : i+3 : i+3]
+			p[0] = lutR[p[0]]
+			p[1] = lutG[p[1]]
+			p[2] = lutB[p[2]]
+		}
+		return
+	}
+	// Fixed-point (Q16) approximation of CSS invert(.88) hue-rotate(180deg)
+	// brightness(.95) contrast(.92): out(x) = 206.3256 + 0.66424*x - 1.32848*luma.
+	const (
+		shift = 16
+		base  = int32(13554512) // round(206.3256 * 2^16) + 2^15
+		kSelf = int32(43532)    // round(0.874 * 0.76 * 2^16)
+		kR    = int32(18544)    // round(0.874 * 1.52 * 0.213 * 2^16)
+		kG    = int32(62250)    // round(0.874 * 1.52 * 0.715 * 2^16)
+		kB    = int32(6269)     // round(0.874 * 1.52 * 0.072 * 2^16)
+	)
+	for i := 0; i < n; i += 4 {
+		p := pixels[i : i+3 : i+3]
+		r, g, b := int32(p[0]), int32(p[1]), int32(p[2])
+		m := base - kR*r - kG*g - kB*b
+		p[0] = clampByte((m + kSelf*r) >> shift)
+		p[1] = clampByte((m + kSelf*g) >> shift)
+		p[2] = clampByte((m + kSelf*b) >> shift)
 	}
 }
 

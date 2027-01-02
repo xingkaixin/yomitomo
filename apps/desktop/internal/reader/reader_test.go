@@ -1,18 +1,27 @@
 package reader
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image"
+	"image/png"
 	"math"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
+	"unicode/utf16"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
@@ -493,5 +502,308 @@ func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	}
 	if quote.PDFAnchor == nil || quote.PageIndex != 1 || quote.Exact != "river road" || quote.Start != 0 || quote.End != 10 || len(quote.Rects) != 1 || len(saved.Comments) != 1 || saved.Comments[0].Content != "Second page" {
 		t.Fatalf("saved the wrong quote or split the line: %s", saved.Anchor)
+	}
+}
+
+func TestImageCachesReuseBitmapsAndEnforceBounds(t *testing.T) {
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	rawPNG := pngBuf.Bytes()
+
+	r := &Resources{
+		Files: fstest.MapFS{"media/avatar.png": &fstest.MapFile{Data: rawPNG}},
+		Media: map[string]string{"avatar": "media/avatar.png"},
+	}
+	first := r.MediaImage("avatar")
+	second := r.MediaImage("avatar")
+	if first == nil || first != second {
+		t.Fatalf("expected MediaImage to return cached bitmap pointer, got %p vs %p", first, second)
+	}
+
+	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(rawPNG)
+	d1 := DataImage(dataURI)
+	d2 := DataImage(dataURI)
+	if d1 == nil || d1 != d2 {
+		t.Fatalf("expected DataImage to return cached image, got %v vs %v", d1, d2)
+	}
+	s1 := DataImageScaled(dataURI, 8)
+	s2 := DataImageScaled(dataURI, 8)
+	if s1 == nil || s1 != s2 {
+		t.Fatalf("expected DataImageScaled to return cached bitmap, got %v vs %v", s1, s2)
+	}
+	if bmp, ok := s1.(*ui.Bitmap); !ok {
+		t.Fatalf("expected *ui.Bitmap from DataImageScaled, got %T", s1)
+	} else if w, h := bmp.Size(); w != 8 || h != 8 {
+		t.Fatalf("expected scaled bitmap 8x8, got %dx%d", w, h)
+	}
+
+	cache := newLRU[string, int](2, 0)
+	cache.put("a", 1, 10)
+	cache.put("b", 2, 10)
+	if _, ok := cache.get("a"); !ok {
+		t.Fatal("expected a in cache")
+	}
+	cache.put("c", 3, 10)
+	if _, ok := cache.get("b"); ok {
+		t.Fatal("expected least-recently-used key b to be evicted")
+	}
+	if _, ok := cache.get("a"); !ok {
+		t.Fatal("expected recently-used key a to remain")
+	}
+}
+
+func TestPDFTintMatchesReferenceFilter(t *testing.T) {
+	refEye := func(r, g, b byte) (byte, byte, byte) {
+		fr, fg, fb := 224.4-.76*float64(r), 224.4-.76*float64(g), 224.4-.76*float64(b)
+		middle := 2 * (.213*fr + .715*fg + .072*fb)
+		filt := func(x float64) byte { return byte(min(255, max(0, math.Round(.874*(middle-x)+10.2)))) }
+		return filt(fr), filt(fg), filt(fb)
+	}
+	var samples []byte
+	for r := 0; r <= 255; r += 17 {
+		for g := 0; g <= 255; g += 17 {
+			for b := 0; b <= 255; b += 17 {
+				samples = append(samples, byte(r), byte(g), byte(b), 255)
+			}
+		}
+	}
+	sepia := slices.Clone(samples)
+	paper := s.Hex("#f5ecd9")
+	pdfBitmap{paper: paper, eye: false}.tint(sepia)
+	for i := 0; i+3 < len(samples); i += 4 {
+		wantR := uint8((uint32(samples[i])*uint32(paper.R) + 127) / 255)
+		wantG := uint8((uint32(samples[i+1])*uint32(paper.G) + 127) / 255)
+		wantB := uint8((uint32(samples[i+2])*uint32(paper.B) + 127) / 255)
+		if sepia[i] != wantR || sepia[i+1] != wantG || sepia[i+2] != wantB || sepia[i+3] != 255 {
+			t.Fatalf("sepia mismatch at %d: got (%d,%d,%d,%d) want (%d,%d,%d,255)", i, sepia[i], sepia[i+1], sepia[i+2], sepia[i+3], wantR, wantG, wantB)
+		}
+	}
+	eye := slices.Clone(samples)
+	pdfBitmap{paper: paper, eye: true}.tint(eye)
+	for i := 0; i+3 < len(samples); i += 4 {
+		wr, wg, wb := refEye(samples[i], samples[i+1], samples[i+2])
+		diff := func(a, b byte) int {
+			d := int(a) - int(b)
+			if d < 0 {
+				return -d
+			}
+			return d
+		}
+		if diff(eye[i], wr) > 1 || diff(eye[i+1], wg) > 1 || diff(eye[i+2], wb) > 1 || eye[i+3] != 255 {
+			t.Fatalf("eye-care mismatch for (%d,%d,%d): got (%d,%d,%d) want (%d,%d,%d)",
+				samples[i], samples[i+1], samples[i+2], eye[i], eye[i+1], eye[i+2], wr, wg, wb)
+		}
+	}
+}
+
+func TestViewportCullingPreservesVisibleHighlightsAndBadges(t *testing.T) {
+	var sb strings.Builder
+	for i := range 80 {
+		fmt.Fprintf(&sb, "<p>Paragraph %d carries a steady passage across the page so scrolling separates top and bottom sections.</p>\n", i)
+	}
+	article := store.ArticleRecord{ID: "cull-1", SourceType: "web", ContentHTML: sb.String()}
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topAnchor, _ := doc.anchor(doc.paragraphs[0].offsets[0], doc.paragraphs[0].offsets[18])
+	spanAnchor, _ := doc.anchor(doc.paragraphs[1].offsets[0], doc.paragraphs[45].offsets[18])
+	bottomAnchor, _ := doc.anchor(doc.paragraphs[70].offsets[0], doc.paragraphs[70].offsets[18])
+	for _, entry := range []struct {
+		id string
+		a  Anchor
+	}{
+		{"top", topAnchor},
+		{"span", spanAnchor},
+		{"bottom", bottomAnchor},
+	} {
+		raw, _ := json.Marshal(entry.a)
+		article.Annotations = append(article.Annotations, store.AnnotationRecord{ID: entry.id, Anchor: raw})
+	}
+	v, w := openReader(t, Options{Article: &article, Settings: store.DefaultSettings()})
+	w.Frame()
+
+	collect := func() (map[string]int, map[string]bool) {
+		lines := map[string]int{}
+		badges := map[string]bool{}
+		minY, maxY := v.visibleYRange(120)
+		v.eachMarkInRange(minY, maxY, func(m mark, _ ui.Rect) {
+			lines[m.record.ID]++
+		}, func(b footnote) {
+			for _, e := range b.entries {
+				badges[e.id] = true
+			}
+		})
+		return lines, badges
+	}
+
+	lines, badges := collect()
+	if lines["top"] == 0 || !badges["top"] {
+		t.Fatalf("expected top mark line and badge visible, got lines=%v badges=%v", lines, badges)
+	}
+	if lines["span"] == 0 {
+		t.Fatalf("expected visible portion of multi-paragraph span to draw underlines")
+	}
+	if badges["span"] {
+		t.Fatalf("footnote badge for multi-paragraph highlight must not be misplaced onto an intermediate paragraph")
+	}
+	if lines["bottom"] != 0 || badges["bottom"] {
+		t.Fatalf("expected offscreen bottom mark to be culled, got lines=%v badges=%v", lines, badges)
+	}
+
+	v.scrollToQuote(bottomAnchor, 120)
+	w.Advance(time.Second)
+	lines, badges = collect()
+	if lines["bottom"] == 0 || !badges["bottom"] {
+		t.Fatalf("expected bottom mark visible after scrolling, got lines=%v badges=%v", lines, badges)
+	}
+	if lines["top"] != 0 || badges["top"] {
+		t.Fatalf("expected offscreen top mark culled after scrolling, got lines=%v badges=%v", lines, badges)
+	}
+}
+
+func TestLazyEbookPaginationNavigatesChaptersAndRestoresProgress(t *testing.T) {
+	chapters := make([]importer.EbookChapter, 6)
+	for i := range chapters {
+		chapters[i] = importer.EbookChapter{
+			ID:    fmt.Sprintf("ch-%d", i),
+			Title: fmt.Sprintf("Chapter %d", i+1),
+			Href:  fmt.Sprintf("ch%d.xhtml", i),
+			HTML:  fmt.Sprintf("<p>MarkerChapter%d start.</p>%s<p>MarkerChapter%d end.</p>", i, strings.Repeat("<p>Filler line for pagination across chapters.</p>", 4), i),
+		}
+	}
+	rawCh, _ := json.Marshal(chapters)
+	article := store.ArticleRecord{
+		ID:         "lazy-epub",
+		SourceType: "ebook",
+		Ebook:      &store.EbookFull{Chapters: rawCh, Metadata: json.RawMessage(`{"format":"epub"}`)},
+	}
+	opts := Options{
+		Article:  &article,
+		Settings: store.DefaultSettings(),
+		SaveProgress: func(progress map[string]any) error {
+			article.ReadingProgress, _ = json.Marshal(progress)
+			return nil
+		},
+	}
+	v, w := openReader(t, opts)
+	if got := v.book.cache.len(); got != 1 {
+		t.Fatalf("expected only 1 chapter paginated on open, got %d", got)
+	}
+	if v.book.chapter.Peek() != 0 {
+		t.Fatalf("expected initial chapter 0, got %d", v.book.chapter.Peek())
+	}
+	w.Key(0, ui.KeyEnd)
+	w.Frame()
+	if v.book.chapter.Peek() != 5 {
+		t.Fatalf("expected KeyEnd to jump to final chapter 5, got %d", v.book.chapter.Peek())
+	}
+	if _, ok := w.Find("MarkerChapter5 end."); !ok {
+		t.Fatalf("final chapter text not visible after KeyEnd")
+	}
+	w.Key(0, ui.KeyLeft)
+	w.Frame()
+	if v.book.chapter.Peek() != 4 {
+		t.Fatalf("expected stepping backward from start of chapter 5 to land in chapter 4, got %d", v.book.chapter.Peek())
+	}
+	w.Key(0, ui.KeyHome)
+	w.Frame()
+	if v.book.chapter.Peek() != 0 {
+		t.Fatalf("expected KeyHome to return to chapter 0, got %d", v.book.chapter.Peek())
+	}
+
+	// Jump by offset into chapter 3 and verify reopening restores chapter 3.
+	ch3Start := v.doc.book.Chapters[3].TextStart
+	v.book.jumpToOffset(ch3Start)
+	w.Frame()
+	if v.book.chapter.Peek() != 3 {
+		t.Fatalf("expected jumpToOffset to land on chapter 3, got %d", v.book.chapter.Peek())
+	}
+	w.Close()
+
+	reopened, rw := openReader(t, opts)
+	if reopened.book.chapter.Peek() != 3 {
+		t.Fatalf("expected reopen to restore chapter 3, got %d (progress=%s)", reopened.book.chapter.Peek(), article.ReadingProgress)
+	}
+	if reopened.book.cache.len() != 1 {
+		t.Fatalf("expected reopen to lazily paginate only restored chapter, got %d", reopened.book.cache.len())
+	}
+	_ = rw
+}
+
+func TestSyncArticleTextPreservesWhitespaceHeadingsAndCancelsOnClose(t *testing.T) {
+	article := store.ArticleRecord{
+		ID:         "ws-headings",
+		SourceType: "web",
+		ContentHTML: "<h1>Part   One\n  Title</h1><p>Opening paragraph.</p>" +
+			"<h2>Sub   Section\t\nAlpha</h2><p>Alpha body.</p>" +
+			"<h2>Sub   Section   Beta</h2><p>Beta body.</p>",
+	}
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := buildArticleTextSnapshot(doc)
+	if len(snap.Sections) != 3 {
+		t.Fatalf("expected all 3 whitespace headings preserved, got %d: %+v", len(snap.Sections), snap.Sections)
+	}
+	if snap.Sections[0].Title != "Part One Title" || snap.Sections[0].Start != 0 || snap.Sections[0].End != len(doc.source) {
+		t.Fatalf("unexpected h1 section: %+v", snap.Sections[0])
+	}
+	if snap.Sections[1].Title != "Sub Section Alpha" || snap.Sections[1].End != snap.Sections[2].Start {
+		t.Fatalf("expected h2 Alpha to end where h2 Beta starts: %+v vs %+v", snap.Sections[1], snap.Sections[2])
+	}
+	if got := doc.slice(snap.Sections[2].Start, snap.Sections[2].End); !strings.HasPrefix(got, "Sub   Section   Beta") {
+		t.Fatalf("unexpected h2 Beta slice: %q", got)
+	}
+	mixed := []uint16{'A', 0x4e2d, 0xd83d, 0xdcda, 0xd83d, 'B', 0xdcda, 0xd83d}
+	if got, want := utf16ToString(mixed), string(utf16.Decode(mixed)); got != want {
+		t.Fatalf("utf16ToString mismatch: got %q want %q", got, want)
+	}
+
+	// Verify async non-blocking delivery and context cancellation.
+	delivered := make(chan assistant.ArticleTextSnapshot, 1)
+	v, err := New(&Resources{Papers: []paperColor{{}}, LineHeight: 1.74, Defaults: Preferences{FontSize: 20, ContentWidth: 760}}, Options{
+		Article: &article,
+		Invoke: func(_ context.Context, channel string, args ...any) (any, error) {
+			if channel == "assistant:save-article-text" && len(args) == 1 {
+				if m, ok := args[0].(map[string]any); ok {
+					if s, ok := m["snapshot"].(assistant.ArticleTextSnapshot); ok {
+						delivered <- s
+					}
+				}
+			}
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.syncArticleText()
+	select {
+	case got := <-delivered:
+		if len(got.Sections) != 3 {
+			t.Fatalf("async snapshot lost sections: %+v", got.Sections)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for async syncArticleText delivery")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := make(chan struct{}, 1)
+	v.remoteCtx = ctx
+	v.opts.Invoke = func(context.Context, string, ...any) (any, error) {
+		called <- struct{}{}
+		return nil, nil
+	}
+	v.syncArticleText()
+	select {
+	case <-called:
+		t.Fatal("expected cancelled reader context to skip assistant:save-article-text")
+	case <-time.After(50 * time.Millisecond):
 	}
 }

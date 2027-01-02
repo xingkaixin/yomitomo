@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"math"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -20,9 +21,20 @@ type footnoteEntry struct {
 	published bool
 }
 
+func (v *View) visibleYRange(margin float32) (float32, float32) {
+	if !v.viewport.Valid() {
+		return float32(math.Inf(-1)), float32(math.Inf(1))
+	}
+	vp := v.viewport.Bounds()
+	if vp.Empty() {
+		return float32(math.Inf(-1)), float32(math.Inf(1))
+	}
+	return vp.Y - margin, vp.Y + vp.H + margin
+}
+
 // Painting and hit testing must share the same positions when several
 // highlights have a common endpoint.
-func (v *View) eachMark(line func(mark, ui.Rect), badge func(footnote)) {
+func (v *View) eachMarkInRange(minY, maxY float32, line func(mark, ui.Rect), badge func(footnote)) {
 	type endpoint struct {
 		segment   string
 		page, end int
@@ -36,8 +48,8 @@ func (v *View) eachMark(line func(mark, ui.Rect), badge func(footnote)) {
 	var groups []group
 	for i, m := range marks {
 		var last ui.Rect
-		v.paper.boxes(m.anchor, func(b ui.Rect) { last = b; line(m, b) })
-		if last.Empty() {
+		endVisible := v.paper.boxesInRange(m.anchor, minY, maxY, func(b ui.Rect) { last = b; line(m, b) })
+		if !endVisible || last.Empty() {
 			continue
 		}
 		key := endpoint{segment: m.anchor.SegmentID, end: m.anchor.End}
@@ -52,6 +64,7 @@ func (v *View) eachMark(line func(mark, ui.Rect), badge func(footnote)) {
 		}
 		groups[n].indexes = append(groups[n].indexes, i)
 	}
+	badgeStyle := s.Of(s.Font(v.theme.UI), s.FontSize(11), s.FontWeight(s.Semibold))
 	for _, g := range groups {
 		b := footnote{rect: ui.Rect{X: g.last.X + g.last.W + 2, Y: g.last.Y - 8, H: 16}}
 		for i, index := range g.indexes {
@@ -61,7 +74,7 @@ func (v *View) eachMark(line func(mark, ui.Rect), badge func(footnote)) {
 			if overflow {
 				text = "+" + strconv.Itoa(len(g.indexes)-2)
 			}
-			label := v.paper.ctx.ShapeText(text, s.Of(s.Font(v.theme.UI), s.FontSize(11), s.FontWeight(s.Semibold)), 0)
+			label := v.paper.ctx.ShapeText(text, badgeStyle, 0)
 			r := ui.Rect{X: b.rect.X + b.rect.W, Y: b.rect.Y, W: max(16, label.Width+8), H: 16}
 			b.entries = append(b.entries, footnoteEntry{rec.ID, label, r, rec.Distillation != nil && rec.Distillation.Status == "published"})
 			b.rect.W += r.W
@@ -83,7 +96,7 @@ func (v *View) selectMark(id string) {
 func (v *View) hitMark(point ui.Point) bool {
 	var hits []string
 	var number string
-	v.eachMark(func(m mark, b ui.Rect) {
+	v.eachMarkInRange(point.Y-48, point.Y+48, func(m mark, b ui.Rect) {
 		if b.Contains(point) && (len(hits) == 0 || hits[len(hits)-1] != m.record.ID) {
 			hits = append(hits, m.record.ID)
 		}

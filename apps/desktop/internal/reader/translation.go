@@ -134,15 +134,13 @@ func (v *View) bookTranslation() {
 	if json.Unmarshal(v.opts.Article.Ebook.Metadata, &meta) != nil || meta.Format != "epub" {
 		return
 	}
-	current := func() importer.EpubChapterIndex { return v.doc.book.Chapters[v.book.page().chapter] }
-	v.initTranslation("chapter", func() string { return current().ID }, func() []translationBlock {
-		ch := current()
+	v.initTranslation("chapter", func() string { return v.doc.book.Chapters[v.book.chapter.Get()].ID }, func() []translationBlock {
+		chIdx := v.book.chapter.Peek()
+		ch := v.doc.book.Chapters[chIdx]
+		start := v.book.paraStarts[chIdx]
 		var blocks []translationBlock
 		index := 0
-		for _, p := range v.doc.book.Paragraphs {
-			if p.ChapterID != ch.ID {
-				continue
-			}
+		for _, p := range v.doc.book.Paragraphs[start : start+len(ch.ParagraphIDs)] {
 			if !translationTag(p.Tag) {
 				continue
 			}
