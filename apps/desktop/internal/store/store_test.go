@@ -777,3 +777,204 @@ func TestPointLookupsAndReaderChatWithoutBody(t *testing.T) {
 		t.Fatalf("clearing selectedAssistantId left key in state: %s", selRaw)
 	}
 }
+
+func TestCatalogSearchDistillationsAndStatsParity(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, ":memory:", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	t1 := "2026-12-10T10:00:00.000Z"
+	t2 := "2026-12-20T16:10:00.000Z" // Dec 21 in UTC+8, Dec 20 in UTC-5
+	for _, a := range []ArticleRecord{
+		{
+			ID: "web1", URL: "https://example.com/1", CanonicalURL: "https://example.com/1",
+			SourceType: "web", Title: "Zeta Article", Byline: "Alice", LeadImageURL: "data:image/png;base64,AAA",
+			ContentHash: "hw1", ReadingProgress: json.RawMessage(`{"kind":"scroll","progress":0.5,"updatedAt":"2026-12-20T16:10:00.000Z"}`),
+			CreatedAt: t1, UpdatedAt: t2,
+		},
+		{
+			ID: "eb1", URL: "ebook:eb1", CanonicalURL: "ebook:eb1",
+			SourceType: "ebook", Title: "Alpha 故事（豆瓣力荐）", Byline: "Bob", LeadImageURL: "data:image/png;base64,BBB",
+			Ebook:       &EbookFull{Metadata: json.RawMessage(`{"fileName":"alpha - Bob.epub"}`), Chapters: json.RawMessage(`[]`)},
+			ContentHash: "he1", ReadingProgress: json.RawMessage(`{"kind":"chapter","bookProgress":1.0,"updatedAt":"2026-12-15T10:00:00.000Z"}`),
+			CreatedAt: t1, UpdatedAt: t1,
+		},
+	} {
+		if _, err := st.UpsertArticle(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.SaveAnnotation(ctx, "web1", AnnotationRecord{
+		ID: "ann1", Anchor: json.RawMessage(`{"exact":"核心架构洞察 HighlightKey"}`),
+		Author: AnnotationAuthorRef{Kind: "user"}, Color: "#f59e0b",
+		Distillation: &AnnotationDistillation{
+			Status: "published", Content: "沉淀观点 DistillKey", PublishedAt: t2, UpdatedAt: t2,
+			ReviewSessions: json.RawMessage(`[{"id":"rs1","messages":[{"author":{"kind":"user"},"content":"q","createdAt":"2026-12-20T15:00:00Z"},{"author":{"kind":"agent","agentId":"a1"},"content":"a","createdAt":"2026-12-20T16:05:00Z"}]}]`),
+		},
+		CreatedAt: t2, UpdatedAt: t2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveComment(ctx, "web1", "ann1", CommentRecord{
+		ID: "c_prim", Author: AnnotationAuthorRef{Kind: "user"}, Content: "Primary ThoughtKey", CreatedAt: t2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveComment(ctx, "web1", "ann1", CommentRecord{
+		ID: "c_reply", Author: AnnotationAuthorRef{Kind: "agent", AgentID: "a1"}, Content: "AI Reply", CreatedAt: "2026-12-20T16:20:00.000Z", ReplyTo: "c_prim",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := st.DB(); err == nil {
+		if _, err := db.Execute(ctx, `UPDATE articles SET updated_at = ? WHERE id = 'web1'`, t2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	col, _, err := st.CreateCollection(ctx, "My Shelf", "Desc", []ContentRef{{Kind: "article", ID: "eb1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cat, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Scope: LibraryCatalogScope{Kind: "library"}, Page: 1, PageSize: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cat.ItemCounts.Web != 1 || cat.ItemCounts.Ebook != 1 || cat.TotalCount != 2 {
+		t.Fatalf("unexpected default catalog counts: %+v", cat)
+	}
+	var gotCol, gotWeb bool
+	for _, e := range cat.Entities {
+		if e.Kind == "col" && e.Collection.ID == col.ID {
+			gotCol = true
+			if len(e.CoverMembers) != 1 || e.CoverMembers[0].Article == nil || e.CoverMembers[0].Article.LeadImageURL != "data:image/png;base64,BBB" {
+				t.Fatalf("collection CoverMembers missing hydrated cover: %+v", e.CoverMembers)
+			}
+		}
+		if e.Article != nil && e.Article.ID == "web1" {
+			gotWeb = true
+			if e.Article.LeadImageURL != "data:image/png;base64,AAA" || e.Article.Counts.AnnotationCount != 1 || e.Article.Counts.AICommentCount != 2 {
+				t.Fatalf("article missing hydrated cover/counts: %+v", e.Article)
+			}
+		}
+	}
+	if !gotCol || !gotWeb {
+		t.Fatalf("expected both col and web1 in default browse: %+v", cat.Entities)
+	}
+
+	byTitle, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Scope: LibraryCatalogScope{Kind: "library"}, Sort: "title", Status: "all", Types: []string{"web", "ebook"}})
+	if err != nil || len(byTitle.Entities) != 2 || byTitle.Entities[0].Article.ID != "eb1" {
+		t.Fatalf("sort=title mismatch: %+v, %v", byTitle.Entities, err)
+	}
+	completed, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Scope: LibraryCatalogScope{Kind: "library"}, Status: "completed"})
+	if err != nil || completed.TotalCount != 1 || completed.Entities[0].Article.ID != "eb1" {
+		t.Fatalf("status=completed mismatch: %+v, %v", completed, err)
+	}
+	annotated, err := st.ListLibraryCatalog(ctx, LibraryCatalogListInput{Scope: LibraryCatalogScope{Kind: "library"}, Status: "annotated"})
+	if err != nil || annotated.TotalCount != 1 || annotated.Entities[0].Article.ID != "web1" {
+		t.Fatalf("status=annotated mismatch: %+v, %v", annotated, err)
+	}
+
+	for _, tc := range []struct {
+		q        string
+		wantKind string
+	}{
+		{"HighlightKey", "highlight"},
+		{"ThoughtKey", "thought"},
+		{"DistillKey", "distillation"},
+		{"沉淀", "distillation"},
+		{"Zeta Article · Alice", "title"},
+	} {
+		hits, err := st.QuickSearch(ctx, tc.q, 20)
+		if err != nil {
+			t.Fatalf("QuickSearch(%q): %v", tc.q, err)
+		}
+		found := false
+		for _, h := range hits {
+			if h.Kind == tc.wantKind {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("QuickSearch(%q) missing kind %q in %+v", tc.q, tc.wantKind, hits)
+		}
+	}
+
+	if db, err := st.DB(); err == nil {
+		for _, stmt := range []string{
+			`INSERT INTO reading_memory_evidence_receipts (target_type, target_id, article_id, source_version, projector_version, projected_at) VALUES ('annotation_thread', 'ann1', 'web1', 'sv1', 'pv1', '2026-12-20T16:30:00.000Z')`,
+			`INSERT INTO reading_memory_evidence_entries (id, article_id, target_type, target_id, asset_type, source_version, projector_version, is_judgment, is_user_authored, search_text, source_created_at, source_updated_at) VALUES ('reading_evidence_annotation:ann1', 'web1', 'annotation_thread', 'ann1', 'annotation', 'sv1', 'pv1', 0, 1, '核心架构洞察 HighlightKey', '2026-12-20T16:10:00.000Z', '2026-12-20T16:10:00.000Z')`,
+			`INSERT INTO reading_memory_evidence_entries (id, article_id, target_type, target_id, asset_type, source_comment_id, source_version, projector_version, is_judgment, is_user_authored, search_text, source_created_at, source_updated_at) VALUES ('reading_evidence_comment:c_prim', 'web1', 'annotation_thread', 'ann1', 'comment', 'c_prim', 'sv1', 'pv1', 1, 1, 'Primary ThoughtKey', '2026-12-20T16:10:00.000Z', '2026-12-20T16:10:00.000Z')`,
+		} {
+			if _, err := db.Execute(ctx, stmt); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if hits, err := st.QuickSearch(ctx, "HighlightKey", 20); err != nil || len(hits) != 1 || hits[0].Kind != "highlight" {
+		t.Fatalf("QuickSearch(FTS highlight) = %+v, %v", hits, err)
+	}
+	if hits, err := st.QuickSearch(ctx, "ThoughtKey", 20); err != nil || len(hits) != 1 || hits[0].Kind != "thought" {
+		t.Fatalf("QuickSearch(FTS thought) = %+v, %v", hits, err)
+	}
+
+	dAll, err := st.ListDistillations(ctx, DistillationLibraryInput{Page: 1, PageSize: 12})
+	if err != nil || dAll.TotalCount != 1 || dAll.UnfilteredCount != 1 {
+		t.Fatalf("ListDistillations(all): %+v, %v", dAll, err)
+	}
+	dFTS, err := st.ListDistillations(ctx, DistillationLibraryInput{Query: "DistillKey", Page: 1, PageSize: 12})
+	if err != nil || dFTS.TotalCount != 1 || dFTS.UnfilteredCount != 1 {
+		t.Fatalf("ListDistillations(FTS): %+v, %v", dFTS, err)
+	}
+	dShort, err := st.ListDistillations(ctx, DistillationLibraryInput{Query: "沉淀", Page: 1, PageSize: 12})
+	if err != nil || dShort.TotalCount != 1 {
+		t.Fatalf("ListDistillations(2-rune): %+v, %v", dShort, err)
+	}
+	dNone, err := st.ListDistillations(ctx, DistillationLibraryInput{Query: "NoSuchMatch", Page: 1, PageSize: 12})
+	if err != nil || dNone.TotalCount != 0 || dNone.UnfilteredCount != 1 || len(dNone.Items) != 0 {
+		t.Fatalf("ListDistillations(none): %+v, %v", dNone, err)
+	}
+
+	summaries, err := st.ReadStatsSummaries(ctx)
+	if err != nil || len(summaries) != 2 {
+		t.Fatalf("ReadStatsSummaries: len=%d err=%v", len(summaries), err)
+	}
+	for _, sm := range summaries {
+		if sm.ID == "web1" {
+			if sm.Counts.AnnotationCount != 1 || sm.Counts.ThoughtCount != 1 || sm.Counts.DiscussionCommentCount != 1 || sm.Counts.AICommentCount != 2 || sm.Counts.DistillationCount != 1 {
+				t.Fatalf("unexpected ReadStatsSummaries counts for web1: %+v", sm.Counts)
+			}
+		}
+	}
+
+	utc8 := time.Date(2026, 12, 21, 8, 0, 0, 0, time.FixedZone("UTC+8", 8*3600))
+	snap8, err := st.statsAt(ctx, utc8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap8.Stats.Today.Articles != 1 || snap8.Stats.Today.Annotations != 1 || snap8.Stats.Today.Thoughts != 1 || snap8.Stats.Today.Comments != 1 || snap8.Stats.Today.AIComments != 2 || snap8.Stats.Today.Distillations != 1 {
+		t.Fatalf("unexpected UTC+8 today stats: %+v", snap8.Stats.Today)
+	}
+	ist := time.Date(2026, 12, 21, 1, 0, 0, 0, time.FixedZone("IST", 5*3600+1800))
+	snapIST, err := st.statsAt(ctx, ist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2026-12-20T16:10Z is 2026-12-20 21:40 IST (yesterday in IST, not today Dec 21).
+	if snapIST.Stats.Today.Articles != 0 || snapIST.Stats.Total.Articles != 2 || snapIST.Stats.Total.AIComments != 2 {
+		t.Fatalf("unexpected IST stats: %+v", snapIST.Stats)
+	}
+	if nyLoc, loadErr := time.LoadLocation("America/New_York"); loadErr == nil {
+		nyNow := time.Date(2026, 12, 21, 10, 0, 0, 0, nyLoc) // 70-day window crosses Nov 1 DST fallback
+		snapNY, err := st.statsAt(ctx, nyNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snapNY.Stats.Total.Articles != 2 || snapNY.Stats.Today.Articles != 0 || snapNY.ActivityStartDate != "2026-12-10" {
+			t.Fatalf("unexpected America/New_York stats: %+v", snapNY)
+		}
+	}
+}

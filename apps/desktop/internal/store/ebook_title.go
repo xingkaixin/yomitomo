@@ -6,6 +6,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Match packages/shared/src/sources/ebook-title-cleanup.ts. A stored display
@@ -50,6 +52,9 @@ var (
 
 func normalizedTitle(title string) string {
 	title = strings.Join(strings.Fields(title), " ")
+	if !strings.ContainsRune(title, ' ') {
+		return title
+	}
 	title = beforeNumber.ReplaceAllString(title, "$1$2")
 	return afterNumber.ReplaceAllString(title, "$1$2")
 }
@@ -71,9 +76,8 @@ func CleanEbookTitle(original, fileName, creator string) string {
 	name = normalizedTitle(ebookExtension.ReplaceAllString(name, ""))
 	name = fileSourceTail.ReplaceAllString(fileSource.ReplaceAllString(name, " "), "")
 	if creator != "" {
-		suffix := regexp.QuoteMeta(creator) + `\s*$`
-		name = regexp.MustCompile(`(?i)\s*[-_—–]\s*`+suffix).ReplaceAllString(name, "")
-		name = regexp.MustCompile(`(?i)\s*[-_]\s*`+suffix).ReplaceAllString(name, "")
+		name = trimCreatorSuffix(name, creator, "-_—–")
+		name = trimCreatorSuffix(name, creator, "-_")
 	}
 	return cmp.Or(normalizedTitle(name), title, "未命名电子书")
 }
@@ -81,7 +85,11 @@ func CleanEbookTitle(original, fileName, creator string) string {
 func withoutPromotions(title, creator string) string {
 	for _, pair := range [][2]string{{"（", "）"}, {"(", ")"}, {"【", "】"}, {"[", "]"}, {"「", "」"}, {"『", "』"}} {
 		open, close := pair[0], pair[1]
+		if !strings.Contains(title, open) {
+			continue
+		}
 		var text strings.Builder
+		text.Grow(len(title))
 		for title != "" {
 			before, rest, found := strings.Cut(title, open)
 			text.WriteString(before)
@@ -90,7 +98,8 @@ func withoutPromotions(title, creator string) string {
 			}
 			content, tail, closed := strings.Cut(rest, close)
 			if !promotion.MatchString(content) && !(creator != "" && strings.Contains(normalizedTitle(content), creator+"作品系列")) {
-				text.WriteString(open + content)
+				text.WriteString(open)
+				text.WriteString(content)
 				if closed {
 					text.WriteString(close)
 				}
@@ -104,7 +113,64 @@ func withoutPromotions(title, creator string) string {
 			title = strings.TrimRight(before, " ,，、:：;；.。!！?？|｜-—–_([{（【「『")
 		}
 	}
-	title = producer.ReplaceAllString(title, "")
-	title = publisher.ReplaceAllString(title, "")
-	return normalizedTitle(endorsed.ReplaceAllString(title, ""))
+	if strings.HasSuffix(title, "出品") {
+		title = producer.ReplaceAllString(title, "")
+		title = publisher.ReplaceAllString(title, "")
+	}
+	if strings.HasSuffix(title, "力荐") {
+		title = endorsed.ReplaceAllString(title, "")
+	}
+	return normalizedTitle(title)
+}
+
+func trimCreatorSuffix(name, creator, seps string) string {
+	trimmed := strings.TrimRight(name, " \t\n\f\r")
+	cut, ok := cutFoldSuffix(trimmed, creator)
+	if !ok {
+		return name
+	}
+	cut = strings.TrimRight(cut, " \t\n\f\r")
+	r, size := utf8.DecodeLastRuneInString(cut)
+	if size == 0 || !strings.ContainsRune(seps, r) {
+		return name
+	}
+	return strings.TrimRight(cut[:len(cut)-size], " \t\n\f\r")
+}
+
+func cutFoldSuffix(s, suffix string) (string, bool) {
+	if suffix == "" {
+		return s, true
+	}
+	si, ti := len(s), len(suffix)
+	for ti > 0 {
+		if si <= 0 {
+			return "", false
+		}
+		sr, ss := utf8.DecodeLastRuneInString(s[:si])
+		tr, ts := utf8.DecodeLastRuneInString(suffix[:ti])
+		if !equalFoldRune(sr, tr) {
+			return "", false
+		}
+		si -= ss
+		ti -= ts
+	}
+	return s[:si], true
+}
+
+func equalFoldRune(a, b rune) bool {
+	if a == b {
+		return true
+	}
+	if a < b {
+		a, b = b, a
+	}
+	if a < utf8.RuneSelf {
+		return 'A' <= b && b <= 'Z' && a == b+'a'-'A'
+	}
+	for r := unicode.SimpleFold(b); r != b; r = unicode.SimpleFold(r) {
+		if r == a {
+			return true
+		}
+	}
+	return false
 }
