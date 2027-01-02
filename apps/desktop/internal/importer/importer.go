@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -29,13 +30,84 @@ import (
 )
 
 const (
-	maxArticleHTMLBytes   = 5_000_000
-	maxPDFImportBytes     = 120 * 1024 * 1024
-	maxInlineImageBytes   = 2_000_000
-	maxInlineImages       = 40
-	maxInlineTotalChars   = 10_000_000
-	maxFaviconBytes       = 512 * 1024
-	wechatMobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49"
+	maxArticleHTMLBytes                = 5_000_000
+	maxPDFImportBytes                  = 120 * 1024 * 1024
+	maxInlineImageBytes                = 2_000_000
+	maxInlineImages                    = 40
+	maxInlineTotalChars                = 10_000_000
+	maxFaviconBytes                    = 512 * 1024
+	defaultInlineResponseHeaderTimeout = 4 * time.Second
+	defaultImageResponseHeaderTimeout  = 10 * time.Second
+	defaultInlineAssetsBudget          = 15 * time.Second
+	defaultInlineAssetsConcurrency     = 6
+	defaultInlineHostFailureThreshold  = 2
+	wechatMobileUserAgent              = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49"
+)
+
+var errImportRedirectDenied = errors.New("redirect denied")
+
+type InlineAssetsOptions struct {
+	ResponseHeaderTimeout time.Duration
+	TotalBudget           time.Duration
+	Concurrency           int
+	HostFailureThreshold  int
+	FaviconTimeout        time.Duration
+	ImageTimeout          time.Duration
+	Transport             http.RoundTripper
+}
+
+type inlineAssetsConfig struct {
+	client               *http.Client
+	totalBudget          time.Duration
+	concurrency          int
+	hostFailureThreshold int
+	faviconTimeout       time.Duration
+	imageTimeout         time.Duration
+}
+
+func newImageTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	dialTimeout := responseHeaderTimeout
+	if dialTimeout <= 0 || dialTimeout > 10*time.Second {
+		dialTimeout = 10 * time.Second
+	}
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   dialTimeout,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   dialTimeout,
+		ExpectContinueTimeout: 1 * time.Second,
+		ResponseHeaderTimeout: responseHeaderTimeout,
+	}
+}
+
+func newImageHTTPClient(tr http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || IsBlockedImportURL(req.URL.String()) {
+				return errImportRedirectDenied
+			}
+			return nil
+		},
+	}
+}
+
+var (
+	sharedImageClient = newImageHTTPClient(newImageTransport(defaultImageResponseHeaderTimeout))
+	defaultInlineCfg  = inlineAssetsConfig{
+		client:               newImageHTTPClient(newImageTransport(defaultInlineResponseHeaderTimeout)),
+		totalBudget:          defaultInlineAssetsBudget,
+		concurrency:          defaultInlineAssetsConcurrency,
+		hostFailureThreshold: defaultInlineHostFailureThreshold,
+		faviconTimeout:       3 * time.Second,
+		imageTimeout:         10 * time.Second,
+	}
 )
 
 type EbookChapter struct {
@@ -428,78 +500,267 @@ func buildWebArticleRecord(pageURL, canonicalURL, title, byline, excerpt, siteNa
 	}
 }
 
+type hostBreakerState struct {
+	failures int
+	open     bool
+	ctx      context.Context
+	cancel   context.CancelFunc
+}
+
+type hostCircuitBreaker struct {
+	mu        sync.Mutex
+	parent    context.Context
+	threshold int
+	hosts     map[string]*hostBreakerState
+}
+
+func newHostCircuitBreaker(parent context.Context, threshold int) *hostCircuitBreaker {
+	if threshold <= 0 {
+		threshold = defaultInlineHostFailureThreshold
+	}
+	return &hostCircuitBreaker{
+		parent:    parent,
+		threshold: threshold,
+		hosts:     map[string]*hostBreakerState{},
+	}
+}
+
+func (b *hostCircuitBreaker) acquire(host string) (context.Context, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if st, ok := b.hosts[host]; ok {
+		if st.open {
+			return nil, false
+		}
+		return st.ctx, true
+	}
+	hCtx, cancel := context.WithCancel(b.parent)
+	b.hosts[host] = &hostBreakerState{ctx: hCtx, cancel: cancel}
+	return hCtx, true
+}
+
+func (b *hostCircuitBreaker) recordSuccess(host string) {
+	b.mu.Lock()
+	if st := b.hosts[host]; st != nil && !st.open {
+		st.failures = 0
+	}
+	b.mu.Unlock()
+}
+
+func (b *hostCircuitBreaker) recordTransportError(host string) {
+	if b.parent.Err() != nil {
+		return
+	}
+	var cancel context.CancelFunc
+	b.mu.Lock()
+	if st := b.hosts[host]; st != nil && !st.open {
+		st.failures++
+		if st.failures >= b.threshold {
+			st.open = true
+			cancel = st.cancel
+		}
+	}
+	b.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (b *hostCircuitBreaker) close() {
+	b.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(b.hosts))
+	for _, st := range b.hosts {
+		if st.cancel != nil {
+			cancels = append(cancels, st.cancel)
+		}
+	}
+	b.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
+
 // InlineArticleAssets inlines favicon (always) and lead/body images (when saveImages=true).
 func InlineArticleAssets(ctx context.Context, rec *store.ArticleRecord, saveImages bool) {
+	inlineArticleAssetsWithConfig(ctx, rec, saveImages, defaultInlineCfg)
+}
+
+func InlineArticleAssetsWithOptions(ctx context.Context, rec *store.ArticleRecord, saveImages bool, opts InlineAssetsOptions) {
+	cfg := defaultInlineCfg
+	if opts.TotalBudget > 0 {
+		cfg.totalBudget = opts.TotalBudget
+	}
+	if opts.Concurrency > 0 {
+		cfg.concurrency = opts.Concurrency
+	}
+	if opts.HostFailureThreshold > 0 {
+		cfg.hostFailureThreshold = opts.HostFailureThreshold
+	}
+	if opts.FaviconTimeout > 0 {
+		cfg.faviconTimeout = opts.FaviconTimeout
+	}
+	if opts.ImageTimeout > 0 {
+		cfg.imageTimeout = opts.ImageTimeout
+	}
+	if opts.Transport != nil {
+		cfg.client = newImageHTTPClient(opts.Transport)
+	} else if opts.ResponseHeaderTimeout > 0 {
+		cfg.client = newImageHTTPClient(newImageTransport(opts.ResponseHeaderTimeout))
+	}
+	inlineArticleAssetsWithConfig(ctx, rec, saveImages, cfg)
+}
+
+func inlineArticleAssetsWithConfig(ctx context.Context, rec *store.ArticleRecord, saveImages bool, cfg inlineAssetsConfig) {
 	if rec == nil {
 		return
 	}
-	if rec.SiteIconURL != "" && !strings.HasPrefix(rec.SiteIconURL, "data:") {
-		if dataURL := FetchImageDataURL(ctx, rec.SiteIconURL, rec.URL, maxFaviconBytes, 3*time.Second); dataURL != "" {
-			rec.SiteIconURL = dataURL
+	type assetFetchJob struct {
+		url      string
+		host     string
+		maxBytes int64
+		timeout  time.Duration
+	}
+	type assetFetchResult struct {
+		rawLen  int
+		dataURL string
+	}
+
+	jobIdxByURL := map[string]int{}
+	var jobs []assetFetchJob
+	addJob := func(rawURL string, maxBytes int64, timeout time.Duration) {
+		if rawURL == "" || strings.HasPrefix(rawURL, "data:") || !strings.HasPrefix(rawURL, "http") || IsBlockedImportURL(rawURL) {
+			return
+		}
+		if idx, ok := jobIdxByURL[rawURL]; ok {
+			if maxBytes > jobs[idx].maxBytes {
+				jobs[idx].maxBytes = maxBytes
+			}
+			if timeout > jobs[idx].timeout {
+				jobs[idx].timeout = timeout
+			}
+			return
+		}
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return
+		}
+		jobIdxByURL[rawURL] = len(jobs)
+		jobs = append(jobs, assetFetchJob{
+			url:      rawURL,
+			host:     strings.ToLower(u.Hostname()),
+			maxBytes: maxBytes,
+			timeout:  timeout,
+		})
+	}
+
+	addJob(rec.SiteIconURL, maxFaviconBytes, cfg.faviconTimeout)
+
+	var doc *xhtml.Node
+	var imgs []*xhtml.Node
+	if saveImages {
+		addJob(rec.LeadImageURL, maxInlineImageBytes, cfg.imageTimeout)
+		if parsed, err := xhtml.Parse(strings.NewReader("<html><body>" + rec.ContentHTML + "</body></html>")); err == nil {
+			doc = parsed
+			var collect func(*xhtml.Node)
+			collect = func(n *xhtml.Node) {
+				if n.Type == xhtml.ElementNode && n.Data == "img" && len(imgs) < maxInlineImages {
+					imgs = append(imgs, n)
+				}
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					collect(c)
+				}
+			}
+			collect(doc)
+			for _, img := range imgs {
+				addJob(attrVal(img, "src"), maxInlineImageBytes, cfg.imageTimeout)
+			}
+		}
+	}
+
+	if len(jobs) == 0 {
+		return
+	}
+
+	budgetCtx, cancelBudget := context.WithTimeout(ctx, cfg.totalBudget)
+	defer cancelBudget()
+
+	breaker := newHostCircuitBreaker(budgetCtx, cfg.hostFailureThreshold)
+	defer breaker.close()
+
+	results := make([]assetFetchResult, len(jobs))
+	workCh := make(chan int, len(jobs))
+	for i := range jobs {
+		workCh <- i
+	}
+	close(workCh)
+
+	workers := min(cfg.concurrency, len(jobs))
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for idx := range workCh {
+				if budgetCtx.Err() != nil {
+					return
+				}
+				job := jobs[idx]
+				hostCtx, ok := breaker.acquire(job.host)
+				if !ok {
+					continue
+				}
+				raw, ct, transportErr := fetchImageBytesWithClient(hostCtx, cfg.client, job.url, rec.URL, job.maxBytes, job.timeout)
+				if transportErr != nil {
+					breaker.recordTransportError(job.host)
+					continue
+				}
+				breaker.recordSuccess(job.host)
+				if len(raw) > 0 {
+					results[idx] = assetFetchResult{
+						rawLen:  len(raw),
+						dataURL: "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(raw),
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	if idx, ok := jobIdxByURL[rec.SiteIconURL]; ok {
+		res := results[idx]
+		if res.dataURL != "" && res.rawLen <= maxFaviconBytes {
+			rec.SiteIconURL = res.dataURL
 		}
 	}
 	if !saveImages {
 		return
 	}
-	totalChars := 0
-	if rec.LeadImageURL != "" && !strings.HasPrefix(rec.LeadImageURL, "data:") {
-		if dataURL := FetchImageDataURL(ctx, rec.LeadImageURL, rec.URL, maxInlineImageBytes, 10*time.Second); dataURL != "" {
-			rec.LeadImageURL = dataURL
-			totalChars += len(dataURL)
-		}
-	}
-	doc, err := xhtml.Parse(strings.NewReader("<html><body>" + rec.ContentHTML + "</body></html>"))
-	if err != nil {
-		return
-	}
-	var imgs []*xhtml.Node
-	var collect func(*xhtml.Node)
-	collect = func(n *xhtml.Node) {
-		if n.Type == xhtml.ElementNode && n.Data == "img" && len(imgs) < maxInlineImages {
-			imgs = append(imgs, n)
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			collect(c)
-		}
-	}
-	collect(doc)
-	if len(imgs) == 0 {
-		return
-	}
 
-	type fetchRes struct {
-		node    *xhtml.Node
-		dataURL string
-	}
-	results := make([]fetchRes, len(imgs))
-	sem := make(chan struct{}, 4)
-	var wg sync.WaitGroup
-	for i, img := range imgs {
-		src := attrVal(img, "src")
-		if src == "" || strings.HasPrefix(src, "data:") || !strings.HasPrefix(src, "http") {
-			continue
+	totalChars := 0
+	if idx, ok := jobIdxByURL[rec.LeadImageURL]; ok {
+		res := results[idx]
+		if res.dataURL != "" && totalChars+len(res.dataURL) <= maxInlineTotalChars {
+			rec.LeadImageURL = res.dataURL
+			totalChars += len(res.dataURL)
 		}
-		wg.Add(1)
-		go func(idx int, node *xhtml.Node, imgURL string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			results[idx] = fetchRes{
-				node:    node,
-				dataURL: FetchImageDataURL(ctx, imgURL, rec.URL, maxInlineImageBytes, 10*time.Second),
-			}
-		}(i, img, src)
 	}
-	wg.Wait()
+	if doc == nil || len(imgs) == 0 {
+		return
+	}
 
 	changed := false
-	for _, r := range results {
-		if r.dataURL == "" || totalChars+len(r.dataURL) > maxInlineTotalChars {
+	for _, img := range imgs {
+		idx, ok := jobIdxByURL[attrVal(img, "src")]
+		if !ok {
 			continue
 		}
-		setAttr(r.node, "src", r.dataURL)
-		removeAttrs(r.node, "srcset", "data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-srcset")
-		totalChars += len(r.dataURL)
+		dataURL := results[idx].dataURL
+		if dataURL == "" || totalChars+len(dataURL) > maxInlineTotalChars {
+			continue
+		}
+		setAttr(img, "src", dataURL)
+		removeAttrs(img, "srcset", "data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-srcset")
+		totalChars += len(dataURL)
 		changed = true
 	}
 	if changed {
@@ -514,22 +775,19 @@ func InlineArticleAssets(ctx context.Context, rec *store.ArticleRecord, saveImag
 }
 
 func FetchImageBytes(ctx context.Context, rawURL, referer string, maxBytes int64, timeout time.Duration) ([]byte, string) {
+	raw, ct, _ := fetchImageBytesWithClient(ctx, sharedImageClient, rawURL, referer, maxBytes, timeout)
+	return raw, ct
+}
+
+func fetchImageBytesWithClient(ctx context.Context, client *http.Client, rawURL, referer string, maxBytes int64, timeout time.Duration) ([]byte, string, error) {
 	if IsBlockedImportURL(rawURL) {
-		return nil, ""
+		return nil, "", nil
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	client := &http.Client{
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 5 || IsBlockedImportURL(req.URL.String()) {
-				return fmt.Errorf("redirect denied")
-			}
-			return nil
-		},
-	}
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, ""
+		return nil, "", nil
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8")
@@ -538,31 +796,38 @@ func FetchImageBytes(ctx context.Context, rawURL, referer string, maxBytes int64
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, ""
+		if errors.Is(err, errImportRedirectDenied) {
+			return nil, "", nil
+		}
+		return nil, "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, ""
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil, "", nil
 	}
 	if resp.ContentLength > maxBytes {
-		return nil, ""
+		return nil, "", nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil || len(raw) == 0 || int64(len(raw)) > maxBytes {
-		return nil, ""
+	if err != nil {
+		return nil, "", err
+	}
+	if len(raw) == 0 || int64(len(raw)) > maxBytes {
+		return nil, "", nil
 	}
 	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	if !strings.HasPrefix(ct, "image/") {
 		if ct != "" && ct != "application/octet-stream" {
-			return nil, ""
+			return nil, "", nil
 		}
 		sniffed := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(raw), ";")[0]))
 		if !strings.HasPrefix(sniffed, "image/") {
-			return nil, ""
+			return nil, "", nil
 		}
 		ct = sniffed
 	}
-	return raw, ct
+	return raw, ct, nil
 }
 
 func FetchImageDataURL(ctx context.Context, rawURL, referer string, maxBytes int64, timeout time.Duration) string {

@@ -11,6 +11,14 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/weread"
 )
 
+var (
+	weReadAutoSyncInitialDelay = 5 * time.Second
+	weReadResolveAPIKey        = func(h *Host, ref string) (string, error) {
+		apiKey, _, err := h.vault.Get(ref)
+		return apiKey, err
+	}
+)
+
 func (h *Host) saveWeReadSettings(ctx context.Context, args []json.RawMessage) (any, error) {
 	input, err := decodeArg[struct {
 		APIKey       string `json:"apiKey"`
@@ -114,16 +122,14 @@ func (h *Host) scheduleWeRead(cfg store.WeReadSettings) {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.stopWeReadAutoSync = cancel
 	go func() {
-		timer := time.NewTimer(5 * time.Second)
+		timer := time.NewTimer(weReadAutoSyncInitialDelay)
 		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
-				h.maintenance.RLock()
 				_, err := h.syncWeRead(ctx, true)
-				h.maintenance.RUnlock()
 				if err != nil && ctx.Err() == nil {
 					h.logLine("weread.auto_sync.failed", "")
 				}
@@ -133,20 +139,45 @@ func (h *Host) scheduleWeRead(cfg store.WeReadSettings) {
 	}()
 }
 
+// withWeReadDBLock acquires the maintenance read lock only for background auto-sync;
+// interactive IPC calls already hold it via dispatch and sync.RWMutex is not reentrant.
+func (h *Host) withWeReadDBLock(automatic bool, fn func() error) error {
+	if automatic {
+		h.maintenance.RLock()
+		defer h.maintenance.RUnlock()
+	}
+	return fn()
+}
+
 func (h *Host) syncWeRead(ctx context.Context, automatic bool) (any, error) {
 	h.weReadSync.Lock()
 	defer h.weReadSync.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cfg, ref, err := h.store.ReadWeReadSettings(ctx)
-	if err != nil {
+	var (
+		cfg      store.WeReadSettings
+		ref      string
+		existing []store.WeReadBookRecord
+	)
+	if err := h.withWeReadDBLock(automatic, func() error {
+		var err error
+		cfg, ref, err = h.store.ReadWeReadSettings(ctx)
+		if err != nil {
+			return err
+		}
+		if automatic && (!cfg.Configured || cfg.SyncMode != "auto") {
+			return nil
+		}
+		existing, err = h.store.ListWeReadBooks(ctx)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	if automatic && (!cfg.Configured || cfg.SyncMode != "auto") {
 		return nil, nil
 	}
-	apiKey, _, err := h.vault.Get(ref)
+	apiKey, err := weReadResolveAPIKey(h, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -157,16 +188,20 @@ func (h *Host) syncWeRead(ctx context.Context, automatic bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	details, err := weread.SyncAllDetails(ctx, apiKey, books)
+	existingByID := make(map[string]store.WeReadBookRecord, len(existing))
+	for _, b := range existing {
+		existingByID[b.BookID] = b
+	}
+	syncRes, err := weread.SyncIncremental(ctx, apiKey, books, existingByID)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, 0, len(books))
-	for _, b := range books {
-		ids = append(ids, b.BookID)
-	}
-	state, err := h.store.SaveWeReadLibrarySnapshot(ctx, details, ids, ref)
-	if err != nil {
+	var state store.WeReadState
+	if err := h.withWeReadDBLock(automatic, func() error {
+		var err error
+		state, err = h.store.SaveWeReadLibrarySnapshot(ctx, syncRes.Details, syncRes.AuthoritativeIDs, ref)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	h.broadcastAll(evWeReadStateUpdated, state)
@@ -180,7 +215,7 @@ func (h *Host) syncWeReadBook(ctx context.Context, bookID string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	apiKey, _, err := h.vault.Get(ref)
+	apiKey, err := weReadResolveAPIKey(h, ref)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -29,9 +30,11 @@ const (
 	DefaultSkillVer  = "1.0.5"
 	SessionName      = "weread-reader"
 	OriginURL        = "https://weread.qq.com/"
-	CompactZoom      = 0.7
-	SyncConcurrency  = 3
-	CompactBlockRule = `[
+	CompactZoom                  = 0.7
+	SyncConcurrency              = 3
+	DefaultResponseHeaderTimeout = 15 * time.Second
+	DefaultRequestTimeout        = 30 * time.Second
+	CompactBlockRule             = `[
   {
     "trigger": {
       "url-filter": "^https://weread\\.qq\\.com/web/book/read",
@@ -44,10 +47,113 @@ const (
 ]`
 )
 
-var (
+var defaultGatewayClient atomic.Pointer[Client]
+
+func init() {
+	defaultGatewayClient.Store(NewClient())
+}
+
+type Client struct {
+	GatewayURL string
+	HTTPClient *http.Client
+
 	skillVersionMu sync.RWMutex
-	skillVersion   = DefaultSkillVer
-)
+	skillVersion   string
+}
+
+type SyncResult struct {
+	Details          []store.WeReadBookDetail
+	AuthoritativeIDs []string
+	SkippedUnchanged int
+	SkippedEmpty     int
+}
+
+func NewTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	if responseHeaderTimeout <= 0 {
+		responseHeaderTimeout = DefaultResponseHeaderTimeout
+	}
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ResponseHeaderTimeout: responseHeaderTimeout,
+	}
+}
+
+func NewClient() *Client {
+	return NewClientWithOptions(GatewayURL, DefaultResponseHeaderTimeout, DefaultRequestTimeout)
+}
+
+func NewClientWithOptions(gatewayURL string, responseHeaderTimeout, requestTimeout time.Duration) *Client {
+	if gatewayURL == "" {
+		gatewayURL = GatewayURL
+	}
+	if requestTimeout <= 0 {
+		requestTimeout = DefaultRequestTimeout
+	}
+	return &Client{
+		GatewayURL: gatewayURL,
+		HTTPClient: &http.Client{
+			Transport: NewTransport(responseHeaderTimeout),
+			Timeout:   requestTimeout,
+		},
+		skillVersion: DefaultSkillVer,
+	}
+}
+
+func DefaultClient() *Client {
+	if c := defaultGatewayClient.Load(); c != nil {
+		return c
+	}
+	c := NewClient()
+	defaultGatewayClient.Store(c)
+	return c
+}
+
+func SetDefaultClient(c *Client) *Client {
+	if c == nil {
+		c = NewClient()
+	}
+	return defaultGatewayClient.Swap(c)
+}
+
+func (c *Client) gatewayURL() string {
+	if c != nil && c.GatewayURL != "" {
+		return c.GatewayURL
+	}
+	return GatewayURL
+}
+
+func (c *Client) httpClient() *http.Client {
+	if c != nil && c.HTTPClient != nil {
+		return c.HTTPClient
+	}
+	return DefaultClient().HTTPClient
+}
+
+func (c *Client) currentSkillVersion() string {
+	c.skillVersionMu.RLock()
+	ver := c.skillVersion
+	c.skillVersionMu.RUnlock()
+	if ver == "" {
+		return DefaultSkillVer
+	}
+	return ver
+}
+
+func (c *Client) setSkillVersion(ver string) {
+	c.skillVersionMu.Lock()
+	c.skillVersion = ver
+	c.skillVersionMu.Unlock()
+}
 
 type Bounds struct {
 	X       float32 `json:"x"`
@@ -482,7 +588,11 @@ func md5Hex(v string) string {
 // ── WeRead Agent Gateway Client ─────────────────────────────────────────────
 
 func TestConnection(ctx context.Context, apiKey string) error {
-	resp, err := gatewayRequest(ctx, apiKey, "/user/notebooks", map[string]any{"count": 1})
+	return DefaultClient().TestConnection(ctx, apiKey)
+}
+
+func (c *Client) TestConnection(ctx context.Context, apiKey string) error {
+	resp, err := c.gatewayRequest(ctx, apiKey, "/user/notebooks", map[string]any{"count": 1})
 	if err != nil {
 		return err
 	}
@@ -493,6 +603,10 @@ func TestConnection(ctx context.Context, apiKey string) error {
 }
 
 func FetchNotebooks(ctx context.Context, apiKey string) ([]store.WeReadBookRecord, error) {
+	return DefaultClient().FetchNotebooks(ctx, apiKey)
+}
+
+func (c *Client) FetchNotebooks(ctx context.Context, apiKey string) ([]store.WeReadBookRecord, error) {
 	var books []store.WeReadBookRecord
 	seen := map[string]bool{}
 	var lastSort *int
@@ -502,7 +616,7 @@ func FetchNotebooks(ctx context.Context, apiKey string) ([]store.WeReadBookRecor
 		if lastSort != nil {
 			params["lastSort"] = *lastSort
 		}
-		resp, err := gatewayRequest(ctx, apiKey, "/user/notebooks", params)
+		resp, err := c.gatewayRequest(ctx, apiKey, "/user/notebooks", params)
 		if err != nil {
 			return nil, err
 		}
@@ -547,36 +661,70 @@ func FetchNotebooks(ctx context.Context, apiKey string) ([]store.WeReadBookRecor
 }
 
 func FetchBookDetail(ctx context.Context, apiKey, bookID string) (*store.WeReadBookDetail, error) {
+	return DefaultClient().FetchBookDetail(ctx, apiKey, bookID)
+}
+
+func (c *Client) FetchBookDetail(ctx context.Context, apiKey, bookID string) (*store.WeReadBookDetail, error) {
+	detailCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	var (
-		infoResp, chapResp, progResp, bmResp    map[string]any
-		rawThoughts                             []map[string]any
-		errInfo, errChap, errProg, errBM, errTh error
-		wg                                      sync.WaitGroup
+		infoResp, chapResp, progResp, bmResp map[string]any
+		rawThoughts                          []map[string]any
+		errMu                                sync.Mutex
+		firstErr                             error
+		wg                                   sync.WaitGroup
 	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
 	wg.Add(5)
 	go func() {
 		defer wg.Done()
-		infoResp, errInfo = gatewayRequest(ctx, apiKey, "/book/info", map[string]any{"bookId": bookID})
+		var err error
+		infoResp, err = c.gatewayRequest(detailCtx, apiKey, "/book/info", map[string]any{"bookId": bookID})
+		recordErr(err)
 	}()
 	go func() {
 		defer wg.Done()
-		chapResp, errChap = gatewayRequest(ctx, apiKey, "/book/chapterinfo", map[string]any{"bookId": bookID})
+		var err error
+		chapResp, err = c.gatewayRequest(detailCtx, apiKey, "/book/chapterinfo", map[string]any{"bookId": bookID})
+		recordErr(err)
 	}()
 	go func() {
 		defer wg.Done()
-		progResp, errProg = gatewayRequest(ctx, apiKey, "/book/getprogress", map[string]any{"bookId": bookID})
+		var err error
+		progResp, err = c.gatewayRequest(detailCtx, apiKey, "/book/getprogress", map[string]any{"bookId": bookID})
+		recordErr(err)
 	}()
 	go func() {
 		defer wg.Done()
-		bmResp, errBM = gatewayRequest(ctx, apiKey, "/book/bookmarklist", map[string]any{"bookId": bookID})
+		var err error
+		bmResp, err = c.gatewayRequest(detailCtx, apiKey, "/book/bookmarklist", map[string]any{"bookId": bookID})
+		recordErr(err)
 	}()
-	go func() { defer wg.Done(); rawThoughts, errTh = fetchBookThoughts(ctx, apiKey, bookID) }()
+	go func() {
+		defer wg.Done()
+		var err error
+		rawThoughts, err = c.fetchBookThoughts(detailCtx, apiKey, bookID)
+		recordErr(err)
+	}()
 	wg.Wait()
 
-	for _, e := range []error{errInfo, errChap, errProg, errBM, errTh} {
-		if e != nil {
-			return nil, e
-		}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	rawChaps, _ := chapResp["chapters"].([]any)
@@ -700,60 +848,213 @@ func FetchBookDetail(ctx context.Context, apiKey, bookID string) (*store.WeReadB
 	}, nil
 }
 
-// SyncAllDetails fetches full details for all notebook books with bounded concurrency (3).
-func SyncAllDetails(ctx context.Context, apiKey string, books []store.WeReadBookRecord) ([]store.WeReadBookDetail, error) {
-	sem := make(chan struct{}, SyncConcurrency)
-	type resItem struct {
-		idx    int
-		detail *store.WeReadBookDetail
-		err    error
+func HasNoNotes(b store.WeReadBookRecord) bool {
+	return b.NoteCount <= 0 && b.ReviewCount <= 0 && b.BookmarkCount <= 0
+}
+
+func IsBookUnchanged(nb, prev store.WeReadBookRecord) bool {
+	if nb.BookID == "" || nb.BookID != prev.BookID {
+		return false
 	}
-	results := make([]resItem, len(books))
+	// Sort is WeRead's per-book activity timestamp; absent sort cannot prove unchanged state.
+	if nb.Sort == nil || prev.Sort == nil || *nb.Sort != *prev.Sort {
+		return false
+	}
+	if !intPtrEqual(nb.MarkedStatus, prev.MarkedStatus) {
+		return false
+	}
+	if nb.ReviewCount != prev.ReviewCount {
+		return false
+	}
+	// /user/notebooks may populate noteCount, bookmarkCount, or both; only compare fields present.
+	switch {
+	case nb.NoteCount > 0 && nb.BookmarkCount > 0:
+		if nb.NoteCount != prev.NoteCount || nb.BookmarkCount != prev.BookmarkCount {
+			return false
+		}
+	case nb.NoteCount > 0:
+		if nb.NoteCount != prev.NoteCount {
+			return false
+		}
+	case nb.BookmarkCount > 0:
+		if nb.BookmarkCount != prev.BookmarkCount {
+			return false
+		}
+	default:
+		if prev.NoteCount != 0 || prev.BookmarkCount != 0 {
+			return false
+		}
+	}
+	if nb.ReadingProgress > 0 && nb.ReadingProgress != prev.ReadingProgress {
+		return false
+	}
+	if nb.Title != "" && nb.Title != "未命名书籍" && nb.Title != prev.Title {
+		return false
+	}
+	if nb.Author != "" && nb.Author != prev.Author {
+		return false
+	}
+	if nb.Cover != "" && prev.Cover == "" {
+		return false
+	}
+	if nb.Intro != "" && prev.Intro == "" {
+		return false
+	}
+	return prev.NoteCount+prev.ReviewCount+prev.BookmarkCount > 0
+}
+
+func intPtrEqual(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// SyncAllDetails fetches full details for all non-empty notebook books with bounded concurrency (3).
+func SyncAllDetails(ctx context.Context, apiKey string, books []store.WeReadBookRecord) ([]store.WeReadBookDetail, error) {
+	return DefaultClient().SyncAllDetails(ctx, apiKey, books)
+}
+
+func (c *Client) SyncAllDetails(ctx context.Context, apiKey string, books []store.WeReadBookRecord) ([]store.WeReadBookDetail, error) {
+	res, err := c.SyncIncremental(ctx, apiKey, books, nil)
+	if err != nil {
+		return nil, err
+	}
+	return res.Details, nil
+}
+
+// SyncIncremental skips zero-note books and unchanged books present in existing,
+// fetching only new or changed books with bounded concurrency and fail-fast cancellation.
+func SyncIncremental(ctx context.Context, apiKey string, books []store.WeReadBookRecord, existing map[string]store.WeReadBookRecord) (SyncResult, error) {
+	return DefaultClient().SyncIncremental(ctx, apiKey, books, existing)
+}
+
+func (c *Client) SyncIncremental(ctx context.Context, apiKey string, books []store.WeReadBookRecord, existing map[string]store.WeReadBookRecord) (SyncResult, error) {
+	var (
+		res     SyncResult
+		toFetch []store.WeReadBookRecord
+		keptIDs []string
+	)
+	for _, nb := range books {
+		if HasNoNotes(nb) {
+			res.SkippedEmpty++
+			continue
+		}
+		if len(existing) > 0 {
+			if prev, ok := existing[nb.BookID]; ok && IsBookUnchanged(nb, prev) {
+				res.SkippedUnchanged++
+				keptIDs = append(keptIDs, nb.BookID)
+				continue
+			}
+		}
+		toFetch = append(toFetch, nb)
+	}
+
+	if len(toFetch) == 0 {
+		res.AuthoritativeIDs = keptIDs
+		return res, ctx.Err()
+	}
+
+	syncCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		errMu    sync.Mutex
+		firstErr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+		cancel()
+	}
+
+	fetched := make([]*store.WeReadBookDetail, len(toFetch))
+	jobs := make(chan int, len(toFetch))
+	for i := range toFetch {
+		jobs <- i
+	}
+	close(jobs)
+
+	workers := min(SyncConcurrency, len(toFetch))
 	var wg sync.WaitGroup
-	for i, nb := range books {
-		wg.Add(1)
-		go func(i int, nb store.WeReadBookRecord) {
+	wg.Add(workers)
+	for range workers {
+		go func() {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			d, err := FetchBookDetail(ctx, apiKey, nb.BookID)
-			if err != nil {
-				results[i] = resItem{idx: i, err: err}
-				return
+			for {
+				if syncCtx.Err() != nil {
+					return
+				}
+				var idx int
+				var ok bool
+				select {
+				case <-syncCtx.Done():
+					return
+				case idx, ok = <-jobs:
+					if !ok {
+						return
+					}
+				}
+				if syncCtx.Err() != nil {
+					return
+				}
+				nb := toFetch[idx]
+				d, err := c.FetchBookDetail(syncCtx, apiKey, nb.BookID)
+				if err != nil {
+					recordErr(err)
+					return
+				}
+				if d.Book.Cover == "" {
+					d.Book.Cover = nb.Cover
+				}
+				if d.Book.Intro == "" {
+					d.Book.Intro = nb.Intro
+				}
+				d.Book.MarkedStatus = nb.MarkedStatus
+				d.Book.Sort = nb.Sort
+				d.Book.SyncedAt = nb.SyncedAt
+				d.Book.UpdatedAt = nb.UpdatedAt
+				fetched[idx] = d
 			}
-			if d.Book.Cover == "" {
-				d.Book.Cover = nb.Cover
-			}
-			if d.Book.Intro == "" {
-				d.Book.Intro = nb.Intro
-			}
-			d.Book.MarkedStatus = nb.MarkedStatus
-			d.Book.Sort = nb.Sort
-			d.Book.SyncedAt = nb.SyncedAt
-			d.Book.UpdatedAt = nb.UpdatedAt
-			results[i] = resItem{idx: i, detail: d}
-		}(i, nb)
+		}()
 	}
 	wg.Wait()
 
-	var out []store.WeReadBookDetail
-	for _, r := range results {
-		if r.err != nil {
-			return nil, r.err
-		}
-		if r.detail != nil && (len(r.detail.Highlights)+len(r.detail.Thoughts) > 0) {
-			out = append(out, *r.detail)
+	if firstErr != nil {
+		return SyncResult{}, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return SyncResult{}, err
+	}
+
+	res.Details = make([]store.WeReadBookDetail, 0, len(toFetch))
+	res.AuthoritativeIDs = make([]string, 0, len(keptIDs)+len(toFetch))
+	res.AuthoritativeIDs = append(res.AuthoritativeIDs, keptIDs...)
+	for _, d := range fetched {
+		if d != nil && len(d.Highlights)+len(d.Thoughts) > 0 {
+			res.Details = append(res.Details, *d)
+			res.AuthoritativeIDs = append(res.AuthoritativeIDs, d.Book.BookID)
 		}
 	}
-	return out, nil
+	return res, nil
 }
 
 func FetchReadingStats(ctx context.Context, apiKey, mode string, baseTimeSec *int64) (json.RawMessage, error) {
+	return DefaultClient().FetchReadingStats(ctx, apiKey, mode, baseTimeSec)
+}
+
+func (c *Client) FetchReadingStats(ctx context.Context, apiKey, mode string, baseTimeSec *int64) (json.RawMessage, error) {
 	params := map[string]any{"mode": mode}
 	if mode != "overall" && baseTimeSec != nil {
 		params["baseTime"] = *baseTimeSec
 	}
-	resp, err := gatewayRequest(ctx, apiKey, "/readdata/detail", params)
+	resp, err := c.gatewayRequest(ctx, apiKey, "/readdata/detail", params)
 	if err != nil {
 		return nil, err
 	}
@@ -816,7 +1117,7 @@ func StatsPeriodStart(mode string, baseTimeSec *int64) int64 {
 	}
 }
 
-func fetchBookThoughts(ctx context.Context, apiKey, bookID string) ([]map[string]any, error) {
+func (c *Client) fetchBookThoughts(ctx context.Context, apiKey, bookID string) ([]map[string]any, error) {
 	var all []map[string]any
 	var syncKey *int64
 	for page := 0; page < 50; page++ {
@@ -824,7 +1125,7 @@ func fetchBookThoughts(ctx context.Context, apiKey, bookID string) ([]map[string
 		if syncKey != nil {
 			params["synckey"] = *syncKey
 		}
-		resp, err := gatewayRequest(ctx, apiKey, "/review/list/mine", params)
+		resp, err := c.gatewayRequest(ctx, apiKey, "/review/list/mine", params)
 		if err != nil {
 			return nil, err
 		}
@@ -846,21 +1147,17 @@ func fetchBookThoughts(ctx context.Context, apiKey, bookID string) ([]map[string
 	return all, nil
 }
 
-func gatewayRequest(ctx context.Context, apiKey, apiName string, params map[string]any) (map[string]any, error) {
-	skillVersionMu.RLock()
-	ver := skillVersion
-	skillVersionMu.RUnlock()
+func (c *Client) gatewayRequest(ctx context.Context, apiKey, apiName string, params map[string]any) (map[string]any, error) {
+	ver := c.currentSkillVersion()
 
-	data, err := postGateway(ctx, apiKey, apiName, params, ver)
+	data, err := c.postGateway(ctx, apiKey, apiName, params, ver)
 	if err != nil {
 		return nil, err
 	}
 	if upInfo, ok := data["upgrade_info"].(map[string]any); ok {
 		if latest := strVal(upInfo["latest_version"]); latest != "" && latest != ver {
-			skillVersionMu.Lock()
-			skillVersion = latest
-			skillVersionMu.Unlock()
-			data, err = postGateway(ctx, apiKey, apiName, params, latest)
+			c.setSkillVersion(latest)
+			data, err = c.postGateway(ctx, apiKey, apiName, params, latest)
 			if err != nil {
 				return nil, err
 			}
@@ -875,7 +1172,7 @@ func gatewayRequest(ctx context.Context, apiKey, apiName string, params map[stri
 	return data, nil
 }
 
-func postGateway(ctx context.Context, apiKey, apiName string, params map[string]any, version string) (map[string]any, error) {
+func (c *Client) postGateway(ctx context.Context, apiKey, apiName string, params map[string]any, version string) (map[string]any, error) {
 	payload := map[string]any{
 		"api_name":      apiName,
 		"skill_version": version,
@@ -884,19 +1181,21 @@ func postGateway(ctx context.Context, apiKey, apiName string, params map[string]
 		payload[k] = v
 	}
 	body, _ := json.Marshal(payload)
-	client := &http.Client{Timeout: 30 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, GatewayURL, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.gatewayURL(), bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(apiKey))
-	resp, err := client.Do(req)
+	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return nil, err
+	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("WeRead HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}

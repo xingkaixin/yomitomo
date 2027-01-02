@@ -2,13 +2,20 @@ package importer
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 
@@ -157,4 +164,215 @@ func TestWebShellRejectionAndStubReplacement(t *testing.T) {
 	if !IsSpaShellHTML(spaWithNoscript) {
 		t.Fatal("expected SPA mount with comments and noscript to be detected")
 	}
+}
+
+type hostRewriteRoundTripper struct {
+	base    *http.Transport
+	targets map[string]string
+}
+
+func (rt *hostRewriteRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	if target, ok := rt.targets[strings.ToLower(req.URL.Hostname())]; ok {
+		clone.URL.Scheme = "http"
+		clone.URL.Host = target
+	} else if target, ok := rt.targets["*"]; ok {
+		clone.URL.Scheme = "http"
+		clone.URL.Host = target
+	}
+	return rt.base.RoundTrip(clone)
+}
+
+func testPNGBytes() []byte {
+	return []byte{
+		0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n',
+		0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R',
+		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+	}
+}
+
+func TestInlineArticleAssetsDedupAndConcurrency(t *testing.T) {
+	var (
+		mu         sync.Mutex
+		hitsByPath = map[string]int{}
+		active     atomic.Int32
+		maxActive  atomic.Int32
+	)
+	png := testPNGBytes()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer active.Add(-1)
+		time.Sleep(40 * time.Millisecond)
+		mu.Lock()
+		hitsByPath[r.URL.Path]++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	defer srv.Close()
+
+	tr := &hostRewriteRoundTripper{
+		base:    newImageTransport(2 * time.Second),
+		targets: map[string]string{"cdn.example.test": srv.Listener.Addr().String()},
+	}
+
+	var htmlBuf bytes.Buffer
+	// 10 body img tags referencing only 6 unique URLs; img-0 also matches LeadImageURL.
+	for i := 0; i < 10; i++ {
+		fmt.Fprintf(&htmlBuf, `<p><img src="https://cdn.example.test/img-%d.png" srcset="ignored"></p>`, i%6)
+	}
+	rec := store.ArticleRecord{
+		URL:          "https://cdn.example.test/article",
+		SiteIconURL:  "https://cdn.example.test/favicon.png",
+		LeadImageURL: "https://cdn.example.test/img-0.png",
+		ContentHTML:  htmlBuf.String(),
+	}
+
+	t0 := time.Now()
+	InlineArticleAssetsWithOptions(t.Context(), &rec, true, InlineAssetsOptions{
+		Transport:   tr,
+		TotalBudget: 5 * time.Second,
+		Concurrency: 6,
+	})
+	elapsed := time.Since(t0)
+
+	if !strings.HasPrefix(rec.SiteIconURL, "data:image/png;base64,") {
+		t.Fatalf("favicon was not inlined: %q", rec.SiteIconURL)
+	}
+	if !strings.HasPrefix(rec.LeadImageURL, "data:image/png;base64,") {
+		t.Fatalf("lead image was not inlined: %q", rec.LeadImageURL)
+	}
+	if strings.Contains(rec.ContentHTML, "https://cdn.example.test/") {
+		t.Fatalf("body still contains un-inlined image URLs: %s", rec.ContentHTML)
+	}
+	if got := strings.Count(rec.ContentHTML, "data:image/png;base64,"); got != 10 {
+		t.Fatalf("expected all 10 img tags to be inlined, got %d", got)
+	}
+	// 6 unique body images (one shared with lead) + 1 favicon = 7 requests total.
+	if len(hitsByPath) != 7 {
+		t.Fatalf("expected 7 unique paths fetched, got %+v", hitsByPath)
+	}
+	for p, count := range hitsByPath {
+		if count != 1 {
+			t.Fatalf("duplicate fetch for %s: count=%d", p, count)
+		}
+	}
+	if maxActive.Load() < 3 {
+		t.Fatalf("expected concurrent fetching across favicon/lead/body, maxActive=%d (elapsed=%v)", maxActive.Load(), elapsed)
+	}
+}
+
+func TestInlineArticleAssetsCircuitBreakerAndBudget(t *testing.T) {
+	t.Run("trips per-host circuit breaker after 2 timeouts without hurting healthy hosts", func(t *testing.T) {
+		var deadHits atomic.Int32
+		done := make(chan struct{})
+		deadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			deadHits.Add(1)
+			select {
+			case <-r.Context().Done():
+			case <-done:
+			}
+		}))
+		defer deadSrv.Close()
+		defer close(done)
+
+		png := testPNGBytes()
+		goodSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/missing-") {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(png)
+		}))
+		defer goodSrv.Close()
+
+		tr := &hostRewriteRoundTripper{
+			base: newImageTransport(80 * time.Millisecond),
+			targets: map[string]string{
+				"dead.example.test": deadSrv.Listener.Addr().String(),
+				"good.example.test": goodSrv.Listener.Addr().String(),
+			},
+		}
+
+		var htmlBuf bytes.Buffer
+		for i := 0; i < 12; i++ {
+			fmt.Fprintf(&htmlBuf, `<img src="https://dead.example.test/d-%d.png">`, i)
+		}
+		for i := 0; i < 3; i++ {
+			fmt.Fprintf(&htmlBuf, `<img src="https://good.example.test/missing-%d.png">`, i)
+		}
+		for i := 0; i < 3; i++ {
+			fmt.Fprintf(&htmlBuf, `<img src="https://good.example.test/ok-%d.png">`, i)
+		}
+		rec := store.ArticleRecord{
+			URL:         "https://good.example.test/article",
+			ContentHTML: htmlBuf.String(),
+		}
+
+		t0 := time.Now()
+		InlineArticleAssetsWithOptions(t.Context(), &rec, true, InlineAssetsOptions{
+			Transport:            tr,
+			TotalBudget:          5 * time.Second,
+			Concurrency:          6,
+			HostFailureThreshold: 2,
+			ImageTimeout:         500 * time.Millisecond,
+		})
+		elapsed := time.Since(t0)
+
+		if got := deadHits.Load(); got > 6 {
+			t.Fatalf("circuit breaker failed to skip remaining URLs on dead host: deadHits=%d (want <= 6 for 12 URLs)", got)
+		}
+		if elapsed > 600*time.Millisecond {
+			t.Fatalf("dead host took too long despite circuit breaker: %v", elapsed)
+		}
+		if got := strings.Count(rec.ContentHTML, "data:image/png;base64,"); got != 3 {
+			t.Fatalf("healthy host images affected by 404s or dead host: got %d inlined, want 3", got)
+		}
+	})
+
+	t.Run("enforces overall asset-inlining deadline budget", func(t *testing.T) {
+		done := make(chan struct{})
+		slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-time.After(600 * time.Millisecond):
+				w.Header().Set("Content-Type", "image/png")
+				_, _ = w.Write(testPNGBytes())
+			case <-r.Context().Done():
+			case <-done:
+			}
+		}))
+		defer slowSrv.Close()
+		defer close(done)
+
+		tr := &hostRewriteRoundTripper{
+			base:    newImageTransport(2 * time.Second),
+			targets: map[string]string{"*": slowSrv.Listener.Addr().String()},
+		}
+		var htmlBuf bytes.Buffer
+		for i := 0; i < 12; i++ {
+			fmt.Fprintf(&htmlBuf, `<img src="https://slow-%d.example.test/img.png">`, i)
+		}
+		rec := store.ArticleRecord{
+			URL:         "https://slow-0.example.test/post",
+			ContentHTML: htmlBuf.String(),
+		}
+
+		t0 := time.Now()
+		InlineArticleAssetsWithOptions(context.Background(), &rec, true, InlineAssetsOptions{
+			Transport:   tr,
+			TotalBudget: 150 * time.Millisecond,
+			Concurrency: 6,
+		})
+		if elapsed := time.Since(t0); elapsed > 450*time.Millisecond {
+			t.Fatalf("InlineArticleAssets exceeded total budget: %v", elapsed)
+		}
+	})
 }
