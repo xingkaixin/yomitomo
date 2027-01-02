@@ -97,8 +97,34 @@ type TrackedEntry = {
   dragging: boolean;
   dragStartY: number;
   dragStartScrollTop: number;
+  lastHidden: boolean;
+  lastTop: number;
+  lastLeft: number;
+  lastTrackSize: number;
+  lastBarWidth: number;
   lastHeight: number;
+  lastOffset: number;
   cleanup: () => void;
+};
+
+type MeasuredEntry =
+  | { entry: TrackedEntry; hidden: true }
+  | {
+      entry: TrackedEntry;
+      hidden: false;
+      layer: OverlayLayerKey;
+      top: number;
+      left: number;
+      trackSize: number;
+      barWidth: number;
+      thumbSize: number;
+      thumbOffset: number;
+    };
+
+type AncestorClipInfo = {
+  clipX: boolean;
+  clipY: boolean;
+  rect: DOMRect | null;
 };
 
 export type OverlayScrollbarHandle = {
@@ -111,6 +137,8 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
   const root = doc.documentElement;
   const entries = new Map<HTMLElement, TrackedEntry>();
   const layers = new Map<OverlayLayerKey, HTMLDivElement>();
+  const dirtyEntries = new Set<TrackedEntry>();
+  let syncAllPending = false;
   let rafId = 0;
   let enabled = false;
   let disposed = false;
@@ -149,17 +177,18 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
     return 'base';
   };
 
-  const syncEntry = (entry: TrackedEntry) => {
-    const { element, bar, thumb, variant } = entry;
+  const measureEntry = (
+    entry: TrackedEntry,
+    ancestorCache?: Map<HTMLElement, AncestorClipInfo>,
+  ): MeasuredEntry => {
+    const { element, variant } = entry;
     if (!enabled || !element.isConnected || element.closest('[inert], [aria-hidden="true"]')) {
-      bar.hidden = true;
-      return;
+      return { entry, hidden: true };
     }
 
-    const rect = clippedRect(element, win);
+    const rect = clippedRect(element, win, ancestorCache);
     if (!rect || rect.height < 28 || rect.width < 28) {
-      bar.hidden = true;
-      return;
+      return { entry, hidden: true };
     }
 
     const insetY = variant === 'menu' ? 4 : 6;
@@ -174,51 +203,148 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
     });
 
     if (geometry.hidden) {
-      bar.hidden = true;
-      return;
-    }
-
-    const desiredLayer = resolveLayer(element);
-    if (desiredLayer !== entry.layer) {
-      entry.layer = desiredLayer;
-      ensureLayer(desiredLayer).appendChild(bar);
+      return { entry, hidden: true };
     }
 
     const barWidth = variant === 'menu' ? 12 : 16;
     const rightInset = variant === 'menu' ? 1 : 2;
-    bar.hidden = false;
-    bar.style.top = `${Math.round(rect.top + insetY)}px`;
-    bar.style.left = `${Math.round(rect.right - barWidth - rightInset)}px`;
-    bar.style.height = `${trackSize}px`;
-    bar.style.width = `${barWidth}px`;
-
-    if (entry.lastHeight !== geometry.size) {
-      thumb.style.height = `${geometry.size}px`;
-      entry.lastHeight = geometry.size;
-    }
-    thumb.style.transform = `translate3d(0, ${geometry.offset}px, 0)`;
+    return {
+      entry,
+      hidden: false,
+      layer: resolveLayer(element),
+      top: Math.round(rect.top + insetY),
+      left: Math.round(rect.right - barWidth - rightInset),
+      trackSize,
+      barWidth,
+      thumbSize: geometry.size,
+      thumbOffset: geometry.offset,
+    };
   };
 
-  const scheduleSyncAll = () => {
+  const applyMeasuredEntry = (measured: MeasuredEntry) => {
+    const { entry } = measured;
+    const { bar, thumb } = entry;
+    if (measured.hidden) {
+      if (!entry.lastHidden) {
+        bar.hidden = true;
+        entry.lastHidden = true;
+      }
+      return;
+    }
+
+    if (measured.layer !== entry.layer) {
+      entry.layer = measured.layer;
+      ensureLayer(measured.layer).appendChild(bar);
+    }
+
+    if (entry.lastHidden) {
+      bar.hidden = false;
+      entry.lastHidden = false;
+    }
+    if (entry.lastTop !== measured.top) {
+      bar.style.top = `${measured.top}px`;
+      entry.lastTop = measured.top;
+    }
+    if (entry.lastLeft !== measured.left) {
+      bar.style.left = `${measured.left}px`;
+      entry.lastLeft = measured.left;
+    }
+    if (entry.lastTrackSize !== measured.trackSize) {
+      bar.style.height = `${measured.trackSize}px`;
+      entry.lastTrackSize = measured.trackSize;
+    }
+    if (entry.lastBarWidth !== measured.barWidth) {
+      bar.style.width = `${measured.barWidth}px`;
+      entry.lastBarWidth = measured.barWidth;
+    }
+    if (entry.lastHeight !== measured.thumbSize) {
+      thumb.style.height = `${measured.thumbSize}px`;
+      entry.lastHeight = measured.thumbSize;
+    }
+    if (entry.lastOffset !== measured.thumbOffset) {
+      thumb.style.transform = `translate3d(0, ${measured.thumbOffset}px, 0)`;
+      entry.lastOffset = measured.thumbOffset;
+    }
+  };
+
+  // Batch reads before writes so syncing N scrollbars causes zero interleaved forced reflows.
+  const syncBatch = (targets: TrackedEntry[]) => {
+    if (targets.length === 0) return;
+    const ancestorCache = targets.length > 1 ? new Map<HTMLElement, AncestorClipInfo>() : undefined;
+    const measured: MeasuredEntry[] = [];
+    for (let i = 0; i < targets.length; i += 1) {
+      measured.push(measureEntry(targets[i], ancestorCache));
+    }
+    for (let i = 0; i < measured.length; i += 1) {
+      applyMeasuredEntry(measured[i]);
+    }
+  };
+
+  const scheduleFlush = () => {
     if (disposed || rafId) return;
     rafId = win.requestAnimationFrame(() => {
       rafId = 0;
       if (disposed) return;
-      for (const [element, entry] of entries) {
-        if (!element.isConnected) {
-          untrackElement(element);
-          continue;
+
+      const syncAll = syncAllPending;
+      syncAllPending = false;
+
+      const disconnected: HTMLElement[] = [];
+      const targets: TrackedEntry[] = [];
+      if (syncAll) {
+        dirtyEntries.clear();
+        for (const [element, entry] of entries) {
+          if (!element.isConnected) {
+            disconnected.push(element);
+          } else {
+            targets.push(entry);
+          }
         }
-        syncEntry(entry);
+      } else {
+        for (const entry of dirtyEntries) {
+          if (!entry.element.isConnected) {
+            disconnected.push(entry.element);
+          } else if (entries.get(entry.element) === entry) {
+            targets.push(entry);
+          }
+        }
+        dirtyEntries.clear();
+      }
+
+      const ancestorCache =
+        targets.length > 1 ? new Map<HTMLElement, AncestorClipInfo>() : undefined;
+      const measured: MeasuredEntry[] = [];
+      for (let i = 0; i < targets.length; i += 1) {
+        measured.push(measureEntry(targets[i], ancestorCache));
+      }
+      for (let i = 0; i < disconnected.length; i += 1) {
+        untrackElement(disconnected[i]);
+      }
+      for (let i = 0; i < measured.length; i += 1) {
+        applyMeasuredEntry(measured[i]);
       }
     });
+  };
+
+  const scheduleSyncAll = () => {
+    if (disposed) return;
+    syncAllPending = true;
+    scheduleFlush();
+  };
+
+  const scheduleSyncEntry = (entry: TrackedEntry) => {
+    if (disposed) return;
+    if (!syncAllPending) {
+      dirtyEntries.add(entry);
+    }
+    scheduleFlush();
   };
 
   const resizeObserver =
     typeof ResizeObserver === 'function' ? new ResizeObserver(() => scheduleSyncAll()) : null;
 
-  const trackElement = (element: HTMLElement) => {
-    if (entries.has(element) || element.dataset.nativeScrollbar === 'true') return;
+  const trackElement = (element: HTMLElement): TrackedEntry | null => {
+    if (entries.has(element) || element.dataset.nativeScrollbar === 'true') return null;
     const variant: 'menu' | 'panel' = element.matches(MENU_SELECTOR) ? 'menu' : 'panel';
     const layer = resolveLayer(element);
 
@@ -248,7 +374,13 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
       dragging: false,
       dragStartY: 0,
       dragStartScrollTop: 0,
+      lastHidden: true,
+      lastTop: Number.NaN,
+      lastLeft: Number.NaN,
+      lastTrackSize: -1,
+      lastBarWidth: -1,
       lastHeight: -1,
+      lastOffset: Number.NaN,
       cleanup: () => {},
     };
 
@@ -261,7 +393,7 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
     };
 
     const onScroll = () => {
-      syncEntry(entry);
+      scheduleSyncEntry(entry);
       wake();
     };
 
@@ -331,23 +463,30 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
     };
 
     entries.set(element, entry);
-    syncEntry(entry);
+    return entry;
   };
 
   const untrackElement = (element: HTMLElement) => {
     const entry = entries.get(element);
     if (!entry) return;
+    dirtyEntries.delete(entry);
     entry.cleanup();
     entries.delete(element);
   };
 
   const scanRoot = (container: ParentNode) => {
     if (!enabled) return;
+    const added: TrackedEntry[] = [];
     if (container instanceof HTMLElement && container.matches(ALL_TRACKED_SELECTOR)) {
-      trackElement(container);
+      const entry = trackElement(container);
+      if (entry) added.push(entry);
     }
     const nodes = container.querySelectorAll<HTMLElement>(ALL_TRACKED_SELECTOR);
-    for (const node of nodes) trackElement(node);
+    for (const node of nodes) {
+      const entry = trackElement(node);
+      if (entry) added.push(entry);
+    }
+    syncBatch(added);
   };
 
   const syncEnvironment = () => {
@@ -356,7 +495,12 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
     if (!eligible) {
       root.dataset.ymScrollbars = 'native';
       delete root.dataset.ymScrollbarMode;
-      for (const entry of entries.values()) entry.bar.hidden = true;
+      for (const entry of entries.values()) {
+        if (!entry.lastHidden) {
+          entry.bar.hidden = true;
+          entry.lastHidden = true;
+        }
+      }
       return;
     }
 
@@ -396,7 +540,29 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
 
   const onWindowFocus = () => syncEnvironment();
   const onWindowResize = () => syncEnvironment();
-  const onCaptureScroll = () => scheduleSyncAll();
+  const onCaptureScroll = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target === doc.documentElement || target === doc.body) {
+      scheduleSyncAll();
+      return;
+    }
+    if (syncAllPending) {
+      scheduleFlush();
+      return;
+    }
+    let hasAffected = false;
+    for (const [el, entry] of entries) {
+      if (el !== target && target.contains(el)) {
+        dirtyEntries.add(entry);
+        hasAffected = true;
+      }
+    }
+    if (hasAffected) {
+      const selfEntry = entries.get(target);
+      if (selfEntry) dirtyEntries.add(selfEntry);
+      scheduleFlush();
+    }
+  };
 
   win.addEventListener('focus', onWindowFocus);
   win.addEventListener('resize', onWindowResize, { passive: true });
@@ -436,7 +602,11 @@ export function installOverlayScrollbars(doc: Document = document): OverlayScrol
   };
 }
 
-function clippedRect(element: HTMLElement, win: Window) {
+function clippedRect(
+  element: HTMLElement,
+  win: Window,
+  ancestorCache?: Map<HTMLElement, AncestorClipInfo>,
+) {
   const rect = element.getBoundingClientRect();
   let top = Math.max(0, rect.top);
   let bottom = Math.min(win.innerHeight, rect.bottom);
@@ -445,26 +615,35 @@ function clippedRect(element: HTMLElement, win: Window) {
 
   let parent = element.parentElement;
   while (parent && parent !== element.ownerDocument.body) {
-    const style = win.getComputedStyle(parent);
-    if (
-      style.overflowY === 'hidden' ||
-      style.overflowY === 'clip' ||
-      style.overflowY === 'auto' ||
-      style.overflowY === 'scroll'
-    ) {
-      const parentRect = parent.getBoundingClientRect();
-      top = Math.max(top, parentRect.top);
-      bottom = Math.min(bottom, parentRect.bottom);
+    let info = ancestorCache?.get(parent);
+    if (!info) {
+      const style = win.getComputedStyle(parent);
+      const clipY =
+        style.overflowY === 'hidden' ||
+        style.overflowY === 'clip' ||
+        style.overflowY === 'auto' ||
+        style.overflowY === 'scroll';
+      const clipX =
+        style.overflowX === 'hidden' ||
+        style.overflowX === 'clip' ||
+        style.overflowX === 'auto' ||
+        style.overflowX === 'scroll';
+      info = {
+        clipX,
+        clipY,
+        rect: clipX || clipY ? parent.getBoundingClientRect() : null,
+      };
+      ancestorCache?.set(parent, info);
     }
-    if (
-      style.overflowX === 'hidden' ||
-      style.overflowX === 'clip' ||
-      style.overflowX === 'auto' ||
-      style.overflowX === 'scroll'
-    ) {
-      const parentRect = parent.getBoundingClientRect();
-      left = Math.max(left, parentRect.left);
-      right = Math.min(right, parentRect.right);
+    if (info.rect) {
+      if (info.clipY) {
+        top = Math.max(top, info.rect.top);
+        bottom = Math.min(bottom, info.rect.bottom);
+      }
+      if (info.clipX) {
+        left = Math.max(left, info.rect.left);
+        right = Math.min(right, info.rect.right);
+      }
     }
     parent = parent.parentElement;
   }
