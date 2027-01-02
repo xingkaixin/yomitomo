@@ -388,6 +388,7 @@ func (h *Host) installBackup(ctx context.Context, stage string, full bool) (stor
 	if err := h.store.Close(); err != nil {
 		_ = os.Remove(old)
 		_ = h.store.Reopen(context.Background())
+		h.refreshAppLockCache(context.Background())
 		return empty, err
 	}
 	type move struct{ from, to string }
@@ -411,8 +412,10 @@ func (h *Host) installBackup(ctx context.Context, stage string, full bool) (stor
 			}
 		}
 		if failed || h.store.Reopen(context.Background()) != nil {
+			h.appLockLoaded.Store(false)
 			return empty, errors.New("DATA_MANAGEMENT_RESTORE_ROLLBACK_FAILED")
 		}
+		h.refreshAppLockCache(context.Background())
 		_ = os.RemoveAll(old)
 		return empty, cause
 	}
@@ -452,6 +455,7 @@ func (h *Host) installBackup(ctx context.Context, stage string, full bool) (stor
 	if err != nil {
 		return rollback(err)
 	}
+	h.syncAppLockCache(st.Settings)
 	_ = os.RemoveAll(old)
 	return st, nil
 }

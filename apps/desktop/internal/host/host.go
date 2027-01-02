@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -98,6 +99,9 @@ type Host struct {
 	stopWeReadAutoSync context.CancelFunc
 
 	maintenance            sync.RWMutex
+	appLockMu              sync.Mutex
+	appLockLoaded          atomic.Bool
+	appLockBlocked         atomic.Bool
 	translations           sync.Map
 	mu                     sync.Mutex
 	nativeRun              func(assistant.RunEvent)
@@ -166,6 +170,9 @@ func New(st *store.Store, profile store.Profile) *Host {
 		},
 		func(patch map[string]any) { h.broadcastAll(evArticlePatched, patch) },
 	)
+	if cfg, err := st.ReadSettings(context.Background()); err == nil {
+		h.syncAppLockCache(cfg)
+	}
 	return h
 }
 
@@ -174,8 +181,9 @@ func (h *Host) ApplyStartupSettings(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	h.syncAppLockCache(cfg)
 	if cfg.AppLockEnabled && cfg.AppLockLockOnStartup && !cfg.AppLockLocked && h.hasAppLockPin() {
-		_, _ = h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true})
+		_, _ = h.saveSettings(ctx, map[string]any{"appLockLocked": true})
 	}
 	h.syncAppLockGlobalShortcut(ctx)
 	if !h.store.ReadOnly() {

@@ -222,8 +222,8 @@ func TestAppLockElectronScryptInteropAndGuard(t *testing.T) {
 	}
 
 	// Lock state blocks non-bypass channels while allowing store:get and appLock:getStatus.
-	if _, err := st.SaveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
-		t.Fatalf("SaveSettings: %v", err)
+	if env := ipc.Invoke(ctx, "appLock:setLocked", []json.RawMessage{mustRaw(t, map[string]bool{"locked": true})}); !env.OK {
+		t.Fatalf("appLock:setLocked failed: %+v", env.Error)
 	}
 	if env := ipc.Invoke(ctx, "library-catalog:list", []json.RawMessage{mustRaw(t, map[string]any{"scope": map[string]any{"kind": "library"}})}); env.OK || env.Error == nil || env.Error.Code != "APP_LOCK_REQUIRED" {
 		t.Fatalf("expected APP_LOCK_REQUIRED while locked, got: %+v", env)
@@ -244,6 +244,31 @@ func TestAppLockElectronScryptInteropAndGuard(t *testing.T) {
 	}
 	if retry, _ := r3["retryAfterMs"].(int64); retry != 1000 {
 		t.Fatalf("expected 1000ms cooldown on 3rd failure, got %v", r3["retryAfterMs"])
+	}
+
+	// Verify a fresh Host initialized against an already-locked store blocks IPC immediately,
+	// and restoring an unlocked backup clears the cached lock state.
+	h2 := New(st, store.Profile{
+		Environment:     "development",
+		KeychainService: "app.yomitomo.desktop.test.neverused",
+		UserDataDir:     tmpDir,
+	})
+	defer h2.Close()
+	if env := h2.IPC().Invoke(ctx, "app:pdfium-wasm-url", nil); env.OK || env.Error == nil || env.Error.Code != "APP_LOCK_REQUIRED" {
+		t.Fatalf("fresh Host did not honor persisted lock state: %+v", env)
+	}
+	unlockedDir := t.TempDir()
+	unlockedPath := filepath.Join(unlockedDir, "unlocked.sqlite")
+	unlockedStore, err := store.Open(ctx, unlockedPath, unlockedDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = unlockedStore.Close()
+	if _, err := h2.restoreBackup(ctx, unlockedPath, false); err != nil {
+		t.Fatalf("restoreBackup unlocked db: %v", err)
+	}
+	if env := h2.IPC().Invoke(ctx, "app:pdfium-wasm-url", nil); !env.OK {
+		t.Fatalf("cached lock state was not refreshed after restore: %+v", env.Error)
 	}
 }
 

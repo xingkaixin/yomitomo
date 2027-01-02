@@ -15,9 +15,8 @@ import (
 )
 
 func (d *DesktopIPC) ElectronReaderStorage(ctx context.Context) (map[string]string, error) {
-	cfg, err := d.host.store.ReadSettings(ctx)
-	if err != nil || cfg.AppLockEnabled && cfg.AppLockLocked {
-		return nil, err
+	if d.host.isAppLocked(ctx) {
+		return nil, nil
 	}
 	return readElectronStorage(filepath.Join(d.host.store.UserDataDir(), "Local Storage", "leveldb"))
 }
