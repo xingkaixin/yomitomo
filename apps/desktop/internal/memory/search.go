@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/plugins/sqlite"
+
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
@@ -61,7 +63,7 @@ type SearchResult struct {
 }
 
 // SearchEvidence runs hybrid FTS5 trigram + float32 cosine semantic search with RRF fusion,
-// live DB re-materialization, 3-bucket priority partitioning, and per-article diversity capping.
+// single-pass live DB materialization, 3-bucket priority partitioning, and per-article diversity capping.
 func (e *Engine) SearchEvidence(ctx context.Context, opts SearchOptions) SearchResult {
 	limit := opts.Limit
 	if limit <= 0 {
@@ -72,13 +74,34 @@ func (e *Engine) SearchEvidence(ctx context.Context, opts SearchOptions) SearchR
 	}
 	allowedArticles := e.resolveScopeArticleIDs(ctx, opts.Scope)
 	kwIDs := e.keywordCandidateIDs(ctx, opts.Query, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt, 40)
-	kwEvidence := e.materializeEvidenceIDs(ctx, kwIDs, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt)
 
-	var semEvidence []Evidence
+	var semIDs []string
 	if qVec, err := e.EmbedQuery(ctx, opts.Query); err == nil && len(qVec) == ModelVectorDimension {
-		semIDs := e.semanticCandidateIDs(ctx, qVec, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt, 40)
-		semEvidence = e.materializeEvidenceIDs(ctx, semIDs, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt)
+		semIDs = e.semanticCandidateIDs(ctx, qVec, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt, 40)
 	}
+
+	if len(kwIDs) == 0 && len(semIDs) == 0 {
+		return SearchResult{Evidence: []Evidence{}, Mode: "keyword"}
+	}
+
+	unionIDs := make([]string, 0, len(kwIDs)+len(semIDs))
+	seen := make(map[string]bool, len(kwIDs)+len(semIDs))
+	for _, id := range kwIDs {
+		if !seen[id] {
+			seen[id] = true
+			unionIDs = append(unionIDs, id)
+		}
+	}
+	for _, id := range semIDs {
+		if !seen[id] {
+			seen[id] = true
+			unionIDs = append(unionIDs, id)
+		}
+	}
+
+	byID := e.materializeEvidenceMap(ctx, unionIDs, allowedArticles, opts.ExcludeArticleID, opts.ExcludeAnnotationID, opts.AfterCreatedAt)
+	kwEvidence := collectOrderedEvidence(kwIDs, byID)
+	semEvidence := collectOrderedEvidence(semIDs, byID)
 
 	if len(semEvidence) == 0 {
 		ranked := applyBucketsAndDiversity(kwEvidence, limit)
@@ -86,6 +109,24 @@ func (e *Engine) SearchEvidence(ctx context.Context, opts SearchOptions) SearchR
 	}
 	merged := mergeRRF(kwEvidence, semEvidence, limit)
 	return SearchResult{Evidence: merged, Mode: "hybrid"}
+}
+
+func collectOrderedEvidence(ids []string, byID map[string]Evidence) []Evidence {
+	if len(ids) == 0 || len(byID) == 0 {
+		return nil
+	}
+	out := make([]Evidence, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if ev, ok := byID[id]; ok {
+			out = append(out, ev)
+		}
+	}
+	return out
 }
 
 func (e *Engine) resolveScopeArticleIDs(ctx context.Context, sc Scope) map[string]bool {
@@ -115,245 +156,565 @@ func (e *Engine) resolveScopeArticleIDs(ctx context.Context, sc Scope) map[strin
 	}
 }
 
+const (
+	maxFTSTerms             = 32
+	smallScopeMaxArticles   = 200
+	smallScopeMaxEntries    = 1000
+	sqlInlineArticleIDLimit = 500
+)
+
 func (e *Engine) keywordCandidateIDs(ctx context.Context, query string, allowed map[string]bool, exclArt, exclAnn, afterAt string, limit int) []string {
+	if limit <= 0 {
+		return nil
+	}
+	if allowed != nil && len(allowed) == 0 {
+		return nil
+	}
 	db, err := e.store.DB()
-	if err != nil || !e.store.ObjectExists(ctx, "reading_memory_evidence_entries") {
+	if err != nil {
+		return nil
+	}
+	caps := e.schemaCaps(ctx, db)
+	if !caps.hasEntries {
 		return nil
 	}
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return nil
 	}
-	var ids []string
-	// Use FTS5 trigram MATCH for queries >= 3 codepoints, LIKE fallback for shorter queries.
-	if utf8.RuneCountInString(q) >= 3 && e.store.ObjectExists(ctx, "reading_memory_evidence_fts") {
-		ftsQ := `"` + strings.ReplaceAll(q, `"`, `""`) + `"`
-		rows, qErr := db.Query(ctx, `
-			SELECT e.id, e.article_id, e.target_id, e.source_created_at
-			FROM reading_memory_evidence_fts f
-			INNER JOIN reading_memory_evidence_entries e ON e.id = f.entry_id
-			WHERE reading_memory_evidence_fts MATCH ?
-			ORDER BY (e.projector_version = ?) DESC, e.is_judgment DESC, e.is_user_authored DESC, bm25(reading_memory_evidence_fts) ASC, e.source_updated_at DESC, e.article_id ASC, e.id ASC
-			LIMIT ?
-		`, ftsQ, ProjectorVersion, limit*2)
-		if qErr == nil {
-			for _, r := range rows.Values {
-				id, artID, annID, created := strAny(r[0]), strAny(r[1]), strAny(r[2]), strAny(r[3])
-				if passesFilter(artID, annID, created, allowed, exclArt, exclAnn, afterAt) {
-					ids = append(ids, id)
-					if len(ids) >= limit {
-						return ids
-					}
-				}
+
+	rawFields := strings.Fields(q)
+	longTerms := make([]string, 0, len(rawFields))
+	shortTerms := make([]string, 0, len(rawFields))
+	seenTok := make(map[string]bool, len(rawFields))
+	for _, tok := range rawFields {
+		lower := strings.ToLower(tok)
+		if seenTok[lower] {
+			continue
+		}
+		seenTok[lower] = true
+		if utf8.RuneCountInString(tok) >= 3 {
+			if len(longTerms) < maxFTSTerms {
+				longTerms = append(longTerms, tok)
+			}
+		} else {
+			if len(shortTerms) < maxFTSTerms {
+				shortTerms = append(shortTerms, tok)
 			}
 		}
 	}
-	if len(ids) == 0 {
-		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
-		like := "%" + escaped + "%"
-		rows, qErr := db.Query(ctx, `
-			SELECT id, article_id, target_id, source_created_at
-			FROM reading_memory_evidence_entries
-			WHERE search_text LIKE ? ESCAPE '\'
-			ORDER BY (projector_version = ?) DESC, is_judgment DESC, is_user_authored DESC, source_updated_at DESC, article_id ASC, id ASC
-			LIMIT ?
-		`, like, ProjectorVersion, limit*2)
-		if qErr == nil {
-			for _, r := range rows.Values {
-				id, artID, annID, created := strAny(r[0]), strAny(r[1]), strAny(r[2]), strAny(r[3])
-				if passesFilter(artID, annID, created, allowed, exclArt, exclAnn, afterAt) {
-					ids = append(ids, id)
-					if len(ids) >= limit {
-						return ids
-					}
-				}
-			}
+
+	// For narrow article scopes, scanning only those articles' indexed entries avoids
+	// huge FTS5 posting-list scans on common terms and guarantees 100% scoped recall.
+	if allowed != nil && len(allowed) <= smallScopeMaxArticles {
+		if ids, handled := keywordCandidatesSmallScope(ctx, db, q, longTerms, shortTerms, allowed, exclArt, exclAnn, afterAt, limit); handled {
+			return ids
 		}
+	}
+
+	if caps.hasFTS && (len(longTerms) > 0 || utf8.RuneCountInString(q) >= 3) {
+		var ftsQ string
+		var extraLikes []string
+		if len(longTerms) > 0 {
+			quoted := make([]string, len(longTerms))
+			for i, tok := range longTerms {
+				quoted[i] = ftsPhrase(tok)
+			}
+			ftsQ = strings.Join(quoted, " AND ")
+			extraLikes = shortTerms
+		} else {
+			ftsQ = ftsPhrase(q)
+		}
+
+		var where []string
+		args := make([]any, 0, 12)
+		where = append(where, `reading_memory_evidence_fts MATCH ?`)
+		args = append(args, ftsQ)
+		where, args = appendArticleScopeFilter(where, args, "f.article_id", allowed)
+		if exclArt != "" {
+			where = append(where, `f.article_id != ?`)
+			args = append(args, exclArt)
+		}
+		if exclAnn != "" {
+			where = append(where, `e.target_id != ?`)
+			args = append(args, exclAnn)
+		}
+		if afterAt != "" {
+			where = append(where, `e.source_created_at > ?`)
+			args = append(args, afterAt)
+		}
+		for _, tok := range extraLikes {
+			where = append(where, `e.search_text LIKE ? ESCAPE '\'`)
+			args = append(args, likePattern(tok))
+		}
+		args = append(args, ProjectorVersion, limit)
+
+		sqlStr := `
+			SELECT e.id
+			FROM reading_memory_evidence_fts f
+			INNER JOIN reading_memory_evidence_entries e ON e.id = f.entry_id
+			WHERE ` + strings.Join(where, " AND ") + `
+			ORDER BY (e.projector_version = ?) DESC, e.is_judgment DESC, e.is_user_authored DESC, bm25(reading_memory_evidence_fts) ASC, e.source_updated_at DESC, e.article_id ASC, e.id ASC
+			LIMIT ?
+		`
+		if rows, qErr := db.Query(ctx, sqlStr, args...); qErr == nil {
+			ids := make([]string, 0, len(rows.Values))
+			for _, r := range rows.Values {
+				ids = append(ids, strAny(r[0]))
+			}
+			return ids
+		}
+	}
+
+	// Short (<3 rune) queries or databases without FTS5 use filtered LIKE directly.
+	var where []string
+	args := make([]any, 0, 12)
+	likeTerms := rawFields
+	if len(likeTerms) == 0 {
+		likeTerms = []string{q}
+	}
+	if len(likeTerms) > maxFTSTerms {
+		likeTerms = likeTerms[:maxFTSTerms]
+	}
+	for _, tok := range likeTerms {
+		where = append(where, `search_text LIKE ? ESCAPE '\'`)
+		args = append(args, likePattern(tok))
+	}
+	where, args = appendArticleScopeFilter(where, args, "article_id", allowed)
+	if exclArt != "" {
+		where = append(where, `article_id != ?`)
+		args = append(args, exclArt)
+	}
+	if exclAnn != "" {
+		where = append(where, `target_id != ?`)
+		args = append(args, exclAnn)
+	}
+	if afterAt != "" {
+		where = append(where, `source_created_at > ?`)
+		args = append(args, afterAt)
+	}
+	args = append(args, ProjectorVersion, limit)
+
+	sqlStr := `
+		SELECT id
+		FROM reading_memory_evidence_entries
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY (projector_version = ?) DESC, is_judgment DESC, is_user_authored DESC, source_updated_at DESC, article_id ASC, id ASC
+		LIMIT ?
+	`
+	rows, qErr := db.Query(ctx, sqlStr, args...)
+	if qErr != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(rows.Values))
+	for _, r := range rows.Values {
+		ids = append(ids, strAny(r[0]))
 	}
 	return ids
 }
 
-func (e *Engine) semanticCandidateIDs(ctx context.Context, queryVec []float32, allowed map[string]bool, exclArt, exclAnn, afterAt string, limit int) []string {
-	db, err := e.store.DB()
-	if err != nil || !e.store.ObjectExists(ctx, "reading_memory_evidence_vectors") {
-		return nil
+func keywordCandidatesSmallScope(ctx context.Context, db *sqlite.DB, q string, longTerms, shortTerms []string, allowed map[string]bool, exclArt, exclAnn, afterAt string, limit int) ([]string, bool) {
+	artIDs := make([]string, 0, len(allowed))
+	for id := range allowed {
+		if exclArt != "" && id == exclArt {
+			continue
+		}
+		artIDs = append(artIDs, id)
 	}
-	type scored struct {
-		id    string
-		score float32
+	if len(artIDs) == 0 {
+		return nil, true
 	}
-	var hits []scored
-	cursor := ""
-	const chunkSize = 256
-	for {
-		rows, qErr := db.Query(ctx, `
-			SELECT v.evidence_id, v.vector, e.article_id, e.target_id, e.source_created_at
-			FROM reading_memory_evidence_vectors v
-			INNER JOIN reading_memory_evidence_entries e ON e.id = v.evidence_id
-			WHERE v.model_version = ? AND v.evidence_id > ?
-			ORDER BY v.evidence_id ASC
-			LIMIT ?
-		`, ModelInternalID, cursor, chunkSize)
-		if qErr != nil || len(rows.Values) == 0 {
-			break
+	sort.Strings(artIDs)
+
+	countArgs := make([]any, len(artIDs))
+	for i, id := range artIDs {
+		countArgs[i] = id
+	}
+	cRows, err := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_entries WHERE article_id IN (`+sqlPlaceholders(len(artIDs))+`)`, countArgs...)
+	if err != nil || len(cRows.Values) == 0 {
+		return nil, false
+	}
+	scopedCount := int64FromAny(cRows.Values[0][0])
+	if scopedCount == 0 {
+		return nil, true
+	}
+	if scopedCount > smallScopeMaxEntries {
+		return nil, false
+	}
+
+	var where []string
+	args := make([]any, 0, len(artIDs)+3)
+	where = append(where, `article_id IN (`+sqlPlaceholders(len(artIDs))+`)`)
+	for _, id := range artIDs {
+		args = append(args, id)
+	}
+	if exclAnn != "" {
+		where = append(where, `target_id != ?`)
+		args = append(args, exclAnn)
+	}
+	if afterAt != "" {
+		where = append(where, `source_created_at > ?`)
+		args = append(args, afterAt)
+	}
+
+	rows, err := db.Query(ctx, `
+		SELECT id, article_id, projector_version, is_judgment, is_user_authored, source_updated_at, search_text
+		FROM reading_memory_evidence_entries
+		WHERE `+strings.Join(where, " AND "), args...)
+	if err != nil {
+		return nil, false
+	}
+
+	var requiredLower []string
+	if len(longTerms) > 0 {
+		requiredLower = make([]string, 0, len(longTerms)+len(shortTerms))
+		for _, t := range longTerms {
+			requiredLower = append(requiredLower, strings.ToLower(t))
 		}
-		for _, r := range rows.Values {
-			evID := strAny(r[0])
-			cursor = evID
-			artID, annID, created := strAny(r[2]), strAny(r[3]), strAny(r[4])
-			if !passesFilter(artID, annID, created, allowed, exclArt, exclAnn, afterAt) {
-				continue
-			}
-			blob, ok := r[1].([]byte)
-			if !ok || len(blob) != ModelVectorDimension*4 {
-				continue
-			}
-			sim := dotProductBlob(blob, queryVec)
-			if sim > 0.15 {
-				hits = append(hits, scored{id: evID, score: sim})
-			}
+		for _, t := range shortTerms {
+			requiredLower = append(requiredLower, strings.ToLower(t))
 		}
-		if len(rows.Values) < chunkSize {
-			break
+	} else {
+		requiredLower = []string{strings.ToLower(q)}
+	}
+
+	type scopedHit struct {
+		id         string
+		articleID  string
+		isCurrent  bool
+		isJudgment bool
+		isUser     bool
+		updatedAt  string
+		termCount  int
+	}
+	hits := make([]scopedHit, 0, min(len(rows.Values), limit))
+	for _, r := range rows.Values {
+		lowerText := strings.ToLower(strAny(r[6]))
+		matched := true
+		totalOcc := 0
+		for _, needle := range requiredLower {
+			cnt := strings.Count(lowerText, needle)
+			if cnt == 0 {
+				matched = false
+				break
+			}
+			totalOcc += cnt
 		}
+		if !matched {
+			continue
+		}
+		hits = append(hits, scopedHit{
+			id:         strAny(r[0]),
+			articleID:  strAny(r[1]),
+			isCurrent:  strAny(r[2]) == ProjectorVersion,
+			isJudgment: int64FromAny(r[3]) != 0,
+			isUser:     int64FromAny(r[4]) != 0,
+			updatedAt:  strAny(r[5]),
+			termCount:  totalOcc,
+		})
 	}
 	sort.Slice(hits, func(i, j int) bool {
-		if hits[i].score != hits[j].score {
-			return hits[i].score > hits[j].score
+		a, b := hits[i], hits[j]
+		if a.isCurrent != b.isCurrent {
+			return a.isCurrent
 		}
-		return hits[i].id < hits[j].id
+		if a.isJudgment != b.isJudgment {
+			return a.isJudgment
+		}
+		if a.isUser != b.isUser {
+			return a.isUser
+		}
+		if a.termCount != b.termCount {
+			return a.termCount > b.termCount
+		}
+		if a.updatedAt != b.updatedAt {
+			return a.updatedAt > b.updatedAt
+		}
+		if a.articleID != b.articleID {
+			return a.articleID < b.articleID
+		}
+		return a.id < b.id
 	})
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}
-	out := make([]string, 0, len(hits))
-	for _, h := range hits {
-		out = append(out, h.id)
+	ids := make([]string, len(hits))
+	for i, h := range hits {
+		ids[i] = h.id
 	}
-	return out
+	return ids, true
+}
+
+func appendArticleScopeFilter(where []string, args []any, column string, allowed map[string]bool) ([]string, []any) {
+	if allowed == nil {
+		return where, args
+	}
+	ids := make([]string, 0, len(allowed))
+	for id := range allowed {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	if len(ids) <= sqlInlineArticleIDLimit {
+		where = append(where, column+` IN (`+sqlPlaceholders(len(ids))+`)`)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		return where, args
+	}
+	raw, _ := json.Marshal(ids)
+	where = append(where, column+` IN (SELECT value FROM json_each(?))`)
+	args = append(args, string(raw))
+	return where, args
+}
+
+func ftsPhrase(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}
+
+func likePattern(s string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+	return "%" + escaped + "%"
+}
+
+func (e *Engine) semanticCandidateIDs(ctx context.Context, queryVec []float32, allowed map[string]bool, exclArt, exclAnn, afterAt string, limit int) []string {
+	db, err := e.store.DB()
+	if err != nil {
+		return nil
+	}
+	if !e.schemaCaps(ctx, db).hasVectors {
+		return nil
+	}
+	return e.vectors.search(ctx, db, ModelInternalID, queryVec, allowed, exclArt, exclAnn, afterAt, limit)
 }
 
 func (e *Engine) materializeEvidenceIDs(ctx context.Context, ids []string, allowed map[string]bool, exclArt, exclAnn, afterAt string) []Evidence {
 	if len(ids) == 0 {
 		return []Evidence{}
 	}
-	db, err := e.store.DB()
-	if err != nil {
+	byID := e.materializeEvidenceMap(ctx, ids, allowed, exclArt, exclAnn, afterAt)
+	out := collectOrderedEvidence(ids, byID)
+	if out == nil {
 		return []Evidence{}
-	}
-	// Cache loaded articles & thread reviews during materialization.
-	artCache := map[string]*store.ArticleRecord{}
-	revCache := map[string]map[string]ReviewFold{}
-	out := make([]Evidence, 0, len(ids))
-	seen := map[string]bool{}
-
-	for _, id := range ids {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		rows, qErr := db.Query(ctx, `
-			SELECT article_id, target_id, asset_type, coalesce(source_comment_id,''), source_version
-			FROM reading_memory_evidence_entries WHERE id = ? LIMIT 1
-		`, id)
-		if qErr != nil || len(rows.Values) == 0 {
-			continue
-		}
-		r := rows.Values[0]
-		artID, annID, assetType, cmtID, srcVer := strAny(r[0]), strAny(r[1]), strAny(r[2]), strAny(r[3]), strAny(r[4])
-		if allowed != nil && !allowed[artID] {
-			continue
-		}
-		if exclArt != "" && artID == exclArt {
-			continue
-		}
-		if exclAnn != "" && annID == exclAnn {
-			continue
-		}
-
-		art, ok := artCache[artID]
-		if !ok {
-			art, _ = e.store.GetArticle(ctx, artID)
-			artCache[artID] = art
-		}
-		if art == nil {
-			continue
-		}
-		var ann *store.AnnotationRecord
-		for i := range art.Annotations {
-			if art.Annotations[i].ID == annID {
-				ann = &art.Annotations[i]
-				break
-			}
-		}
-		if ann == nil {
-			continue
-		}
-		revs, ok := revCache[annID]
-		if !ok {
-			revs = loadThreadReviews(ctx, db, annID)
-			revCache[annID] = revs
-		}
-
-		src := EvidenceSource{
-			Ref:        store.ContentRef{Kind: "article", ID: art.ID},
-			SourceType: art.SourceType,
-			Title:      art.Title,
-			Byline:     art.Byline,
-		}
-		ev := materializeOne(id, assetType, cmtID, srcVer, src, *ann, revs)
-		if ev == nil {
-			continue
-		}
-		if afterAt != "" && ev.CreatedAt <= afterAt {
-			continue
-		}
-		out = append(out, *ev)
 	}
 	return out
 }
 
-func materializeOne(id, assetType, cmtID, srcVer string, src EvidenceSource, ann store.AnnotationRecord, revs map[string]ReviewFold) *Evidence {
-	switch assetType {
-	case "annotation":
-		var anc struct {
-			Exact string `json:"exact"`
-		}
-		_ = json.Unmarshal(ann.Anchor, &anc)
-		content := strings.TrimSpace(anc.Exact)
-		if content == "" {
-			return nil
-		}
-		ak := "user"
-		if ann.Author.Kind == "agent" {
-			ak = "ai"
-		}
-		return &Evidence{
-			ID:            id,
-			AssetType:     "annotation",
-			Role:          "source",
-			AuthorKind:    ak,
-			Content:       content,
-			SourceVersion: srcVer,
-			Source:        src,
-			Location:      EvidenceLocation{AnnotationID: ann.ID, Anchor: ann.Anchor},
-			CreatedAt:     ann.CreatedAt,
-			UpdatedAt:     ann.UpdatedAt,
-		}
+func (e *Engine) materializeEvidenceMap(ctx context.Context, ids []string, allowed map[string]bool, exclArt, exclAnn, afterAt string) map[string]Evidence {
+	out := make(map[string]Evidence, len(ids))
+	if len(ids) == 0 {
+		return out
+	}
+	db, err := e.store.DB()
+	if err != nil {
+		return out
+	}
+	caps := e.schemaCaps(ctx, db)
+	if !caps.hasEntries || !caps.hasArticles || !caps.hasAnnotations {
+		return out
+	}
 
-	case "comment":
-		for _, c := range ann.Comments {
-			if c.ID != cmtID || c.Pending || strings.TrimSpace(c.Content) == "" {
+	uniqueIDs := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			uniqueIDs = append(uniqueIDs, id)
+		}
+	}
+	if len(uniqueIDs) == 0 {
+		return out
+	}
+
+	type rawEvidenceRow struct {
+		id         string
+		artID      string
+		annID      string
+		assetType  string
+		cmtID      string
+		srcVer     string
+		srcType    string
+		title      string
+		byline     string
+		anchor     json.RawMessage
+		annAuthor  string
+		distStatus string
+		distText   string
+		distPubAt  string
+		distUpdAt  string
+		annCreated string
+		annUpdated string
+	}
+
+	rawRows := make([]rawEvidenceRow, 0, len(uniqueIDs))
+	commentIDSet := make(map[string]bool)
+	distillIDSet := make(map[string]bool)
+
+	const chunkSize = 256
+	for start := 0; start < len(uniqueIDs); start += chunkSize {
+		end := start + chunkSize
+		if end > len(uniqueIDs) {
+			end = len(uniqueIDs)
+		}
+		chunk := uniqueIDs[start:end]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, qErr := db.Query(ctx, `
+			SELECT e.id, e.article_id, e.target_id, e.asset_type, coalesce(e.source_comment_id,''), e.source_version,
+			       a.source_type, a.title, coalesce(a.byline,''),
+			       an.anchor, an.author,
+			       coalesce(an.distillation_status,''), coalesce(an.distillation_content,''),
+			       coalesce(an.distillation_published_at,''), coalesce(an.distillation_updated_at,''),
+			       an.created_at, an.updated_at
+			FROM reading_memory_evidence_entries e
+			INNER JOIN articles a ON a.id = e.article_id
+			INNER JOIN annotations an ON an.id = e.target_id AND an.article_id = e.article_id
+			WHERE e.id IN (`+sqlPlaceholders(len(chunk))+`)
+		`, args...)
+		if qErr != nil {
+			continue
+		}
+		for _, r := range rows.Values {
+			artID, annID := strAny(r[1]), strAny(r[2])
+			if allowed != nil && !allowed[artID] {
 				continue
 			}
-			content := strings.TrimSpace(c.Content)
+			if exclArt != "" && artID == exclArt {
+				continue
+			}
+			if exclAnn != "" && annID == exclAnn {
+				continue
+			}
+			srcType := strAny(r[6])
+			if srcType == "" {
+				srcType = "web"
+			}
+			anchor := rawJSONAny(r[9])
+			if len(anchor) == 0 {
+				anchor = json.RawMessage(`{"exact":"","prefix":"","suffix":"","start":0,"end":0}`)
+			}
+			assetType := strAny(r[3])
+			cmtID := strAny(r[4])
+			rawRows = append(rawRows, rawEvidenceRow{
+				id:         strAny(r[0]),
+				artID:      artID,
+				annID:      annID,
+				assetType:  assetType,
+				cmtID:      cmtID,
+				srcVer:     strAny(r[5]),
+				srcType:    srcType,
+				title:      strAny(r[7]),
+				byline:     strAny(r[8]),
+				anchor:     anchor,
+				annAuthor:  strAny(r[10]),
+				distStatus: strAny(r[11]),
+				distText:   strAny(r[12]),
+				distPubAt:  strAny(r[13]),
+				distUpdAt:  strAny(r[14]),
+				annCreated: strAny(r[15]),
+				annUpdated: strAny(r[16]),
+			})
+			if assetType == "comment" && cmtID != "" {
+				commentIDSet[cmtID] = true
+			} else if assetType == "distillation" {
+				distillIDSet[annID] = true
+			}
+		}
+	}
+	if len(rawRows) == 0 {
+		return out
+	}
+
+	type lightComment struct {
+		annotationID string
+		author       string
+		content      string
+		createdAt    string
+		pending      bool
+	}
+	commentsByID := make(map[string]lightComment, len(commentIDSet))
+	if len(commentIDSet) > 0 {
+		cmtIDs := sortedMapKeys(commentIDSet)
+		for start := 0; start < len(cmtIDs); start += chunkSize {
+			end := min(start+chunkSize, len(cmtIDs))
+			chunk := cmtIDs[start:end]
+			args := make([]any, len(chunk))
+			for i, id := range chunk {
+				args[i] = id
+			}
+			if rows, qErr := db.Query(ctx, `
+				SELECT id, annotation_id, author, content, created_at, coalesce(pending, 0)
+				FROM comments
+				WHERE id IN (`+sqlPlaceholders(len(chunk))+`)
+			`, args...); qErr == nil {
+				for _, r := range rows.Values {
+					commentsByID[strAny(r[0])] = lightComment{
+						annotationID: strAny(r[1]),
+						author:       strAny(r[2]),
+						content:      strAny(r[3]),
+						createdAt:    strAny(r[4]),
+						pending:      int64FromAny(r[5]) != 0,
+					}
+				}
+			}
+		}
+	}
+
+	revsByAsset := map[string]ReviewFold{}
+	if caps.hasReviews {
+		if len(commentIDSet) > 0 {
+			loadReviewsByAssetIDs(ctx, db, "comment", sortedMapKeys(commentIDSet), revsByAsset)
+		}
+		if len(distillIDSet) > 0 {
+			loadReviewsByAssetIDs(ctx, db, "distillation", sortedMapKeys(distillIDSet), revsByAsset)
+		}
+	}
+
+	for _, row := range rawRows {
+		src := EvidenceSource{
+			Ref:        store.ContentRef{Kind: "article", ID: row.artID},
+			SourceType: row.srcType,
+			Title:      row.title,
+			Byline:     row.byline,
+		}
+		var ev *Evidence
+		switch row.assetType {
+		case "annotation":
+			content := anchorExactFromJSON(string(row.anchor))
+			if content == "" {
+				continue
+			}
 			ak := "user"
-			if c.Author.Kind == "agent" {
+			if row.annAuthor == "ai" {
+				ak = "ai"
+			}
+			ev = &Evidence{
+				ID:            row.id,
+				AssetType:     "annotation",
+				Role:          "source",
+				AuthorKind:    ak,
+				Content:       content,
+				SourceVersion: row.srcVer,
+				Source:        src,
+				Location:      EvidenceLocation{AnnotationID: row.annID, Anchor: row.anchor},
+				CreatedAt:     row.annCreated,
+				UpdatedAt:     row.annUpdated,
+			}
+
+		case "comment":
+			c, ok := commentsByID[row.cmtID]
+			if !ok || c.annotationID != row.annID || c.pending || strings.TrimSpace(c.content) == "" {
+				continue
+			}
+			content := strings.TrimSpace(c.content)
+			ak := "user"
+			if c.author == "ai" {
 				ak = "ai"
 			}
 			var rev *EvidenceReview
-			upd := c.CreatedAt
-			if rf, ok := revs["comment:"+c.ID]; ok && rf.LatestDec != "" {
+			upd := c.createdAt
+			if rf, ok := revsByAsset["comment:"+row.cmtID]; ok && rf.LatestDec != "" {
 				rev = &EvidenceReview{Decision: rf.LatestDec, ReviewedAt: rf.LatestAt}
 				if rf.LatestDec == "changed" && rf.Content != "" {
 					content = rf.Content
@@ -363,60 +724,99 @@ func materializeOne(id, assetType, cmtID, srcVer string, src EvidenceSource, ann
 					upd = rf.LatestAt
 				}
 			}
-			return &Evidence{
-				ID:            id,
+			ev = &Evidence{
+				ID:            row.id,
 				AssetType:     "comment",
 				Role:          "judgment",
 				AuthorKind:    ak,
 				Review:        rev,
 				Content:       content,
-				SourceVersion: srcVer,
+				SourceVersion: row.srcVer,
 				Source:        src,
-				Location:      EvidenceLocation{AnnotationID: ann.ID, CommentID: c.ID, Anchor: ann.Anchor},
-				CreatedAt:     c.CreatedAt,
+				Location:      EvidenceLocation{AnnotationID: row.annID, CommentID: row.cmtID, Anchor: row.anchor},
+				CreatedAt:     c.createdAt,
+				UpdatedAt:     upd,
+			}
+
+		case "distillation":
+			if row.distStatus != "published" || strings.TrimSpace(row.distText) == "" {
+				continue
+			}
+			content := strings.TrimSpace(row.distText)
+			createdAt := row.distPubAt
+			if createdAt == "" {
+				createdAt = row.annUpdated
+			}
+			upd := row.distUpdAt
+			if upd == "" {
+				upd = createdAt
+			}
+			var rev *EvidenceReview
+			if rf, ok := revsByAsset["distillation:"+row.annID]; ok && rf.LatestDec != "" {
+				rev = &EvidenceReview{Decision: rf.LatestDec, ReviewedAt: rf.LatestAt}
+				if rf.LatestDec == "changed" && rf.Content != "" {
+					content = rf.Content
+				}
+				if rf.LatestAt > upd {
+					upd = rf.LatestAt
+				}
+			}
+			ev = &Evidence{
+				ID:            row.id,
+				AssetType:     "distillation",
+				Role:          "judgment",
+				AuthorKind:    "user",
+				Review:        rev,
+				Content:       content,
+				SourceVersion: row.srcVer,
+				Source:        src,
+				Location:      EvidenceLocation{AnnotationID: row.annID, Anchor: row.anchor},
+				CreatedAt:     createdAt,
 				UpdatedAt:     upd,
 			}
 		}
-		return nil
 
-	case "distillation":
-		if ann.Distillation == nil || ann.Distillation.Status != "published" || strings.TrimSpace(ann.Distillation.Content) == "" {
-			return nil
+		if ev == nil {
+			continue
 		}
-		content := strings.TrimSpace(ann.Distillation.Content)
-		createdAt := ann.Distillation.PublishedAt
-		if createdAt == "" {
-			createdAt = ann.UpdatedAt
+		if afterAt != "" && ev.CreatedAt <= afterAt {
+			continue
 		}
-		upd := ann.Distillation.UpdatedAt
-		if upd == "" {
-			upd = createdAt
-		}
-		var rev *EvidenceReview
-		if rf, ok := revs["distillation:"+ann.ID]; ok && rf.LatestDec != "" {
-			rev = &EvidenceReview{Decision: rf.LatestDec, ReviewedAt: rf.LatestAt}
-			if rf.LatestDec == "changed" && rf.Content != "" {
-				content = rf.Content
-			}
-			if rf.LatestAt > upd {
-				upd = rf.LatestAt
-			}
-		}
-		return &Evidence{
-			ID:            id,
-			AssetType:     "distillation",
-			Role:          "judgment",
-			AuthorKind:    "user",
-			Review:        rev,
-			Content:       content,
-			SourceVersion: srcVer,
-			Source:        src,
-			Location:      EvidenceLocation{AnnotationID: ann.ID, Anchor: ann.Anchor},
-			CreatedAt:     createdAt,
-			UpdatedAt:     upd,
-		}
+		out[row.id] = *ev
 	}
-	return nil
+	return out
+}
+
+func loadReviewsByAssetIDs(ctx context.Context, db *sqlite.DB, assetType string, assetIDs []string, out map[string]ReviewFold) {
+	const chunkSize = 256
+	for start := 0; start < len(assetIDs); start += chunkSize {
+		end := min(start+chunkSize, len(assetIDs))
+		chunk := assetIDs[start:end]
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, assetType)
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		rows, err := db.Query(ctx, `
+			SELECT id, asset_type, asset_id, decision, answer, created_at
+			FROM reading_memory_reviews
+			WHERE asset_type = ? AND asset_id IN (`+sqlPlaceholders(len(chunk))+`)
+			ORDER BY created_at ASC, id ASC
+		`, args...)
+		if err != nil {
+			continue
+		}
+		foldReviewRows(out, rows.Values)
+	}
+}
+
+func sortedMapKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func mergeRRF(kw, sem []Evidence, limit int) []Evidence {
@@ -483,22 +883,6 @@ func applyBucketsAndDiversity(items []Evidence, limit int) []Evidence {
 		combined = combined[:limit]
 	}
 	return combined
-}
-
-func passesFilter(artID, annID, created string, allowed map[string]bool, exclArt, exclAnn, afterAt string) bool {
-	if allowed != nil && !allowed[artID] {
-		return false
-	}
-	if exclArt != "" && artID == exclArt {
-		return false
-	}
-	if exclAnn != "" && annID == exclAnn {
-		return false
-	}
-	if afterAt != "" && created <= afterAt {
-		return false
-	}
-	return true
 }
 
 func dotProductBlob(blob []byte, q []float32) float32 {
