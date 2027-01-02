@@ -5,13 +5,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -81,14 +85,223 @@ type ModelInfo struct {
 	SupportedReasoningEfforts []string `json:"supportedReasoningEfforts,omitempty"`
 }
 
+const (
+	DefaultResponseHeaderTimeout = 45 * time.Second
+	DefaultStreamIdleTimeout     = 45 * time.Second
+	DefaultRetryBackoff          = 400 * time.Millisecond
+	DefaultMaxPreTokenRetries    = 1
+)
+
+var ErrStreamIdleTimeout = errors.New("llm stream idle timeout")
+
+type ClientOptions struct {
+	ResponseHeaderTimeout time.Duration
+	StreamIdleTimeout     time.Duration
+	RetryBackoff          time.Duration
+	MaxPreTokenRetries    *int
+	Transport             http.RoundTripper
+}
+
 type Client struct {
-	http *http.Client
+	http               *http.Client
+	StreamIdleTimeout  time.Duration
+	RetryBackoff       time.Duration
+	MaxPreTokenRetries int
+}
+
+func NewTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	if responseHeaderTimeout <= 0 {
+		responseHeaderTimeout = DefaultResponseHeaderTimeout
+	}
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   15 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ResponseHeaderTimeout: responseHeaderTimeout,
+	}
 }
 
 func NewClient() *Client {
-	return &Client{
-		http: &http.Client{Timeout: 180 * time.Second},
+	return NewClientWithOptions(ClientOptions{})
+}
+
+func NewClientWithOptions(opts ClientOptions) *Client {
+	tr := opts.Transport
+	if tr == nil {
+		tr = NewTransport(opts.ResponseHeaderTimeout)
 	}
+	idleTimeout := opts.StreamIdleTimeout
+	if idleTimeout <= 0 {
+		idleTimeout = DefaultStreamIdleTimeout
+	}
+	backoff := opts.RetryBackoff
+	if backoff <= 0 {
+		backoff = DefaultRetryBackoff
+	}
+	maxRetries := DefaultMaxPreTokenRetries
+	if opts.MaxPreTokenRetries != nil {
+		maxRetries = *opts.MaxPreTokenRetries
+	}
+	return &Client{
+		http:               &http.Client{Transport: tr},
+		StreamIdleTimeout:  idleTimeout,
+		RetryBackoff:       backoff,
+		MaxPreTokenRetries: maxRetries,
+	}
+}
+
+func (c *Client) idleTimeout() time.Duration {
+	if c.StreamIdleTimeout > 0 {
+		return c.StreamIdleTimeout
+	}
+	return DefaultStreamIdleTimeout
+}
+
+type idleTimeoutReader struct {
+	rc        io.ReadCloser
+	timeout   time.Duration
+	cancelReq context.CancelFunc
+
+	mu       sync.Mutex
+	timer    *time.Timer
+	closed   atomic.Bool
+	timedOut atomic.Bool
+}
+
+func newIdleTimeoutReader(rc io.ReadCloser, timeout time.Duration, cancelReq context.CancelFunc) *idleTimeoutReader {
+	r := &idleTimeoutReader{
+		rc:        rc,
+		timeout:   timeout,
+		cancelReq: cancelReq,
+	}
+	if timeout > 0 {
+		r.timer = time.AfterFunc(timeout, r.onTimeout)
+	}
+	return r
+}
+
+func (r *idleTimeoutReader) onTimeout() {
+	r.mu.Lock()
+	if r.closed.Load() {
+		r.mu.Unlock()
+		return
+	}
+	r.timedOut.Store(true)
+	r.mu.Unlock()
+	// Cancel the request context rather than closing rc from another goroutine
+	// so net/http tears down the stalled stream without racing with Read.
+	if r.cancelReq != nil {
+		r.cancelReq()
+	}
+}
+
+func (r *idleTimeoutReader) Read(p []byte) (int, error) {
+	if r.timedOut.Load() {
+		return 0, ErrStreamIdleTimeout
+	}
+	n, err := r.rc.Read(p)
+	if n > 0 && r.timer != nil && !r.closed.Load() {
+		r.mu.Lock()
+		if !r.closed.Load() && !r.timedOut.Load() {
+			r.timer.Reset(r.timeout)
+		}
+		r.mu.Unlock()
+	}
+	if err != nil && r.timedOut.Load() {
+		return n, ErrStreamIdleTimeout
+	}
+	return n, err
+}
+
+func (r *idleTimeoutReader) Close() error {
+	r.mu.Lock()
+	alreadyClosed := r.closed.Swap(true)
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	r.mu.Unlock()
+	if alreadyClosed {
+		return nil
+	}
+	return r.rc.Close()
+}
+
+type toolCallBuilder struct {
+	id   string
+	name strings.Builder
+	args strings.Builder
+}
+
+func (b *toolCallBuilder) build(fallbackID string) ToolCall {
+	id := b.id
+	if id == "" {
+		id = fallbackID
+	}
+	return ToolCall{
+		ID:        id,
+		Name:      b.name.String(),
+		Arguments: b.args.String(),
+	}
+}
+
+func isTransientStreamError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, ErrStreamIdleTimeout) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return true
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return !errors.Is(urlErr.Err, context.Canceled)
+	}
+	return false
+}
+
+func (c *Client) openStreamBody(ctx context.Context, endpoint string, body []byte, headers map[string]string) (io.ReadCloser, func(), error) {
+	reqCtx, cancelReq := context.WithCancel(ctx)
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		cancelReq()
+		return nil, nil, err
+	}
+	for k, v := range headers {
+		httpReq.Header.Set(k, v)
+	}
+	resp, err := c.http.Do(httpReq)
+	if err != nil {
+		cancelReq()
+		return nil, nil, err
+	}
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		cancelReq()
+		return nil, nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	reader := newIdleTimeoutReader(resp.Body, c.idleTimeout(), cancelReq)
+	// Close body before canceling reqCtx so healthy EOF connections return to the idle pool.
+	cleanup := func() {
+		_ = reader.Close()
+		cancelReq()
+	}
+	return reader, cleanup, nil
 }
 
 var (
@@ -391,20 +604,54 @@ func (c *Client) StreamTurn(ctx context.Context, req Request, onDelta func(strin
 		req.ProviderType = "openai-responses"
 		req.BaseURL = "https://api.openai.com/v1"
 	}
-	emit := func(delta string) {
-		if delta != "" && onDelta != nil {
-			onDelta(delta)
-		}
+	maxRetries := c.MaxPreTokenRetries
+	if maxRetries < 0 {
+		maxRetries = 0
 	}
-	switch req.ProviderType {
-	case "anthropic":
-		return c.streamAnthropic(ctx, req, emit)
-	case "gemini":
-		return c.streamGemini(ctx, req, emit)
-	case "openai-responses":
-		return c.streamOpenAIResponses(ctx, req, emit)
-	default:
-		return c.streamOpenAIChat(ctx, req, emit)
+	backoff := c.RetryBackoff
+	if backoff < 0 {
+		backoff = 0
+	}
+
+	for attempt := 0; ; attempt++ {
+		emitted := false
+		emit := func(delta string) {
+			if delta != "" {
+				emitted = true
+				if onDelta != nil {
+					onDelta(delta)
+				}
+			}
+		}
+		var (
+			res TurnResult
+			err error
+		)
+		switch req.ProviderType {
+		case "anthropic":
+			res, err = c.streamAnthropic(ctx, req, emit)
+		case "gemini":
+			res, err = c.streamGemini(ctx, req, emit)
+		case "openai-responses":
+			res, err = c.streamOpenAIResponses(ctx, req, emit)
+		default:
+			res, err = c.streamOpenAIChat(ctx, req, emit)
+		}
+		if err == nil {
+			return res, nil
+		}
+		if emitted || attempt >= maxRetries || ctx.Err() != nil || !isTransientStreamError(err) {
+			return TurnResult{}, err
+		}
+		if backoff > 0 {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return TurnResult{}, ctx.Err()
+			case <-timer.C:
+			}
+		}
 	}
 }
 
@@ -499,29 +746,21 @@ func (c *Client) streamOpenAIChat(ctx context.Context, r Request, onDelta func(s
 	}
 
 	body, _ := json.Marshal(payload)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return TurnResult{}, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
+	headers := map[string]string{"Content-Type": "application/json"}
 	if r.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+r.APIKey)
+		headers["Authorization"] = "Bearer " + r.APIKey
 	}
-	resp, err := c.http.Do(httpReq)
+	streamBody, cleanup, err := c.openStreamBody(ctx, base+"/chat/completions", body, headers)
 	if err != nil {
 		return TurnResult{}, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return TurnResult{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
-	}
+	defer cleanup()
 
 	var result TurnResult
 	var textBuf strings.Builder
-	tcByIndex := map[int]*ToolCall{}
+	tcByIndex := map[int]*toolCallBuilder{}
 
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(streamBody)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -583,17 +822,17 @@ func (c *Client) streamOpenAIChat(ctx context.Context, r Request, onDelta func(s
 		for _, tc := range d.ToolCalls {
 			entry, ok := tcByIndex[tc.Index]
 			if !ok {
-				entry = &ToolCall{}
+				entry = &toolCallBuilder{}
 				tcByIndex[tc.Index] = entry
 			}
 			if tc.ID != "" {
-				entry.ID = tc.ID
+				entry.id = tc.ID
 			}
 			if tc.Function.Name != "" {
-				entry.Name += tc.Function.Name
+				entry.name.WriteString(tc.Function.Name)
 			}
 			if tc.Function.Arguments != "" {
-				entry.Arguments += tc.Function.Arguments
+				entry.args.WriteString(tc.Function.Arguments)
 			}
 		}
 	}
@@ -608,11 +847,7 @@ func (c *Client) streamOpenAIChat(ctx context.Context, r Request, onDelta func(s
 		}
 		sort.Ints(indices)
 		for _, idx := range indices {
-			tc := *tcByIndex[idx]
-			if tc.ID == "" {
-				tc.ID = fmt.Sprintf("call_%d", idx)
-			}
-			result.ToolCalls = append(result.ToolCalls, tc)
+			result.ToolCalls = append(result.ToolCalls, tcByIndex[idx].build(fmt.Sprintf("call_%d", idx)))
 		}
 	}
 	return result, nil
@@ -722,30 +957,22 @@ func (c *Client) streamOpenAIResponses(ctx context.Context, r Request, onDelta f
 	}
 
 	body, _ := json.Marshal(payload)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/responses", bytes.NewReader(body))
-	if err != nil {
-		return TurnResult{}, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
+	headers := map[string]string{"Content-Type": "application/json"}
 	if r.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+r.APIKey)
+		headers["Authorization"] = "Bearer " + r.APIKey
 	}
-	resp, err := c.http.Do(httpReq)
+	streamBody, cleanup, err := c.openStreamBody(ctx, base+"/responses", body, headers)
 	if err != nil {
 		return TurnResult{}, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return TurnResult{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
-	}
+	defer cleanup()
 
 	var result TurnResult
 	var textBuf strings.Builder
-	tcByItemID := map[string]*ToolCall{}
+	tcByItemID := map[string]*toolCallBuilder{}
 	tcOrder := []string{}
 
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(streamBody)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -798,16 +1025,15 @@ func (c *Client) streamOpenAIResponses(ctx context.Context, r Request, onDelta f
 				}
 				if _, exists := tcByItemID[key]; !exists {
 					tcOrder = append(tcOrder, key)
-					tcByItemID[key] = &ToolCall{
-						ID:        ev.Item.CallID,
-						Name:      ev.Item.Name,
-						Arguments: ev.Item.Arguments,
-					}
+					b := &toolCallBuilder{id: ev.Item.CallID}
+					b.name.WriteString(ev.Item.Name)
+					b.args.WriteString(ev.Item.Arguments)
+					tcByItemID[key] = b
 				}
 			}
 		case "response.function_call_arguments.delta":
 			if tc, ok := tcByItemID[ev.ItemID]; ok {
-				tc.Arguments += ev.Delta
+				tc.args.WriteString(ev.Delta)
 			}
 		case "response.output_item.done":
 			if ev.Item != nil && ev.Item.Type == "function_call" {
@@ -818,17 +1044,19 @@ func (c *Client) streamOpenAIResponses(ctx context.Context, r Request, onDelta f
 				tc, exists := tcByItemID[key]
 				if !exists {
 					tcOrder = append(tcOrder, key)
-					tc = &ToolCall{}
+					tc = &toolCallBuilder{}
 					tcByItemID[key] = tc
 				}
 				if ev.Item.CallID != "" {
-					tc.ID = ev.Item.CallID
+					tc.id = ev.Item.CallID
 				}
 				if ev.Item.Name != "" {
-					tc.Name = ev.Item.Name
+					tc.name.Reset()
+					tc.name.WriteString(ev.Item.Name)
 				}
 				if ev.Item.Arguments != "" {
-					tc.Arguments = ev.Item.Arguments
+					tc.args.Reset()
+					tc.args.WriteString(ev.Item.Arguments)
 				}
 			}
 		case "response.completed":
@@ -851,11 +1079,7 @@ func (c *Client) streamOpenAIResponses(ctx context.Context, r Request, onDelta f
 	}
 	result.Text = textBuf.String()
 	for i, key := range tcOrder {
-		tc := *tcByItemID[key]
-		if tc.ID == "" {
-			tc.ID = fmt.Sprintf("call_%d", i)
-		}
-		result.ToolCalls = append(result.ToolCalls, tc)
+		result.ToolCalls = append(result.ToolCalls, tcByItemID[key].build(fmt.Sprintf("call_%d", i)))
 	}
 	return result, nil
 }
@@ -947,29 +1171,22 @@ func (c *Client) streamAnthropic(ctx context.Context, r Request, onDelta func(st
 	}
 
 	body, _ := json.Marshal(payload)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/messages", bytes.NewReader(body))
+	streamBody, cleanup, err := c.openStreamBody(ctx, base+"/messages", body, map[string]string{
+		"Content-Type":      "application/json",
+		"x-api-key":         r.APIKey,
+		"anthropic-version": "2023-06-01",
+	})
 	if err != nil {
 		return TurnResult{}, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", r.APIKey)
-	httpReq.Header.Set("anthropic-version", "2023-06-01")
-	resp, err := c.http.Do(httpReq)
-	if err != nil {
-		return TurnResult{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return TurnResult{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
-	}
+	defer cleanup()
 
 	var result TurnResult
 	var textBuf strings.Builder
-	tcByBlock := map[int]*ToolCall{}
+	tcByBlock := map[int]*toolCallBuilder{}
 	blockOrder := []int{}
 
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(streamBody)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -1018,10 +1235,9 @@ func (c *Client) streamAnthropic(ctx context.Context, r Request, onDelta func(st
 		case "content_block_start":
 			if ev.ContentBlock != nil && ev.ContentBlock.Type == "tool_use" {
 				blockOrder = append(blockOrder, ev.Index)
-				tcByBlock[ev.Index] = &ToolCall{
-					ID:   ev.ContentBlock.ID,
-					Name: ev.ContentBlock.Name,
-				}
+				b := &toolCallBuilder{id: ev.ContentBlock.ID}
+				b.name.WriteString(ev.ContentBlock.Name)
+				tcByBlock[ev.Index] = b
 			}
 		case "content_block_delta":
 			switch ev.Delta.Type {
@@ -1032,7 +1248,7 @@ func (c *Client) streamAnthropic(ctx context.Context, r Request, onDelta func(st
 				}
 			case "input_json_delta":
 				if tc, ok := tcByBlock[ev.Index]; ok {
-					tc.Arguments += ev.Delta.PartialJSON
+					tc.args.WriteString(ev.Delta.PartialJSON)
 				}
 			}
 		}
@@ -1043,7 +1259,7 @@ func (c *Client) streamAnthropic(ctx context.Context, r Request, onDelta func(st
 	result.Text = textBuf.String()
 	result.Usage.TotalTokens = result.Usage.InputTokens + result.Usage.OutputTokens + result.Usage.CacheWriteTokens
 	for _, idx := range blockOrder {
-		result.ToolCalls = append(result.ToolCalls, *tcByBlock[idx])
+		result.ToolCalls = append(result.ToolCalls, tcByBlock[idx].build(""))
 	}
 	return result, nil
 }
@@ -1127,26 +1343,17 @@ func (c *Client) streamGemini(ctx context.Context, r Request, onDelta func(strin
 
 	body, _ := json.Marshal(payload)
 	endpoint := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", base, url.PathEscape(r.Model), url.QueryEscape(r.APIKey))
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	streamBody, cleanup, err := c.openStreamBody(ctx, endpoint, body, map[string]string{"Content-Type": "application/json"})
 	if err != nil {
 		return TurnResult{}, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(httpReq)
-	if err != nil {
-		return TurnResult{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return TurnResult{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
-	}
+	defer cleanup()
 
 	var result TurnResult
 	var textBuf strings.Builder
 	callCounter := 0
 
-	scanner := bufio.NewScanner(resp.Body)
+	scanner := bufio.NewScanner(streamBody)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
