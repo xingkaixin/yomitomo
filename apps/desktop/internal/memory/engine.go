@@ -630,7 +630,20 @@ func (e *Engine) ProjectionStatus(ctx context.Context) map[string]any {
 }
 
 func (e *Engine) SemanticStatus(ctx context.Context) map[string]any {
-	entries, vectors, _ := e.store.CountReadingMemoryEntries(ctx)
+	var entries, vectors int64
+	if db, err := e.store.DB(); err == nil {
+		caps := e.schemaCaps(ctx, db)
+		if caps.hasEntries {
+			if rows, qErr := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_entries`); qErr == nil && len(rows.Values) > 0 {
+				entries = int64FromAny(rows.Values[0][0])
+			}
+		}
+		if caps.hasVectors {
+			if rows, qErr := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_vectors WHERE model_version = ?`, ModelInternalID); qErr == nil && len(rows.Values) > 0 {
+				vectors = int64FromAny(rows.Values[0][0])
+			}
+		}
+	}
 	ms := e.model.Status()
 	e.mu.Lock()
 	paused := e.indexingPaused
@@ -895,16 +908,20 @@ func (e *Engine) countScopeStats(ctx context.Context, sc Scope) (sources int64, 
 	if err != nil {
 		return 0, 0, ""
 	}
+	caps := e.schemaCaps(ctx, db)
 	allowed := e.resolveScopeArticleIDs(ctx, sc)
-	if sc.Kind == "collection" && sc.CollectionID != "" && e.store.ObjectExists(ctx, "collections") {
+	if sc.Kind == "collection" && sc.CollectionID != "" && caps.hasCollections {
 		if rows, qErr := db.Query(ctx, `SELECT name FROM collections WHERE id = ? LIMIT 1`, sc.CollectionID); qErr == nil && len(rows.Values) > 0 {
 			colName = strAny(rows.Values[0][0])
 		}
 	}
 	if allowed == nil {
-		st, _ := e.store.Stats(ctx)
-		sources = st.Articles
-		if e.store.ObjectExists(ctx, "reading_memory_evidence_entries") {
+		if caps.hasArticles {
+			if rows, qErr := db.Query(ctx, `SELECT count(*) FROM articles`); qErr == nil && len(rows.Values) > 0 {
+				sources = int64FromAny(rows.Values[0][0])
+			}
+		}
+		if caps.hasEntries {
 			if rows, qErr := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_entries WHERE is_judgment = 1`); qErr == nil && len(rows.Values) > 0 {
 				judgments = int64FromAny(rows.Values[0][0])
 			}
@@ -912,13 +929,10 @@ func (e *Engine) countScopeStats(ctx context.Context, sc Scope) (sources int64, 
 		return sources, judgments, colName
 	}
 	sources = int64(len(allowed))
-	if e.store.ObjectExists(ctx, "reading_memory_evidence_entries") {
-		if rows, qErr := db.Query(ctx, `SELECT article_id FROM reading_memory_evidence_entries WHERE is_judgment = 1`); qErr == nil {
-			for _, r := range rows.Values {
-				if allowed[strAny(r[0])] {
-					judgments++
-				}
-			}
+	if len(allowed) > 0 && caps.hasEntries {
+		where, args := appendArticleScopeFilter([]string{`is_judgment = 1`}, nil, "article_id", allowed)
+		if rows, qErr := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_entries WHERE `+strings.Join(where, " AND "), args...); qErr == nil && len(rows.Values) > 0 {
+			judgments = int64FromAny(rows.Values[0][0])
 		}
 	}
 	return sources, judgments, colName

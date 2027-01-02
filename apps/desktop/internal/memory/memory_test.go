@@ -583,3 +583,141 @@ func TestKeywordSearchScopedRecallMultiWordAndMaterialization(t *testing.T) {
 		t.Fatalf("unexpected materialized evidence: %+v", ev)
 	}
 }
+
+func TestReviewQueueEligibilityOrderingAndWarmColdSemanticParity(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "review_parity.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	db, err := st.DB()
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+
+	tOld := time.Now().UTC().AddDate(0, -3, 0)
+	tRecent := time.Now().UTC().AddDate(0, 0, -2)
+	fmtTS := func(tm time.Time) string { return tm.Format("2006-01-02T15:04:05.000Z") }
+
+	_, _ = st.UpsertArticle(ctx, store.ArticleRecord{
+		ID: "art_r", URL: "https://r.test", CanonicalURL: "https://r.test",
+		SourceType: "web", Title: "Review Book", Byline: "Author R", ContentHash: "hr", ContentHTML: "<p>body</p>",
+	})
+	// Thread 1: user comment (oldest, reviewed recently -> pushed back) + AI reply (eligible because thread has user comment) + published distillation.
+	_, _ = st.SaveAnnotation(ctx, "art_r", store.AnnotationRecord{
+		ID:        "ann_r1",
+		Anchor:    json.RawMessage(`{"exact":"quote one"}`),
+		Author:    store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+		Color:     "#f5c26b",
+		CreatedAt: fmtTS(tOld),
+		UpdatedAt: fmtTS(tOld.Add(2 * time.Hour)),
+		Comments: []store.CommentRecord{
+			{ID: "cmt_u1", Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Content: "user judgment one", CreatedAt: fmtTS(tOld)},
+			{ID: "cmt_ai_elig", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag", Username: "ai"}, Content: "ai reply in user thread", CreatedAt: fmtTS(tOld.Add(1 * time.Hour))},
+			{ID: "cmt_pending", Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Content: "pending comment", CreatedAt: fmtTS(tOld.Add(-time.Hour)), Pending: true},
+		},
+		Distillation: &store.AnnotationDistillation{
+			Status:      "published",
+			Content:     "distillation one",
+			PublishedAt: fmtTS(tOld.Add(30 * time.Minute)),
+			UpdatedAt:   fmtTS(tOld.Add(30 * time.Minute)),
+		},
+	})
+	// Thread 2: AI-only comment (NOT eligible) + unpublished distillation (NOT eligible).
+	_, _ = st.SaveAnnotation(ctx, "art_r", store.AnnotationRecord{
+		ID:        "ann_r2",
+		Anchor:    json.RawMessage(`{"exact":"quote two"}`),
+		Author:    store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag", Username: "ai"},
+		Color:     "#f5c26b",
+		CreatedAt: fmtTS(tOld),
+		UpdatedAt: fmtTS(tOld),
+		Comments: []store.CommentRecord{
+			{ID: "cmt_ai_only", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag", Username: "ai"}, Content: "orphan ai comment", CreatedAt: fmtTS(tOld.Add(-2 * time.Hour))},
+		},
+		Distillation: &store.AnnotationDistillation{
+			Status:  "unpublished",
+			Content: "draft distillation",
+		},
+	})
+	// Thread 3: recent user comment (for 30-day semantic boost).
+	_, _ = st.SaveAnnotation(ctx, "art_r", store.AnnotationRecord{
+		ID:        "ann_r3",
+		Anchor:    json.RawMessage(`{"exact":"quote three"}`),
+		Author:    store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+		Color:     "#f5c26b",
+		CreatedAt: fmtTS(tRecent),
+		UpdatedAt: fmtTS(tRecent),
+		Comments: []store.CommentRecord{
+			{ID: "cmt_recent", Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Content: "user judgment one updated recently", CreatedAt: fmtTS(tRecent)},
+		},
+	})
+	// Mark cmt_u1 as reviewed recently so its dueAt moves behind older unreviewed items.
+	if _, err := db.Execute(ctx, `
+		INSERT INTO reading_memory_reviews (id, article_id, annotation_id, asset_type, asset_id, asset_version, judgment_snapshot, judgment_digest, decision, answer, created_at)
+		VALUES ('rev_u1', 'art_r', 'ann_r1', 'comment', 'cmt_u1', 'v1', 'user judgment one', 'dig', 'still_agree', 'still yes', ?)
+	`, fmtTS(tRecent.Add(-time.Hour))); err != nil {
+		t.Fatalf("insert review: %v", err)
+	}
+
+	BackfillMissingProjections(ctx, st)
+
+	eng := NewEngine(st, llm.NewClient(), nil)
+	defer eng.Close()
+	eng.embedder = fakeEmbedder{}
+	eng.model.mu.Lock()
+	eng.model.supported = true
+	eng.model.status = "available"
+	eng.model.mu.Unlock()
+	eng.runIndexingPass()
+
+	// Cold vector cache (SQL fallback path).
+	if eng.vectors.IsLoaded() {
+		t.Fatalf("expected vector cache cold before first search")
+	}
+	qCold, err := eng.ReviewQueue(ctx)
+	if err != nil {
+		t.Fatalf("ReviewQueue cold: %v", err)
+	}
+	coldItems := qCold["items"].([]ReviewQueueItem)
+	coldCov := qCold["coverage"].(map[string]any)
+	// Eligible: ann_r1 distillation + cmt_u1 + cmt_ai_elig + cmt_recent = 4 (excludes cmt_pending, cmt_ai_only, unpublished distillation).
+	if coldCov["eligibleAssetCount"] != 4 || len(coldItems) != 4 || qCold["mode"] != "semantic" {
+		t.Fatalf("unexpected cold ReviewQueue: mode=%v cov=%v items=%d", qCold["mode"], coldCov, len(coldItems))
+	}
+	// Verify cmt_u1 carries LastReviewedAt and is ordered AFTER older unreviewed items.
+	if coldItems[0].Asset.AssetID == "cmt_u1" {
+		t.Fatalf("recently reviewed cmt_u1 should not be first in queue: %+v", coldItems)
+	}
+
+	// Warm vector cache via semantic query, then verify warm ReviewQueue matches cold ReviewQueue identically.
+	qVec, _ := eng.EmbedQuery(ctx, "user judgment")
+	_ = eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if !eng.vectors.IsLoaded() {
+		t.Fatalf("expected vector cache loaded after semantic query")
+	}
+	qWarm, err := eng.ReviewQueue(ctx)
+	if err != nil {
+		t.Fatalf("ReviewQueue warm: %v", err)
+	}
+	warmItems := qWarm["items"].([]ReviewQueueItem)
+	if len(warmItems) != len(coldItems) || qWarm["mode"] != qCold["mode"] {
+		t.Fatalf("warm/cold mismatch: warm=%v cold=%v", qWarm, qCold)
+	}
+	for i := range coldItems {
+		if warmItems[i].Asset != coldItems[i].Asset || warmItems[i].Quote != coldItems[i].Quote {
+			t.Fatalf("warm/cold item[%d] mismatch: warm=%+v cold=%+v", i, warmItems[i], coldItems[i])
+		}
+	}
+
+	// Verify countScopeStats matches expected article & judgment counts.
+	srcs, juds, _ := eng.countScopeStats(ctx, Scope{Kind: "library"})
+	if srcs != 1 || juds != 4 {
+		t.Fatalf("countScopeStats(library) expected 1 source, 4 judgments, got %d, %d", srcs, juds)
+	}
+	scopedSrcs, scopedJuds, _ := eng.countScopeStats(ctx, Scope{Kind: "sources", Sources: []store.ContentRef{{Kind: "article", ID: "art_r"}}})
+	if scopedSrcs != 1 || scopedJuds != 4 {
+		t.Fatalf("countScopeStats(sources) expected 1, 4, got %d, %d", scopedSrcs, scopedJuds)
+	}
+}

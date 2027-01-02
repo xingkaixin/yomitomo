@@ -742,3 +742,99 @@ func heapSiftDown(h []scoredHit, i int) {
 		i = worst
 	}
 }
+
+type recentSlot struct {
+	created string
+	slot    int
+}
+
+func (v *vectorIndex) reviewBoostIfLoaded(ctx context.Context, db *sqlite.DB, modelVersion, cutoff30, cutoff7 string, evidenceIDs, dueAts []string, recentLimit int) (boostDays []float64, semCandCount, recentEvCount int, handled bool) {
+	if !v.IsLoaded() {
+		return nil, 0, 0, false
+	}
+	if err := v.ensureSynced(ctx, db, modelVersion); err != nil {
+		return nil, 0, 0, false
+	}
+
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if !v.loaded || v.db != db || v.modelVersion != modelVersion {
+		return nil, 0, 0, false
+	}
+
+	// Keep the top recentLimit entries with sourceCreatedAt >= cutoff30 using a min-heap
+	// whose root is the oldest kept entry.
+	recent := make([]recentSlot, 0, recentLimit)
+	for slot := range v.meta {
+		m := &v.meta[slot]
+		if m.deleted || m.sourceCreatedAt < cutoff30 {
+			continue
+		}
+		cand := recentSlot{created: m.sourceCreatedAt, slot: slot}
+		if len(recent) < recentLimit {
+			recent = append(recent, cand)
+			recentSiftUp(recent, len(recent)-1)
+		} else if cand.created > recent[0].created {
+			recent[0] = cand
+			recentSiftDown(recent, 0)
+		}
+	}
+	recentEvCount = len(recent)
+	if recentEvCount == 0 {
+		return nil, 0, 0, true
+	}
+
+	boostDays = make([]float64, len(evidenceIDs))
+	for i, evID := range evidenceIDs {
+		cSlot, ok := v.idToSlot[evID]
+		if !ok || v.meta[cSlot].deleted {
+			continue
+		}
+		semCandCount++
+		cBase := cSlot * ModelVectorDimension
+		cVec := v.vecs[cBase : cBase+ModelVectorDimension]
+		var maxRecent, maxNewer float32
+		for _, rv := range recent {
+			rBase := rv.slot * ModelVectorDimension
+			sim := dotProduct768(cVec, v.vecs[rBase:rBase+ModelVectorDimension])
+			if rv.created >= cutoff7 && sim > maxRecent {
+				maxRecent = sim
+			}
+			if rv.created > dueAts[i] && sim > maxNewer {
+				maxNewer = sim
+			}
+		}
+		boostDays[i] = float64(maxRecent+maxNewer) / 2.0 * 7.0
+	}
+	return boostDays, semCandCount, recentEvCount, true
+}
+
+func recentSiftUp(h []recentSlot, i int) {
+	for i > 0 {
+		p := (i - 1) / 2
+		if h[i].created >= h[p].created {
+			break
+		}
+		h[i], h[p] = h[p], h[i]
+		i = p
+	}
+}
+
+func recentSiftDown(h []recentSlot, i int) {
+	n := len(h)
+	for {
+		l := 2*i + 1
+		if l >= n {
+			break
+		}
+		smallest := l
+		if r := l + 1; r < n && h[r].created < h[l].created {
+			smallest = r
+		}
+		if h[smallest].created >= h[i].created {
+			break
+		}
+		h[i], h[smallest] = h[smallest], h[i]
+		i = smallest
+	}
+}
