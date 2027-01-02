@@ -410,3 +410,111 @@ func TestIndexingKeysetCursorWriteErrorAndInteractiveYield(t *testing.T) {
 		t.Fatalf("expected semantic state failed after DB write error, got %v", semStatus)
 	}
 }
+
+func TestVectorIndexSyncOnInsertDeleteExternalCascadeAndRebuild(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "vec_sync.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	for _, aid := range []string{"art_1", "art_2"} {
+		_, _ = st.UpsertArticle(ctx, store.ArticleRecord{
+			ID: aid, URL: "https://t.test/" + aid, CanonicalURL: "https://t.test/" + aid,
+			SourceType: "web", Title: aid, ContentHash: aid, ContentHTML: "<p>x</p>",
+		})
+	}
+	_, _ = st.SaveAnnotation(ctx, "art_1", store.AnnotationRecord{
+		ID: "ann_1", Anchor: json.RawMessage(`{"exact":"distributed systems consensus"}`),
+		Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Color: "#f5c26b",
+	})
+	_, _ = st.SaveAnnotation(ctx, "art_2", store.AnnotationRecord{
+		ID: "ann_2", Anchor: json.RawMessage(`{"exact":"distributed systems storage"}`),
+		Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Color: "#f5c26b",
+	})
+	BackfillMissingProjections(ctx, st)
+
+	eng := NewEngine(st, llm.NewClient(), nil)
+	defer eng.Close()
+	eng.embedder = fakeEmbedder{}
+	eng.model.mu.Lock()
+	eng.model.supported = true
+	eng.model.status = "available"
+	eng.model.mu.Unlock()
+	eng.runIndexingPass()
+
+	qVec, err := eng.EmbedQuery(ctx, "distributed systems")
+	if err != nil {
+		t.Fatalf("EmbedQuery: %v", err)
+	}
+
+	// 1. Cold load + scoped search hits only allowed article.
+	hits := eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if len(hits) != 2 {
+		t.Fatalf("expected 2 full hits, got %v", hits)
+	}
+	scoped := eng.semanticCandidateIDs(ctx, qVec, map[string]bool{"art_1": true}, "", "", "", 10)
+	if len(scoped) != 1 || scoped[0] != "reading_evidence_annotation:ann_1" {
+		t.Fatalf("expected scoped hit ann_1 only, got %v", scoped)
+	}
+
+	// 2. Insert new annotation & index -> loaded cache picks up new vector without full reload.
+	_, _ = st.SaveAnnotation(ctx, "art_1", store.AnnotationRecord{
+		ID: "ann_3", Anchor: json.RawMessage(`{"exact":"distributed systems replication"}`),
+		Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Color: "#f5c26b",
+	})
+	eng.OnAnnotationMutated("art_1", "ann_3")
+	eng.runIndexingPass()
+	hits = eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if len(hits) != 3 {
+		t.Fatalf("expected 3 hits after insert+index, got %v", hits)
+	}
+
+	// 3. External store.DeleteArticle (FK cascade without Engine notification) must not leave stale hits.
+	if err := st.DeleteArticle(ctx, "art_2"); err != nil {
+		t.Fatalf("DeleteArticle: %v", err)
+	}
+	hits = eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if len(hits) != 2 {
+		t.Fatalf("expected 2 hits after external DeleteArticle cascade, got %v", hits)
+	}
+	for _, id := range hits {
+		if id == "reading_evidence_annotation:ann_2" {
+			t.Fatalf("stale hit remained after DeleteArticle: %v", hits)
+		}
+	}
+
+	// 4. Deleting an annotation via OnAnnotationMutated removes its vector from cache.
+	if _, err := st.DeleteAnnotation(ctx, "art_1", "ann_3"); err != nil {
+		t.Fatalf("DeleteAnnotation: %v", err)
+	}
+	eng.OnAnnotationMutated("art_1", "ann_3")
+	hits = eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if len(hits) != 1 || hits[0] != "reading_evidence_annotation:ann_1" {
+		t.Fatalf("expected only ann_1 after DeleteAnnotation, got %v", hits)
+	}
+
+	// 5. RebuildIndex invalidates cache cleanly and repopulates after indexing.
+	eng.RebuildIndex(ctx)
+	if eng.vectors.IsLoaded() {
+		t.Fatalf("expected vector cache invalidated immediately on RebuildIndex")
+	}
+	// Wait for rebuild goroutine to finish backfill, then run indexing pass.
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		eng.mu.Lock()
+		rb := eng.rebuilding
+		eng.mu.Unlock()
+		if !rb {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	eng.runIndexingPass()
+	hits = eng.semanticCandidateIDs(ctx, qVec, nil, "", "", "", 10)
+	if len(hits) != 1 || hits[0] != "reading_evidence_annotation:ann_1" {
+		t.Fatalf("expected ann_1 after rebuild+reindex, got %v", hits)
+	}
+}

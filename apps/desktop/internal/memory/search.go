@@ -175,62 +175,13 @@ func (e *Engine) keywordCandidateIDs(ctx context.Context, query string, allowed 
 
 func (e *Engine) semanticCandidateIDs(ctx context.Context, queryVec []float32, allowed map[string]bool, exclArt, exclAnn, afterAt string, limit int) []string {
 	db, err := e.store.DB()
-	if err != nil || !e.store.ObjectExists(ctx, "reading_memory_evidence_vectors") {
+	if err != nil {
 		return nil
 	}
-	type scored struct {
-		id    string
-		score float32
+	if !e.schemaCaps(ctx, db).hasVectors {
+		return nil
 	}
-	var hits []scored
-	cursor := ""
-	const chunkSize = 256
-	for {
-		rows, qErr := db.Query(ctx, `
-			SELECT v.evidence_id, v.vector, e.article_id, e.target_id, e.source_created_at
-			FROM reading_memory_evidence_vectors v
-			INNER JOIN reading_memory_evidence_entries e ON e.id = v.evidence_id
-			WHERE v.model_version = ? AND v.evidence_id > ?
-			ORDER BY v.evidence_id ASC
-			LIMIT ?
-		`, ModelInternalID, cursor, chunkSize)
-		if qErr != nil || len(rows.Values) == 0 {
-			break
-		}
-		for _, r := range rows.Values {
-			evID := strAny(r[0])
-			cursor = evID
-			artID, annID, created := strAny(r[2]), strAny(r[3]), strAny(r[4])
-			if !passesFilter(artID, annID, created, allowed, exclArt, exclAnn, afterAt) {
-				continue
-			}
-			blob, ok := r[1].([]byte)
-			if !ok || len(blob) != ModelVectorDimension*4 {
-				continue
-			}
-			sim := dotProductBlob(blob, queryVec)
-			if sim > 0.15 {
-				hits = append(hits, scored{id: evID, score: sim})
-			}
-		}
-		if len(rows.Values) < chunkSize {
-			break
-		}
-	}
-	sort.Slice(hits, func(i, j int) bool {
-		if hits[i].score != hits[j].score {
-			return hits[i].score > hits[j].score
-		}
-		return hits[i].id < hits[j].id
-	})
-	if len(hits) > limit {
-		hits = hits[:limit]
-	}
-	out := make([]string, 0, len(hits))
-	for _, h := range hits {
-		out = append(out, h.id)
-	}
-	return out
+	return e.vectors.search(ctx, db, ModelInternalID, queryVec, allowed, exclArt, exclAnn, afterAt, limit)
 }
 
 func (e *Engine) materializeEvidenceIDs(ctx context.Context, ids []string, allowed map[string]bool, exclArt, exclAnn, afterAt string) []Evidence {

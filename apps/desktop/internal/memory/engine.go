@@ -121,6 +121,7 @@ type Engine struct {
 	resolveProvider ProviderResolver
 	embedder        Embedder
 	model           *ModelManager
+	vectors         *vectorIndex
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -152,6 +153,7 @@ func NewEngine(st *store.Store, client *llm.Client, resolveProvider ProviderReso
 		llm:              client,
 		resolveProvider:  resolveProvider,
 		embedder:         emb,
+		vectors:          newVectorIndex(),
 		ctx:              ctx,
 		cancel:           cancel,
 		indexWake:        make(chan struct{}, 1),
@@ -192,6 +194,7 @@ func (e *Engine) ClearSessions() {
 	e.schemaMu.Lock()
 	e.schema = schemaCapabilities{}
 	e.schemaMu.Unlock()
+	e.vectors.Invalidate()
 }
 
 func (e *Engine) Close() {
@@ -216,7 +219,10 @@ func (e *Engine) OnAnnotationMutated(articleID, annotationID string) {
 	defer cancel()
 	if db, err := e.store.DB(); err == nil {
 		caps := e.schemaCaps(ctx, db)
-		_ = projectAnnotationThreadsWithCaps(ctx, db, caps, []threadTarget{{articleID: articleID, annotationID: annotationID}})
+		mutated, err := projectAnnotationThreadsWithCaps(ctx, db, caps, []threadTarget{{articleID: articleID, annotationID: annotationID}})
+		if err == nil && mutated {
+			e.vectors.RemoveByAnnotation(articleID, annotationID)
+		}
 	}
 	e.WakeIndexer()
 }
@@ -402,10 +408,18 @@ func (e *Engine) runIndexingPass() {
 			return
 		}
 
+		var written []vectorUpsert
+		var maxInsertID int64
+		var sigDV, sigTC int64 = -1, -1
+		cacheLoaded := e.vectors.IsLoaded()
+		if cacheLoaded {
+			written = make([]vectorUpsert, 0, len(encoded))
+		}
+
 		writeErr := db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
 			for _, item := range encoded {
 				// Guard with EXISTS so an entry deleted or re-versioned mid-encode does not fail the batch.
-				if _, err := tx.Execute(`
+				res, err := tx.Execute(`
 					INSERT INTO reading_memory_evidence_vectors (evidence_id, model_version, source_version, projector_version, dimension, vector)
 					SELECT ?, ?, ?, ?, ?, ?
 					WHERE EXISTS (
@@ -417,8 +431,26 @@ func (e *Engine) runIndexingPass() {
 						projector_version = excluded.projector_version,
 						dimension = excluded.dimension,
 						vector = excluded.vector
-				`, item.id, ModelInternalID, item.srcVer, item.projVer, ModelVectorDimension, encodeVectorLE(item.vec), item.id, item.srcVer); err != nil {
+				`, item.id, ModelInternalID, item.srcVer, item.projVer, ModelVectorDimension, encodeVectorLE(item.vec), item.id, item.srcVer)
+				if err != nil {
 					return err
+				}
+				if cacheLoaded && res.Changes > 0 {
+					written = append(written, vectorUpsert{
+						id:              item.id,
+						articleID:       item.articleID,
+						annotationID:    item.annotationID,
+						sourceCreatedAt: item.sourceCreatedAt,
+						vec:             item.vec,
+					})
+					if res.LastInsertID > maxInsertID {
+						maxInsertID = res.LastInsertID
+					}
+				}
+			}
+			if cacheLoaded && len(written) > 0 {
+				if dv, tc, ok := readDBWriteSignatureTx(tx); ok {
+					sigDV, sigTC = dv, tc
 				}
 			}
 			return nil
@@ -430,6 +462,9 @@ func (e *Engine) runIndexingPass() {
 				e.mu.Unlock()
 			}
 			return
+		}
+		if cacheLoaded && len(written) > 0 && e.indexGen.Load() == gen {
+			e.vectors.UpsertBatch(db, ModelInternalID, written, maxInsertID, sigDV, sigTC)
 		}
 
 		if len(rows.Values) < indexingBatchSize {
@@ -486,6 +521,7 @@ func (e *Engine) CancelModelDownload(ctx context.Context) map[string]any {
 
 func (e *Engine) RemoveModel(ctx context.Context) map[string]any {
 	e.indexGen.Add(1)
+	e.vectors.Invalidate()
 	if e.embedder != nil {
 		e.embedder.Close()
 	}
@@ -528,6 +564,7 @@ func (e *Engine) RebuildIndex(ctx context.Context) map[string]any {
 	e.indexErr = ""
 	e.mu.Unlock()
 	e.indexGen.Add(1)
+	e.vectors.Invalidate()
 
 	if !e.store.ReadOnly() {
 		if db, err := e.store.DB(); err == nil {

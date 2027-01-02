@@ -64,7 +64,8 @@ func ProjectAnnotationThread(ctx context.Context, st *store.Store, articleID, an
 		return err
 	}
 	caps := loadSchemaCapabilities(ctx, db)
-	return projectAnnotationThreadsWithCaps(ctx, db, caps, []threadTarget{{articleID: articleID, annotationID: annotationID}})
+	_, err = projectAnnotationThreadsWithCaps(ctx, db, caps, []threadTarget{{articleID: articleID, annotationID: annotationID}})
+	return err
 }
 
 // BackfillMissingProjections projects any annotations whose receipt is missing or stale.
@@ -117,19 +118,19 @@ func backfillMissingProjectionsWithCaps(ctx context.Context, db *sqlite.DB, caps
 			end = len(targets)
 		}
 		batch := targets[start:end]
-		if err := projectAnnotationThreadsWithCaps(ctx, db, caps, batch); err == nil {
+		if _, err := projectAnnotationThreadsWithCaps(ctx, db, caps, batch); err == nil {
 			projected += len(batch)
 		}
 	}
 	return projected, total
 }
 
-func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps schemaCapabilities, targets []threadTarget) error {
+func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps schemaCapabilities, targets []threadTarget) (bool, error) {
 	if len(targets) == 0 || !caps.hasReceipts || !caps.hasEntries {
-		return nil
+		return false, nil
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return false, ctx.Err()
 	}
 
 	annIDs := make([]string, 0, len(targets))
@@ -146,7 +147,7 @@ func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps s
 
 	annsByKey, err := loadAnnotationsForProjection(ctx, db, annIDs)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	var existingAnnIDs []string
@@ -158,7 +159,7 @@ func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps s
 	if len(existingAnnIDs) > 0 {
 		cmtsByAnn, err := loadCommentsForProjection(ctx, db, existingAnnIDs)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, t := range targets {
 			if ann, ok := annsByKey[t]; ok {
@@ -203,12 +204,16 @@ func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps s
 	hasFtsTriggers := caps.hasFTSRows && caps.hasFTSTriggers
 	manualFTS := caps.hasFTS && !hasFtsTriggers
 	now := store.NowISO()
+	mutated := false
 
-	return db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
+	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
 		existingReceipts := loadExistingReceiptsTx(tx, annIDs)
 
 		for _, p := range prepared {
 			if !p.exists {
+				if _, existed := existingReceipts[p.annotationID]; existed {
+					mutated = true
+				}
 				if manualFTS {
 					cleanupManualFTSTx(tx, p.annotationID)
 				}
@@ -220,6 +225,7 @@ func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps s
 			if rec, ok := existingReceipts[p.annotationID]; ok && rec.sourceVersion == p.sourceVersion && rec.projectorVersion == ProjectorVersion {
 				continue
 			}
+			mutated = true
 
 			// Persist the receipt even when len(entries) == 0 (e.g. agent-only threads) so startup backfill
 			// does not re-project them on every launch and ProjectionStatus stays accurate.
@@ -269,6 +275,7 @@ func projectAnnotationThreadsWithCaps(ctx context.Context, db *sqlite.DB, caps s
 		}
 		return nil
 	})
+	return mutated, err
 }
 
 type receiptVersion struct {
