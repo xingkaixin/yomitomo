@@ -44,11 +44,11 @@ func (d *Document) validAnchor(a Anchor) bool {
 }
 
 func (p *pdfView) text(page int) pdfium.Text {
-	text, ok := p.geometry[page]
-	if !ok {
-		text, _ = p.file.Text(page, true)
-		p.geometry[page] = text
+	if text, ok := p.geometry.get(page); ok {
+		return text
 	}
+	text, _ := p.file.Text(page, true)
+	p.geometry.put(page, text, 0)
 	return text
 }
 
@@ -195,6 +195,25 @@ func (p *pdfView) offsetAt(page int, point ui.Point, caret bool) int {
 		}
 	}
 	return offset
+}
+
+func (p *pdfView) docBoxes(a Anchor, pages []ui.Rect, visit func(ui.Rect)) {
+	if a.PDFAnchor == nil || a.PageIndex < 0 || a.PageIndex >= len(pages) {
+		return
+	}
+	box := pages[a.PageIndex]
+	rects := a.Rects
+	if len(rects) == 0 {
+		rects = p.rectangles(a.PageIndex, a.Start, a.End)
+	}
+	for _, r := range rects {
+		visit(ui.Rect{
+			X: box.X + float32(r.X)*box.W,
+			Y: box.Y + float32(r.Y)*box.H,
+			W: max(1, float32(r.Width)*box.W),
+			H: max(2, float32(r.Height)*box.H),
+		})
+	}
 }
 
 func (p *pdfView) boxes(a Anchor, visit func(ui.Rect)) {

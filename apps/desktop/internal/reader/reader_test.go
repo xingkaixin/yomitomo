@@ -17,6 +17,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
@@ -548,5 +549,49 @@ func TestImageCachesReuseBitmapsAndEnforceBounds(t *testing.T) {
 	}
 	if _, ok := cache.get("a"); !ok {
 		t.Fatal("expected recently-used key a to remain")
+	}
+}
+
+func TestPDFTintMatchesReferenceFilter(t *testing.T) {
+	refEye := func(r, g, b byte) (byte, byte, byte) {
+		fr, fg, fb := 224.4-.76*float64(r), 224.4-.76*float64(g), 224.4-.76*float64(b)
+		middle := 2 * (.213*fr + .715*fg + .072*fb)
+		filt := func(x float64) byte { return byte(min(255, max(0, math.Round(.874*(middle-x)+10.2)))) }
+		return filt(fr), filt(fg), filt(fb)
+	}
+	var samples []byte
+	for r := 0; r <= 255; r += 17 {
+		for g := 0; g <= 255; g += 17 {
+			for b := 0; b <= 255; b += 17 {
+				samples = append(samples, byte(r), byte(g), byte(b), 255)
+			}
+		}
+	}
+	sepia := slices.Clone(samples)
+	paper := s.Hex("#f5ecd9")
+	pdfBitmap{paper: paper, eye: false}.tint(sepia)
+	for i := 0; i+3 < len(samples); i += 4 {
+		wantR := uint8((uint32(samples[i])*uint32(paper.R) + 127) / 255)
+		wantG := uint8((uint32(samples[i+1])*uint32(paper.G) + 127) / 255)
+		wantB := uint8((uint32(samples[i+2])*uint32(paper.B) + 127) / 255)
+		if sepia[i] != wantR || sepia[i+1] != wantG || sepia[i+2] != wantB || sepia[i+3] != 255 {
+			t.Fatalf("sepia mismatch at %d: got (%d,%d,%d,%d) want (%d,%d,%d,255)", i, sepia[i], sepia[i+1], sepia[i+2], sepia[i+3], wantR, wantG, wantB)
+		}
+	}
+	eye := slices.Clone(samples)
+	pdfBitmap{paper: paper, eye: true}.tint(eye)
+	for i := 0; i+3 < len(samples); i += 4 {
+		wr, wg, wb := refEye(samples[i], samples[i+1], samples[i+2])
+		diff := func(a, b byte) int {
+			d := int(a) - int(b)
+			if d < 0 {
+				return -d
+			}
+			return d
+		}
+		if diff(eye[i], wr) > 1 || diff(eye[i+1], wg) > 1 || diff(eye[i+2], wb) > 1 || eye[i+3] != 255 {
+			t.Fatalf("eye-care mismatch for (%d,%d,%d): got (%d,%d,%d) want (%d,%d,%d)",
+				samples[i], samples[i+1], samples[i+2], eye[i], eye[i+1], eye[i+2], wr, wg, wb)
+		}
 	}
 }
