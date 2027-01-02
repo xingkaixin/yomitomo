@@ -278,4 +278,26 @@ func TestAssistantToggleAnimatesCoverAndShowsLineCue(t *testing.T) {
 	if _, stillShown := w.Find("先走了，你继续读。"); stillShown {
 		t.Fatal("expected presence line bubble to expire after 2.6s")
 	}
+
+	// Animated sidebar collapse resizes cards smoothly and re-rasterizes halftone after settling.
+	beforeSlide := w.Image()
+	app.collapsed.Set(true)
+	for range 15 {
+		w.Advance(16 * time.Millisecond)
+	}
+	w.Advance(halftoneResizeSettleDelay + 40*time.Millisecond)
+	deadline = time.Now().Add(2 * time.Second)
+	var afterSettle []byte
+	for time.Now().Before(deadline) {
+		w.Frame()
+		cur := w.Image().Pix
+		if !bytes.Equal(beforeSlide.Pix, cur) {
+			afterSettle = cur
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if afterSettle == nil {
+		t.Fatal("expected assistant halftone card to repaint cleanly after sidebar slide settles")
+	}
 }

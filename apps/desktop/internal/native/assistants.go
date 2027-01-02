@@ -19,15 +19,16 @@ import (
 )
 
 const (
-	halftonePitchDIPs    = 6.0
-	halftoneGapDIPs      = 1.05
-	halftoneSharpen      = 1.15
-	halftoneGamma        = 0.9
-	halftoneDurationSec  = 0.430
-	halftoneSpreadMS     = 380.0
-	halftoneJitterMS     = 90.0
-	halftoneOriginXRatio = 0.90
-	halftoneOriginYRatio = 0.96
+	halftonePitchDIPs         = 6.0
+	halftoneGapDIPs           = 1.05
+	halftoneSharpen           = 1.15
+	halftoneGamma             = 0.9
+	halftoneDurationSec       = 0.430
+	halftoneSpreadMS          = 380.0
+	halftoneJitterMS          = 90.0
+	halftoneOriginXRatio      = 0.90
+	halftoneOriginYRatio      = 0.96
+	halftoneResizeSettleDelay = 120 * time.Millisecond
 )
 
 type coverAsset struct {
@@ -425,6 +426,10 @@ type coverRippleRuntime struct {
 	needsSchedule bool
 	reverseNow    bool
 	lastFrame     time.Time
+	resizeGen     uint64
+	resizeCancel  func()
+	pendingW      float32
+	pendingH      float32
 }
 
 func (a *App) assistantCardPortrait(person reader.Persona, agentID string, enabled, cardHovered *ui.Signal[bool]) {
@@ -445,10 +450,21 @@ func (a *App) assistantCardPortrait(person reader.Persona, agentID string, enabl
 	animating := ui.NewSignal(false)
 	var stage ui.Element
 
+	cancelPendingResize := func() {
+		rt.resizeGen++
+		if rt.resizeCancel != nil {
+			rt.resizeCancel()
+			rt.resizeCancel = nil
+		}
+		rt.pendingW, rt.pendingH = 0, 0
+	}
+	ui.OnCleanup(cancelPendingResize)
+
 	ui.Watch(enabled.Get, func(next, prev bool) {
 		if next == rt.lastEnabled {
 			return
 		}
+		cancelPendingResize()
 		wasEnabled := rt.lastEnabled
 		rt.lastEnabled = next
 		nextTarget := float32(0)
@@ -532,21 +548,63 @@ func (a *App) assistantCardPortrait(person reader.Persona, agentID string, enabl
 				return
 			}
 
-			// Fast path: already enabled, not animating, and never sampled yet -> draw photo directly.
-			if rt.target == 1 && !rt.animating && rt.grid == nil {
+			// Fast path: already enabled and settled -> draw photo directly.
+			if rt.target == 1 && !rt.animating {
 				p.Image(c.bmp, b, ui.Cover)
 				return
 			}
 
 			now := p.Now()
-			if rt.grid == nil || math.Abs(float64(rt.grid.w-b.W)) >= 1 || math.Abs(float64(rt.grid.h-b.H)) >= 1 {
+			sizeChanged := rt.grid == nil || math.Abs(float64(rt.grid.w-b.W)) >= 1 || math.Abs(float64(rt.grid.h-b.H)) >= 1
+			if sizeChanged {
+				if rt.grid != nil && !rt.animating && rt.grid.staticBmp != nil && rt.grid.dark == dark {
+					// During active resize/slide, blit the cached halftone scaled on GPU
+					// and defer CPU re-rasterization off the UI thread until bounds settle.
+					p.Image(rt.grid.staticBmp, b, ui.Cover)
+					if math.Abs(float64(rt.pendingW-b.W)) >= 1 || math.Abs(float64(rt.pendingH-b.H)) >= 1 {
+						rt.pendingW, rt.pendingH = b.W, b.H
+						rt.resizeGen++
+						gen := rt.resizeGen
+						if rt.resizeCancel != nil {
+							rt.resizeCancel()
+							rt.resizeCancel = nil
+						}
+						if a.ctx != nil {
+							targetW, targetH, targetDark, targetInk, targetPaper, targetP, img := b.W, b.H, dark, ink, paper, rt.target, c.img
+							ctx := a.ctx
+							rt.resizeCancel = ctx.After(halftoneResizeSettleDelay, func() {
+								rt.resizeCancel = nil
+								go func() {
+									nextGrid := sampleHalftoneGrid(img, targetW, targetH, targetDark, targetInk, targetPaper, targetP, nil)
+									if nextGrid == nil {
+										return
+									}
+									ctx.Post(func() {
+										if rt.resizeGen != gen || rt.animating || rt.target != targetP {
+											return
+										}
+										rt.grid = nextGrid
+										rt.pendingW, rt.pendingH = 0, 0
+										stage.Repaint()
+									})
+								}()
+							})
+						}
+					}
+					return
+				}
 				initialP := rt.target
 				if rt.animating && rt.grid == nil {
 					initialP = 1 - rt.target
 				}
 				rt.grid = sampleHalftoneGrid(c.img, b.W, b.H, dark, ink, paper, initialP, rt.grid)
-			} else if rt.grid.dark != dark {
-				computeHalftoneDots(rt.grid, dark, ink, paper)
+			} else {
+				if rt.resizeCancel != nil {
+					cancelPendingResize()
+				}
+				if rt.grid.dark != dark {
+					computeHalftoneDots(rt.grid, dark, ink, paper)
+				}
 			}
 
 			if rt.grid == nil {
@@ -906,14 +964,21 @@ func rasterizeStaticHalftone(g *halftoneGrid, ink, paper s.Color) *ui.Bitmap {
 			maxX := min(bw-1, int(math.Ceil(cx+radius+1)))
 			minY := max(0, int(math.Floor(cy-radius-1)))
 			maxY := min(bh-1, int(math.Ceil(cy+radius+1)))
+			outer := radius + 0.5
+			outer2 := outer * outer
 			for py := minY; py <= maxY; py++ {
 				dy := float64(py) + 0.5 - cy
+				dy2 := dy * dy
+				if dy2 >= outer2 {
+					continue
+				}
 				for px := minX; px <= maxX; px++ {
 					dx := float64(px) + 0.5 - cx
-					cov := clamp01f(radius + 0.5 - math.Hypot(dx, dy))
-					if cov <= 0 {
+					dist2 := dx*dx + dy2
+					if dist2 >= outer2 {
 						continue
 					}
+					cov := clamp01f(outer - math.Sqrt(dist2))
 					mix := float32(cov)
 					col := paper.Mix(ink, mix)
 					pos := out.PixOffset(px, py)
