@@ -61,6 +61,7 @@ var (
 	evAnnThoughtDraft     = mygo.NewEvent[any]("annotation-discussion:thought-draft-available")
 	evAnnDistillCommitted = mygo.NewEvent[any]("annotation-distillation:committed")
 	evAnnWindowClosing    = mygo.NewEvent[any]("annotation-window:closing")
+	evIPCStream           = mygo.NewEvent[any]("ipc:stream")
 )
 
 type annotationWindowEntry struct {
@@ -119,7 +120,7 @@ type Host struct {
 	discTransitions        map[int]*activeDiscussionTransition
 	nextTransitionID       int
 	importCancels          map[string]context.CancelFunc
-	streamCancels          map[string]context.CancelFunc
+	streamCancels          map[string]*activeStream
 	extractorPages         map[*mygo.Page]struct{}
 	updateMu               sync.Mutex
 	updateState            appUpdateState
@@ -151,7 +152,7 @@ func New(st *store.Store, profile store.Profile) *Host {
 		nextAnnWinID:    100,
 		discTransitions: map[int]*activeDiscussionTransition{},
 		importCancels:   map[string]context.CancelFunc{},
-		streamCancels:   map[string]context.CancelFunc{},
+		streamCancels:   map[string]*activeStream{},
 		extractorPages:  map[*mygo.Page]struct{}{},
 		updateState:     appUpdateState{Status: "unsupported", CurrentVersion: AppVersion},
 	}

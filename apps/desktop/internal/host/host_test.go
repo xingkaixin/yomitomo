@@ -491,3 +491,22 @@ func TestDecodeBytesFieldAndNativeBinaryImportFastPath(t *testing.T) {
 		t.Fatalf("expected DATA_MANAGEMENT_DATABASE_REPLACING during maintenance, got %v", err)
 	}
 }
+
+func TestHandleStreamReusesRequestIDWithoutPanicOrLeak(t *testing.T) {
+	h := newTestHost(t)
+	const ch = "agent:distillation-review:stream"
+
+	// Repeated and reused requestIDs must neither panic nor leave dangling cancel entries.
+	for range 20 {
+		h.handleStream(ch, "reused_id", json.RawMessage(`{}`))
+	}
+	for i := range 50 {
+		h.handleStream(ch, "unique_"+string(rune('a'+i%26)), json.RawMessage(`{}`))
+	}
+	h.mu.Lock()
+	leaked := len(h.streamCancels)
+	h.mu.Unlock()
+	if leaked != 0 {
+		t.Fatalf("expected 0 active stream cancel entries after completion, got %d", leaked)
+	}
+}

@@ -414,17 +414,33 @@ func (h *Host) providerStorePatch(ctx context.Context) (map[string]any, error) {
 	}, nil
 }
 
+type activeStream struct {
+	cancel context.CancelFunc
+}
+
+type ipcStreamEnvelope struct {
+	Channel   string         `json:"channel"`
+	RequestID string         `json:"requestId"`
+	Event     map[string]any `json:"event"`
+}
+
 func (h *Host) handleStream(channel, requestID string, payload json.RawMessage) {
-	respEvent := mygo.NewEvent[any](fmt.Sprintf("%s:%s", channel, requestID))
 	streamCtx, cancel := context.WithCancel(context.Background())
+	entry := &activeStream{cancel: cancel}
 	key := channel + ":" + requestID
 	h.mu.Lock()
-	h.streamCancels[key] = cancel
+	prev := h.streamCancels[key]
+	h.streamCancels[key] = entry
 	h.mu.Unlock()
+	if prev != nil {
+		prev.cancel()
+	}
 	defer func() {
 		cancel()
 		h.mu.Lock()
-		delete(h.streamCancels, key)
+		if h.streamCancels[key] == entry {
+			delete(h.streamCancels, key)
+		}
 		h.mu.Unlock()
 	}()
 
@@ -432,18 +448,22 @@ func (h *Host) handleStream(channel, requestID string, payload json.RawMessage) 
 		if streamCtx.Err() != nil {
 			return
 		}
-		h.broadcastAll(respEvent, ev)
+		h.broadcastAll(evIPCStream, ipcStreamEnvelope{
+			Channel:   channel,
+			RequestID: requestID,
+			Event:     ev,
+		})
 	})
 }
 
 func (h *Host) cancelStream(channel, requestID string) {
 	key := channel + ":" + requestID
 	h.mu.Lock()
-	cancel, ok := h.streamCancels[key]
+	entry, ok := h.streamCancels[key]
 	delete(h.streamCancels, key)
 	h.mu.Unlock()
-	if ok && cancel != nil {
-		cancel()
+	if ok && entry != nil {
+		entry.cancel()
 	}
 }
 
