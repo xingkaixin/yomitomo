@@ -167,10 +167,16 @@ type bookPage struct {
 	gutter                float32
 	blocks                []paragraph
 	chapter, local, count int
+	fallbackStart         int
 	fraction              float64
 }
 
-func (p bookPage) start() int { return p.blocks[0].offsets[0] }
+func (p bookPage) start() int {
+	if len(p.blocks) == 0 {
+		return p.fallbackStart
+	}
+	return p.blocks[0].offsets[0]
+}
 
 func (p bookPage) location() bookPosition {
 	return bookPosition{ChapterIndex: p.chapter, ChapterProgress: float64(p.local) / float64(max(1, p.count-1)), BookProgress: p.fraction}
@@ -182,200 +188,309 @@ type bookPosition struct {
 }
 
 type bookCursor struct {
-	offset int
-	page   int
+	chapter int
+	offset  int
+	local   int
+}
+
+type bookLayoutSpec struct {
+	column float32
+	height float32
+	size   float32
+	gutter float32
+}
+
+type chapterCacheKey struct {
+	chapter int
+	spec    bookLayoutSpec
+	trVer   uint64
 }
 
 type bookView struct {
-	pages  *ui.Memo[[]bookPage]
-	cursor *ui.Signal[bookCursor]
-	index  *ui.Memo[int]
+	view         *View
+	ctx          *ui.Context
+	media        *bookMedia
+	paraStarts   []int
+	layout       *ui.Memo[bookLayoutSpec]
+	trVer        *ui.Memo[uint64]
+	cache        *lruCache[chapterCacheKey, []bookPage]
+	cursor       *ui.Signal[bookCursor]
+	chapter      *ui.Memo[int]
+	chapterPages *ui.Memo[[]bookPage]
+	localIndex   *ui.Memo[int]
 }
 
 func (b *bookView) page() bookPage {
-	return b.pages.Get()[b.index.Get()]
+	pages := b.chapterPages.Get()
+	return pages[b.localIndex.Get()]
 }
 
-func (v *View) paginate(ctx *ui.Context, width, height, size, gutter float32, media *bookMedia) []bookPage {
-	translated := v.translated.Get()
+func (b *bookView) chapterForOffset(offset int) int {
+	chapters := b.view.doc.book.Chapters
+	i := sort.Search(len(chapters), func(i int) bool { return chapters[i].TextEnd > offset })
+	if i >= len(chapters) {
+		return len(chapters) - 1
+	}
+	return i
+}
+
+func (b *bookView) jumpToOffset(offset int) {
+	b.cursor.Set(bookCursor{chapter: b.chapterForOffset(offset), offset: offset, local: -1})
+}
+
+func (b *bookView) jumpToChapterOffset(chapter, offset int) {
+	b.cursor.Set(bookCursor{chapter: chapter, offset: offset, local: -1})
+}
+
+func (b *bookView) chapterHasTranslation(ch int, translated map[int]store.ArticleTranslationSegment) bool {
+	if len(translated) == 0 {
+		return false
+	}
+	c := b.view.doc.book.Chapters[ch]
+	for offset := range translated {
+		if offset >= c.TextStart && offset <= c.TextEnd {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *bookView) pagesForChapter(ch int, spec bookLayoutSpec, translated map[int]store.ArticleTranslationSegment, trVer uint64) []bookPage {
+	ver := uint64(0)
+	if b.chapterHasTranslation(ch, translated) {
+		ver = trVer
+	}
+	key := chapterCacheKey{chapter: ch, spec: spec, trVer: ver}
+	if cached, ok := b.cache.get(key); ok {
+		return cached
+	}
+	pages := b.view.paginateChapter(b.ctx, ch, b.paraStarts[ch], spec.column, spec.height, spec.size, spec.gutter, b.media, translated)
+	b.cache.put(key, pages, 0)
+	return pages
+}
+
+func (b *bookView) peekChapterPages(ch int) []bookPage {
+	return b.pagesForChapter(ch, b.layout.Peek(), b.view.translated.Peek(), b.trVer.Peek())
+}
+
+func (v *View) paginateChapter(ctx *ui.Context, chIdx, paraStart int, width, height, size, gutter float32, media *bookMedia, translated map[int]store.ArticleTranslationSegment) []bookPage {
+	ch := v.doc.book.Chapters[chIdx]
 	weights := media.weights
 	var pages []bookPage
 	shaper := paper{ctx: ctx}
 	var y, margin float32
-	next := 0
-	for i, ch := range v.doc.book.Chapters {
-		first := len(pages)
-		newColumn := func() {
-			y, margin = 0, 0
-			if gutter > 0 && len(pages) > first {
+	next := paraStart
+
+	newColumn := func() {
+		y, margin = 0, 0
+		if gutter > 0 && len(pages) > 0 {
+			page := &pages[len(pages)-1]
+			if page.split == 0 {
+				page.split = len(page.blocks)
+				return
+			}
+		}
+		pages = append(pages, bookPage{chapter: chIdx, local: len(pages), gutter: gutter, fallbackStart: ch.TextStart})
+	}
+	appendText := func(original paragraph, block blockStyle) {
+		original.block = &block
+		spaceX, spaceY := float32(0), float32(0)
+		if tr := block.translation; tr != nil {
+			spaceX, spaceY = tr.spaceX, tr.spaceY
+		}
+		para := shaper.wrap(&original, width-2*block.indent-spaceX)
+		text := []rune(para.text)
+		lines := shaper.bookLines(para, text)
+		gap := max(margin, block.margin)
+		for line := 0; line < len(lines); {
+			left := len(lines) - line
+			fit := 0
+			remaining := height - y - gap - spaceY
+			for fit < left && remaining >= lines[line+fit].height {
+				remaining -= lines[line+fit].height
+				fit++
+			}
+			// Match the two-line widows and orphans used for columns.
+			if fit == left-1 && left > 2 {
+				fit--
+			}
+			if fit < min(2, left) && y > 0 {
+				newColumn()
+				gap = 0
+				continue
+			}
+			for limit := line + max(1, fit); line < limit; {
+				nextLine := line + 1
+				for nextLine < limit && lines[nextLine].height == lines[line].height {
+					nextLine++
+				}
+				from := 0
+				if line > 0 {
+					from = lines[line-1].end + 1
+				}
+				to := lines[nextLine-1].end
+				style := block
+				style.margin = gap
+				if h := lines[line].height; h != style.height {
+					style.height = h
+					style.font = s.Of(style.font, s.LineHeight(h/style.size))
+				}
+				part := paragraph{text: string(text[from:to]), offsets: para.offsets[from : to+1], wrapped: true, block: &style}
 				page := &pages[len(pages)-1]
-				if page.split == 0 {
-					page.split = len(page.blocks)
-					return
-				}
+				page.blocks = append(page.blocks, part)
+				y += gap + spaceY + style.height*float32(nextLine-line)
+				gap = 0
+				line = nextLine
 			}
-			pages = append(pages, bookPage{chapter: i, local: len(pages) - first, gutter: gutter})
+			if line < len(lines) {
+				newColumn()
+				gap = 0
+			}
 		}
-		appendText := func(original paragraph, block blockStyle) {
-			original.block = &block
-			spaceX, spaceY := float32(0), float32(0)
-			if tr := block.translation; tr != nil {
-				spaceX, spaceY = tr.spaceX, tr.spaceY
+		margin = block.margin
+	}
+
+	newColumn()
+	for n := 0; n <= len(ch.ParagraphIDs); n++ {
+		at := ch.TextEnd + 1
+		if n < len(ch.ParagraphIDs) {
+			at = v.doc.book.Paragraphs[next].TextStart - 1
+		}
+		for _, img := range media.pictures[at] {
+			indent := float32(0)
+			if img.Figure {
+				indent = 40
 			}
-			para := shaper.wrap(&original, width-2*block.indent-spaceX)
-			text := []rune(para.text)
-			lines := shaper.bookLines(para, text)
-			gap := max(margin, block.margin)
-			for line := 0; line < len(lines); {
-				left := len(lines) - line
-				fit := 0
-				remaining := height - y - gap - spaceY
-				for fit < left && remaining >= lines[line+fit].height {
-					remaining -= lines[line+fit].height
-					fit++
-				}
-				// Match the two-line widows and orphans used for columns.
-				if fit == left-1 && left > 2 {
-					fit--
-				}
-				if fit < min(2, left) && y > 0 {
+			h := min(height, img.h*(min(1, (width-indent*2)/img.w)))
+			gap := max(size, margin)
+			if h+gap+y > height {
+				if y > 0 {
 					newColumn()
-					gap = 0
-					continue
 				}
-				for limit := line + max(1, fit); line < limit; {
-					next := line + 1
-					for next < limit && lines[next].height == lines[line].height {
-						next++
-					}
-					from := 0
-					if line > 0 {
-						from = lines[line-1].end + 1
-					}
-					to := lines[next-1].end
-					style := block
-					style.margin = gap
-					if h := lines[line].height; h != style.height {
-						style.height = h
-						style.font = s.Of(style.font, s.LineHeight(h/style.size))
-					}
-					part := paragraph{text: string(text[from:to]), offsets: para.offsets[from : to+1], wrapped: true, block: &style}
-					page := &pages[len(pages)-1]
-					page.blocks = append(page.blocks, part)
-					y += gap + spaceY + style.height*float32(next-line)
-					gap = 0
-					line = next
-				}
-				if line < len(lines) {
-					newColumn()
-					gap = 0
-				}
+				gap = 0
 			}
-			margin = block.margin
+			block := &blockStyle{picture: img, height: h, indent: indent, margin: gap}
+			page := &pages[len(pages)-1]
+			page.blocks = append(page.blocks, paragraph{wrapped: true, block: block, offsets: []int{at}})
+			y += gap + h
+			margin = 0
 		}
-		newColumn()
-		for n := 0; n <= len(ch.ParagraphIDs); n++ {
-			at := ch.TextEnd + 1
-			if n < len(ch.ParagraphIDs) {
-				at = v.doc.book.Paragraphs[next].TextStart - 1
-			}
-			for _, img := range media.pictures[at] {
-				indent := float32(0)
-				if img.Figure {
-					indent = 40
-				}
-				h := min(height, img.h*(min(1, (width-indent*2)/img.w)))
-				gap := max(size, margin)
-				if h+gap+y > height {
-					if y > 0 {
-						newColumn()
-					}
-					gap = 0
-				}
-				block := &blockStyle{picture: img, height: h, indent: indent, margin: gap}
-				page := &pages[len(pages)-1]
-				page.blocks = append(page.blocks, paragraph{wrapped: true, block: block, offsets: []int{at}})
-				y += gap + h
-				margin = 0
-			}
-			if n == len(ch.ParagraphIDs) {
-				break
-			}
-			block := v.bookStyle(v.doc.book.Paragraphs[next], size)
-			original := v.doc.paragraphs[next]
-			next++
-			appendText(original, block)
-			if seg, ok := translated[original.offsets[0]]; ok {
-				para, style := v.translatedParagraph(seg, original.offsets[len(original.offsets)-1], size)
-				appendText(para, style)
-			}
+		if n == len(ch.ParagraphIDs) {
+			break
 		}
-		count := len(pages) - first
-		for k := first; k < len(pages); k++ {
-			p := &pages[k]
-			if gutter > 0 && p.split == 0 {
-				p.split = len(p.blocks)
-			}
-			p.count = count
-			p.fraction = weights[i] + (weights[i+1]-weights[i])*float64(p.local+1)/float64(count)
+		block := v.bookStyle(v.doc.book.Paragraphs[next], size)
+		original := v.doc.paragraphs[next]
+		next++
+		appendText(original, block)
+		if seg, ok := translated[original.offsets[0]]; ok {
+			para, style := v.translatedParagraph(seg, original.offsets[len(original.offsets)-1], size)
+			appendText(para, style)
 		}
+	}
+	count := len(pages)
+	for k := range pages {
+		p := &pages[k]
+		if gutter > 0 && p.split == 0 {
+			p.split = len(p.blocks)
+		}
+		p.count = count
+		p.fraction = weights[chIdx] + (weights[chIdx+1]-weights[chIdx])*float64(p.local+1)/float64(count)
 	}
 	return pages
 }
 
 func (v *View) openBook(ctx *ui.Context, width func() float32, spread func() bool) {
-	b := &bookView{}
-	v.book = b
+	chapters := v.doc.book.Chapters
+	paraStarts := make([]int, len(chapters))
+	offsetIdx := 0
+	for i, ch := range chapters {
+		paraStarts[i] = offsetIdx
+		offsetIdx += len(ch.ParagraphIDs)
+	}
 	media := v.openMedia()
 	size := ctx.Size()
-	b.pages = ui.NewMemoFunc(func() []bookPage {
+
+	b := &bookView{
+		view:       v,
+		ctx:        ctx,
+		media:      media,
+		paraStarts: paraStarts,
+		cache:      newLRU[chapterCacheKey, []bookPage](16, 0),
+	}
+	v.book = b
+	b.layout = ui.NewMemo(func() bookLayoutSpec {
 		inner := width() - 2
 		column, gutter := inner*.84, float32(0)
 		if spread() {
 			gutter = inner * .08
 			column = (column - gutter) / 2
 		}
-		return v.paginate(ctx, column, max(100, size.Get().Height-214), float32(v.fontSize.Get()), gutter, media)
-	}, nil)
+		return bookLayoutSpec{
+			column: column,
+			height: max(100, size.Get().Height-214),
+			size:   float32(v.fontSize.Get()),
+			gutter: gutter,
+		}
+	})
+	var trSeq uint64
+	b.trVer = ui.NewMemo(func() uint64 {
+		v.translated.Get()
+		trSeq++
+		return trSeq
+	})
+
 	var saved struct {
 		Kind     string
 		Progress float64
 		bookPosition
 	}
 	_ = json.Unmarshal(v.opts.Article.ReadingProgress, &saved)
-	pages := b.pages.Peek()
-	initial := 0
-	if saved.Kind == "chapter" {
-		for i, p := range pages {
-			if p.chapter == saved.ChapterIndex {
-				page := int(math.Round(min(1, max(0, saved.ChapterProgress)) * float64(p.count-1)))
-				initial = i + page
-				break
-			}
-		}
+
+	initialChapter := 0
+	initialLocal := 0
+	if saved.Kind == "chapter" && saved.ChapterIndex >= 0 && saved.ChapterIndex < len(chapters) {
+		initialChapter = saved.ChapterIndex
+		chPages := b.peekChapterPages(initialChapter)
+		initialLocal = int(math.Round(min(1, max(0, saved.ChapterProgress)) * float64(len(chPages)-1)))
 	} else if saved.Kind == "scroll" {
-		i := sort.Search(len(pages), func(i int) bool { return pages[i].fraction >= saved.Progress })
-		initial = min(len(pages)-1, i)
+		ch := sort.Search(len(chapters), func(i int) bool { return media.weights[i+1] >= saved.Progress })
+		initialChapter = min(len(chapters)-1, ch)
+		chPages := b.peekChapterPages(initialChapter)
+		i := sort.Search(len(chPages), func(i int) bool { return chPages[i].fraction >= saved.Progress })
+		initialLocal = min(len(chPages)-1, i)
 	}
+	chPages := b.peekChapterPages(initialChapter)
+	cursor := bookCursor{chapter: initialChapter, offset: chPages[initialLocal].start(), local: initialLocal}
 	active := ""
-	offset := pages[initial].start()
 	for _, m := range v.marks.Peek() {
 		if m.record.ID == v.initialAnnotation && v.initialAnnotation != "" {
-			offset, active = m.anchor.Start, m.record.ID
+			cursor = bookCursor{chapter: b.chapterForOffset(m.anchor.Start), offset: m.anchor.Start, local: -1}
+			active = m.record.ID
 			break
 		}
 	}
 	v.active = ui.NewSignal(active)
-	b.cursor = ui.NewSignal(bookCursor{offset, initial})
-	b.index = ui.NewMemo(func() int {
-		pages := b.pages.Get()
+	b.cursor = ui.NewSignal(cursor)
+	b.chapter = ui.NewMemo(func() int {
+		return b.cursor.Get().chapter
+	})
+	b.chapterPages = ui.NewMemoFunc(func() []bookPage {
+		ch := b.chapter.Get()
+		spec := b.layout.Get()
+		ver := b.trVer.Get()
+		return b.pagesForChapter(ch, spec, v.translated.Peek(), ver)
+	}, nil)
+	b.localIndex = ui.NewMemo(func() int {
+		pages := b.chapterPages.Get()
+		if len(pages) == 0 {
+			return 0
+		}
 		// Several full-page illustrations can precede one text offset.
 		c := b.cursor.Get()
-		if c.page >= 0 && c.page < len(pages) && pages[c.page].start() == c.offset {
-			return c.page
+		if c.local >= 0 && c.local < len(pages) && pages[c.local].start() == c.offset {
+			return c.local
 		}
-		at := c.offset
-		return max(0, sort.Search(len(pages), func(i int) bool { return pages[i].start() > at })-1)
+		return max(0, sort.Search(len(pages), func(i int) bool { return pages[i].start() > c.offset })-1)
 	})
 	ui.Watch(func() bookPosition { return b.page().location() }, func(p, _ bookPosition) {
 		if saved.Kind == "chapter" && p == saved.bookPosition {
@@ -389,15 +504,43 @@ func (v *View) openBook(ctx *ui.Context, width func() float32, spread func() boo
 	})
 }
 
-func (v *View) turnTo(page int) {
+func (v *View) turnToChapterPage(ch, local int) {
 	b := v.book
-	pages := b.pages.Peek()
-	if page < 0 || page >= len(pages) || v.composing.Peek() {
+	chapters := v.doc.book.Chapters
+	if ch < 0 || ch >= len(chapters) || v.composing.Peek() {
+		return
+	}
+	pages := b.peekChapterPages(ch)
+	if local < 0 || local >= len(pages) {
 		return
 	}
 	v.dismiss()
 	v.active.Set("")
-	b.cursor.Set(bookCursor{pages[page].start(), page})
+	b.cursor.Set(bookCursor{chapter: ch, offset: pages[local].start(), local: local})
+}
+
+func (v *View) stepBookPage(delta int) {
+	b := v.book
+	if delta == 0 || v.composing.Peek() {
+		return
+	}
+	ch := b.chapter.Peek()
+	pages := b.chapterPages.Peek()
+	local := b.localIndex.Peek() + delta
+	if local >= 0 && local < len(pages) {
+		v.turnToChapterPage(ch, local)
+		return
+	}
+	if delta > 0 {
+		if ch+1 < len(v.doc.book.Chapters) {
+			v.turnToChapterPage(ch+1, 0)
+		}
+		return
+	}
+	if ch > 0 {
+		prevPages := b.peekChapterPages(ch - 1)
+		v.turnToChapterPage(ch-1, len(prevPages)-1)
+	}
 }
 
 func (v *View) pageKey(k ui.KeyEvent) bool {
@@ -406,17 +549,19 @@ func (v *View) pageKey(k ui.KeyEvent) bool {
 	}
 	switch k.Key {
 	case ui.KeyHome:
-		v.turnTo(0)
+		v.turnToChapterPage(0, 0)
 	case ui.KeyEnd:
-		v.turnTo(len(v.book.pages.Peek()) - 1)
+		lastCh := len(v.doc.book.Chapters) - 1
+		lastPages := v.book.peekChapterPages(lastCh)
+		v.turnToChapterPage(lastCh, len(lastPages)-1)
 	case ui.KeyLeft, ui.KeyUp, ui.KeyPageUp:
-		v.turnTo(v.book.index.Peek() - 1)
+		v.stepBookPage(-1)
 	case ui.KeyRight, ui.KeyDown, ui.KeyPageDown, ui.KeySpace:
 		delta := 1
 		if k.Mods == ui.Shift {
 			delta = -1
 		}
-		v.turnTo(v.book.index.Peek() + delta)
+		v.stepBookPage(delta)
 	default:
 		return false
 	}
@@ -449,7 +594,7 @@ func (v *View) bookWheel() func(ui.ScrollEvent) bool {
 			if pending < 0 {
 				delta = -1
 			}
-			v.turnTo(v.book.index.Peek() + delta)
+			v.stepBookPage(delta)
 			turned = true
 		}
 		return true
@@ -459,8 +604,11 @@ func (v *View) bookWheel() func(ui.ScrollEvent) bool {
 func (v *View) bookControls() {
 	b := v.book
 	w, t, icons := v.words, v.theme, v.resources.Icons
-	v.tool(icons.Back, 17, w.T("readerControls.previousPage")).OnClick(func() { v.turnTo(b.index.Peek() - 1) })
-	ui.Text(func() string { return fmt.Sprintf("%d / %d", b.index.Get()+1, len(b.pages.Get())) }).Style(s.FontSize(11), s.FontWeight(s.Medium), s.MinWidth(58), s.TextAlign(s.Center), s.TextColor(t.Muted.Color))
+	v.tool(icons.Back, 17, w.T("readerControls.previousPage")).OnClick(func() { v.stepBookPage(-1) })
+	ui.Text(func() string {
+		p := b.page()
+		return fmt.Sprintf("%d / %d", p.local+1, p.count)
+	}).Style(s.FontSize(11), s.FontWeight(s.Medium), s.MinWidth(58), s.TextAlign(s.Center), s.TextColor(t.Muted.Color))
 	seek := ui.NewSignal(ui.Untrack(func() float64 { return b.page().fraction }))
 	v.pageSlider(w.T("readerControls.jumpEbookProgress"), seek, 0, 1, 0).Style(s.Width(92))
 	ui.Watch(func() float64 { return b.page().fraction }, func(f, _ float64) { seek.Set(f) })
@@ -468,11 +616,14 @@ func (v *View) bookControls() {
 		if f == b.page().fraction {
 			return
 		}
-		pages := b.pages.Peek()
-		page := sort.Search(len(pages), func(i int) bool { return pages[i].fraction >= f })
-		v.turnTo(min(page, len(pages)-1))
+		chapters := v.doc.book.Chapters
+		ch := sort.Search(len(chapters), func(i int) bool { return b.media.weights[i+1] >= f })
+		ch = min(ch, len(chapters)-1)
+		pages := b.peekChapterPages(ch)
+		local := sort.Search(len(pages), func(i int) bool { return pages[i].fraction >= f })
+		v.turnToChapterPage(ch, min(local, len(pages)-1))
 	})
-	v.tool(icons.Back, 17, w.T("readerControls.nextPage")).Style(s.Rotate(180)).OnClick(func() { v.turnTo(b.index.Peek() + 1) })
+	v.tool(icons.Back, 17, w.T("readerControls.nextPage")).Style(s.Rotate(180)).OnClick(func() { v.stepBookPage(1) })
 }
 
 func (p *paragraph) eachSpan(visit func(ui.Span, importer.TextRun)) {
@@ -537,7 +688,7 @@ func (v *View) bookEdges(sheet ui.Element) {
 	}
 	p.clickEdge = func(pt ui.Point) {
 		if delta := direction(pt.X - sheet.Bounds().X); delta != 0 {
-			v.turnTo(v.book.index.Peek() + delta)
+			v.stepBookPage(delta)
 		}
 	}
 	hover := ui.NewSignal(0)

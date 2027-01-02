@@ -662,3 +662,72 @@ func TestViewportCullingPreservesVisibleHighlightsAndBadges(t *testing.T) {
 		t.Fatalf("expected offscreen top mark culled after scrolling, got lines=%v badges=%v", lines, badges)
 	}
 }
+
+func TestLazyEbookPaginationNavigatesChaptersAndRestoresProgress(t *testing.T) {
+	chapters := make([]importer.EbookChapter, 6)
+	for i := range chapters {
+		chapters[i] = importer.EbookChapter{
+			ID:    fmt.Sprintf("ch-%d", i),
+			Title: fmt.Sprintf("Chapter %d", i+1),
+			Href:  fmt.Sprintf("ch%d.xhtml", i),
+			HTML:  fmt.Sprintf("<p>MarkerChapter%d start.</p>%s<p>MarkerChapter%d end.</p>", i, strings.Repeat("<p>Filler line for pagination across chapters.</p>", 4), i),
+		}
+	}
+	rawCh, _ := json.Marshal(chapters)
+	article := store.ArticleRecord{
+		ID:         "lazy-epub",
+		SourceType: "ebook",
+		Ebook:      &store.EbookFull{Chapters: rawCh, Metadata: json.RawMessage(`{"format":"epub"}`)},
+	}
+	opts := Options{
+		Article:  &article,
+		Settings: store.DefaultSettings(),
+		SaveProgress: func(progress map[string]any) error {
+			article.ReadingProgress, _ = json.Marshal(progress)
+			return nil
+		},
+	}
+	v, w := openReader(t, opts)
+	if got := v.book.cache.len(); got != 1 {
+		t.Fatalf("expected only 1 chapter paginated on open, got %d", got)
+	}
+	if v.book.chapter.Peek() != 0 {
+		t.Fatalf("expected initial chapter 0, got %d", v.book.chapter.Peek())
+	}
+	w.Key(0, ui.KeyEnd)
+	w.Frame()
+	if v.book.chapter.Peek() != 5 {
+		t.Fatalf("expected KeyEnd to jump to final chapter 5, got %d", v.book.chapter.Peek())
+	}
+	if _, ok := w.Find("MarkerChapter5 end."); !ok {
+		t.Fatalf("final chapter text not visible after KeyEnd")
+	}
+	w.Key(0, ui.KeyLeft)
+	w.Frame()
+	if v.book.chapter.Peek() != 4 {
+		t.Fatalf("expected stepping backward from start of chapter 5 to land in chapter 4, got %d", v.book.chapter.Peek())
+	}
+	w.Key(0, ui.KeyHome)
+	w.Frame()
+	if v.book.chapter.Peek() != 0 {
+		t.Fatalf("expected KeyHome to return to chapter 0, got %d", v.book.chapter.Peek())
+	}
+
+	// Jump by offset into chapter 3 and verify reopening restores chapter 3.
+	ch3Start := v.doc.book.Chapters[3].TextStart
+	v.book.jumpToOffset(ch3Start)
+	w.Frame()
+	if v.book.chapter.Peek() != 3 {
+		t.Fatalf("expected jumpToOffset to land on chapter 3, got %d", v.book.chapter.Peek())
+	}
+	w.Close()
+
+	reopened, rw := openReader(t, opts)
+	if reopened.book.chapter.Peek() != 3 {
+		t.Fatalf("expected reopen to restore chapter 3, got %d (progress=%s)", reopened.book.chapter.Peek(), article.ReadingProgress)
+	}
+	if reopened.book.cache.len() != 1 {
+		t.Fatalf("expected reopen to lazily paginate only restored chapter, got %d", reopened.book.cache.len())
+	}
+	_ = rw
+}

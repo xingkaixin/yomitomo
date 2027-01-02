@@ -182,7 +182,7 @@ func (v *View) reveal(a Anchor) {
 	}
 	if v.book != nil {
 		v.selection.Set(nil)
-		v.book.cursor.Set(bookCursor{a.Start, -1})
+		v.book.jumpToOffset(a.Start)
 		return
 	}
 	first, last := v.paper.bounds(a)

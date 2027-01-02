@@ -310,9 +310,9 @@ func (v *View) chapters() {
 			return
 		}
 		for i, ch := range v.doc.book.Chapters {
-			item(ch.Title, 0, func() bool { return v.book.page().chapter == i }, func(a Anchor) bool { return a.Start >= ch.TextStart && a.Start < ch.TextEnd }, func() {
-				pages := v.book.pages.Peek()
-				v.turnTo(sort.Search(len(pages), func(j int) bool { return pages[j].chapter >= i }))
+			chIdx := i
+			item(ch.Title, 0, func() bool { return v.book.chapter.Get() == chIdx }, func(a Anchor) bool { return a.Start >= ch.TextStart && a.Start < ch.TextEnd }, func() {
+				v.turnToChapterPage(chIdx, 0)
 			})
 		}
 	})
