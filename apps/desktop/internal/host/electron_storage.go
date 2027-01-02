@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,11 +16,27 @@ import (
 )
 
 func (d *DesktopIPC) ElectronReaderStorage(ctx context.Context) (map[string]string, error) {
-	cfg, err := d.host.store.ReadSettings(ctx)
-	if err != nil || cfg.AppLockEnabled && cfg.AppLockLocked {
+	if d.host.isAppLocked(ctx) {
+		return nil, nil
+	}
+	return d.host.cachedElectronStorage()
+}
+
+func (h *Host) cachedElectronStorage() (map[string]string, error) {
+	dir := filepath.Join(h.store.UserDataDir(), "Local Storage", "leveldb")
+	h.electronStorageMu.Lock()
+	defer h.electronStorageMu.Unlock()
+	if h.electronStorageLoaded && h.electronStorageDir == dir {
+		return maps.Clone(h.electronStorage), nil
+	}
+	entries, err := readElectronStorage(dir)
+	if err != nil {
 		return nil, err
 	}
-	return readElectronStorage(filepath.Join(d.host.store.UserDataDir(), "Local Storage", "leveldb"))
+	h.electronStorageDir = dir
+	h.electronStorage = entries
+	h.electronStorageLoaded = true
+	return maps.Clone(entries), nil
 }
 
 func readElectronStorage(dir string) (map[string]string, error) {
@@ -68,7 +85,18 @@ func chromiumString(raw []byte) (string, bool) {
 		}
 		return string(utf16.Decode(units)), true
 	case 1:
+		ascii := true
+		for _, b := range data {
+			if b >= 0x80 {
+				ascii = false
+				break
+			}
+		}
+		if ascii {
+			return string(data), true
+		}
 		var value strings.Builder
+		value.Grow(len(data))
 		for _, b := range data {
 			value.WriteRune(rune(b))
 		}

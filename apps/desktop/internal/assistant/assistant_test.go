@@ -299,3 +299,163 @@ func TestEbookReadingToolsRespectProgressAndSelectedChapter(t *testing.T) {
 		t.Errorf("linked to unread text or discussion: %s", got)
 	}
 }
+
+func TestResolveArticleReplyLinksParityAcrossModesAndBoundaries(t *testing.T) {
+	// Reference implementation matching the original per-annotation BuildBlockIndex loop.
+	resolveReference := func(art *store.ArticleRecord, snap *ArticleTextSnapshot) {
+		for i := range art.Annotations {
+			vis := ComputeVisibleRanges(art, art.Annotations[i].Anchor)
+			bi := BuildBlockIndex(snap, vis)
+			for j := range art.Annotations[i].Comments {
+				if art.Annotations[i].Comments[j].Author.Kind == "agent" {
+					art.Annotations[i].Comments[j].Content = ResolveReplyLinks(art.Annotations[i].Comments[j].Content, art, bi, vis)
+				}
+			}
+		}
+	}
+	cloneArt := func(src *store.ArticleRecord) *store.ArticleRecord {
+		cp := *src
+		cp.Annotations = make([]store.AnnotationRecord, len(src.Annotations))
+		for i, a := range src.Annotations {
+			a.Comments = append([]store.CommentRecord(nil), a.Comments...)
+			cp.Annotations[i] = a
+		}
+		return &cp
+	}
+
+	// 1. EPUB with emojis, trailing whitespace at chapter clip boundary, multi-chapter spoiler guards,
+	//    annotations with/without agent comments, null anchor falling back to ReadingProgress, and
+	//    already-saved #passage:/#discussion: links.
+	epubSnap := ArticleTextSnapshot{
+		Text: "📖第一段引言   尾随\n\n第二段正文。\n\n第三章剧透内容。",
+		Sections: []ArticleTextSection{
+			{ID: "ch1", Title: "第一章", Start: 0, End: 10},
+			{ID: "ch2", Title: "第二章", Start: 14, End: 20},
+			{ID: "ch3", Title: "第三章", Start: 22, End: 30},
+		},
+	}
+	// ch1 ends at UTF-16 offset 10 ("📖第一段引言   " -> trailing spaces before boundary!)
+	epubIndex := json.RawMessage(`{"version":1,"articleId":"epub_1","textLength":30,"chapters":[{"id":"ch1","indexInBook":0,"textStart":0,"textEnd":10},{"id":"ch2","indexInBook":1,"textStart":14,"textEnd":20},{"id":"ch3","indexInBook":2,"textStart":22,"textEnd":30}],"segments":[{"id":"s1"}],"paragraphs":[{"id":"p1"}]}`)
+	epubArt := &store.ArticleRecord{
+		ID:              "epub_1",
+		SourceType:      "ebook",
+		ReadingProgress: json.RawMessage(`{"kind":"chapter","chapterIndex":1,"chapterProgress":1}`),
+		Ebook:           &store.EbookFull{Index: epubIndex},
+		Annotations: []store.AnnotationRecord{
+			{
+				ID:     "annotation_ch1",
+				Anchor: json.RawMessage(`{"chapterId":"ch1","start":2,"end":7,"exact":"第一段引言"}`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_u1", Author: store.AnnotationAuthorRef{Kind: "user"}, Content: "用户提问 b1 b3 comment_u3"},
+					{ID: "comment_a1", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "见 b1、[b1]、[跨章](#b1-b2)、[未来](#b3)、comment_u1、comment_u3、[旧链](#passage:2-7)、[越界旧链](#passage:22-28)、[旧讨论](#discussion:annotation_ch3)。"},
+					{ID: "comment_a_plain", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "没有任何引用的普通回复。"},
+				},
+			},
+			{
+				ID:     "annotation_user_only",
+				Anchor: json.RawMessage(`{"chapterId":"ch2","start":14,"end":19,"exact":"第二段正文"}`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_u2", Author: store.AnnotationAuthorRef{Kind: "user"}, Content: "仅用户笔记 b2"},
+				},
+			},
+			{
+				ID:     "annotation_null_anchor",
+				Anchor: json.RawMessage(`null`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_a_null", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "按阅读进度可见 [第二段](#b2) 与 comment_u2，不可见 [第三章](#b3)。"},
+				},
+			},
+			{
+				ID:     "annotation_ch3",
+				Anchor: json.RawMessage(`{"chapterId":"ch3","start":22,"end":29,"exact":"第三章剧透内容"}`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_u3", Author: store.AnnotationAuthorRef{Kind: "user"}, Content: "剧透讨论"},
+					{ID: "comment_a3", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "全书可读 [首段](#b1) 到 [末章](#b3) 以及 [前文讨论](#comment_u1)。"},
+				},
+			},
+		},
+	}
+
+	rt := &Runtime{texts: NewTextStore(t.TempDir())}
+	if err := rt.texts.Save(epubArt.ID, epubSnap); err != nil {
+		t.Fatalf("TextStore.Save: %v", err)
+	}
+	// Reload from disk in a fresh TextStore to verify envelope round-trip after Save optimization.
+	rtDisk := &Runtime{texts: NewTextStore(filepath.Dir(rt.texts.dir))}
+	loaded := rtDisk.texts.Load(epubArt.ID)
+	if loaded == nil || loaded.Text != epubSnap.Text || len(loaded.Sections) != len(epubSnap.Sections) {
+		t.Fatalf("TextStore round-trip mismatch: %+v", loaded)
+	}
+
+	gotEPUB := cloneArt(epubArt)
+	wantEPUB := cloneArt(epubArt)
+	rt.ResolveArticleReplyLinks(gotEPUB)
+	resolveReference(wantEPUB, &epubSnap)
+	for i := range wantEPUB.Annotations {
+		for j := range wantEPUB.Annotations[i].Comments {
+			g := gotEPUB.Annotations[i].Comments[j].Content
+			w := wantEPUB.Annotations[i].Comments[j].Content
+			if g != w {
+				t.Fatalf("EPUB ann[%d] comment[%d] mismatch:\n got: %s\nwant: %s", i, j, g, w)
+			}
+		}
+	}
+	// Ensure user comments were untouched and ch1 clipped block did not leak "尾随" (after offset 10)
+	if gotEPUB.Annotations[0].Comments[0].Content != epubArt.Annotations[0].Comments[0].Content {
+		t.Fatalf("user comment was mutated: %s", gotEPUB.Annotations[0].Comments[0].Content)
+	}
+	if strings.Contains(gotEPUB.Annotations[0].Comments[1].Content, "尾随") || strings.Contains(gotEPUB.Annotations[0].Comments[1].Content, "annotation_ch3") {
+		t.Fatalf("ch1 agent reply leaked unread content: %s", gotEPUB.Annotations[0].Comments[1].Content)
+	}
+
+	// 2. Web article with cached snapshot
+	webArt := &store.ArticleRecord{
+		ID:         "web_parity",
+		SourceType: "web",
+		Annotations: []store.AnnotationRecord{
+			{
+				ID:     "annotation_w1",
+				Anchor: json.RawMessage(`{"start":0,"end":6,"exact":"第一段内容"}`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_wu1", Author: store.AnnotationAuthorRef{Kind: "user"}, Content: "观点"},
+					{ID: "comment_wa1", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "回看 [b1] 与 [b1-b2] 和 comment_wu1。"},
+				},
+			},
+		},
+	}
+	webSnap := ArticleTextSnapshot{Text: "第一段内容。\n\n第二段补充。"}
+	_ = rt.texts.Save(webArt.ID, webSnap)
+	gotWeb := cloneArt(webArt)
+	wantWeb := cloneArt(webArt)
+	rt.ResolveArticleReplyLinks(gotWeb)
+	resolveReference(wantWeb, &webSnap)
+	if gotWeb.Annotations[0].Comments[1].Content != wantWeb.Annotations[0].Comments[1].Content {
+		t.Fatalf("Web mismatch:\n got: %s\nwant: %s", gotWeb.Annotations[0].Comments[1].Content, wantWeb.Annotations[0].Comments[1].Content)
+	}
+
+	// 3. Fallback snapshot (no saved TextStore entry -> derives from ContentHTML)
+	fallbackArt := &store.ArticleRecord{
+		ID:          "web_fallback",
+		SourceType:  "web",
+		ContentHTML: "<p>回退正文第一段。</p><p>回退正文第二段。</p>",
+		Annotations: []store.AnnotationRecord{
+			{
+				ID:     "annotation_f1",
+				Anchor: json.RawMessage(`{"start":0,"end":7,"exact":"回退正文第一段"}`),
+				Comments: []store.CommentRecord{
+					{ID: "comment_fa1", Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag1"}, Content: "引用 [首段](#b1) 和 [次段](#b2)。"},
+				},
+			},
+		},
+	}
+	gotFB := cloneArt(fallbackArt)
+	wantFB := cloneArt(fallbackArt)
+	rt.ResolveArticleReplyLinks(gotFB)
+	resolveReference(wantFB, BuildFallbackSnapshot(fallbackArt))
+	if gotFB.Annotations[0].Comments[0].Content != wantFB.Annotations[0].Comments[0].Content {
+		t.Fatalf("Fallback mismatch:\n got: %s\nwant: %s", gotFB.Annotations[0].Comments[0].Content, wantFB.Annotations[0].Comments[0].Content)
+	}
+	if !strings.Contains(gotFB.Annotations[0].Comments[0].Content, "#passage:0-8") {
+		t.Fatalf("Fallback did not resolve passage link: %s", gotFB.Annotations[0].Comments[0].Content)
+	}
+}

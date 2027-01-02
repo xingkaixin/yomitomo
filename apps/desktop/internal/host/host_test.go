@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/syndtr/goleveldb/leveldb"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/weread"
@@ -222,8 +223,8 @@ func TestAppLockElectronScryptInteropAndGuard(t *testing.T) {
 	}
 
 	// Lock state blocks non-bypass channels while allowing store:get and appLock:getStatus.
-	if _, err := st.SaveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
-		t.Fatalf("SaveSettings: %v", err)
+	if env := ipc.Invoke(ctx, "appLock:setLocked", []json.RawMessage{mustRaw(t, map[string]bool{"locked": true})}); !env.OK {
+		t.Fatalf("appLock:setLocked failed: %+v", env.Error)
 	}
 	if env := ipc.Invoke(ctx, "library-catalog:list", []json.RawMessage{mustRaw(t, map[string]any{"scope": map[string]any{"kind": "library"}})}); env.OK || env.Error == nil || env.Error.Code != "APP_LOCK_REQUIRED" {
 		t.Fatalf("expected APP_LOCK_REQUIRED while locked, got: %+v", env)
@@ -244,6 +245,31 @@ func TestAppLockElectronScryptInteropAndGuard(t *testing.T) {
 	}
 	if retry, _ := r3["retryAfterMs"].(int64); retry != 1000 {
 		t.Fatalf("expected 1000ms cooldown on 3rd failure, got %v", r3["retryAfterMs"])
+	}
+
+	// Verify a fresh Host initialized against an already-locked store blocks IPC immediately,
+	// and restoring an unlocked backup clears the cached lock state.
+	h2 := New(st, store.Profile{
+		Environment:     "development",
+		KeychainService: "app.yomitomo.desktop.test.neverused",
+		UserDataDir:     tmpDir,
+	})
+	defer h2.Close()
+	if env := h2.IPC().Invoke(ctx, "app:pdfium-wasm-url", nil); env.OK || env.Error == nil || env.Error.Code != "APP_LOCK_REQUIRED" {
+		t.Fatalf("fresh Host did not honor persisted lock state: %+v", env)
+	}
+	unlockedDir := t.TempDir()
+	unlockedPath := filepath.Join(unlockedDir, "unlocked.sqlite")
+	unlockedStore, err := store.Open(ctx, unlockedPath, unlockedDir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = unlockedStore.Close()
+	if _, err := h2.restoreBackup(ctx, unlockedPath, false); err != nil {
+		t.Fatalf("restoreBackup unlocked db: %v", err)
+	}
+	if env := h2.IPC().Invoke(ctx, "app:pdfium-wasm-url", nil); !env.OK {
+		t.Fatalf("cached lock state was not refreshed after restore: %+v", env.Error)
 	}
 }
 
@@ -363,5 +389,124 @@ func TestExtractorFetchGuardsUnauthorizedAndPrivateTargets(t *testing.T) {
 		if _, err := doExtractorFetch(ctx, ExtractorFetchRequest{URL: blocked}); err == nil {
 			t.Fatalf("expected blocked URL %q to be rejected", blocked)
 		}
+	}
+}
+
+func TestElectronReaderStorageCachesPerHostAndRespectsAppLock(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+	ldbDir := filepath.Join(h.store.UserDataDir(), "Local Storage", "leveldb")
+	if err := os.MkdirAll(ldbDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := leveldb.OpenFile(ldbDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := []byte("_file://\x00")
+	key := append(append([]byte(nil), prefix...), 1)
+	key = append(key, []byte("yomitomo.desktop.pdfEyeCareMode")...)
+	if err := db.Put(key, append([]byte{1}, '1'), nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	// Locked host must return nil without populating the cache.
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockEnabled": true, "appLockLocked": true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.IPC().ElectronReaderStorage(ctx); err != nil || got != nil {
+		t.Fatalf("locked ElectronReaderStorage: got=%v err=%v", got, err)
+	}
+
+	// Unlocking reads LevelDB once; deleting the directory proves subsequent calls hit the cache.
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.IPC().ElectronReaderStorage(ctx)
+	if err != nil || got["yomitomo.desktop.pdfEyeCareMode"] != "1" {
+		t.Fatalf("unlocked ElectronReaderStorage: got=%v err=%v", got, err)
+	}
+	got["yomitomo.desktop.pdfEyeCareMode"] = "mutated"
+
+	if err := os.RemoveAll(ldbDir); err != nil {
+		t.Fatal(err)
+	}
+	got2, err := h.IPC().ElectronReaderStorage(ctx)
+	if err != nil || got2["yomitomo.desktop.pdfEyeCareMode"] != "1" {
+		t.Fatalf("cached ElectronReaderStorage failed or leaked caller mutation: got=%v err=%v", got2, err)
+	}
+}
+
+func TestDecodeBytesFieldAndNativeBinaryImportFastPath(t *testing.T) {
+	// 1. decodeBytesField handles raw JSON strings, escaped JSON strings, and __mygoBase64 wrappers.
+	want := []byte("hello/world+binary=payload\x00\xff")
+	b64 := `"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA/w=="`
+	escaped := `"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA\/w=="`
+	wrapped := `{"__mygoBase64":"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA/w=="}`
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"rawString", b64},
+		{"escapedString", escaped},
+		{"mygoWrapped", wrapped},
+	} {
+		got, err := decodeBytesField(json.RawMessage(tc.raw))
+		if err != nil || string(got) != string(want) {
+			t.Fatalf("%s: got=%q err=%v, want %q", tc.name, got, err, want)
+		}
+	}
+	for _, empty := range []string{"", `""`, `null`, `{}`} {
+		if _, err := decodeBytesField(json.RawMessage(empty)); err == nil {
+			t.Fatalf("expected error for %q", empty)
+		}
+	}
+
+	// 2. Zero-copy native import preserves empty-payload, app-lock, and maintenance guards.
+	h := newTestHost(t)
+	ctx := t.Context()
+	if _, err := h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "empty.pdf", "data": []byte{}}); err == nil {
+		t.Fatal("expected error for empty PDF payload")
+	}
+	if _, err := h.invokeNative(ctx, "ebook:import-file", map[string]any{"fileName": "empty.epub", "data": []byte{}}); err == nil {
+		t.Fatal("expected error for empty ebook payload")
+	}
+
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockEnabled": true, "appLockLocked": true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "a.pdf", "data": []byte("not-a-pdf")})
+	if ipcErr, ok := err.(*IPCError); !ok || ipcErr.Code != "APP_LOCK_REQUIRED" {
+		t.Fatalf("expected APP_LOCK_REQUIRED on locked native import, got %v", err)
+	}
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
+		t.Fatal(err)
+	}
+
+	h.maintenance.Lock()
+	_, err = h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "a.pdf", "data": []byte("not-a-pdf")})
+	h.maintenance.Unlock()
+	if err == nil || err.Error() != "DATA_MANAGEMENT_DATABASE_REPLACING" {
+		t.Fatalf("expected DATA_MANAGEMENT_DATABASE_REPLACING during maintenance, got %v", err)
+	}
+}
+
+func TestHandleStreamReusesRequestIDWithoutPanicOrLeak(t *testing.T) {
+	h := newTestHost(t)
+	const ch = "agent:distillation-review:stream"
+
+	// Repeated and reused requestIDs must neither panic nor leave dangling cancel entries.
+	for range 20 {
+		h.handleStream(ch, "reused_id", json.RawMessage(`{}`))
+	}
+	for i := range 50 {
+		h.handleStream(ch, "unique_"+string(rune('a'+i%26)), json.RawMessage(`{}`))
+	}
+	h.mu.Lock()
+	leaked := len(h.streamCancels)
+	h.mu.Unlock()
+	if leaked != 0 {
+		t.Fatalf("expected 0 active stream cancel entries after completion, got %d", leaked)
 	}
 }

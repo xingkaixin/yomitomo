@@ -105,7 +105,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 				}
 			}
 		}
-		next, err := h.store.SaveSettings(ctx, patch)
+		next, err := h.saveSettings(ctx, patch)
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +206,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		} else if input.LockOnStartup != nil {
 			patch["appLockLockOnStartup"] = *input.LockOnStartup
 		}
-		if _, err := h.store.SaveSettings(ctx, patch); err != nil {
+		if _, err := h.saveSettings(ctx, patch); err != nil {
 			return nil, err
 		}
 		if !input.Enabled {
@@ -234,7 +234,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		}
 		h.closeAllAnnotationWindows()
 		h.weread.Close()
-		if _, err := h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
+		if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
 			return nil, err
 		}
 		st, err := h.store.ReadShellStore(ctx)
@@ -248,7 +248,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 		input, _ := decodeArg[struct {
 			Shortcut *string `json:"shortcut"`
 		}](args, 0)
-		if _, err := h.store.SaveSettings(ctx, map[string]any{"appLockShortcut": input.Shortcut}); err != nil {
+		if _, err := h.saveSettings(ctx, map[string]any{"appLockShortcut": input.Shortcut}); err != nil {
 			return nil, err
 		}
 		h.syncAppLockGlobalShortcut(ctx)
@@ -271,7 +271,7 @@ func (h *Host) dispatchCore(ctx context.Context, channel string, args []json.Raw
 			}
 			return nil, &IPCError{Code: code, Message: code, Detail: map[string]any{"retryAfterMs": res["retryAfterMs"]}}
 		}
-		if _, err := h.store.SaveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
+		if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
 			return nil, err
 		}
 		st, err := h.store.ReadShellStore(ctx)
@@ -967,7 +967,14 @@ func (h *Host) handleEbookImport(ctx context.Context, args []json.RawMessage) (a
 	if err != nil {
 		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: err.Error()}
 	}
-	rec, ext, err := importer.ImportEbook(input.FileName, raw)
+	return h.importEbookBytes(ctx, input.FileName, raw)
+}
+
+func (h *Host) importEbookBytes(ctx context.Context, fileName string, raw []byte) (any, error) {
+	if len(raw) == 0 {
+		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: "missing binary payload"}
+	}
+	rec, ext, err := importer.ImportEbook(fileName, raw)
 	if err != nil {
 		return nil, mapSourceImportErr(err, "EBOOK_IMPORT_INVALID_FILE")
 	}
@@ -1001,7 +1008,14 @@ func (h *Host) handlePDFImport(ctx context.Context, args []json.RawMessage) (any
 	if err != nil {
 		return nil, &IPCError{Code: "PDF_IMPORT_INVALID_FILE", Message: err.Error()}
 	}
-	rec, thumbJPEG, err := importer.ImportPDF(input.FileName, raw)
+	return h.importPDFBytes(ctx, input.FileName, raw)
+}
+
+func (h *Host) importPDFBytes(ctx context.Context, fileName string, raw []byte) (any, error) {
+	if len(raw) == 0 {
+		return nil, &IPCError{Code: "PDF_IMPORT_INVALID_FILE", Message: "missing binary payload"}
+	}
+	rec, thumbJPEG, err := importer.ImportPDF(fileName, raw)
 	if err != nil {
 		return nil, mapSourceImportErr(err, "PDF_IMPORT_INVALID_FILE")
 	}

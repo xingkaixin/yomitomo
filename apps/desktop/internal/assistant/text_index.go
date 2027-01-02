@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,10 +11,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -49,31 +52,38 @@ type TextBlock struct {
 	End       int
 	Text      string
 	SectionID string
+
+	rawStart  int
+	rawEnd    int
+	byteStart int
+	byteEnd   int
 }
 
 type BlockIndex struct {
 	Snapshot *ArticleTextSnapshot
-	units    []uint16
+	utf16Len int
 	Blocks   []TextBlock
 	ByID     map[string]int
 }
 
 type textCacheEntry struct {
-	hash     string
-	snapshot *ArticleTextSnapshot
+	hash       string
+	snapshot   *ArticleTextSnapshot
+	blocksOnce sync.Once
+	blocks     *BlockIndex
 }
 
 type TextStore struct {
 	dir   string
 	mu    sync.Mutex
 	order []string
-	cache map[string]textCacheEntry
+	cache map[string]*textCacheEntry
 }
 
 func NewTextStore(userDataDir string) *TextStore {
 	return &TextStore{
 		dir:   filepath.Join(userDataDir, "assistant-sessions"),
-		cache: map[string]textCacheEntry{},
+		cache: map[string]*textCacheEntry{},
 	}
 }
 
@@ -117,13 +127,12 @@ func (ts *TextStore) Save(articleID string, snap ArticleTextSnapshot) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	envelope, err := json.Marshal(struct {
-		Hash     string              `json:"hash"`
-		Snapshot ArticleTextSnapshot `json:"snapshot"`
-	}{Hash: hash, Snapshot: snap})
-	if err != nil {
-		return err
-	}
+	envelope := make([]byte, 0, len(raw)+len(hash)+len(`{"hash":"","snapshot":}`))
+	envelope = append(envelope, `{"hash":"`...)
+	envelope = append(envelope, hash...)
+	envelope = append(envelope, `","snapshot":`...)
+	envelope = append(envelope, raw...)
+	envelope = append(envelope, '}')
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, envelope, 0o644); err != nil {
 		return err
@@ -131,7 +140,7 @@ func (ts *TextStore) Save(articleID string, snap ArticleTextSnapshot) error {
 	if err := os.Rename(tmp, p); err != nil {
 		return err
 	}
-	ts.putLocked(articleID, textCacheEntry{hash: hash, snapshot: &snap})
+	ts.putLocked(articleID, &textCacheEntry{hash: hash, snapshot: &snap})
 	return nil
 }
 
@@ -151,11 +160,30 @@ func (ts *TextStore) Has(articleID string) bool {
 }
 
 func (ts *TextStore) Load(articleID string) *ArticleTextSnapshot {
+	entry := ts.loadEntry(articleID)
+	if entry == nil {
+		return nil
+	}
+	return entry.snapshot
+}
+
+func (ts *TextStore) LoadWithBlocks(articleID string) (*ArticleTextSnapshot, *BlockIndex) {
+	entry := ts.loadEntry(articleID)
+	if entry == nil {
+		return nil, nil
+	}
+	entry.blocksOnce.Do(func() {
+		entry.blocks = BuildBlockIndex(entry.snapshot, nil)
+	})
+	return entry.snapshot, entry.blocks
+}
+
+func (ts *TextStore) loadEntry(articleID string) *textCacheEntry {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	if cur, ok := ts.cache[articleID]; ok {
 		ts.touchLocked(articleID)
-		return cur.snapshot
+		return cur
 	}
 
 	p, err := ts.filePath(articleID)
@@ -174,11 +202,12 @@ func (ts *TextStore) Load(articleID string) *ArticleTextSnapshot {
 		return nil
 	}
 	snap := env.Snapshot
-	ts.putLocked(articleID, textCacheEntry{hash: env.Hash, snapshot: &snap})
-	return &snap
+	entry := &textCacheEntry{hash: env.Hash, snapshot: &snap}
+	ts.putLocked(articleID, entry)
+	return entry
 }
 
-func (ts *TextStore) putLocked(id string, entry textCacheEntry) {
+func (ts *TextStore) putLocked(id string, entry *textCacheEntry) {
 	ts.cache[id] = entry
 	ts.touchLocked(id)
 	for len(ts.order) > textLRUCap {
@@ -285,30 +314,97 @@ func (a readingAnchor) offsets() (int, int) {
 	return a.Start, a.End
 }
 
-// A nil scope allows the whole article. An empty scope is a book that
-// has no reading progress yet, so it must not unlock the last chapter.
-func ComputeVisibleRanges(art *store.ArticleRecord, anchor json.RawMessage) []TextRange {
-	if art == nil || art.SourceType != "ebook" || art.Ebook == nil || len(art.Ebook.Index) == 0 {
-		return nil
+type ebookChapterMeta struct {
+	ID          string `json:"id"`
+	IndexInBook int    `json:"indexInBook"`
+	TextStart   int    `json:"textStart"`
+	TextEnd     int    `json:"textEnd"`
+}
+
+type ebookChapterIndex struct {
+	chapters []ebookChapterMeta
+	byID     map[string]int
+}
+
+// parseEbookChapterIndex reads only the top-level "chapters" array so large
+// trailing "segments" and "paragraphs" payloads are skipped on desktop EPUBs.
+func parseEbookChapterIndex(raw json.RawMessage) *ebookChapterIndex {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil {
+		return &ebookChapterIndex{}
 	}
-	var idx struct {
-		Chapters []struct {
-			ID                              string
-			IndexInBook, TextStart, TextEnd int
+	delim, ok := tok.(json.Delim)
+	if !ok || delim != '{' {
+		return &ebookChapterIndex{}
+	}
+	var chapters []ebookChapterMeta
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return &ebookChapterIndex{}
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return &ebookChapterIndex{}
+		}
+		if strings.EqualFold(key, "chapters") {
+			if err := dec.Decode(&chapters); err != nil {
+				return &ebookChapterIndex{}
+			}
+			break
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return &ebookChapterIndex{}
 		}
 	}
-	if json.Unmarshal(art.Ebook.Index, &idx) != nil || len(idx.Chapters) == 0 {
+	byID := make(map[string]int, len(chapters))
+	for i, ch := range chapters {
+		if ch.ID != "" {
+			if _, exists := byID[ch.ID]; !exists {
+				byID[ch.ID] = i
+			}
+		}
+	}
+	return &ebookChapterIndex{chapters: chapters, byID: byID}
+}
+
+type ebookProgress struct {
+	Kind            string
+	ChapterIndex    int
+	ChapterProgress float64
+}
+
+func parseEbookProgress(raw json.RawMessage) (ebookProgress, bool) {
+	if len(raw) == 0 {
+		return ebookProgress{}, false
+	}
+	var progress ebookProgress
+	if json.Unmarshal(raw, &progress) != nil || progress.Kind != "chapter" {
+		return ebookProgress{}, false
+	}
+	return progress, true
+}
+
+func visibleRangesForAnchor(idx *ebookChapterIndex, progress *ebookProgress, a *readingAnchor) []TextRange {
+	if idx == nil {
+		return nil
+	}
+	if len(idx.chapters) == 0 {
 		return []TextRange{}
 	}
-	var a *readingAnchor
-	_ = json.Unmarshal(anchor, &a)
 	if a != nil {
 		start, end := a.offsets()
-		for _, ch := range idx.Chapters {
-			byID := a.ChapterID != "" && ch.ID == a.ChapterID
-			byOffset := a.ChapterID == "" && end > start && ch.TextStart <= start && start < ch.TextEnd
-			if byID || byOffset {
-				return []TextRange{{End: ch.TextEnd}}
+		if a.ChapterID != "" {
+			if ci, ok := idx.byID[a.ChapterID]; ok {
+				return []TextRange{{End: idx.chapters[ci].TextEnd}}
+			}
+		} else if end > start {
+			for _, ch := range idx.chapters {
+				if ch.TextStart <= start && start < ch.TextEnd {
+					return []TextRange{{End: ch.TextEnd}}
+				}
 			}
 		}
 		if end > start && start >= 0 {
@@ -316,19 +412,35 @@ func ComputeVisibleRanges(art *store.ArticleRecord, anchor json.RawMessage) []Te
 		}
 		return []TextRange{}
 	}
-	var progress struct {
-		Kind            string
-		ChapterIndex    int
-		ChapterProgress float64
-	}
-	if json.Unmarshal(art.ReadingProgress, &progress) == nil && progress.Kind == "chapter" {
-		for _, ch := range idx.Chapters {
+	if progress != nil && progress.Kind == "chapter" {
+		for _, ch := range idx.chapters {
 			if ch.IndexInBook == progress.ChapterIndex {
 				part := min(1, max(0, progress.ChapterProgress))
 				end := ch.TextStart + int(math.Round(part*float64(ch.TextEnd-ch.TextStart)))
 				return []TextRange{{End: end}}
 			}
 		}
+	}
+	return []TextRange{}
+}
+
+// A nil scope allows the whole article. An empty scope is a book that
+// has no reading progress yet, so it must not unlock the last chapter.
+func ComputeVisibleRanges(art *store.ArticleRecord, anchor json.RawMessage) []TextRange {
+	if art == nil || art.SourceType != "ebook" || art.Ebook == nil || len(art.Ebook.Index) == 0 {
+		return nil
+	}
+	idx := parseEbookChapterIndex(art.Ebook.Index)
+	if len(idx.chapters) == 0 {
+		return []TextRange{}
+	}
+	var a *readingAnchor
+	_ = json.Unmarshal(anchor, &a)
+	if a != nil {
+		return visibleRangesForAnchor(idx, nil, a)
+	}
+	if prog, ok := parseEbookProgress(art.ReadingProgress); ok {
+		return visibleRangesForAnchor(idx, &prog, nil)
 	}
 	return []TextRange{}
 }
@@ -384,7 +496,14 @@ func RangeVisible(start, end int, visible []TextRange) (int, int, bool) {
 	if visible == nil {
 		return start, end, end > start
 	}
-	for _, r := range MergeRanges(visible) {
+	return rangeVisibleMerged(start, end, MergeRanges(visible))
+}
+
+func rangeVisibleMerged(start, end int, merged []TextRange) (int, int, bool) {
+	if merged == nil {
+		return start, end, end > start
+	}
+	for _, r := range merged {
 		s := maxInt(start, r.Start)
 		e := minInt(end, r.End)
 		if e > s {
@@ -394,6 +513,224 @@ func RangeVisible(start, end int, visible []TextRange) (int, int, bool) {
 	return 0, 0, false
 }
 
+func isBlockSpace(r rune) bool {
+	return r == 0xfeff || unicode.IsSpace(r)
+}
+
+func isLongSplitPunct(r rune) bool {
+	switch r {
+	case '。', '！', '？', '!', '?', '.', '…':
+		return true
+	default:
+		return false
+	}
+}
+
+func runeUTF16Len(r rune) int {
+	if r >= 0x10000 {
+		return 2
+	}
+	return 1
+}
+
+func utf16LenString(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		if s[i] < utf8.RuneSelf {
+			n++
+			i++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		n += runeUTF16Len(r)
+		i += sz
+	}
+	return n
+}
+
+func trimBlockSpanUTF8(raw string, sU16, eU16, sByte, eByte int) (int, int, int, int) {
+	for sByte < eByte {
+		if raw[sByte] < utf8.RuneSelf {
+			c := raw[sByte]
+			if c != ' ' && c != '\t' && c != '\n' && c != '\v' && c != '\f' && c != '\r' {
+				break
+			}
+			sByte++
+			sU16++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(raw[sByte:eByte])
+		if !isBlockSpace(r) {
+			break
+		}
+		sByte += sz
+		sU16 += runeUTF16Len(r)
+	}
+	for sByte < eByte {
+		if raw[eByte-1] < utf8.RuneSelf {
+			c := raw[eByte-1]
+			if c != ' ' && c != '\t' && c != '\n' && c != '\v' && c != '\f' && c != '\r' {
+				break
+			}
+			eByte--
+			eU16--
+			continue
+		}
+		r, sz := utf8.DecodeLastRuneInString(raw[sByte:eByte])
+		if !isBlockSpace(r) {
+			break
+		}
+		eByte -= sz
+		eU16 -= runeUTF16Len(r)
+	}
+	return sU16, eU16, sByte, eByte
+}
+
+// clipSpanUTF16 extracts and trims the UTF-16 subrange [cs, ce) from rawSpan
+// (which starts at baseU16), falling back to UTF-16 units only if a boundary
+// cuts through a non-BMP surrogate pair.
+func clipSpanUTF16(rawSpan string, baseU16, cs, ce int) (int, int, string, bool) {
+	relS := cs - baseU16
+	relE := ce - baseU16
+	if relS < 0 || relE <= relS {
+		return 0, 0, "", false
+	}
+	u16 := 0
+	sByte, eByte := -1, -1
+	midSurrogate := false
+	for i := 0; i < len(rawSpan); {
+		if u16 == relS {
+			sByte = i
+		}
+		if u16 == relE {
+			eByte = i
+			break
+		}
+		var r rune
+		var sz int
+		if rawSpan[i] < utf8.RuneSelf {
+			r, sz = rune(rawSpan[i]), 1
+		} else {
+			r, sz = utf8.DecodeRuneInString(rawSpan[i:])
+		}
+		uLen := runeUTF16Len(r)
+		if (relS > u16 && relS < u16+uLen) || (relE > u16 && relE < u16+uLen) {
+			midSurrogate = true
+			break
+		}
+		u16 += uLen
+		i += sz
+	}
+	if !midSurrogate {
+		if u16 == relE && eByte < 0 {
+			eByte = len(rawSpan)
+		}
+		if sByte >= 0 && eByte >= sByte {
+			ts, te, sb, eb := trimBlockSpanUTF8(rawSpan, cs, ce, sByte, eByte)
+			if ts >= te {
+				return 0, 0, "", false
+			}
+			return ts, te, rawSpan[sb:eb], true
+		}
+	}
+	units := utf16.Encode([]rune(rawSpan))
+	if relE > len(units) {
+		relE = len(units)
+	}
+	if relS >= relE {
+		return 0, 0, "", false
+	}
+	l, r := relS, relE
+	for l < r && isBlockSpace(rune(units[l])) {
+		l++
+	}
+	for l < r && isBlockSpace(rune(units[r-1])) {
+		r--
+	}
+	if l >= r {
+		return 0, 0, "", false
+	}
+	return baseU16 + l, baseU16 + r, string(utf16.Decode(units[l:r])), true
+}
+
+func (bi *BlockIndex) clipBlock(b *TextBlock, mergedVis []TextRange) (int, int, string, bool) {
+	if mergedVis == nil {
+		return b.Start, b.End, b.Text, true
+	}
+	cs, ce, ok := rangeVisibleMerged(b.rawStart, b.rawEnd, mergedVis)
+	if !ok {
+		return 0, 0, "", false
+	}
+	if cs <= b.Start && ce >= b.End {
+		return b.Start, b.End, b.Text, true
+	}
+	cs = maxInt(cs, b.Start)
+	ce = minInt(ce, b.End)
+	if cs >= ce {
+		return 0, 0, "", false
+	}
+	return clipSpanUTF16(b.Text, b.Start, cs, ce)
+}
+
+func (bi *BlockIndex) sliceUTF16(cs, ce int) string {
+	if bi == nil || bi.Snapshot == nil || cs < 0 || ce <= cs || ce > bi.utf16Len {
+		return ""
+	}
+	raw := bi.Snapshot.Text
+	baseU16, baseByte := 0, 0
+	if len(bi.Blocks) > 0 {
+		idx := sort.Search(len(bi.Blocks), func(i int) bool { return bi.Blocks[i].Start > cs }) - 1
+		if idx >= 0 && bi.Blocks[idx].byteStart >= 0 {
+			baseU16 = bi.Blocks[idx].Start
+			baseByte = bi.Blocks[idx].byteStart
+		}
+	}
+	relS := cs - baseU16
+	relE := ce - baseU16
+	u16 := 0
+	sByte, eByte := -1, -1
+	midSurrogate := false
+	for i := baseByte; i < len(raw); {
+		if u16 == relS {
+			sByte = i
+		}
+		if u16 == relE {
+			eByte = i
+			break
+		}
+		var r rune
+		var sz int
+		if raw[i] < utf8.RuneSelf {
+			r, sz = rune(raw[i]), 1
+		} else {
+			r, sz = utf8.DecodeRuneInString(raw[i:])
+		}
+		uLen := runeUTF16Len(r)
+		if (relS > u16 && relS < u16+uLen) || (relE > u16 && relE < u16+uLen) {
+			midSurrogate = true
+			break
+		}
+		u16 += uLen
+		i += sz
+	}
+	if !midSurrogate {
+		if u16 == relE && eByte < 0 {
+			eByte = len(raw)
+		}
+		if sByte >= 0 && eByte >= sByte {
+			return raw[sByte:eByte]
+		}
+	}
+	units := utf16.Encode([]rune(raw[baseByte:]))
+	if relE > len(units) {
+		relE = len(units)
+	}
+	if relS >= relE {
+		return ""
+	}
+	return string(utf16.Decode(units[relS:relE]))
+}
+
 // Line and sentence boundaries must match splitArticleTextBlocks in core:
 // the same bN identifiers are used by both readers and by saved conversations.
 func BuildBlockIndex(snap *ArticleTextSnapshot, visible []TextRange) *BlockIndex {
@@ -401,85 +738,187 @@ func BuildBlockIndex(snap *ArticleTextSnapshot, visible []TextRange) *BlockIndex
 	if snap == nil || snap.Text == "" {
 		return bi
 	}
-	text := utf16.Encode([]rune(snap.Text))
-	bi.units = text
-	visible = MergeRanges(visible)
-	space := func(c uint16) bool { return c == 0xfeff || unicode.IsSpace(rune(c)) }
-	ordinal := 0
-	add := func(start, end int) {
-		ordinal++
-		start, end, ok := RangeVisible(start, end, visible)
-		if !ok {
-			return
+	raw := snap.Text
+	mergedVis := MergeRanges(visible)
+
+	secs := snap.Sections
+	secsSortedByStart := true
+	for i := 1; i < len(secs); i++ {
+		if secs[i].Start < secs[i-1].Start {
+			secsSortedByStart = false
+			break
 		}
-		for start < end && space(text[start]) {
-			start++
+	}
+	secCursor := 0
+	findSection := func(start int) string {
+		for secCursor < len(secs) && secs[secCursor].End <= start {
+			secCursor++
 		}
-		for start < end && space(text[end-1]) {
-			end--
-		}
-		if start >= end {
-			return
-		}
-		b := TextBlock{ID: fmt.Sprintf("b%d", ordinal), Index: len(bi.Blocks), Start: start, End: end, Text: string(utf16.Decode(text[start:end]))}
-		for _, sec := range snap.Sections {
-			if start >= sec.Start && start < sec.End {
-				b.SectionID = sec.ID
+		for k := secCursor; k < len(secs); k++ {
+			if start >= secs[k].Start && start < secs[k].End {
+				return secs[k].ID
+			}
+			if secsSortedByStart && secs[k].Start > start {
 				break
 			}
+		}
+		return ""
+	}
+
+	estBlocks := maxInt(8, len(raw)/SoftBlockChars)
+	bi.Blocks = make([]TextBlock, 0, estBlocks)
+	bi.ByID = make(map[string]int, estBlocks)
+
+	ordinal := 0
+	add := func(rawStartU16, rawEndU16, rawStartByte, rawEndByte int) {
+		ordinal++
+		var (
+			sU16, eU16   int
+			sByte, eByte int
+			text         string
+		)
+		if mergedVis == nil {
+			sU16, eU16, sByte, eByte = trimBlockSpanUTF8(raw, rawStartU16, rawEndU16, rawStartByte, rawEndByte)
+			if sU16 >= eU16 {
+				return
+			}
+			text = raw[sByte:eByte]
+		} else {
+			cs, ce, ok := rangeVisibleMerged(rawStartU16, rawEndU16, mergedVis)
+			if !ok {
+				return
+			}
+			if cs == rawStartU16 && ce == rawEndU16 {
+				sU16, eU16, sByte, eByte = trimBlockSpanUTF8(raw, rawStartU16, rawEndU16, rawStartByte, rawEndByte)
+				if sU16 >= eU16 {
+					return
+				}
+				text = raw[sByte:eByte]
+			} else {
+				var okClip bool
+				sU16, eU16, text, okClip = clipSpanUTF16(raw[rawStartByte:rawEndByte], rawStartU16, cs, ce)
+				if !okClip {
+					return
+				}
+				sByte, eByte = -1, -1
+			}
+		}
+		b := TextBlock{
+			ID:        "b" + strconv.Itoa(ordinal),
+			Index:     len(bi.Blocks),
+			Start:     sU16,
+			End:       eU16,
+			Text:      text,
+			SectionID: findSection(sU16),
+			rawStart:  rawStartU16,
+			rawEnd:    rawEndU16,
+			byteStart: sByte,
+			byteEnd:   eByte,
 		}
 		bi.ByID[b.ID] = b.Index
 		bi.Blocks = append(bi.Blocks, b)
 	}
-	start, end := -1, 0
+
+	startU16, endU16 := -1, 0
+	startByte, endByte := 0, 0
 	flush := func() {
-		if start < 0 {
+		if startU16 < 0 {
 			return
 		}
-		for end-start > MaxBlockChars {
-			limit := start + MaxBlockChars
-			cut := limit
-			for j := limit - 1; j >= start+SoftBlockChars; j-- {
-				if !strings.ContainsRune("。！？!?.…", rune(text[j])) {
-					continue
+		for endU16-startU16 > MaxBlockChars {
+			limitU16 := startU16 + MaxBlockChars
+			softU16 := startU16 + SoftBlockChars
+			bestCutU16, bestCutByte := -1, -1
+			hardCutU16, hardCutByte := endU16, endByte
+
+			u16 := startU16
+			for b := startByte; b < endByte; {
+				var r rune
+				var sz int
+				if raw[b] < utf8.RuneSelf {
+					r, sz = rune(raw[b]), 1
+				} else {
+					r, sz = utf8.DecodeRuneInString(raw[b:endByte])
 				}
-				if j+1 < limit && (text[j+1] == '.' || (text[j+1] >= '0' && text[j+1] <= '9')) {
-					continue
+				uLen := runeUTF16Len(r)
+				if u16+uLen > limitU16 {
+					hardCutU16, hardCutByte = u16, b
+					break
 				}
-				cut = j + 1
+				if u16 >= softU16 && isLongSplitPunct(r) {
+					nextU16 := u16 + uLen
+					nextB := b + sz
+					skip := nextU16 < limitU16 && nextB < endByte && (raw[nextB] == '.' || (raw[nextB] >= '0' && raw[nextB] <= '9'))
+					if !skip {
+						bestCutU16, bestCutByte = nextU16, nextB
+					}
+				}
+				u16 += uLen
+				b += sz
+				if u16 == limitU16 {
+					hardCutU16, hardCutByte = u16, b
+					break
+				}
+			}
+			cutU16, cutByte := hardCutU16, hardCutByte
+			if bestCutU16 >= 0 {
+				cutU16, cutByte = bestCutU16, bestCutByte
+			}
+			add(startU16, cutU16, startByte, cutByte)
+			startU16, startByte = cutU16, cutByte
+		}
+		add(startU16, endU16, startByte, endByte)
+		startU16 = -1
+	}
+
+	lineByte, lineU16 := 0, 0
+	for lineByte < len(raw) {
+		nl := strings.IndexByte(raw[lineByte:], '\n')
+		nextByte := len(raw)
+		if nl >= 0 {
+			nextByte = lineByte + nl
+		}
+		lineStr := raw[lineByte:nextByte]
+		nextU16 := lineU16 + utf16LenString(lineStr)
+
+		lastByte := len(lineStr)
+		for lastByte > 0 {
+			if lineStr[lastByte-1] < utf8.RuneSelf {
+				c := lineStr[lastByte-1]
+				if c != ' ' && c != '\t' && c != '\v' && c != '\f' && c != '\r' {
+					break
+				}
+				lastByte--
+				continue
+			}
+			r, sz := utf8.DecodeLastRuneInString(lineStr[:lastByte])
+			if !isBlockSpace(r) {
 				break
 			}
-			if text[cut-1] >= 0xd800 && text[cut-1] <= 0xdbff {
-				cut--
-			}
-			add(start, cut)
-			start = cut
+			lastByte -= sz
 		}
-		add(start, end)
-		start = -1
-	}
-	for line := 0; line < len(text); {
-		next := line
-		for next < len(text) && text[next] != '\n' {
-			next++
-		}
-		last := next
-		for last > line && space(text[last-1]) {
-			last--
-		}
-		if last == line {
+
+		if lastByte == 0 {
 			flush()
 		} else {
-			if start < 0 {
-				start = line
+			if startU16 < 0 {
+				startU16, startByte = lineU16, lineByte
 			}
-			end = next
-			if isSentenceEnd(rune(text[last-1])) || end-start >= SoftBlockChars {
+			endU16, endByte = nextU16, nextByte
+			lastRune, _ := utf8.DecodeLastRuneInString(lineStr[:lastByte])
+			if isSentenceEnd(lastRune) || endU16-startU16 >= SoftBlockChars {
 				flush()
 			}
 		}
-		line = next + 1
+
+		if nl < 0 {
+			lineU16 = nextU16
+			break
+		}
+		lineByte = nextByte + 1
+		lineU16 = nextU16 + 1
 	}
+	bi.utf16Len = lineU16
 	flush()
 	return bi
 }

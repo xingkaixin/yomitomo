@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -60,6 +61,7 @@ var (
 	evAnnThoughtDraft     = mygo.NewEvent[any]("annotation-discussion:thought-draft-available")
 	evAnnDistillCommitted = mygo.NewEvent[any]("annotation-distillation:committed")
 	evAnnWindowClosing    = mygo.NewEvent[any]("annotation-window:closing")
+	evIPCStream           = mygo.NewEvent[any]("ipc:stream")
 )
 
 type annotationWindowEntry struct {
@@ -98,6 +100,13 @@ type Host struct {
 	stopWeReadAutoSync context.CancelFunc
 
 	maintenance            sync.RWMutex
+	appLockMu              sync.Mutex
+	appLockLoaded          atomic.Bool
+	appLockBlocked         atomic.Bool
+	electronStorageMu      sync.Mutex
+	electronStorageLoaded  bool
+	electronStorageDir     string
+	electronStorage        map[string]string
 	translations           sync.Map
 	mu                     sync.Mutex
 	nativeRun              func(assistant.RunEvent)
@@ -111,7 +120,7 @@ type Host struct {
 	discTransitions        map[int]*activeDiscussionTransition
 	nextTransitionID       int
 	importCancels          map[string]context.CancelFunc
-	streamCancels          map[string]context.CancelFunc
+	streamCancels          map[string]*activeStream
 	extractorPages         map[*mygo.Page]struct{}
 	updateMu               sync.Mutex
 	updateState            appUpdateState
@@ -143,7 +152,7 @@ func New(st *store.Store, profile store.Profile) *Host {
 		nextAnnWinID:    100,
 		discTransitions: map[int]*activeDiscussionTransition{},
 		importCancels:   map[string]context.CancelFunc{},
-		streamCancels:   map[string]context.CancelFunc{},
+		streamCancels:   map[string]*activeStream{},
 		extractorPages:  map[*mygo.Page]struct{}{},
 		updateState:     appUpdateState{Status: "unsupported", CurrentVersion: AppVersion},
 	}
@@ -166,6 +175,9 @@ func New(st *store.Store, profile store.Profile) *Host {
 		},
 		func(patch map[string]any) { h.broadcastAll(evArticlePatched, patch) },
 	)
+	if cfg, err := st.ReadSettings(context.Background()); err == nil {
+		h.syncAppLockCache(cfg)
+	}
 	return h
 }
 
@@ -174,8 +186,9 @@ func (h *Host) ApplyStartupSettings(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	h.syncAppLockCache(cfg)
 	if cfg.AppLockEnabled && cfg.AppLockLockOnStartup && !cfg.AppLockLocked && h.hasAppLockPin() {
-		_, _ = h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true})
+		_, _ = h.saveSettings(ctx, map[string]any{"appLockLocked": true})
 	}
 	h.syncAppLockGlobalShortcut(ctx)
 	if !h.store.ReadOnly() {
@@ -527,15 +540,34 @@ func decodeArg[T any](args []json.RawMessage, index int) (T, error) {
 }
 
 func decodeBytesField(raw json.RawMessage) ([]byte, error) {
-	var wrapped struct {
-		Base64 string `json:"__mygoBase64"`
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("missing binary payload")
 	}
-	if err := json.Unmarshal(raw, &wrapped); err == nil && wrapped.Base64 != "" {
-		return base64.StdEncoding.DecodeString(wrapped.Base64)
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil && s != "" {
-		return base64.StdEncoding.DecodeString(s)
+	switch trimmed[0] {
+	case '"':
+		if len(trimmed) > 2 && trimmed[len(trimmed)-1] == '"' {
+			inner := trimmed[1 : len(trimmed)-1]
+			if bytes.IndexByte(inner, '\\') < 0 {
+				dst := make([]byte, base64.StdEncoding.DecodedLen(len(inner)))
+				n, err := base64.StdEncoding.Decode(dst, inner)
+				if err != nil {
+					return nil, err
+				}
+				return dst[:n], nil
+			}
+		}
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err == nil && s != "" {
+			return base64.StdEncoding.DecodeString(s)
+		}
+	case '{':
+		var wrapped struct {
+			Base64 string `json:"__mygoBase64"`
+		}
+		if err := json.Unmarshal(trimmed, &wrapped); err == nil && wrapped.Base64 != "" {
+			return base64.StdEncoding.DecodeString(wrapped.Base64)
+		}
 	}
 	return nil, fmt.Errorf("missing binary payload")
 }

@@ -12,6 +12,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"golang.org/x/crypto/scrypt"
+
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
 const (
@@ -42,15 +44,48 @@ func isAppLockBypassChannel(channel string) bool {
 	}
 }
 
+func (h *Host) syncAppLockCache(cfg store.ResolvedAppSettings) {
+	h.appLockBlocked.Store(cfg.AppLockEnabled && cfg.AppLockLocked)
+	h.appLockLoaded.Store(true)
+}
+
+func (h *Host) refreshAppLockCache(ctx context.Context) {
+	cfg, err := h.store.ReadSettings(ctx)
+	if err != nil {
+		h.appLockLoaded.Store(false)
+		return
+	}
+	h.syncAppLockCache(cfg)
+}
+
+func (h *Host) saveSettings(ctx context.Context, patch map[string]any) (store.ResolvedAppSettings, error) {
+	h.appLockMu.Lock()
+	defer h.appLockMu.Unlock()
+	next, err := h.store.SaveSettings(ctx, patch)
+	if err != nil {
+		return next, err
+	}
+	h.syncAppLockCache(next)
+	return next, nil
+}
+
+func (h *Host) isAppLocked(ctx context.Context) bool {
+	if h.appLockLoaded.Load() {
+		return h.appLockBlocked.Load()
+	}
+	cfg, err := h.store.ReadSettings(ctx)
+	if err != nil {
+		return false
+	}
+	h.syncAppLockCache(cfg)
+	return cfg.AppLockEnabled && cfg.AppLockLocked
+}
+
 func (h *Host) assertAppLockUnlocked(ctx context.Context, channel string) error {
 	if isAppLockBypassChannel(channel) {
 		return nil
 	}
-	cfg, err := h.store.ReadSettings(ctx)
-	if err != nil {
-		return nil
-	}
-	if cfg.AppLockEnabled && cfg.AppLockLocked {
+	if h.isAppLocked(ctx) {
 		return &IPCError{Code: "APP_LOCK_REQUIRED", Message: "APP_LOCK_REQUIRED"}
 	}
 	return nil
@@ -61,6 +96,7 @@ func (h *Host) getAppLockStatus(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	h.syncAppLockCache(cfg)
 	configured := h.hasAppLockPin()
 	out := map[string]any{
 		"configured": configured,
@@ -236,7 +272,7 @@ func (h *Host) triggerGlobalAppLock() {
 	}
 	h.closeAllAnnotationWindows()
 	h.weread.Close()
-	if _, err := h.store.SaveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": true}); err != nil {
 		return
 	}
 	if st, err := h.store.ReadShellStore(ctx); err == nil {

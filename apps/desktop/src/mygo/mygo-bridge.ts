@@ -236,14 +236,50 @@ function installMyGoDesktopBridge() {
     return decodeResultFromGo(channel, raw);
   }
 
+  const streamListeners = new Map<string, Set<(event: unknown) => void>>();
+  let unsubscribeStreamMux: (() => void) | null = null;
+
+  function ensureStreamMux() {
+    if (unsubscribeStreamMux) return;
+    unsubscribeStreamMux = runtime!.on('ipc:stream', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const envelope = payload as { channel?: unknown; requestId?: unknown; event?: unknown };
+      if (typeof envelope.channel !== 'string' || typeof envelope.requestId !== 'string') return;
+      const listeners = streamListeners.get(`${envelope.channel}:${envelope.requestId}`);
+      if (!listeners) return;
+      for (const listener of listeners) {
+        listener(envelope.event);
+      }
+    });
+  }
+
   const streamTransport: DesktopIpcStreamTransport = {
     subscribe<Channel extends DesktopIpcStreamChannel>(
       channel: DesktopIpcStreamResponseChannel<Channel>,
       callback: (event: DesktopIpcStreamEvent<Channel>) => void,
     ) {
-      return runtime.on(channel, (payload) => {
-        callback(payload as DesktopIpcStreamEvent<Channel>);
-      });
+      ensureStreamMux();
+      let listeners = streamListeners.get(channel);
+      if (!listeners) {
+        listeners = new Set();
+        streamListeners.set(channel, listeners);
+      }
+      const wrapped = (event: unknown) => {
+        callback(event as DesktopIpcStreamEvent<Channel>);
+      };
+      listeners.add(wrapped);
+      return () => {
+        const current = streamListeners.get(channel);
+        if (!current) return;
+        current.delete(wrapped);
+        if (current.size === 0) {
+          streamListeners.delete(channel);
+        }
+        if (streamListeners.size === 0 && unsubscribeStreamMux) {
+          unsubscribeStreamMux();
+          unsubscribeStreamMux = null;
+        }
+      };
     },
     send(channel, request) {
       void runtime.call('DesktopIPC.StartStream', channel, request.requestId, request.payload);

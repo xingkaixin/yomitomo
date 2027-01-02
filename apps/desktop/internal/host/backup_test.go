@@ -2,9 +2,13 @@ package host
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -102,5 +106,70 @@ func TestBackupRestoresRecentNotesAndProtectsLocalFiles(t *testing.T) {
 	must(err)
 	if string(data) != "current" || later != nil {
 		t.Fatal("database-only restore should leave source files untouched")
+	}
+}
+
+func TestBackupKeepsIPCsAvailableDuringAssetCopyAndReturnsShellStore(t *testing.T) {
+	h := newTestHost(t)
+	ctx := t.Context()
+
+	for i := range 20 {
+		id := fmt.Sprintf("art_%02d", i)
+		if _, err := h.store.UpsertArticle(ctx, store.ArticleRecord{
+			ID: id, SourceType: "web", Title: "Title " + id,
+			URL: "https://test.invalid/" + id, CanonicalURL: "https://test.invalid/" + id,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Seed enough asset data (~48 MB across 12 files) that asset copy spans multiple IPC polls.
+	payload := make([]byte, 4<<20)
+	for i := range 12 {
+		payload[0] = byte(i)
+		if _, err := h.store.WritePDFFile(fmt.Sprintf("asset_%02d", i), payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var stop atomic.Bool
+	var okCalls atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ipc := h.IPC()
+		for !stop.Load() {
+			if env := ipc.Invoke(ctx, "app:pdfium-wasm-url", nil); env.OK {
+				okCalls.Add(1)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	backupDir, err := h.writeFullBackup(ctx, t.TempDir())
+	stop.Store(true)
+	wg.Wait()
+	if err != nil {
+		t.Fatalf("writeFullBackup: %v", err)
+	}
+	if okCalls.Load() == 0 {
+		t.Fatal("expected concurrent read-only IPC calls to succeed while writeFullBackup copies assets")
+	}
+
+	// Restore returns a shell store (articles=[]) while restored articles remain queryable.
+	res, err := h.restoreBackup(ctx, backupDir, true)
+	if err != nil {
+		t.Fatalf("restoreBackup: %v", err)
+	}
+	st, ok := res["store"].(store.DesktopStore)
+	if !ok {
+		t.Fatalf("unexpected store type: %T", res["store"])
+	}
+	if len(st.Articles) != 0 {
+		t.Fatalf("expected shell store with 0 articles on restore, got %d", len(st.Articles))
+	}
+	art, err := h.store.GetArticle(ctx, "art_00")
+	if err != nil || art == nil {
+		t.Fatalf("restored article missing from DB: art=%v err=%v", art, err)
 	}
 }
