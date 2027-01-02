@@ -3,11 +3,15 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/llm"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
@@ -276,5 +280,133 @@ func TestProjectionEmptyReceiptIdempotencyAndLifecycle(t *testing.T) {
 	cov := ps["coverage"].(map[string]any)
 	if ps["state"] != "available" || cov["projectedAssetCount"] != int64(1) || cov["eligibleAssetCount"] != int64(1) {
 		t.Fatalf("expected 1/1 available after deleting annotation, got %v", ps)
+	}
+}
+
+type blockingQueryEmbedder struct {
+	fakeEmbedder
+	onDocEncode func(text string)
+	mu          sync.Mutex
+	events      []string
+}
+
+func (b *blockingQueryEmbedder) Encode(ctx context.Context, dir, text string, maxTokens int) ([]float32, error) {
+	if strings.HasPrefix(text, ModelQueryPrefix) {
+		b.mu.Lock()
+		b.events = append(b.events, "query")
+		b.mu.Unlock()
+	} else {
+		b.mu.Lock()
+		b.events = append(b.events, "doc")
+		b.mu.Unlock()
+		if b.onDocEncode != nil {
+			b.onDocEncode(text)
+		}
+	}
+	return b.fakeEmbedder.Encode(ctx, dir, text, maxTokens)
+}
+
+func TestIndexingKeysetCursorWriteErrorAndInteractiveYield(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "idx.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	db, err := st.DB()
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+
+	_, _ = st.UpsertArticle(ctx, store.ArticleRecord{
+		ID: "art_idx", URL: "https://idx.test", CanonicalURL: "https://idx.test",
+		SourceType: "web", Title: "Idx", ContentHash: "h1", ContentHTML: "<p>body</p>",
+	})
+	for i := 0; i < 75; i++ {
+		_, _ = st.SaveAnnotation(ctx, "art_idx", store.AnnotationRecord{
+			ID:     fmt.Sprintf("ann_%03d", i),
+			Anchor: json.RawMessage(fmt.Sprintf(`{"exact":"quote number %03d"}`, i)),
+			Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+			Color:  "#f5c26b",
+		})
+	}
+	if p, tot := BackfillMissingProjections(ctx, st); p != 75 || tot != 75 {
+		t.Fatalf("backfill expected 75/75, got %d/%d", p, tot)
+	}
+
+	eng := NewEngine(st, llm.NewClient(), nil)
+	defer eng.Close()
+	eng.model.mu.Lock()
+	eng.model.supported = true
+	eng.model.status = "available"
+	eng.model.mu.Unlock()
+
+	// 1. Keyset cursor indexes all 75 entries across multiple batches and yields to interactive EmbedQuery.
+	queryTriggered := make(chan struct{})
+	queryDone := make(chan struct{})
+	var triggerOnce sync.Once
+	emb := &blockingQueryEmbedder{
+		onDocEncode: func(_ string) {
+			triggerOnce.Do(func() {
+				close(queryTriggered)
+				<-queryDone
+			})
+		},
+	}
+	eng.embedder = emb
+
+	passDone := make(chan struct{})
+	go func() {
+		defer close(passDone)
+		eng.runIndexingPass()
+	}()
+
+	<-queryTriggered
+	if _, err := eng.EmbedQuery(ctx, "interactive search"); err != nil {
+		t.Fatalf("EmbedQuery: %v", err)
+	}
+	close(queryDone)
+
+	select {
+	case <-passDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("runIndexingPass timed out")
+	}
+
+	entries, vectors, _ := st.CountReadingMemoryEntries(ctx)
+	if entries != 75 || vectors != 75 {
+		t.Fatalf("expected 75/75 indexed vectors, got %d/%d", vectors, entries)
+	}
+	if eng.activeQueryModelVersion(ctx) == nil {
+		t.Fatalf("expected active semantic model after full pass")
+	}
+
+	// 2. Write error aborts pass cleanly without spinning and surfaces failed state.
+	_, _ = st.SaveAnnotation(ctx, "art_idx", store.AnnotationRecord{
+		ID:     "ann_999",
+		Anchor: json.RawMessage(`{"exact":"extra entry triggering write failure"}`),
+		Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+		Color:  "#f5c26b",
+	})
+	_ = ProjectAnnotationThread(ctx, st, "art_idx", "ann_999")
+	if _, err := db.Execute(ctx, `CREATE TRIGGER test_fail_vec_insert BEFORE INSERT ON reading_memory_evidence_vectors BEGIN SELECT RAISE(ABORT, 'simulated disk full'); END;`); err != nil {
+		t.Fatalf("create fail trigger: %v", err)
+	}
+	eng.embedder = fakeEmbedder{}
+
+	errDone := make(chan struct{})
+	go func() {
+		defer close(errDone)
+		eng.runIndexingPass()
+	}()
+	select {
+	case <-errDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("runIndexingPass spun infinitely on DB write error")
+	}
+	semStatus := eng.SemanticStatus(ctx)
+	if semStatus["state"] != "failed" {
+		t.Fatalf("expected semantic state failed after DB write error, got %v", semStatus)
 	}
 }

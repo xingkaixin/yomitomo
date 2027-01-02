@@ -136,8 +136,13 @@ type Engine struct {
 	reviewSessions   map[string]*reviewSessionState
 	schemaMu         sync.Mutex
 	schema           schemaCapabilities
+	queryGateMu      sync.Mutex
+	activeQueries    int
+	queryDoneCh      chan struct{}
 	indexGen         atomic.Uint64
 }
+
+const indexingBatchSize = 32
 
 func NewEngine(st *store.Store, client *llm.Client, resolveProvider ProviderResolver) *Engine {
 	emb := newNativeEmbedder()
@@ -242,6 +247,40 @@ func (e *Engine) backgroundLoop() {
 	}
 }
 
+func (e *Engine) beginInteractiveQuery() {
+	e.queryGateMu.Lock()
+	if e.activeQueries == 0 {
+		e.queryDoneCh = make(chan struct{})
+	}
+	e.activeQueries++
+	e.queryGateMu.Unlock()
+}
+
+func (e *Engine) endInteractiveQuery() {
+	e.queryGateMu.Lock()
+	e.activeQueries--
+	if e.activeQueries == 0 && e.queryDoneCh != nil {
+		close(e.queryDoneCh)
+		e.queryDoneCh = nil
+	}
+	e.queryGateMu.Unlock()
+}
+
+func (e *Engine) waitForInteractiveQueries(ctx context.Context) bool {
+	e.queryGateMu.Lock()
+	ch := e.queryDoneCh
+	e.queryGateMu.Unlock()
+	if ch == nil {
+		return ctx.Err() == nil
+	}
+	select {
+	case <-ch:
+		return ctx.Err() == nil
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (e *Engine) runIndexingPass() {
 	if e.store.ReadOnly() || !e.model.IsAvailable() || !e.embedder.Available() {
 		return
@@ -266,57 +305,147 @@ func (e *Engine) runIndexingPass() {
 		return
 	}
 	caps := e.schemaCaps(ctx, db)
-	if !caps.hasVectors {
+	if !caps.hasVectors || !caps.hasEntries {
 		return
+	}
+
+	gen := e.indexGen.Load()
+	cursorID := ""
+
+	type encodedVector struct {
+		id              string
+		articleID       string
+		annotationID    string
+		sourceCreatedAt string
+		srcVer          string
+		projVer         string
+		vec             []float32
 	}
 
 	for {
 		e.mu.Lock()
 		paused := e.indexingPaused
 		e.mu.Unlock()
-		if paused || !e.model.IsAvailable() {
+		if paused || !e.model.IsAvailable() || ctx.Err() != nil || e.indexGen.Load() != gen {
 			return
 		}
-		if ctx.Err() != nil {
-			return
-		}
+
 		rows, qErr := db.Query(ctx, `
-			SELECT e.id, e.source_version, e.projector_version, e.search_text
+			SELECT e.id, e.article_id, e.target_id, e.source_created_at, e.source_version, e.projector_version, e.search_text
 			FROM reading_memory_evidence_entries e
 			LEFT JOIN reading_memory_evidence_vectors v
 			  ON v.evidence_id = e.id AND v.model_version = ? AND v.source_version = e.source_version
-			WHERE v.evidence_id IS NULL
-			ORDER BY e.id ASC LIMIT 4
-		`, ModelInternalID)
-		if qErr != nil || len(rows.Values) == 0 {
+			WHERE e.id > ? AND v.evidence_id IS NULL
+			ORDER BY e.id ASC
+			LIMIT ?
+		`, ModelInternalID, cursorID, indexingBatchSize)
+		if qErr != nil {
+			if ctx.Err() == nil {
+				e.mu.Lock()
+				e.indexErr = qErr.Error()
+				e.mu.Unlock()
+			}
+			return
+		}
+		if len(rows.Values) == 0 {
+			// If a mutation arrived while scanning past an earlier ID, restart once from the beginning.
+			if cursorID != "" {
+				select {
+				case <-e.indexWake:
+					cursorID = ""
+					continue
+				default:
+				}
+			}
 			break
 		}
+
+		encoded := make([]encodedVector, 0, len(rows.Values))
 		for _, r := range rows.Values {
-			id := strAny(r[0])
-			srcVer := strAny(r[1])
-			projVer := strAny(r[2])
-			text := clipUTF8(strAny(r[3]), 64*1024)
-			vec, embErr := e.embedder.Encode(ctx, e.model.FinalDir(), ModelDocumentPrefix+text, ModelMaxTokens)
-			if embErr != nil || len(vec) != ModelVectorDimension {
-				e.mu.Lock()
-				if embErr != nil {
-					e.indexErr = embErr.Error()
-				}
-				e.mu.Unlock()
+			e.mu.Lock()
+			paused = e.indexingPaused
+			e.mu.Unlock()
+			if paused || !e.model.IsAvailable() || ctx.Err() != nil || e.indexGen.Load() != gen {
 				return
 			}
-			_, _ = db.Execute(ctx, `
-				INSERT INTO reading_memory_evidence_vectors (evidence_id, model_version, source_version, projector_version, dimension, vector)
-				VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT(evidence_id, model_version) DO UPDATE SET
-					source_version = excluded.source_version,
-					projector_version = excluded.projector_version,
-					dimension = excluded.dimension,
-					vector = excluded.vector
-			`, id, ModelInternalID, srcVer, projVer, ModelVectorDimension, encodeVectorLE(vec))
+			if !e.waitForInteractiveQueries(ctx) {
+				return
+			}
+			id := strAny(r[0])
+			cursorID = id
+			text := clipUTF8(strAny(r[6]), 64*1024)
+			vec, embErr := e.embedder.Encode(ctx, e.model.FinalDir(), ModelDocumentPrefix+text, ModelMaxTokens)
+			if embErr != nil || len(vec) != ModelVectorDimension {
+				if ctx.Err() == nil {
+					e.mu.Lock()
+					if embErr != nil {
+						e.indexErr = embErr.Error()
+					} else {
+						e.indexErr = fmt.Sprintf("unexpected embedding dimension: %d", len(vec))
+					}
+					e.mu.Unlock()
+				}
+				return
+			}
+			encoded = append(encoded, encodedVector{
+				id:              id,
+				articleID:       strAny(r[1]),
+				annotationID:    strAny(r[2]),
+				sourceCreatedAt: strAny(r[3]),
+				srcVer:          strAny(r[4]),
+				projVer:         strAny(r[5]),
+				vec:             vec,
+			})
+		}
+
+		if e.indexGen.Load() != gen || ctx.Err() != nil {
+			return
+		}
+
+		writeErr := db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
+			for _, item := range encoded {
+				// Guard with EXISTS so an entry deleted or re-versioned mid-encode does not fail the batch.
+				if _, err := tx.Execute(`
+					INSERT INTO reading_memory_evidence_vectors (evidence_id, model_version, source_version, projector_version, dimension, vector)
+					SELECT ?, ?, ?, ?, ?, ?
+					WHERE EXISTS (
+						SELECT 1 FROM reading_memory_evidence_entries
+						WHERE id = ? AND source_version = ?
+					)
+					ON CONFLICT(evidence_id, model_version) DO UPDATE SET
+						source_version = excluded.source_version,
+						projector_version = excluded.projector_version,
+						dimension = excluded.dimension,
+						vector = excluded.vector
+				`, item.id, ModelInternalID, item.srcVer, item.projVer, ModelVectorDimension, encodeVectorLE(item.vec), item.id, item.srcVer); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if writeErr != nil {
+			if ctx.Err() == nil {
+				e.mu.Lock()
+				e.indexErr = writeErr.Error()
+				e.mu.Unlock()
+			}
+			return
+		}
+
+		if len(rows.Values) < indexingBatchSize {
+			select {
+			case <-e.indexWake:
+				cursorID = ""
+				continue
+			default:
+			}
+			break
 		}
 	}
 
+	if e.indexGen.Load() != gen || ctx.Err() != nil {
+		return
+	}
 	// Activate semantic state once all entries are indexed.
 	if caps.hasSemanticState {
 		_, _ = db.Execute(ctx, `
@@ -330,6 +459,8 @@ func (e *Engine) EmbedQuery(ctx context.Context, query string) ([]float32, error
 	if !e.model.IsAvailable() || !e.embedder.Available() {
 		return nil, fmt.Errorf("semantic model unavailable")
 	}
+	e.beginInteractiveQuery()
+	defer e.endInteractiveQuery()
 	return e.embedder.Encode(ctx, e.model.FinalDir(), ModelQueryPrefix+strings.TrimSpace(query), ModelMaxTokens)
 }
 
