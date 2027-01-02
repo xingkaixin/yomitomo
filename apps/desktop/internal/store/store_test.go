@@ -690,3 +690,90 @@ func TestMigration0084FTSRowidMapsAndUpgradeRepair(t *testing.T) {
 		t.Fatalf("DeleteArticle left article in library_catalog_fts")
 	}
 }
+
+func TestPointLookupsAndReaderChatWithoutBody(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, ":memory:", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := st.UpsertArticle(ctx, ArticleRecord{
+		ID: "early", URL: "https://example.com/raw", CanonicalURL: "https://example.com/canon",
+		SourceType: "web", Title: "Early", ContentHash: "h_early",
+		CreatedAt: "2026-01-01T00:00:00.000Z", UpdatedAt: "2026-01-01T00:00:00.000Z",
+		ReadingProgress: json.RawMessage(`{"kind":"scroll","progress":0.4,"updatedAt":"2026-05-01T00:00:00.000Z"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertArticle(ctx, ArticleRecord{
+		ID: "late", URL: "https://example.com/canon", CanonicalURL: "https://example.com/other",
+		SourceType: "web", Title: "Late", ContentHash: "h_late",
+		CreatedAt: "2026-02-01T00:00:00.000Z", UpdatedAt: "2026-02-01T00:00:00.000Z",
+		ReadingProgress: json.RawMessage(`{"kind":"scroll","progress":0.6,"updatedAt":"2026-06-01T00:00:00.000Z"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertArticle(ctx, ArticleRecord{
+		ID: "done", URL: "https://example.com/done", CanonicalURL: "https://example.com/done",
+		SourceType: "web", Title: "Done", ContentHash: "h_done",
+		CreatedAt: "2026-03-01T00:00:00.000Z", UpdatedAt: "2026-03-01T00:00:00.000Z",
+		ReadingProgress: json.RawMessage(`{"kind":"scroll","progress":0.995,"updatedAt":"2026-07-01T00:00:00.000Z"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := st.FindArticleByURLOrCanonical(ctx, "https://example.com/canon")
+	if err != nil || found == nil || found.ID != "early" {
+		t.Fatalf("FindArticleByURLOrCanonical(canon) = %+v, %v", found, err)
+	}
+	foundByURL, err := st.FindArticleByURLOrCanonical(ctx, "https://example.com/raw")
+	if err != nil || foundByURL == nil || foundByURL.ID != "early" {
+		t.Fatalf("FindArticleByURLOrCanonical(raw) = %+v, %v", foundByURL, err)
+	}
+	foundHash, err := st.FindArticleByContentHash(ctx, "web", "h_late")
+	if err != nil || foundHash == nil || foundHash.ID != "late" {
+		t.Fatalf("FindArticleByContentHash = %+v, %v", foundHash, err)
+	}
+	recent, err := st.ReadRecentReading(ctx)
+	if err != nil || recent == nil || recent.ID != "late" {
+		t.Fatalf("ReadRecentReading = %+v, want late (%v)", recent, err)
+	}
+
+	now := NowISO()
+	if err := st.UpsertWeReadBooks(ctx, []WeReadBookRecord{
+		{BookID: "b1", Title: "First", UpdatedAt: now},
+		{BookID: "b2", Title: "Second", UpdatedAt: now},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.GetWeReadBookDetail(ctx, "b2")
+	if err != nil || d == nil || d.Book.Title != "Second" {
+		t.Fatalf("GetWeReadBookDetail(b2) = %+v, %v", d, err)
+	}
+	missing, err := st.GetWeReadBookDetail(ctx, "missing")
+	if err != nil || missing != nil {
+		t.Fatalf("GetWeReadBookDetail(missing) = %+v, %v", missing, err)
+	}
+
+	selRaw, _, err := st.SelectReaderChatAssistant(ctx, "early", "agent_a", "sess_init")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chat map[string]any
+	if err := json.Unmarshal(selRaw, &chat); err != nil || chat["selectedAssistantId"] != "agent_a" || chat["activeSessionId"] != "sess_init" {
+		t.Fatalf("unexpected SelectReaderChatAssistant state: %s", selRaw)
+	}
+	selRaw, _, err = st.SelectReaderChatAssistant(ctx, "early", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat = nil
+	if err := json.Unmarshal(selRaw, &chat); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := chat["selectedAssistantId"]; exists {
+		t.Fatalf("clearing selectedAssistantId left key in state: %s", selRaw)
+	}
+}

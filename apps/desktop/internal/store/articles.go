@@ -371,21 +371,33 @@ func (s *Store) SaveReaderChatState(ctx context.Context, articleID string, state
 	return now, err
 }
 
+func (s *Store) readReaderChatState(ctx context.Context, articleID string) (json.RawMessage, error) {
+	db, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT reader_chat_state FROM articles WHERE id = ? LIMIT 1`, articleID)
+	if err != nil || len(rows.Values) == 0 {
+		return nil, err
+	}
+	return sanitizeReaderChatState(asRawJSON(rows.Values[0][0])), nil
+}
+
 func (s *Store) MergeReaderChatState(ctx context.Context, articleID string, incoming json.RawMessage) (json.RawMessage, string, error) {
 	if len(incoming) == 0 || string(incoming) == "null" {
 		upd, err := s.SaveReaderChatState(ctx, articleID, nil)
 		return nil, upd, err
 	}
-	existingArt, err := s.GetArticle(ctx, articleID)
+	existingState, err := s.readReaderChatState(ctx, articleID)
 	if err != nil {
 		return nil, "", err
 	}
-	if existingArt == nil || len(existingArt.ReaderChatState) == 0 {
+	if len(existingState) == 0 {
 		upd, err := s.SaveReaderChatState(ctx, articleID, incoming)
 		return incoming, upd, err
 	}
 	var prev, next ReaderChatState
-	if json.Unmarshal(existingArt.ReaderChatState, &prev) != nil || json.Unmarshal(incoming, &next) != nil {
+	if json.Unmarshal(existingState, &prev) != nil || json.Unmarshal(incoming, &next) != nil {
 		return nil, "", fmt.Errorf("invalid reader chat state")
 	}
 	if next.UpdatedAt < prev.UpdatedAt {
@@ -439,14 +451,14 @@ func (s *Store) MergeReaderChatState(ctx context.Context, articleID string, inco
 }
 
 func (s *Store) SelectReaderChatAssistant(ctx context.Context, articleID, selectedAssistantID, initialSessionID string) (json.RawMessage, string, error) {
-	art, err := s.GetArticle(ctx, articleID)
+	existingState, err := s.readReaderChatState(ctx, articleID)
 	if err != nil {
 		return nil, "", err
 	}
 	now := NowISO()
 	var state map[string]any
-	if art != nil && len(art.ReaderChatState) > 0 {
-		_ = json.Unmarshal(art.ReaderChatState, &state)
+	if len(existingState) > 0 {
+		_ = json.Unmarshal(existingState, &state)
 	}
 	if state == nil {
 		sessID := initialSessionID
