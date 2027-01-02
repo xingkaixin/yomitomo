@@ -144,31 +144,73 @@ func (r *Runtime) ResolveArticleReplyLinks(art *store.ArticleRecord) {
 	if art == nil {
 		return
 	}
-	hasAgentComment := false
-	for _, a := range art.Annotations {
-		for _, c := range a.Comments {
-			if c.Author.Kind == "agent" {
-				hasAgentComment = true
+	hasResolvableAgentComment := false
+	for i := range art.Annotations {
+		for j := range art.Annotations[i].Comments {
+			c := &art.Annotations[i].Comments[j]
+			if c.Author.Kind == "agent" && mayContainReplyLinkRef(c.Content) {
+				hasResolvableAgentComment = true
 				break
 			}
 		}
+		if hasResolvableAgentComment {
+			break
+		}
 	}
-	if !hasAgentComment {
+	if !hasResolvableAgentComment {
 		return
 	}
-	snap := r.texts.Load(art.ID)
+	snap, fullBlocks := r.texts.LoadWithBlocks(art.ID)
 	if snap == nil {
 		snap = BuildFallbackSnapshot(art)
+		if snap == nil {
+			return
+		}
+		fullBlocks = BuildBlockIndex(snap, nil)
 	}
-	if snap == nil {
-		return
+
+	var ebookIdx *ebookChapterIndex
+	if art.SourceType == "ebook" && art.Ebook != nil && len(art.Ebook.Index) > 0 {
+		ebookIdx = parseEbookChapterIndex(art.Ebook.Index)
 	}
+	var (
+		progressParsed bool
+		progressVal    *ebookProgress
+	)
+	resolver := newArticleLinkResolver(art, fullBlocks)
+
 	for i := range art.Annotations {
-		vis := ComputeVisibleRanges(art, art.Annotations[i].Anchor)
-		bi := BuildBlockIndex(snap, vis)
-		for j := range art.Annotations[i].Comments {
-			if art.Annotations[i].Comments[j].Author.Kind == "agent" {
-				art.Annotations[i].Comments[j].Content = ResolveReplyLinks(art.Annotations[i].Comments[j].Content, art, bi, vis)
+		ann := &art.Annotations[i]
+		annNeedsResolve := false
+		for j := range ann.Comments {
+			c := &ann.Comments[j]
+			if c.Author.Kind == "agent" && mayContainReplyLinkRef(c.Content) {
+				annNeedsResolve = true
+				break
+			}
+		}
+		if !annNeedsResolve {
+			continue
+		}
+		var vis []TextRange
+		if ebookIdx != nil {
+			pa := &resolver.annotations[i]
+			if pa.hasAnchor {
+				vis = visibleRangesForAnchor(ebookIdx, nil, &pa.anchor)
+			} else {
+				if !progressParsed {
+					progressParsed = true
+					if prog, ok := parseEbookProgress(art.ReadingProgress); ok {
+						progressVal = &prog
+					}
+				}
+				vis = visibleRangesForAnchor(ebookIdx, progressVal, nil)
+			}
+		}
+		for j := range ann.Comments {
+			c := &ann.Comments[j]
+			if c.Author.Kind == "agent" {
+				c.Content = resolver.resolveText(c.Content, vis)
 			}
 		}
 	}

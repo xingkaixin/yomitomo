@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
@@ -21,56 +20,136 @@ var (
 	savedDiscussRe   = regexp.MustCompile(`^discussion:([\w-]+)$`)
 )
 
-// ResolveReplyLinks rewrites block IDs (b12, b12-b15) and discussion IDs
-// (annotation_xxx, comment_xxx) into clickable #passage:<start>-<end> and
-// #discussion:<annotationId> Markdown links matching assistant-reply-links.ts.
-func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockIndex, visible []TextRange) string {
-	if strings.TrimSpace(text) == "" {
-		return text
+func mayContainReplyLinkRef(s string) bool {
+	if strings.Contains(s, "](#") || strings.Contains(s, "comment_") || strings.Contains(s, "annotation_") {
+		return true
 	}
-	annByID := map[string]store.AnnotationRecord{}
-	annByComment := map[string]string{}
-	if art != nil {
-		for _, a := range art.Annotations {
-			if !readableAnnotation(a.Anchor, visible) {
-				continue
-			}
-			annByID[a.ID] = a
-			for _, c := range a.Comments {
-				annByComment[c.ID] = a.ID
-			}
+	for i := 0; i < len(s)-1; i++ {
+		if s[i] == 'b' && s[i+1] >= '0' && s[i+1] <= '9' {
+			return true
 		}
 	}
+	return false
+}
 
+type preparedAnnotation struct {
+	id        string
+	exact     string
+	anchor    readingAnchor
+	hasAnchor bool
+	parseOK   bool
+	start     int
+	end       int
+}
+
+func (p *preparedAnnotation) isReadable(mergedVis []TextRange) bool {
+	if mergedVis == nil {
+		return true
+	}
+	if !p.parseOK {
+		return false
+	}
+	left, right, ok := rangeVisibleMerged(p.start, p.end, mergedVis)
+	return ok && left == p.start && right == p.end
+}
+
+type articleLinkResolver struct {
+	blockIdx        *BlockIndex
+	annotations     []preparedAnnotation
+	annIdxByID      map[string]int
+	annIdxByComment map[string]int
+}
+
+func newArticleLinkResolver(art *store.ArticleRecord, blockIdx *BlockIndex) *articleLinkResolver {
+	r := &articleLinkResolver{blockIdx: blockIdx}
+	if art == nil || len(art.Annotations) == 0 {
+		return r
+	}
+	r.annotations = make([]preparedAnnotation, len(art.Annotations))
+	r.annIdxByID = make(map[string]int, len(art.Annotations))
+	totalComments := 0
+	for i := range art.Annotations {
+		totalComments += len(art.Annotations[i].Comments)
+	}
+	r.annIdxByComment = make(map[string]int, totalComments)
+
+	for i := range art.Annotations {
+		a := &art.Annotations[i]
+		pa := &r.annotations[i]
+		pa.id = a.ID
+		var rawAnchor *struct {
+			ChapterID       string `json:"chapterId"`
+			Start           int    `json:"start"`
+			End             int    `json:"end"`
+			TextStartInBook *int   `json:"textStartInBook"`
+			TextEndInBook   *int   `json:"textEndInBook"`
+			Exact           string `json:"exact"`
+		}
+		if err := json.Unmarshal(a.Anchor, &rawAnchor); err == nil {
+			pa.parseOK = true
+			if rawAnchor != nil {
+				pa.hasAnchor = true
+				pa.exact = strings.TrimSpace(rawAnchor.Exact)
+				pa.anchor = readingAnchor{
+					ChapterID:       rawAnchor.ChapterID,
+					Start:           rawAnchor.Start,
+					End:             rawAnchor.End,
+					TextStartInBook: rawAnchor.TextStartInBook,
+					TextEndInBook:   rawAnchor.TextEndInBook,
+				}
+				pa.start, pa.end = pa.anchor.offsets()
+			}
+		}
+		r.annIdxByID[a.ID] = i
+		for _, c := range a.Comments {
+			r.annIdxByComment[c.ID] = i
+		}
+	}
+	return r
+}
+
+func (r *articleLinkResolver) lookupReadableAnnotation(id string, mergedVis []TextRange) (*preparedAnnotation, bool) {
+	idx, ok := r.annIdxByID[id]
+	if !ok {
+		return nil, false
+	}
+	pa := &r.annotations[idx]
+	if !pa.isReadable(mergedVis) {
+		return nil, false
+	}
+	return pa, true
+}
+
+func (r *articleLinkResolver) resolveText(text string, mergedVis []TextRange) string {
+	if strings.TrimSpace(text) == "" || !mayContainReplyLinkRef(text) {
+		return text
+	}
+	blockIdx := r.blockIdx
 	resolveRef := func(rawRef, label string, isBare bool) string {
 		ref := strings.TrimSpace(rawRef)
-		// Already-saved #passage:start-end
 		if m := savedPassageRe.FindStringSubmatch(ref); len(m) == 3 {
 			s, _ := strconv.Atoi(m[1])
 			e, _ := strconv.Atoi(m[2])
 			if blockIdx != nil && blockIdx.Snapshot != nil {
-				textLen := len(blockIdx.units)
-				if s >= 0 && e > s && e <= textLen {
-					if cs, ce, ok := RangeVisible(s, e, visible); ok && cs == s && ce == e {
-						shown := pickLinkLabel(label, string(utf16.Decode(blockIdx.units[cs:ce])))
+				if s >= 0 && e > s && e <= blockIdx.utf16Len {
+					if cs, ce, ok := rangeVisibleMerged(s, e, mergedVis); ok && cs == s && ce == e {
+						shown := pickLinkLabelLazy(label, func() string { return blockIdx.sliceUTF16(cs, ce) })
 						return fmt.Sprintf("[%s](#passage:%d-%d)", shown, cs, ce)
 					}
 				}
 			}
-			if visible == nil && label != "" {
+			if mergedVis == nil && label != "" {
 				return fmt.Sprintf("[%s](#%s)", label, ref)
 			}
 			return label
 		}
-		// Already-saved #discussion:annotationId
 		if m := savedDiscussRe.FindStringSubmatch(ref); len(m) == 2 {
-			if ann, ok := annByID[m[1]]; ok {
-				shown := pickLinkLabel(label, anchorQuote(ann.Anchor))
-				return fmt.Sprintf("[%s](#discussion:%s)", shown, ann.ID)
+			if ann, ok := r.lookupReadableAnnotation(m[1], mergedVis); ok {
+				shown := pickLinkLabel(label, ann.exact)
+				return fmt.Sprintf("[%s](#discussion:%s)", shown, ann.id)
 			}
 			return label
 		}
-		// Block or block range: bN or bN-bM
 		if m := blockRangeRe.FindStringSubmatch(ref); len(m) == 3 && blockIdx != nil {
 			firstID := "b" + m[1]
 			lastID := firstID
@@ -79,13 +158,17 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 			}
 			i1, ok1 := blockIdx.ByID[firstID]
 			i2, ok2 := blockIdx.ByID[lastID]
-			if ok1 && ok2 && blockIdx.Blocks[i1].Start <= blockIdx.Blocks[i2].Start {
-				s := blockIdx.Blocks[i1].Start
-				e := blockIdx.Blocks[i2].End
-				if cs, ce, ok := RangeVisible(s, e, visible); ok {
-					excerpt := blockIdx.Blocks[i1].Text
-					shown := pickLinkLabel(label, excerpt)
-					return fmt.Sprintf("[%s](#passage:%d-%d)", shown, cs, ce)
+			if ok1 && ok2 {
+				s1, e1, text1, vis1 := blockIdx.clipBlock(&blockIdx.Blocks[i1], mergedVis)
+				s2, e2, vis2 := s1, e1, vis1
+				if i2 != i1 {
+					s2, e2, _, vis2 = blockIdx.clipBlock(&blockIdx.Blocks[i2], mergedVis)
+				}
+				if vis1 && vis2 && s1 <= s2 {
+					if cs, ce, ok := rangeVisibleMerged(s1, e2, mergedVis); ok {
+						shown := pickLinkLabel(label, text1)
+						return fmt.Sprintf("[%s](#passage:%d-%d)", shown, cs, ce)
+					}
 				}
 			}
 			if isBare {
@@ -93,15 +176,22 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 			}
 			return label
 		}
-		// Annotation or comment ID
 		if strings.HasPrefix(ref, "annotation_") || strings.HasPrefix(ref, "comment_") {
-			annID := ref
+			var ann *preparedAnnotation
+			var ok bool
 			if strings.HasPrefix(ref, "comment_") {
-				annID = annByComment[ref]
+				if idx, found := r.annIdxByComment[ref]; found {
+					pa := &r.annotations[idx]
+					if pa.isReadable(mergedVis) {
+						ann, ok = pa, true
+					}
+				}
+			} else {
+				ann, ok = r.lookupReadableAnnotation(ref, mergedVis)
 			}
-			if ann, ok := annByID[annID]; ok {
-				shown := pickLinkLabel(label, anchorQuote(ann.Anchor))
-				return fmt.Sprintf("[%s](#discussion:%s)", shown, ann.ID)
+			if ok {
+				shown := pickLinkLabel(label, ann.exact)
+				return fmt.Sprintf("[%s](#discussion:%s)", shown, ann.id)
 			}
 			if isBare {
 				return rawRef
@@ -114,23 +204,36 @@ func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockInd
 		return label
 	}
 
-	// Pass 1: explicit markdown links [label](#ref)
-	out := mdLinkCitationRe.ReplaceAllStringFunc(text, func(match string) string {
-		m := mdLinkCitationRe.FindStringSubmatch(match)
-		if len(m) != 3 {
-			return match
-		}
-		return resolveRef(m[2], m[1], false)
-	})
-	// Pass 2: bracketed citations [b12], [comment_xxx] (skip when followed by "(")
-	out = replaceBracketOutsideLinks(out, func(id string) string {
-		return resolveRef(id, "", true)
-	})
-	// Pass 3: bare citations b12, comment_xxx (avoid rewriting inside existing markdown links)
+	out := text
+	if strings.Contains(out, "](#") {
+		out = mdLinkCitationRe.ReplaceAllStringFunc(out, func(match string) string {
+			m := mdLinkCitationRe.FindStringSubmatch(match)
+			if len(m) != 3 {
+				return match
+			}
+			return resolveRef(m[2], m[1], false)
+		})
+	}
+	if strings.Contains(out, "[") {
+		out = replaceBracketOutsideLinks(out, func(id string) string {
+			return resolveRef(id, "", true)
+		})
+	}
 	out = replaceBareOutsideLinks(out, func(id string) string {
 		return resolveRef(id, "", true)
 	})
 	return out
+}
+
+// ResolveReplyLinks rewrites block IDs (b12, b12-b15) and discussion IDs
+// (annotation_xxx, comment_xxx) into clickable #passage:<start>-<end> and
+// #discussion:<annotationId> Markdown links matching assistant-reply-links.ts.
+func ResolveReplyLinks(text string, art *store.ArticleRecord, blockIdx *BlockIndex, visible []TextRange) string {
+	if strings.TrimSpace(text) == "" || !mayContainReplyLinkRef(text) {
+		return text
+	}
+	resolver := newArticleLinkResolver(art, blockIdx)
+	return resolver.resolveText(text, MergeRanges(visible))
 }
 
 func replaceBracketOutsideLinks(s string, fn func(string) string) string {
@@ -154,7 +257,6 @@ func replaceBracketOutsideLinks(s string, fn func(string) string) string {
 }
 
 func replaceBareOutsideLinks(s string, fn func(string) string) string {
-	// Skip already-resolved markdown links `[...](#...)`.
 	locs := mdLinkCitationRe.FindAllStringIndex(s, -1)
 	if len(locs) == 0 {
 		return replaceBareSegment(s, fn)
@@ -188,11 +290,15 @@ func replaceBareSegment(seg string, fn func(string) string) string {
 }
 
 func pickLinkLabel(label, fallbackText string) string {
+	return pickLinkLabelLazy(label, func() string { return fallbackText })
+}
+
+func pickLinkLabelLazy(label string, fallbackText func() string) string {
 	trimmed := strings.TrimSpace(label)
 	if trimmed != "" && !idInLabelRe.MatchString(trimmed) {
 		return trimmed
 	}
-	cleaned := strings.NewReplacer("[", "", "]", "").Replace(fallbackText)
+	cleaned := strings.NewReplacer("[", "", "]", "").Replace(fallbackText())
 	cleaned = strings.Join(strings.Fields(cleaned), " ")
 	if cleaned == "" {
 		if trimmed != "" {
