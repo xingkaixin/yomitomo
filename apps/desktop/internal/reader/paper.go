@@ -117,13 +117,25 @@ func (p *paper) layout(para *paragraph, width float32) *ui.TextLayout {
 }
 
 func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
+	p.boxesInRange(anchor, float32(math.Inf(-1)), float32(math.Inf(1)), visit)
+}
+
+// boxesInRange visits highlight rectangles whose paragraph intersects [minY, maxY]
+// and reports whether the anchor's final non-empty paragraph was visited (so
+// footnote badges are never misplaced onto an intermediate paragraph).
+func (p *paper) boxesInRange(anchor Anchor, minY, maxY float32, visit func(ui.Rect)) bool {
 	if p.doc.pdf != nil {
-		p.doc.pdf.boxes(anchor, visit)
-		return
+		visited := false
+		p.doc.pdf.boxes(anchor, func(r ui.Rect) {
+			visited = true
+			visit(r)
+		})
+		return visited
 	}
 	i := sort.Search(len(p.doc.paragraphs), func(i int) bool {
 		return p.doc.paragraphs[i].endOffset() > anchor.position()
 	})
+	endVisible := false
 	for ; i < len(p.doc.paragraphs); i++ {
 		para := &p.doc.paragraphs[i]
 		if anchor.onTranslation() {
@@ -134,7 +146,7 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 				continue
 			}
 			if local := para.block.article.local; local == nil || !local.validAnchor(anchor) {
-				return
+				return false
 			}
 		} else if para.block.translation != nil {
 			continue
@@ -146,7 +158,12 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 			continue
 		}
 		box := p.elements[i].Bounds()
+		if box.Y+box.H < minY || box.Y > maxY {
+			endVisible = false
+			continue
+		}
 		layout := p.layout(para, box.W)
+		emitted := false
 		for _, part := range layout.Selection(start, end) {
 			if part.W > 0 {
 				// A search hit has only offsets. Blink highlights the font box,
@@ -158,9 +175,14 @@ func (p *paper) boxes(anchor Anchor, visit func(ui.Rect)) {
 					part.H = height
 				}
 				visit(ui.Rect{X: box.X + part.X, Y: box.Y + part.Y, W: part.W, H: part.H})
+				emitted = true
 			}
 		}
+		if emitted {
+			endVisible = true
+		}
 	}
+	return endVisible
 }
 
 func (p *paper) bounds(anchor Anchor) (first, last ui.Rect) {
@@ -455,12 +477,14 @@ func (v *View) paintMarks(match *ui.Memo[Anchor]) {
 			drawSelection(painter, b)
 		}
 		t := v.theme
-		v.eachMark(func(m mark, rect ui.Rect) {
+		active := v.active.Peek()
+		minY, maxY := v.visibleYRange(120)
+		v.eachMarkInRange(minY, maxY, func(m mark, rect ui.Rect) {
 			color, err := s.ParseHex(v.lineColor(m.record))
 			if err != nil {
 				color = v.resources.Line.Color
 			}
-			drawUnderline(painter, rect, color, v.active.Peek() == m.record.ID)
+			drawUnderline(painter, rect, color, active == m.record.ID)
 		}, func(b footnote) {
 			painter.Fill(b.rect, t.Paper.Color, 8)
 			painter.Clip(b.rect, 8, func() {
@@ -469,7 +493,7 @@ func (v *View) paintMarks(match *ui.Memo[Anchor]) {
 					if n.published {
 						painter.Fill(n.rect, ink, 0)
 						ink = t.OnContrast.Color
-					} else if n.id == v.active.Peek() {
+					} else if n.id == active {
 						painter.Fill(n.rect, t.Selected.Color, 0)
 					}
 					if i != 0 {

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -593,5 +594,71 @@ func TestPDFTintMatchesReferenceFilter(t *testing.T) {
 			t.Fatalf("eye-care mismatch for (%d,%d,%d): got (%d,%d,%d) want (%d,%d,%d)",
 				samples[i], samples[i+1], samples[i+2], eye[i], eye[i+1], eye[i+2], wr, wg, wb)
 		}
+	}
+}
+
+func TestViewportCullingPreservesVisibleHighlightsAndBadges(t *testing.T) {
+	var sb strings.Builder
+	for i := range 80 {
+		fmt.Fprintf(&sb, "<p>Paragraph %d carries a steady passage across the page so scrolling separates top and bottom sections.</p>\n", i)
+	}
+	article := store.ArticleRecord{ID: "cull-1", SourceType: "web", ContentHTML: sb.String()}
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topAnchor, _ := doc.anchor(doc.paragraphs[0].offsets[0], doc.paragraphs[0].offsets[18])
+	spanAnchor, _ := doc.anchor(doc.paragraphs[1].offsets[0], doc.paragraphs[45].offsets[18])
+	bottomAnchor, _ := doc.anchor(doc.paragraphs[70].offsets[0], doc.paragraphs[70].offsets[18])
+	for _, entry := range []struct {
+		id string
+		a  Anchor
+	}{
+		{"top", topAnchor},
+		{"span", spanAnchor},
+		{"bottom", bottomAnchor},
+	} {
+		raw, _ := json.Marshal(entry.a)
+		article.Annotations = append(article.Annotations, store.AnnotationRecord{ID: entry.id, Anchor: raw})
+	}
+	v, w := openReader(t, Options{Article: &article, Settings: store.DefaultSettings()})
+	w.Frame()
+
+	collect := func() (map[string]int, map[string]bool) {
+		lines := map[string]int{}
+		badges := map[string]bool{}
+		minY, maxY := v.visibleYRange(120)
+		v.eachMarkInRange(minY, maxY, func(m mark, _ ui.Rect) {
+			lines[m.record.ID]++
+		}, func(b footnote) {
+			for _, e := range b.entries {
+				badges[e.id] = true
+			}
+		})
+		return lines, badges
+	}
+
+	lines, badges := collect()
+	if lines["top"] == 0 || !badges["top"] {
+		t.Fatalf("expected top mark line and badge visible, got lines=%v badges=%v", lines, badges)
+	}
+	if lines["span"] == 0 {
+		t.Fatalf("expected visible portion of multi-paragraph span to draw underlines")
+	}
+	if badges["span"] {
+		t.Fatalf("footnote badge for multi-paragraph highlight must not be misplaced onto an intermediate paragraph")
+	}
+	if lines["bottom"] != 0 || badges["bottom"] {
+		t.Fatalf("expected offscreen bottom mark to be culled, got lines=%v badges=%v", lines, badges)
+	}
+
+	v.scrollToQuote(bottomAnchor, 120)
+	w.Advance(time.Second)
+	lines, badges = collect()
+	if lines["bottom"] == 0 || !badges["bottom"] {
+		t.Fatalf("expected bottom mark visible after scrolling, got lines=%v badges=%v", lines, badges)
+	}
+	if lines["top"] != 0 || badges["top"] {
+		t.Fatalf("expected offscreen top mark culled after scrolling, got lines=%v badges=%v", lines, badges)
 	}
 }
