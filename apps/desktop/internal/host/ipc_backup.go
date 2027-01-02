@@ -11,12 +11,20 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
+)
+
+const (
+	backupCopyBufferSize = 256 << 10
+	backupCopyMaxWorkers = 4
 )
 
 var databaseFilters = []mygo.FileFilter{{Name: "SQLite", Extensions: []string{"sqlite", "db"}}}
@@ -92,10 +100,6 @@ func (h *Host) dispatchData(ctx context.Context, channel string, args []json.Raw
 			if isInsideDir(paths[0], h.store.UserDataDir()) {
 				return nil, errors.New("DATA_MANAGEMENT_BACKUP_INSIDE_DATA_DIRECTORY")
 			}
-			if !h.maintenance.TryLock() {
-				return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
-			}
-			defer h.maintenance.Unlock()
 			dst, err := h.writeFullBackup(ctx, paths[0])
 			if err != nil {
 				return nil, err
@@ -181,9 +185,27 @@ func backupName() string {
 	return "yomitomo-backup-" + strings.NewReplacer(":", "-", ".", "-").Replace(store.NowISO()) + "-" + store.RandomID("b")[2:10]
 }
 
+func backupWorkerCount(items int) int {
+	n := min(backupCopyMaxWorkers, max(1, runtime.GOMAXPROCS(0)))
+	if items < n {
+		return max(1, items)
+	}
+	return n
+}
+
 func copyAndHash(src *os.Root, name, dst string) (string, error) {
+	return copyAndHashBuf(src, name, dst, make([]byte, backupCopyBufferSize))
+}
+
+func copyAndHashBuf(src *os.Root, name, dst string, buf []byte) (string, error) {
 	info, err := src.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", err
+		}
+		return "", invalidFullBackup
+	}
+	if !info.Mode().IsRegular() {
 		return "", invalidFullBackup
 	}
 	file, err := src.Open(name)
@@ -201,7 +223,7 @@ func copyAndHash(src *os.Root, name, dst string) (string, error) {
 		}
 		writer = io.MultiWriter(out, digest)
 	}
-	_, err = io.Copy(writer, file)
+	_, err = io.CopyBuffer(writer, file, buf)
 	if out != nil {
 		err = errors.Join(err, out.Close())
 	}
@@ -215,9 +237,25 @@ func (h *Host) writeFullBackup(ctx context.Context, parent string) (string, erro
 	}
 	defer os.RemoveAll(stage)
 	dbPath := filepath.Join(stage, store.DBFileName)
-	if err := h.store.BackupDatabase(ctx, dbPath); err != nil {
+
+	// Hold exclusive maintenance lock only while snapshotting SQLite so normal IPCs
+	// stay available during VACUUM/integrity_check and multi-GB asset copying.
+	if !h.maintenance.TryLock() {
+		return "", errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
+	}
+	err = h.store.BackupDatabase(ctx, dbPath)
+	h.maintenance.Unlock()
+	if err != nil {
 		return "", err
 	}
+
+	// Keep a shared RLock across asset reads so restoreBackup cannot swap asset
+	// directories out from under the backup while normal RLock IPCs still proceed.
+	if !h.maintenance.TryRLock() {
+		return "", errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
+	}
+	defer h.maintenance.RUnlock()
+
 	if err := store.PrepareBackup(ctx, dbPath, true); err != nil {
 		return "", err
 	}
@@ -236,6 +274,8 @@ func (h *Host) writeFullBackup(ctx context.Context, parent string) (string, erro
 		return "", err
 	}
 	defer data.Close()
+
+	var assetNames []string
 	for _, dir := range assetDirectories {
 		if err := os.MkdirAll(filepath.Join(stage, dir), 0700); err != nil {
 			return "", err
@@ -253,16 +293,73 @@ func (h *Host) writeFullBackup(ctx context.Context, parent string) (string, erro
 		}
 		for _, entry := range entries {
 			name := dir + "/" + entry.Name()
-			if !backupAsset.MatchString(name) {
-				continue
+			if backupAsset.MatchString(name) {
+				assetNames = append(assetNames, name)
 			}
-			hash, err := copyAndHash(data, name, filepath.Join(stage, name))
-			if err != nil {
-				return "", err
-			}
-			manifest.Files = append(manifest.Files, backupManifestFile{Path: name, SHA256: hash})
 		}
 	}
+
+	if len(assetNames) > 0 {
+		type assetResult struct {
+			file    backupManifestFile
+			skipped bool
+		}
+		results := make([]assetResult, len(assetNames))
+		var (
+			nextIdx  atomic.Int64
+			failed   atomic.Bool
+			errMu    sync.Mutex
+			firstErr error
+			wg       sync.WaitGroup
+		)
+		setErr := func(e error) {
+			errMu.Lock()
+			if firstErr == nil {
+				firstErr = e
+			}
+			errMu.Unlock()
+			failed.Store(true)
+		}
+		workers := backupWorkerCount(len(assetNames))
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				buf := make([]byte, backupCopyBufferSize)
+				for {
+					if failed.Load() {
+						return
+					}
+					i := int(nextIdx.Add(1) - 1)
+					if i >= len(assetNames) {
+						return
+					}
+					name := assetNames[i]
+					sum, copyErr := copyAndHashBuf(data, name, filepath.Join(stage, name), buf)
+					if copyErr != nil {
+						// Asset may have been removed by an article deletion after releasing exclusive lock.
+						if os.IsNotExist(copyErr) {
+							results[i].skipped = true
+							continue
+						}
+						setErr(copyErr)
+						return
+					}
+					results[i].file = backupManifestFile{Path: name, SHA256: sum}
+				}
+			}()
+		}
+		wg.Wait()
+		if firstErr != nil {
+			return "", firstErr
+		}
+		for _, res := range results {
+			if !res.skipped {
+				manifest.Files = append(manifest.Files, res.file)
+			}
+		}
+	}
+
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return "", err
@@ -293,29 +390,80 @@ func stageFullBackup(source, stage string) error {
 			return err
 		}
 	}
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(manifest.Files))
 	for _, file := range manifest.Files {
 		if seen[file.Path] || file.Path != store.DBFileName && !backupAsset.MatchString(file.Path) {
 			return invalidFullBackup
 		}
 		seen[file.Path] = true
-		sum, err := copyAndHash(root, file.Path, filepath.Join(stage, file.Path))
-		if err != nil {
-			return err
-		}
-		if sum != file.SHA256 {
-			return errors.New("DATA_MANAGEMENT_BACKUP_CHECKSUM_FAILED")
-		}
 	}
 	if !seen[store.DBFileName] {
 		return invalidFullBackup
 	}
-	return nil
+
+	var (
+		nextIdx  atomic.Int64
+		failed   atomic.Bool
+		errMu    sync.Mutex
+		firstErr error
+		wg       sync.WaitGroup
+	)
+	setErr := func(e error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = e
+		}
+		errMu.Unlock()
+		failed.Store(true)
+	}
+	workers := backupWorkerCount(len(manifest.Files))
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			buf := make([]byte, backupCopyBufferSize)
+			for {
+				if failed.Load() {
+					return
+				}
+				i := int(nextIdx.Add(1) - 1)
+				if i >= len(manifest.Files) {
+					return
+				}
+				file := manifest.Files[i]
+				sum, copyErr := copyAndHashBuf(root, file.Path, filepath.Join(stage, file.Path), buf)
+				if copyErr != nil {
+					if os.IsNotExist(copyErr) {
+						setErr(invalidFullBackup)
+					} else {
+						setErr(copyErr)
+					}
+					return
+				}
+				if sum != file.SHA256 {
+					setErr(errors.New("DATA_MANAGEMENT_BACKUP_CHECKSUM_FAILED"))
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return firstErr
+}
+
+func (h *Host) isRestoreBusy() bool {
+	h.mu.Lock()
+	busy := len(h.streamCancels) > 0 || len(h.importCancels) > 0
+	h.mu.Unlock()
+	return busy || len(h.assistant.ListActiveRuns("")) > 0 || h.store.ReadOnly()
 }
 
 func (h *Host) restoreBackup(ctx context.Context, source string, full bool) (map[string]any, error) {
 	if h.store.IsDatabaseFile(source) {
 		return nil, errors.New("DATA_MANAGEMENT_RESTORE_SOURCE_IS_CURRENT_DATABASE")
+	}
+	if h.isRestoreBusy() {
+		return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
 	}
 	parent := filepath.Join(h.store.UserDataDir(), "backups")
 	if err := os.MkdirAll(parent, 0700); err != nil {
@@ -339,35 +487,54 @@ func (h *Host) restoreBackup(ctx context.Context, source string, full bool) (map
 		_, err = copyAndHash(root, filepath.Base(source), dbPath)
 		root.Close()
 		if err != nil {
+			if os.IsNotExist(err) {
+				return nil, invalidFullBackup
+			}
 			return nil, err
 		}
 	}
 	if err := store.PrepareBackup(ctx, dbPath, full); err != nil {
 		return nil, err
 	}
-	if !h.maintenance.TryLock() {
-		return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
-	}
-	defer h.maintenance.Unlock()
-	h.mu.Lock()
-	busy := len(h.streamCancels) > 0 || len(h.importCancels) > 0
-	h.mu.Unlock()
-	if busy || len(h.assistant.ListActiveRuns("")) > 0 || h.store.ReadOnly() {
-		return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
-	}
+
+	// Stage full safety backup before acquiring exclusive lock so asset copying and
+	// VACUUM do not block normal IPCs; only DB replacement and dir swap hold Lock().
 	backupPath := filepath.Join(parent, backupName()+".sqlite")
 	if full {
 		backupPath, err = h.writeFullBackup(ctx, parent)
-	} else {
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var st store.DesktopStore
+	if !h.maintenance.TryLock() {
+		if full {
+			_ = os.RemoveAll(backupPath)
+		}
+		return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
+	}
+	if h.isRestoreBusy() {
+		h.maintenance.Unlock()
+		if full {
+			_ = os.RemoveAll(backupPath)
+		}
+		return nil, errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
+	}
+	if !full {
 		err = h.store.BackupDatabase(ctx, backupPath)
 	}
+	if err == nil {
+		st, err = h.installBackup(ctx, stage, full)
+	}
+	h.maintenance.Unlock()
 	if err != nil {
+		if full {
+			_ = os.RemoveAll(backupPath)
+		}
 		return nil, err
 	}
-	st, err := h.installBackup(ctx, stage, full)
-	if err != nil {
-		return nil, err
-	}
+
 	h.closeAllAnnotationWindows()
 	h.assistant.TextStore().ClearCache()
 	h.memory.ClearSessions()
@@ -451,7 +618,7 @@ func (h *Host) installBackup(ctx context.Context, stage string, full bool) (stor
 	if err := h.store.Reopen(ctx); err != nil {
 		return rollback(err)
 	}
-	st, err := h.store.ReadFullStore(ctx)
+	st, err := h.store.ReadShellStore(ctx)
 	if err != nil {
 		return rollback(err)
 	}
