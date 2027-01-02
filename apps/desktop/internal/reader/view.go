@@ -80,6 +80,9 @@ type View struct {
 }
 
 func New(resources *Resources, opts Options) (*View, error) {
+	if resources != nil {
+		_ = resources.EnsureReaderFonts()
+	}
 	doc, err := parseDocument(opts.Article)
 	if err != nil {
 		return nil, err

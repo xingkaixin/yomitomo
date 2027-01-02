@@ -1,15 +1,20 @@
 package reader
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"math"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -493,5 +498,55 @@ func TestPDFKeepsSelectedPageAndJoinedWordsAcrossFontChanges(t *testing.T) {
 	}
 	if quote.PDFAnchor == nil || quote.PageIndex != 1 || quote.Exact != "river road" || quote.Start != 0 || quote.End != 10 || len(quote.Rects) != 1 || len(saved.Comments) != 1 || saved.Comments[0].Content != "Second page" {
 		t.Fatalf("saved the wrong quote or split the line: %s", saved.Anchor)
+	}
+}
+
+func TestImageCachesReuseBitmapsAndEnforceBounds(t *testing.T) {
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	rawPNG := pngBuf.Bytes()
+
+	r := &Resources{
+		Files: fstest.MapFS{"media/avatar.png": &fstest.MapFile{Data: rawPNG}},
+		Media: map[string]string{"avatar": "media/avatar.png"},
+	}
+	first := r.MediaImage("avatar")
+	second := r.MediaImage("avatar")
+	if first == nil || first != second {
+		t.Fatalf("expected MediaImage to return cached bitmap pointer, got %p vs %p", first, second)
+	}
+
+	dataURI := "data:image/png;base64," + base64.StdEncoding.EncodeToString(rawPNG)
+	d1 := DataImage(dataURI)
+	d2 := DataImage(dataURI)
+	if d1 == nil || d1 != d2 {
+		t.Fatalf("expected DataImage to return cached image, got %v vs %v", d1, d2)
+	}
+	s1 := DataImageScaled(dataURI, 8)
+	s2 := DataImageScaled(dataURI, 8)
+	if s1 == nil || s1 != s2 {
+		t.Fatalf("expected DataImageScaled to return cached bitmap, got %v vs %v", s1, s2)
+	}
+	if bmp, ok := s1.(*ui.Bitmap); !ok {
+		t.Fatalf("expected *ui.Bitmap from DataImageScaled, got %T", s1)
+	} else if w, h := bmp.Size(); w != 8 || h != 8 {
+		t.Fatalf("expected scaled bitmap 8x8, got %dx%d", w, h)
+	}
+
+	cache := newLRU[string, int](2, 0)
+	cache.put("a", 1, 10)
+	cache.put("b", 2, 10)
+	if _, ok := cache.get("a"); !ok {
+		t.Fatal("expected a in cache")
+	}
+	cache.put("c", 3, 10)
+	if _, ok := cache.get("b"); ok {
+		t.Fatal("expected least-recently-used key b to be evicted")
+	}
+	if _, ok := cache.get("a"); !ok {
+		t.Fatal("expected recently-used key a to remain")
 	}
 }

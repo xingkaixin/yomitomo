@@ -1,6 +1,8 @@
 package reader
 
 import (
+	"container/list"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,6 +11,7 @@ import (
 	"math"
 	"net/url"
 	"strings"
+	"sync"
 	"unicode/utf16"
 
 	s "github.com/egoist/mygo/style"
@@ -16,6 +19,77 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 	_ "golang.org/x/image/webp"
 )
+
+type lruEntry[K comparable, V any] struct {
+	key   K
+	value V
+	cost  int64
+}
+
+type lruCache[K comparable, V any] struct {
+	mu         sync.Mutex
+	maxEntries int
+	maxBytes   int64
+	usedBytes  int64
+	order      *list.List
+	items      map[K]*list.Element
+}
+
+func newLRU[K comparable, V any](maxEntries int, maxBytes int64) *lruCache[K, V] {
+	return &lruCache[K, V]{
+		maxEntries: maxEntries,
+		maxBytes:   maxBytes,
+		order:      list.New(),
+		items:      make(map[K]*list.Element),
+	}
+}
+
+func (c *lruCache[K, V]) get(key K) (V, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if elem, ok := c.items[key]; ok {
+		c.order.MoveToFront(elem)
+		return elem.Value.(*lruEntry[K, V]).value, true
+	}
+	var zero V
+	return zero, false
+}
+
+func (c *lruCache[K, V]) put(key K, value V, cost int64) {
+	if cost < 0 {
+		cost = 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if elem, ok := c.items[key]; ok {
+		entry := elem.Value.(*lruEntry[K, V])
+		c.usedBytes += cost - entry.cost
+		entry.value = value
+		entry.cost = cost
+		c.order.MoveToFront(elem)
+	} else {
+		elem := c.order.PushFront(&lruEntry[K, V]{key: key, value: value, cost: cost})
+		c.items[key] = elem
+		c.usedBytes += cost
+	}
+	for (c.maxEntries > 0 && c.order.Len() > c.maxEntries) ||
+		(c.maxBytes > 0 && c.usedBytes > c.maxBytes && c.order.Len() > 1) {
+		back := c.order.Back()
+		if back == nil {
+			break
+		}
+		entry := back.Value.(*lruEntry[K, V])
+		c.order.Remove(back)
+		delete(c.items, entry.key)
+		c.usedBytes -= entry.cost
+	}
+}
+
+func (c *lruCache[K, V]) len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.order.Len()
+}
 
 type color struct{ s.Color }
 
@@ -166,6 +240,15 @@ type Resources struct {
 	Papers              []paperColor
 	Light, Dark, System Theme
 	Labels              map[string]labels
+
+	readerFontsOnce   sync.Once
+	readerFontsErr    error
+	platformFontsOnce sync.Once
+	platformFontsErr  error
+	pdfiumWasmMu      sync.Mutex
+	pdfiumWasmData    []byte
+	mediaMu           sync.Mutex
+	mediaCache        *lruCache[string, *ui.Bitmap]
 }
 
 func (r *Resources) BookColors(id, canonical, title, contentHash string) (s.Color, s.Color) {
@@ -227,14 +310,30 @@ func Load(files fs.FS) (*Resources, error) {
 			return nil, errors.New("missing paper names")
 		}
 	}
-	if err := registerFonts(files, "SourceSerif4-Regular", "SourceSerif4-Bold", "SourceSerif4-Italic", "NotoSerifSC-Regular", "JetBrainsMono-Regular", "JetBrainsMono-Bold"); err != nil {
-		return nil, err
-	}
 	if err := r.loadFonts(files); err != nil {
 		return nil, err
 	}
 	r.System.Serif, r.System.UI = r.Light.Serif, r.Light.UI
 	return &r, nil
+}
+
+// EnsureReaderFonts registers bundled reader fonts once on demand so app
+// startup does not pay to decompress multi-megabyte WOFF2 files before a
+// document is opened.
+func (r *Resources) EnsureReaderFonts() error {
+	if r == nil || r.Files == nil {
+		return nil
+	}
+	r.readerFontsOnce.Do(func() {
+		r.readerFontsErr = registerFonts(r.Files,
+			"SourceSerif4-Regular", "SourceSerif4-Bold", "SourceSerif4-Italic",
+			"NotoSerifSC-Regular", "JetBrainsMono-Regular", "JetBrainsMono-Bold",
+		)
+		if r.readerFontsErr == nil {
+			r.readerFontsErr = r.ensurePlatformFonts()
+		}
+	})
+	return r.readerFontsErr
 }
 
 func registerFonts(files fs.FS, names ...string) error {
@@ -250,15 +349,55 @@ func registerFonts(files fs.FS, names ...string) error {
 	return nil
 }
 
+func (r *Resources) pdfiumWasm() ([]byte, error) {
+	r.pdfiumWasmMu.Lock()
+	if len(r.pdfiumWasmData) > 0 {
+		data := r.pdfiumWasmData
+		r.pdfiumWasmMu.Unlock()
+		return data, nil
+	}
+	r.pdfiumWasmMu.Unlock()
+	data, err := fs.ReadFile(r.Files, "pdfium/pdfium.wasm")
+	if err != nil {
+		return nil, err
+	}
+	r.pdfiumWasmMu.Lock()
+	r.pdfiumWasmData = data
+	r.pdfiumWasmMu.Unlock()
+	return data, nil
+}
+
+func (r *Resources) mediaLRU() *lruCache[string, *ui.Bitmap] {
+	r.mediaMu.Lock()
+	defer r.mediaMu.Unlock()
+	if r.mediaCache == nil {
+		r.mediaCache = newLRU[string, *ui.Bitmap](64, 64<<20)
+	}
+	return r.mediaCache
+}
+
 func (r *Resources) MediaImage(name string) *ui.Bitmap {
-	if r.Media[name] == "" {
+	if r == nil || r.Files == nil {
 		return nil
 	}
-	raw, err := fs.ReadFile(r.Files, r.Media[name])
+	rel := r.Media[name]
+	if rel == "" {
+		return nil
+	}
+	cache := r.mediaLRU()
+	if img, ok := cache.get(rel); ok {
+		return img
+	}
+	raw, err := fs.ReadFile(r.Files, rel)
 	if err != nil {
 		return nil
 	}
-	img, _ := ui.DecodeBitmap(raw)
+	img, err := ui.DecodeBitmap(raw)
+	if err != nil || img == nil {
+		return nil
+	}
+	w, h := img.Size()
+	cache.put(rel, img, max(int64(4096), int64(w)*int64(h)*4))
 	return img
 }
 
@@ -267,7 +406,26 @@ func Image(src ui.ImageSource) *ui.ImageElement {
 	return ui.Image(func() ui.ImageSource { return src })
 }
 
+type dataImageKey struct {
+	hash   [32]byte
+	maxDim int
+}
+
+var dataImageCache = newLRU[dataImageKey, ui.ImageSource](64, 64<<20)
+
+func imageSourceCost(img ui.ImageSource) int64 {
+	if bmp, ok := img.(*ui.Bitmap); ok {
+		w, h := bmp.Size()
+		return max(int64(4096), int64(w)*int64(h)*4)
+	}
+	return 4096
+}
+
 func DataImage(src string) ui.ImageSource {
+	return DataImageScaled(src, 0)
+}
+
+func DataImageScaled(src string, maxDim int) ui.ImageSource {
 	if !strings.HasPrefix(src, "data:image/") {
 		return nil
 	}
@@ -275,20 +433,34 @@ func DataImage(src string) ui.ImageSource {
 	if !ok {
 		return nil
 	}
+	key := dataImageKey{hash: sha256.Sum256([]byte(src)), maxDim: maxDim}
+	if cached, hit := dataImageCache.get(key); hit {
+		return cached
+	}
+	var img ui.ImageSource
 	if strings.HasSuffix(meta, ";base64") {
 		raw, err := base64.StdEncoding.DecodeString(data)
 		if err != nil {
 			return nil
 		}
-		image, _ := ui.DecodeImage(raw)
-		return image
-	}
-	if strings.HasPrefix(meta, "data:image/svg+xml") {
+		if maxDim > 0 {
+			if bmp, err := ui.DecodeBitmapScaled(raw, maxDim); err == nil {
+				img = bmp
+			}
+		}
+		if img == nil {
+			img, _ = ui.DecodeImage(raw)
+		}
+	} else if strings.HasPrefix(meta, "data:image/svg+xml") {
 		if decoded, err := url.PathUnescape(data); err == nil {
 			if svg, err := ui.ParseSVG([]byte(decoded)); err == nil {
-				return svg
+				img = svg
 			}
 		}
 	}
-	return nil
+	if img == nil {
+		return nil
+	}
+	dataImageCache.put(key, img, imageSourceCost(img))
+	return img
 }
