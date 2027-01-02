@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/egoist/mygo/plugins/sqlite"
 )
@@ -28,16 +29,29 @@ func (s *Store) BackupDatabase(ctx context.Context, target string) error {
 			return errors.New("DATA_MANAGEMENT_DATABASE_BUSY")
 		}
 	}
-	db, err := s.conn()
+	// Hold RLock while the dedicated backup connection is open so Close/Reopen wait
+	// for its file handles to release while concurrent WAL readers keep running.
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		return errors.New("database is closed")
+	}
+	// Use a separate connection so BEGIN IMMEDIATE + io.Copy does not occupy s.db's
+	// serialization gate and stall concurrent reads.
+	backupDB, err := sqlite.Open(ctx, s.path, sqlite.OpenOptions{
+		ReadOnly:    s.readOnly,
+		BusyTimeout: 5 * time.Second,
+	})
 	if err != nil {
 		return err
 	}
+	defer backupDB.Close()
 	file, err := os.CreateTemp(filepath.Dir(target), ".backup-*.sqlite")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
-	err = s.snapshot(ctx, db, file)
+	err = s.snapshot(ctx, backupDB, file)
 	closeErr := file.Close()
 	if err != nil {
 		return err
@@ -108,9 +122,6 @@ func PrepareBackup(ctx context.Context, path string, portable bool) error {
 		if err := st.sanitizeBackup(ctx); err != nil {
 			return err
 		}
-	}
-	if _, err := st.ReadFullStore(ctx); err != nil {
-		return err
 	}
 	return st.Close()
 }

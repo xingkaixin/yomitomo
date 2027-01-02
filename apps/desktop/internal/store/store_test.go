@@ -395,3 +395,116 @@ func TestWeReadCatalogUsesLastReadAndDoesNotCountHighlightsTwice(t *testing.T) {
 		}
 	}
 }
+
+func TestPragmasReopenSchemaCacheAndConcurrentBackup(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, DBFileName)
+	st, err := Open(ctx, dbPath, dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	assertPragmas := func(stage string) {
+		t.Helper()
+		db, err := st.DB()
+		if err != nil {
+			t.Fatalf("%s DB(): %v", stage, err)
+		}
+		check := func(pragma, want string) {
+			rows, err := db.Query(ctx, "PRAGMA "+pragma)
+			if err != nil || len(rows.Values) == 0 {
+				t.Fatalf("%s PRAGMA %s failed: %v", stage, pragma, err)
+			}
+			got := strings.ToLower(asString(rows.Values[0][0]))
+			if got != want {
+				t.Fatalf("%s PRAGMA %s = %q, want %q", stage, pragma, got, want)
+			}
+		}
+		check("journal_mode", "wal")
+		check("synchronous", "1")
+		check("cache_size", "-32000")
+		check("temp_store", "2")
+	}
+
+	assertPragmas("Open")
+	if !st.ObjectExists(ctx, "articles") || st.ObjectExists(ctx, "nonexistent_table_xyz") {
+		t.Fatal("unexpected ObjectExists result before Reopen")
+	}
+	if err := st.Reopen(ctx); err != nil {
+		t.Fatalf("Reopen: %v", err)
+	}
+	assertPragmas("Reopen")
+	if !st.ObjectExists(ctx, "articles") || !st.ObjectExists(ctx, "library_catalog_fts") {
+		t.Fatal("ObjectExists failed after Reopen")
+	}
+
+	now := NowISO()
+	if _, err := st.UpsertArticle(ctx, ArticleRecord{
+		ID: "bak_art", URL: "https://example.com/bak", CanonicalURL: "https://example.com/bak",
+		SourceType: "web", Title: "Backup WAL Test", ContentHTML: "<p>hello</p>", ContentHash: "h_bak",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	readErrs := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				rec, err := st.GetArticleSummary(ctx, "bak_art")
+				if err != nil || rec == nil || rec.Title != "Backup WAL Test" {
+					select {
+					case readErrs <- err:
+					default:
+					}
+					return
+				}
+			}
+		}
+	}()
+	backupPath := filepath.Join(t.TempDir(), "snap.sqlite")
+	err = st.BackupDatabase(ctx, backupPath)
+	close(done)
+	if err != nil {
+		t.Fatalf("BackupDatabase: %v", err)
+	}
+	select {
+	case rErr := <-readErrs:
+		t.Fatalf("concurrent reader failed during BackupDatabase: %v", rErr)
+	default:
+	}
+
+	if err := PrepareBackup(ctx, backupPath, false); err != nil {
+		t.Fatalf("PrepareBackup valid: %v", err)
+	}
+	ro, err := Open(ctx, backupPath, dir, true)
+	if err != nil {
+		t.Fatalf("open backup: %v", err)
+	}
+	got, err := ro.GetArticleSummary(ctx, "bak_art")
+	_ = ro.Close()
+	if err != nil || got == nil || got.Title != "Backup WAL Test" {
+		t.Fatalf("backup missed WAL commit: %+v, %v", got, err)
+	}
+
+	badPath := filepath.Join(t.TempDir(), "not-sqlite.sqlite")
+	if err := os.WriteFile(badPath, []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareBackup(ctx, badPath, false); err == nil {
+		t.Fatal("PrepareBackup accepted invalid sqlite file")
+	}
+
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if st.ObjectExists(ctx, "articles") {
+		t.Fatal("ObjectExists should return false after Close")
+	}
+}
