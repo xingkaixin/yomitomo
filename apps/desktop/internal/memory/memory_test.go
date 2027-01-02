@@ -182,3 +182,99 @@ func TestNativeEmbedderFFIRoundTrip(t *testing.T) {
 	}
 	t.Logf("FFI round-trip verified (purego -> Rust -> ORT 1.24.3): %v", err)
 }
+
+func TestProjectionEmptyReceiptIdempotencyAndLifecycle(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "empty_receipt.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	_, _ = st.UpsertArticle(ctx, store.ArticleRecord{
+		ID: "art_1", URL: "https://a.test", CanonicalURL: "https://a.test",
+		SourceType: "web", Title: "Agent Notes", ContentHash: "h1", ContentHTML: "<p>body</p>",
+	})
+	_, _ = st.SaveAnnotation(ctx, "art_1", store.AnnotationRecord{
+		ID:     "ann_user",
+		Anchor: json.RawMessage(`{"exact":"user highlight"}`),
+		Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+		Color:  "#f5c26b",
+	})
+	_, _ = st.SaveAnnotation(ctx, "art_1", store.AnnotationRecord{
+		ID:     "ann_agent_only",
+		Anchor: json.RawMessage(`{"exact":"agent highlight"}`),
+		Author: store.AnnotationAuthorRef{Kind: "agent", AgentID: "ag_1", Username: "assistant"},
+		Color:  "#88aaff",
+	})
+
+	eng := NewEngine(st, llm.NewClient(), nil)
+	defer eng.Close()
+
+	projected, total := BackfillMissingProjections(ctx, st)
+	if projected != 2 || total != 2 {
+		t.Fatalf("cold backfill expected 2/2, got %d/%d", projected, total)
+	}
+	ps := eng.ProjectionStatus(ctx)
+	if ps["state"] != "available" {
+		t.Fatalf("expected projection state available after cold backfill, got %v", ps)
+	}
+	entries, _, _ := st.CountReadingMemoryEntries(ctx)
+	if entries != 1 {
+		t.Fatalf("expected 1 evidence entry (user highlight only), got %d", entries)
+	}
+
+	// Second startup backfill must do zero work even with agent-only annotations.
+	projected2, total2 := BackfillMissingProjections(ctx, st)
+	if projected2 != 0 || total2 != 0 {
+		t.Fatalf("2nd backfill expected 0/0, got %d/%d", projected2, total2)
+	}
+
+	// Adding a user comment on the agent-only thread must promote it into entries.
+	if _, err := st.SaveComment(ctx, "art_1", "ann_agent_only", store.CommentRecord{
+		ID:      "cmt_user_1",
+		Author:  store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+		Content: "I agree with this observation",
+	}); err != nil {
+		t.Fatalf("SaveComment: %v", err)
+	}
+	if err := ProjectAnnotationThread(ctx, st, "art_1", "ann_agent_only"); err != nil {
+		t.Fatalf("ProjectAnnotationThread after add comment: %v", err)
+	}
+	entries, _, _ = st.CountReadingMemoryEntries(ctx)
+	if entries != 3 {
+		t.Fatalf("expected 3 entries after user comment on agent thread, got %d", entries)
+	}
+
+	// Deleting the user comment must delete stale entries while keeping the empty receipt.
+	if _, err := st.DeleteComment(ctx, "art_1", "ann_agent_only", "cmt_user_1"); err != nil {
+		t.Fatalf("DeleteComment: %v", err)
+	}
+	if err := ProjectAnnotationThread(ctx, st, "art_1", "ann_agent_only"); err != nil {
+		t.Fatalf("ProjectAnnotationThread after delete comment: %v", err)
+	}
+	entries, _, _ = st.CountReadingMemoryEntries(ctx)
+	if entries != 1 {
+		t.Fatalf("expected 1 entry after removing user comment, got %d", entries)
+	}
+	if ps := eng.ProjectionStatus(ctx); ps["state"] != "available" {
+		t.Fatalf("expected available after reverting to empty receipt, got %v", ps)
+	}
+	if p3, t3 := BackfillMissingProjections(ctx, st); p3 != 0 || t3 != 0 {
+		t.Fatalf("expected 0/0 backfill after reverting to empty receipt, got %d/%d", p3, t3)
+	}
+
+	// Deleting the annotation must remove its receipt too.
+	if _, err := st.DeleteAnnotation(ctx, "art_1", "ann_agent_only"); err != nil {
+		t.Fatalf("DeleteAnnotation: %v", err)
+	}
+	if err := ProjectAnnotationThread(ctx, st, "art_1", "ann_agent_only"); err != nil {
+		t.Fatalf("ProjectAnnotationThread after delete annotation: %v", err)
+	}
+	ps = eng.ProjectionStatus(ctx)
+	cov := ps["coverage"].(map[string]any)
+	if ps["state"] != "available" || cov["projectedAssetCount"] != int64(1) || cov["eligibleAssetCount"] != int64(1) {
+		t.Fatalf("expected 1/1 available after deleting annotation, got %v", ps)
+	}
+}

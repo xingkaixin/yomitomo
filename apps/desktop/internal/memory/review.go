@@ -558,7 +558,7 @@ func (e *Engine) loadReviewAssetSession(ctx context.Context, requestID string, a
 		assetVersion = "initial"
 	}
 
-	revs := loadThreadReviews(ctx, db, ann.ID)
+	revs := loadThreadReviews(ctx, db, asset.ArticleID, ann.ID)
 	curContent := baseContent
 	var lastReviewedAt *string
 	var headID *string

@@ -8,11 +8,83 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/egoist/mygo/plugins/sqlite"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/llm"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
+
+type schemaCapabilities struct {
+	db               *sqlite.DB
+	hasArticles      bool
+	hasAnnotations   bool
+	hasReceipts      bool
+	hasEntries       bool
+	hasFTS           bool
+	hasFTSRows       bool
+	hasFTSTriggers   bool
+	hasVectors       bool
+	hasSemanticState bool
+	hasReviews       bool
+	hasCollections   bool
+}
+
+func loadSchemaCapabilities(ctx context.Context, db *sqlite.DB) schemaCapabilities {
+	caps := schemaCapabilities{db: db}
+	rows, err := db.Query(ctx, `
+		SELECT type, name, tbl_name
+		FROM sqlite_master
+		WHERE name IN (
+			'articles',
+			'annotations',
+			'reading_memory_evidence_receipts',
+			'reading_memory_evidence_entries',
+			'reading_memory_evidence_fts',
+			'reading_memory_evidence_fts_rows',
+			'reading_memory_evidence_vectors',
+			'reading_memory_semantic_state',
+			'reading_memory_reviews',
+			'collections'
+		)
+		OR (type = 'trigger' AND tbl_name = 'reading_memory_evidence_entries')
+	`)
+	if err != nil {
+		return caps
+	}
+	for _, r := range rows.Values {
+		typ, name, tbl := strAny(r[0]), strAny(r[1]), strAny(r[2])
+		if typ == "trigger" && tbl == "reading_memory_evidence_entries" {
+			caps.hasFTSTriggers = true
+			continue
+		}
+		switch name {
+		case "articles":
+			caps.hasArticles = true
+		case "annotations":
+			caps.hasAnnotations = true
+		case "reading_memory_evidence_receipts":
+			caps.hasReceipts = true
+		case "reading_memory_evidence_entries":
+			caps.hasEntries = true
+		case "reading_memory_evidence_fts":
+			caps.hasFTS = true
+		case "reading_memory_evidence_fts_rows":
+			caps.hasFTSRows = true
+		case "reading_memory_evidence_vectors":
+			caps.hasVectors = true
+		case "reading_memory_semantic_state":
+			caps.hasSemanticState = true
+		case "reading_memory_reviews":
+			caps.hasReviews = true
+		case "collections":
+			caps.hasCollections = true
+		}
+	}
+	return caps
+}
 
 type ProviderResolver func(ctx context.Context, providerID string) (*store.LlmProvider, string, bool, error)
 
@@ -50,29 +122,37 @@ type Engine struct {
 	embedder        Embedder
 	model           *ModelManager
 
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mu               sync.Mutex
 	indexingPaused   bool
 	indexingRunning  bool
+	rebuilding       bool
 	indexErr         string
 	indexWake        chan struct{}
 	librarySessions  map[string]*librarySession
 	relationSessions map[string]*relationsSession
 	reviewSessions   map[string]*reviewSessionState
-	stopCh           chan struct{}
+	schemaMu         sync.Mutex
+	schema           schemaCapabilities
+	indexGen         atomic.Uint64
 }
 
 func NewEngine(st *store.Store, client *llm.Client, resolveProvider ProviderResolver) *Engine {
 	emb := newNativeEmbedder()
+	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{
 		store:            st,
 		llm:              client,
 		resolveProvider:  resolveProvider,
 		embedder:         emb,
+		ctx:              ctx,
+		cancel:           cancel,
 		indexWake:        make(chan struct{}, 1),
 		librarySessions:  map[string]*librarySession{},
 		relationSessions: map[string]*relationsSession{},
 		reviewSessions:   map[string]*reviewSessionState{},
-		stopCh:           make(chan struct{}),
 	}
 	e.model = NewModelManager(st.UserDataDir(), emb.Available(), func() {
 		e.WakeIndexer()
@@ -81,20 +161,36 @@ func NewEngine(st *store.Store, client *llm.Client, resolveProvider ProviderReso
 	return e
 }
 
+func (e *Engine) schemaCaps(ctx context.Context, db *sqlite.DB) schemaCapabilities {
+	e.schemaMu.Lock()
+	if e.schema.db == db {
+		caps := e.schema
+		e.schemaMu.Unlock()
+		return caps
+	}
+	e.schemaMu.Unlock()
+
+	caps := loadSchemaCapabilities(ctx, db)
+	e.schemaMu.Lock()
+	e.schema = caps
+	e.schemaMu.Unlock()
+	return caps
+}
+
 func (e *Engine) ClearSessions() {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	clear(e.librarySessions)
 	clear(e.relationSessions)
 	clear(e.reviewSessions)
+	e.mu.Unlock()
+
+	e.schemaMu.Lock()
+	e.schema = schemaCapabilities{}
+	e.schemaMu.Unlock()
 }
 
 func (e *Engine) Close() {
-	select {
-	case <-e.stopCh:
-	default:
-		close(e.stopCh)
-	}
+	e.cancel()
 	if e.embedder != nil {
 		e.embedder.Close()
 	}
@@ -108,9 +204,15 @@ func (e *Engine) WakeIndexer() {
 }
 
 func (e *Engine) OnAnnotationMutated(articleID, annotationID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if e.store.ReadOnly() || e.ctx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, 15*time.Second)
 	defer cancel()
-	_ = ProjectAnnotationThread(ctx, e.store, articleID, annotationID)
+	if db, err := e.store.DB(); err == nil {
+		caps := e.schemaCaps(ctx, db)
+		_ = projectAnnotationThreadsWithCaps(ctx, db, caps, []threadTarget{{articleID: articleID, annotationID: annotationID}})
+	}
 	e.WakeIndexer()
 }
 
@@ -118,15 +220,21 @@ func (e *Engine) backgroundLoop() {
 	// Wait 2s after startup before backfilling projections & vectors so startup stays instant.
 	select {
 	case <-time.After(2 * time.Second):
-	case <-e.stopCh:
+	case <-e.ctx.Done():
 		return
 	}
-	BackfillMissingProjections(context.Background(), e.store)
+	if db, err := e.store.DB(); err == nil && !e.store.ReadOnly() {
+		caps := e.schemaCaps(e.ctx, db)
+		backfillMissingProjectionsWithCaps(e.ctx, db, caps)
+	}
+	if e.ctx.Err() != nil {
+		return
+	}
 	e.runIndexingPass()
 
 	for {
 		select {
-		case <-e.stopCh:
+		case <-e.ctx.Done():
 			return
 		case <-e.indexWake:
 			e.runIndexingPass()
@@ -152,9 +260,13 @@ func (e *Engine) runIndexingPass() {
 		e.mu.Unlock()
 	}()
 
-	ctx := context.Background()
+	ctx := e.ctx
 	db, err := e.store.DB()
-	if err != nil || !e.store.ObjectExists(ctx, "reading_memory_evidence_vectors") {
+	if err != nil {
+		return
+	}
+	caps := e.schemaCaps(ctx, db)
+	if !caps.hasVectors {
 		return
 	}
 
@@ -165,10 +277,8 @@ func (e *Engine) runIndexingPass() {
 		if paused || !e.model.IsAvailable() {
 			return
 		}
-		select {
-		case <-e.stopCh:
+		if ctx.Err() != nil {
 			return
-		default:
 		}
 		rows, qErr := db.Query(ctx, `
 			SELECT e.id, e.source_version, e.projector_version, e.search_text
@@ -208,7 +318,7 @@ func (e *Engine) runIndexingPass() {
 	}
 
 	// Activate semantic state once all entries are indexed.
-	if e.store.ObjectExists(ctx, "reading_memory_semantic_state") {
+	if caps.hasSemanticState {
 		_, _ = db.Execute(ctx, `
 			INSERT INTO reading_memory_semantic_state (id, active_model_version) VALUES (1, ?)
 			ON CONFLICT(id) DO UPDATE SET active_model_version = excluded.active_model_version
@@ -244,15 +354,17 @@ func (e *Engine) CancelModelDownload(ctx context.Context) map[string]any {
 }
 
 func (e *Engine) RemoveModel(ctx context.Context) map[string]any {
+	e.indexGen.Add(1)
 	if e.embedder != nil {
 		e.embedder.Close()
 	}
 	e.model.Remove()
 	if db, err := e.store.DB(); err == nil && !e.store.ReadOnly() {
-		if e.store.ObjectExists(ctx, "reading_memory_evidence_vectors") {
+		caps := e.schemaCaps(ctx, db)
+		if caps.hasVectors {
 			_, _ = db.Execute(ctx, `DELETE FROM reading_memory_evidence_vectors WHERE model_version = ?`, ModelInternalID)
 		}
-		if e.store.ObjectExists(ctx, "reading_memory_semantic_state") {
+		if caps.hasSemanticState {
 			_, _ = db.Execute(ctx, `DELETE FROM reading_memory_semantic_state`)
 		}
 	}
@@ -275,22 +387,44 @@ func (e *Engine) ResumeIndex(ctx context.Context) map[string]any {
 }
 
 func (e *Engine) RebuildIndex(ctx context.Context) map[string]any {
+	e.mu.Lock()
+	if e.rebuilding {
+		e.mu.Unlock()
+		return e.Status(ctx)
+	}
+	e.rebuilding = true
+	e.indexingPaused = false
+	e.indexErr = ""
+	e.mu.Unlock()
+	e.indexGen.Add(1)
+
 	if !e.store.ReadOnly() {
 		if db, err := e.store.DB(); err == nil {
-			if e.store.ObjectExists(ctx, "reading_memory_evidence_vectors") {
+			caps := e.schemaCaps(ctx, db)
+			if caps.hasVectors {
 				_, _ = db.Execute(ctx, `DELETE FROM reading_memory_evidence_vectors WHERE model_version = ?`, ModelInternalID)
 			}
-			if e.store.ObjectExists(ctx, "reading_memory_semantic_state") {
+			if caps.hasSemanticState {
 				_, _ = db.Execute(ctx, `DELETE FROM reading_memory_semantic_state`)
 			}
 		}
 	}
-	e.mu.Lock()
-	e.indexingPaused = false
-	e.mu.Unlock()
 	go func() {
-		BackfillMissingProjections(context.Background(), e.store)
-		e.WakeIndexer()
+		defer func() {
+			e.mu.Lock()
+			e.rebuilding = false
+			e.mu.Unlock()
+		}()
+		if e.ctx.Err() != nil {
+			return
+		}
+		if db, err := e.store.DB(); err == nil && !e.store.ReadOnly() {
+			caps := e.schemaCaps(e.ctx, db)
+			backfillMissingProjectionsWithCaps(e.ctx, db, caps)
+		}
+		if e.ctx.Err() == nil {
+			e.WakeIndexer()
+		}
 	}()
 	return e.Status(ctx)
 }
@@ -300,13 +434,14 @@ func (e *Engine) ProjectionStatus(ctx context.Context) map[string]any {
 	if err != nil {
 		return map[string]any{"state": "not_built", "coverage": map[string]any{"projectedAssetCount": 0, "eligibleAssetCount": 0}}
 	}
+	caps := e.schemaCaps(ctx, db)
 	var eligible, projected int64
-	if e.store.ObjectExists(ctx, "annotations") {
+	if caps.hasAnnotations {
 		if rows, qErr := db.Query(ctx, `SELECT count(*) FROM annotations`); qErr == nil && len(rows.Values) > 0 {
 			eligible = int64FromAny(rows.Values[0][0])
 		}
 	}
-	if e.store.ObjectExists(ctx, "reading_memory_evidence_receipts") {
+	if caps.hasReceipts {
 		if rows, qErr := db.Query(ctx, `SELECT count(*) FROM reading_memory_evidence_receipts WHERE projector_version = ?`, ProjectorVersion); qErr == nil && len(rows.Values) > 0 {
 			projected = int64FromAny(rows.Values[0][0])
 		}
@@ -332,6 +467,7 @@ func (e *Engine) SemanticStatus(ctx context.Context) map[string]any {
 	e.mu.Lock()
 	paused := e.indexingPaused
 	running := e.indexingRunning
+	rebuilding := e.rebuilding
 	idxErr := e.indexErr
 	e.mu.Unlock()
 
@@ -347,6 +483,8 @@ func (e *Engine) SemanticStatus(ctx context.Context) map[string]any {
 	case "available":
 		if idxErr != "" {
 			state = "failed"
+		} else if rebuilding {
+			state = "rebuilding"
 		} else if running || (entries > 0 && vectors < entries) {
 			state = "building"
 		} else {
@@ -370,7 +508,10 @@ func (e *Engine) activeQueryModelVersion(ctx context.Context) *string {
 		return nil
 	}
 	db, err := e.store.DB()
-	if err != nil || !e.store.ObjectExists(ctx, "reading_memory_semantic_state") {
+	if err != nil {
+		return nil
+	}
+	if !e.schemaCaps(ctx, db).hasSemanticState {
 		return nil
 	}
 	if rows, qErr := db.Query(ctx, `SELECT active_model_version FROM reading_memory_semantic_state WHERE id = 1 LIMIT 1`); qErr == nil && len(rows.Values) > 0 {

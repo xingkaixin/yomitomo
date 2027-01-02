@@ -291,7 +291,7 @@ func (e *Engine) materializeEvidenceIDs(ctx context.Context, ids []string, allow
 		}
 		revs, ok := revCache[annID]
 		if !ok {
-			revs = loadThreadReviews(ctx, db, annID)
+			revs = loadThreadReviews(ctx, db, artID, annID)
 			revCache[annID] = revs
 		}
 
