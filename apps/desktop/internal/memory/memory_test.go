@@ -518,3 +518,68 @@ func TestVectorIndexSyncOnInsertDeleteExternalCascadeAndRebuild(t *testing.T) {
 		t.Fatalf("expected ann_1 after rebuild+reindex, got %v", hits)
 	}
 }
+
+func TestKeywordSearchScopedRecallMultiWordAndMaterialization(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "kw_recall.sqlite"), tmp, false)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	// Seed 120 earlier articles + 2 tail articles that all match "architecture".
+	// With limit=10, tail articles sit past the old LIMIT 80 cutoff unless scope is pushed into SQL.
+	for i := 0; i < 122; i++ {
+		aid := fmt.Sprintf("art_%03d", i)
+		_, _ = st.UpsertArticle(ctx, store.ArticleRecord{
+			ID: aid, URL: "https://t.test/" + aid, CanonicalURL: "https://t.test/" + aid,
+			SourceType: "web", Title: "Title " + aid, Byline: "Author " + aid, ContentHash: aid, ContentHTML: "<p>body</p>",
+		})
+		exact := fmt.Sprintf("architecture note %03d", i)
+		if i == 121 {
+			exact = "distributed systems achieve consensus via local logs with AI review"
+		}
+		_, _ = st.SaveAnnotation(ctx, aid, store.AnnotationRecord{
+			ID:     fmt.Sprintf("ann_%03d", i),
+			Anchor: json.RawMessage(fmt.Sprintf(`{"exact":%q}`, exact)),
+			Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"},
+			Color:  "#f5c26b",
+			Comments: []store.CommentRecord{
+				{ID: fmt.Sprintf("cmt_%03d", i), Author: store.AnnotationAuthorRef{Kind: "user", Username: "reader"}, Content: fmt.Sprintf("architecture thought %03d", i)},
+			},
+		})
+	}
+	BackfillMissingProjections(ctx, st)
+
+	eng := NewEngine(st, llm.NewClient(), nil)
+	defer eng.Close()
+
+	// 1. Scoped search on tail articles art_120..121 must achieve 100% recall.
+	tailScope := map[string]bool{"art_120": true, "art_121": true}
+	scopedIDs := eng.keywordCandidateIDs(ctx, "architecture", tailScope, "", "", "", 10)
+	if len(scopedIDs) != 3 {
+		t.Fatalf("expected 3 scoped hits in art_120..121 (2 in art_120 + comment in art_121), got %d: %v", len(scopedIDs), scopedIDs)
+	}
+
+	// 2. Multi-word non-adjacent query + mixed long/short token query must match via FTS5 AND.
+	// Comment entries embed exact quote in search_text and rank ahead of source annotation via is_judgment DESC.
+	multiIDs := eng.keywordCandidateIDs(ctx, "distributed consensus local", nil, "", "", "", 10)
+	if len(multiIDs) != 2 || multiIDs[0] != "reading_evidence_comment:cmt_121" || multiIDs[1] != "reading_evidence_annotation:ann_121" {
+		t.Fatalf("expected multi-word hits [cmt_121 ann_121], got %v", multiIDs)
+	}
+	mixedIDs := eng.keywordCandidateIDs(ctx, "distributed AI", nil, "", "", "", 10)
+	if len(mixedIDs) != 2 || mixedIDs[0] != "reading_evidence_comment:cmt_121" || mixedIDs[1] != "reading_evidence_annotation:ann_121" {
+		t.Fatalf("expected mixed long+short hits [cmt_121 ann_121], got %v", mixedIDs)
+	}
+
+	// 3. Exclusion filters and materialization preserve source metadata and comment locations.
+	exclIDs := eng.keywordCandidateIDs(ctx, "architecture", tailScope, "art_120", "", "", 10)
+	if len(exclIDs) != 1 || exclIDs[0] != "reading_evidence_comment:cmt_121" {
+		t.Fatalf("expected only cmt_121 when art_120 excluded, got %v", exclIDs)
+	}
+	ev := eng.materializeEvidenceIDs(ctx, exclIDs, tailScope, "art_120", "", "")
+	if len(ev) != 1 || ev[0].Source.Title != "Title art_121" || ev[0].Source.Byline != "Author art_121" || ev[0].Location.CommentID != "cmt_121" {
+		t.Fatalf("unexpected materialized evidence: %+v", ev)
+	}
+}
