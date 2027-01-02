@@ -33,8 +33,20 @@ type pickerCatalogState struct {
 }
 
 type pickerCoverCache struct {
-	sources map[string]string
-	loaded  map[string]bool
+	sources    map[string]string
+	loaded     map[string]bool
+	dataImages map[string]ui.ImageSource
+	imgLoaded  map[string]bool
+}
+
+func (c *pickerCoverCache) entityKey(e store.LibraryCatalogEntity) string {
+	if e.Weread != nil {
+		return "weread:" + e.Weread.BookID
+	}
+	if e.Article != nil {
+		return "article:" + e.Article.ID
+	}
+	return ""
 }
 
 func (c *pickerCoverCache) resolveSource(a *App, e store.LibraryCatalogEntity) string {
@@ -52,19 +64,37 @@ func (c *pickerCoverCache) resolveSource(a *App, e store.LibraryCatalogEntity) s
 	var src string
 	switch e.Article.SourceType {
 	case "pdf":
-		out, _ := a.invoke("pdf:get-thumbnail", e.Article.ID)
-		src, _ = out.(string)
+		src = a.articleCoverSource("pdf", e.Article.ID)
 	case "ebook":
 		src = e.Article.LeadImageURL
 		if src == "" {
-			out, _ := a.invoke("article:get-cover", e.Article.ID)
-			src, _ = out.(string)
+			src = a.articleCoverSource("ebook", e.Article.ID)
 		}
 	case "web":
 		src = e.Article.SiteIconURL
 	}
 	c.sources[key] = src
 	return src
+}
+
+func (c *pickerCoverCache) coverImage(a *App, e store.LibraryCatalogEntity) ui.ImageSource {
+	src := strings.TrimSpace(c.resolveSource(a, e))
+	if src == "" {
+		return nil
+	}
+	if strings.HasPrefix(src, "data:image/") {
+		key := c.entityKey(e)
+		if key != "" {
+			if c.imgLoaded[key] {
+				return c.dataImages[key]
+			}
+			img := a.coverImage(src)
+			c.imgLoaded[key] = true
+			c.dataImages[key] = img
+			return img
+		}
+	}
+	return a.coverImage(src)
 }
 
 func (a *App) collectionNameByID(id string) string {
@@ -101,12 +131,18 @@ func (a *App) collectionPicker(id string, panel ui.Element) func() bool {
 	submitting := ui.NewSignal(false)
 	showWeRead := ui.NewSignal(weRead.Configured)
 	catalogState := ui.NewSignalFunc(pickerCatalogState{}, nil)
-	covers := &pickerCoverCache{sources: map[string]string{}, loaded: map[string]bool{}}
+	covers := &pickerCoverCache{
+		sources:    map[string]string{},
+		loaded:     map[string]bool{},
+		dataImages: map[string]ui.ImageSource{},
+		imgLoaded:  map[string]bool{},
+	}
 
+	debouncedQuery := a.debouncedSignal(query, searchDebounceDelay)
 	req := ui.NewMemo(func() pickerQuery {
-		return pickerQuery{Query: query.Get(), TypeScope: typeScope.Get(), Page: page.Get()}
+		return pickerQuery{Query: debouncedQuery.Get(), TypeScope: typeScope.Get(), Page: page.Get()}
 	})
-	ui.Watch(query.Get, func(next, prev string) {
+	ui.Watch(debouncedQuery.Get, func(next, prev string) {
 		if next != prev && page.Peek() != 1 {
 			page.Set(1)
 		}
@@ -133,6 +169,7 @@ func (a *App) collectionPicker(id string, panel ui.Element) func() bool {
 			return &pickerCatalogState{Result: prev.Result, Loaded: prev.Loaded, Err: err}, nil
 		}
 		list, _ := res.(store.LibraryCatalogListResult)
+		a.warmDataCovers(ctx, list.Entities)
 		return &pickerCatalogState{Result: list, Loaded: true}, nil
 	})
 	ui.Watch(catalog.Get, func(next, _ *pickerCatalogState) {
@@ -660,12 +697,11 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 
 	switch kind {
 	case "ebook", "weread":
-		src := covers.resolveSource(a, e)
 		ui.Dynamic(func() {
 			ratio := float32(.72)
 			bg, fg := a.resources.Books.Shell.Color, s.Hex("#ffffff")
 			title := e.Title()
-			img := a.coverImage(src)
+			img := covers.coverImage(a, e)
 			if img != nil {
 				if w, h := ui.ImageSize(img); w > 0 && h > 0 {
 					ratio = max(.45, min(1.5, w/h))
@@ -696,14 +732,13 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 		})
 	case "pdf":
 		w := min(maxWidth, height*.7)
-		src := covers.resolveSource(a, e)
 		ui.Box().Style(
 			s.Width(w), s.Height(height), s.NoShrink(true),
 			s.Radius(4), s.Background(t.Panel.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color),
 			s.Overflow(s.Clip), shadow,
 		).Children(func() {
 			ui.Dynamic(func() {
-				if img := a.coverImage(src); img != nil {
+				if img := covers.coverImage(a, e); img != nil {
 					reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 				} else {
 					for n := range 6 {
@@ -741,7 +776,6 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 		if article != nil {
 			domain = sourceHost(article)
 		}
-		iconSrc := covers.resolveSource(a, e)
 		ui.Column().Style(
 			s.Width(w), s.Height(height), s.NoShrink(true),
 			s.Radius(4), s.Background(t.Panel.Color), s.BorderWidth(1), s.BorderColor(t.Faint.Color),
@@ -749,7 +783,7 @@ func (a *App) pickerCover(e store.LibraryCatalogEntity, covers *pickerCoverCache
 		).Children(func() {
 			ui.Box().Style(s.Width(11), s.Height(11), s.Background(t.Desk.Color), s.Radius(3), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Dynamic(func() {
-					if icon := a.coverImage(iconSrc); icon != nil {
+					if icon := covers.coverImage(a, e); icon != nil {
 						reader.Image(icon).Fit(ui.Contain).Style(s.Width(10), s.Height(10))
 					} else {
 						letter, _ := utf8.DecodeRuneInString(cmp.Or(domain, e.Title(), "·"))

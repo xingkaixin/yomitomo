@@ -133,6 +133,9 @@ func (a *App) bulkChange(action string, targets []store.ContentRef) {
 			_, err = a.invoke("library-collection:remove-member", map[string]any{"collectionId": a.catalog.Peek().Collection, "member": id})
 		case "delete":
 			_, err = a.invoke("article:delete", id.ID)
+			if err == nil {
+				a.invalidateArticleCover(id.ID)
+			}
 		}
 		if err == nil {
 			succeeded++
@@ -214,6 +217,7 @@ func (a *App) dialogContent(name string, panel ui.Element) func() bool {
 				return
 			}
 			if a.save("article:update-metadata", map[string]string{"articleId": article.ID, "title": title.Peek(), "byline": by.Peek()}) {
+				a.invalidateArticleCover(article.ID)
 				a.close()
 			}
 		}
@@ -252,6 +256,9 @@ func (a *App) dialogContent(name string, panel ui.Element) func() bool {
 			if _, err := a.invoke(channel, a.targets[0].ID); err != nil {
 				a.notify(noticeError, a.t("library.actions.deleteArticleFailed"))
 				return
+			}
+			if channel == "article:delete" {
+				a.invalidateArticleCover(a.targets[0].ID)
 			}
 			a.refresh()
 			a.sound("library.delete_item")

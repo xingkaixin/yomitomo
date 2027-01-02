@@ -1,6 +1,8 @@
 package native
 
 import (
+	"context"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
@@ -91,24 +93,30 @@ func (a *App) quickAdd(collection string) {
 		a.icon("collection", 15)
 		ui.Text(a.t("library.collection.pickFromLibrary"))
 	})
-	out, err := a.invoke("library-catalog:list", store.LibraryCatalogListInput{Scope: store.LibraryCatalogScope{Kind: "picker", CollectionID: collection}, PageSize: 4})
-	result, _ := out.(store.LibraryCatalogListResult)
-	if err != nil || len(result.Entities) == 0 {
-		return
-	}
-	t := a.theme
-	ui.Text(a.t("library.collection.quickAdd")).Style(s.FontSize(12), s.FontWeight(s.Medium), s.LineHeight(1.5), s.TextColor(t.Muted.Color), s.Margin(30, 0, 10))
-	ui.Row().Style(s.Gap(10), s.MaxWidth(734), s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-		for _, e := range result.Entities {
-			ui.Row().Style(s.Width(176), s.MinWidth(0), s.Height(60), s.Align(s.Center), s.Gap(10), s.Padding(8, 8, 8, 10), s.Background(t.Panel.Color), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(12), s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: t.Shadow.Alpha(.08)})).Children(func() {
-				a.smallCover(e, 30, 42)
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Text(e.Title()).Style(s.MaxLines(1), s.FontWeight(s.Medium), s.FontSize(13), s.LineHeight(1.5))
-					ui.Text(a.t("library.sources."+e.CatalogType())).Style(s.MaxLines(1), s.TextColor(t.Muted.Color), s.FontSize(12), s.LineHeight(1.5))
-				})
-				a.iconButton("add", a.t("library.collection.addMembers")+"："+e.Title(), func() { a.addToCollection(collection, e) }).Style(s.Width(28), s.Height(28), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(14), s.TextColor(t.Link.Color))
-			})
+	suggestions := ui.NewAsync(func() string { return collection }, func(ctx context.Context, col string) (store.LibraryCatalogListResult, error) {
+		out, err := a.opts.Invoke(ctx, "library-catalog:list", store.LibraryCatalogListInput{Scope: store.LibraryCatalogScope{Kind: "picker", CollectionID: col}, PageSize: 4})
+		result, _ := out.(store.LibraryCatalogListResult)
+		return result, err
+	})
+	ui.Dynamic(func() {
+		result := suggestions.Get()
+		if len(result.Entities) == 0 {
+			return
 		}
+		t := a.theme
+		ui.Text(a.t("library.collection.quickAdd")).Style(s.FontSize(12), s.FontWeight(s.Medium), s.LineHeight(1.5), s.TextColor(t.Muted.Color), s.Margin(30, 0, 10))
+		ui.Row().Style(s.Gap(10), s.MaxWidth(734), s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+			for _, e := range result.Entities {
+				ui.Row().Style(s.Width(176), s.MinWidth(0), s.Height(60), s.Align(s.Center), s.Gap(10), s.Padding(8, 8, 8, 10), s.Background(t.Panel.Color), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(12), s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: t.Shadow.Alpha(.08)})).Children(func() {
+					a.smallCover(e, 30, 42)
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(e.Title()).Style(s.MaxLines(1), s.FontWeight(s.Medium), s.FontSize(13), s.LineHeight(1.5))
+						ui.Text(a.t("library.sources."+e.CatalogType())).Style(s.MaxLines(1), s.TextColor(t.Muted.Color), s.FontSize(12), s.LineHeight(1.5))
+					})
+					a.iconButton("add", a.t("library.collection.addMembers")+"："+e.Title(), func() { a.addToCollection(collection, e) }).Style(s.Width(28), s.Height(28), s.BorderColor(t.Stroke.Color), s.BorderWidth(1), s.Radius(14), s.TextColor(t.Link.Color))
+				})
+			}
+		})
 	})
 }
 

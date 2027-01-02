@@ -44,8 +44,10 @@ type App struct {
 	agentCueCancel                 func()
 	coverMu                        sync.Mutex
 	coverAssets                    map[string]*coverAsset
+	coverBitmaps                   *coverBitmapCache
+	articleCoverSrcs               *articleCoverSrcCache
 	remoteImageMu                  sync.Mutex
-	remoteImages                   map[string]*ui.Signal[ui.ImageSource]
+	remoteImages                   *remoteImageCache
 	remoteImageSem                 chan struct{}
 	cloneFrom                      string
 	provider                       store.LlmProvider
@@ -72,7 +74,7 @@ type App struct {
 	search                         *ui.Signal[bool]
 	query                          *ui.Signal[string]
 	catalog                        *ui.Signal[catalogQuery]
-	catalogResults                 *ui.Async[*store.LibraryCatalogListResult]
+	catalogResults                 *ui.Async[*catalogPage]
 	selection                      *ui.Signal[map[store.ContentRef]bool]
 	target                         store.LibraryCatalogEntity
 	resources                      *reader.Resources
@@ -87,7 +89,7 @@ func New(opts Options) *App {
 	}
 	return &App{
 		shelvesScroll: ui.NewScrollState(), assistantScroll: ui.NewScrollState(), settingsScroll: map[string]*ui.ScrollState{},
-		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), agentCue: ui.NewSignal[*agentLineCue](nil), coverAssets: map[string]*coverAsset{}, remoteImages: map[string]*ui.Signal[ui.ImageSource]{}, remoteImageSem: make(chan struct{}, 6), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
+		memoryTab: ui.NewSignal("distillations"), agentMode: ui.NewSignal("annotation"), agentCue: ui.NewSignal[*agentLineCue](nil), coverAssets: map[string]*coverAsset{}, coverBitmaps: newCoverBitmapCache(maxCoverBitmapEntries), articleCoverSrcs: newArticleCoverSrcCache(maxArticleCoverSrcEntries), remoteImages: newRemoteImageCache(maxRemoteImageEntries), remoteImageSem: make(chan struct{}, 6), opts: opts, resources: opts.Resources, data: ui.NewSignal(&opts.Store), current: ui.NewSignal[readingSurface](nil),
 		route: ui.NewSignal("library"), section: ui.NewSignal("general"), dialog: ui.NewSignal(""), notice: ui.NewSignal[*notice](nil), dropping: ui.NewSignal[*notice](nil),
 		weReadSyncing: ui.NewSignal(false),
 		dataBusy:      ui.NewSignal(""), backup: ui.NewSignal(backupReceipt{}),
@@ -118,7 +120,8 @@ func (a *App) Show() {
 		}
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { a.Command("import-web") })
-	ui.Watch(a.query.Get, func(next, _ string) { a.changeCatalog(func(q *catalogQuery) { q.Query = next }) })
+	debouncedQuery := a.debouncedSignal(a.query, searchDebounceDelay)
+	ui.Watch(debouncedQuery.Get, func(next, _ string) { a.changeCatalog(func(q *catalogQuery) { q.Query = next }) })
 	ui.Dynamic(func() {
 		// A background import refreshes the library. Remounting the active
 		// reader here would discard its open file and selection.
@@ -294,7 +297,37 @@ func (a *App) refresh() {
 		a.locked.Set(true)
 		return
 	}
+	a.clearEmptyArticleCoverSrcs()
 	a.data.Set(&data)
+}
+
+const searchDebounceDelay = 150 * time.Millisecond
+
+func (a *App) debouncedSignal(src *ui.Signal[string], delay time.Duration) *ui.Signal[string] {
+	debounced := ui.NewSignal(src.Peek())
+	var cancel func()
+	clear := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	ui.OnCleanup(clear)
+	ui.Watch(src.Get, func(next, prev string) {
+		if next == prev {
+			return
+		}
+		clear()
+		if next == "" || a.ctx == nil || delay <= 0 {
+			debounced.Set(next)
+			return
+		}
+		cancel = a.ctx.After(delay, func() {
+			cancel = nil
+			debounced.Set(next)
+		})
+	})
+	return debounced
 }
 
 func (a *App) ReturnToLibrary() {
