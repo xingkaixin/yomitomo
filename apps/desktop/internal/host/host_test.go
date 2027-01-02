@@ -437,3 +437,57 @@ func TestElectronReaderStorageCachesPerHostAndRespectsAppLock(t *testing.T) {
 		t.Fatalf("cached ElectronReaderStorage failed or leaked caller mutation: got=%v err=%v", got2, err)
 	}
 }
+
+func TestDecodeBytesFieldAndNativeBinaryImportFastPath(t *testing.T) {
+	// 1. decodeBytesField handles raw JSON strings, escaped JSON strings, and __mygoBase64 wrappers.
+	want := []byte("hello/world+binary=payload\x00\xff")
+	b64 := `"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA/w=="`
+	escaped := `"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA\/w=="`
+	wrapped := `{"__mygoBase64":"aGVsbG8vd29ybGQrYmluYXJ5PXBheWxvYWQA/w=="}`
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"rawString", b64},
+		{"escapedString", escaped},
+		{"mygoWrapped", wrapped},
+	} {
+		got, err := decodeBytesField(json.RawMessage(tc.raw))
+		if err != nil || string(got) != string(want) {
+			t.Fatalf("%s: got=%q err=%v, want %q", tc.name, got, err, want)
+		}
+	}
+	for _, empty := range []string{"", `""`, `null`, `{}`} {
+		if _, err := decodeBytesField(json.RawMessage(empty)); err == nil {
+			t.Fatalf("expected error for %q", empty)
+		}
+	}
+
+	// 2. Zero-copy native import preserves empty-payload, app-lock, and maintenance guards.
+	h := newTestHost(t)
+	ctx := t.Context()
+	if _, err := h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "empty.pdf", "data": []byte{}}); err == nil {
+		t.Fatal("expected error for empty PDF payload")
+	}
+	if _, err := h.invokeNative(ctx, "ebook:import-file", map[string]any{"fileName": "empty.epub", "data": []byte{}}); err == nil {
+		t.Fatal("expected error for empty ebook payload")
+	}
+
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockEnabled": true, "appLockLocked": true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "a.pdf", "data": []byte("not-a-pdf")})
+	if ipcErr, ok := err.(*IPCError); !ok || ipcErr.Code != "APP_LOCK_REQUIRED" {
+		t.Fatalf("expected APP_LOCK_REQUIRED on locked native import, got %v", err)
+	}
+	if _, err := h.saveSettings(ctx, map[string]any{"appLockLocked": false}); err != nil {
+		t.Fatal(err)
+	}
+
+	h.maintenance.Lock()
+	_, err = h.invokeNative(ctx, "pdf:import-file", map[string]any{"fileName": "a.pdf", "data": []byte("not-a-pdf")})
+	h.maintenance.Unlock()
+	if err == nil || err.Error() != "DATA_MANAGEMENT_DATABASE_REPLACING" {
+		t.Fatalf("expected DATA_MANAGEMENT_DATABASE_REPLACING during maintenance, got %v", err)
+	}
+}

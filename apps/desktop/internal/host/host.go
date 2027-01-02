@@ -539,15 +539,34 @@ func decodeArg[T any](args []json.RawMessage, index int) (T, error) {
 }
 
 func decodeBytesField(raw json.RawMessage) ([]byte, error) {
-	var wrapped struct {
-		Base64 string `json:"__mygoBase64"`
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("missing binary payload")
 	}
-	if err := json.Unmarshal(raw, &wrapped); err == nil && wrapped.Base64 != "" {
-		return base64.StdEncoding.DecodeString(wrapped.Base64)
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil && s != "" {
-		return base64.StdEncoding.DecodeString(s)
+	switch trimmed[0] {
+	case '"':
+		if len(trimmed) > 2 && trimmed[len(trimmed)-1] == '"' {
+			inner := trimmed[1 : len(trimmed)-1]
+			if bytes.IndexByte(inner, '\\') < 0 {
+				dst := make([]byte, base64.StdEncoding.DecodedLen(len(inner)))
+				n, err := base64.StdEncoding.Decode(dst, inner)
+				if err != nil {
+					return nil, err
+				}
+				return dst[:n], nil
+			}
+		}
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err == nil && s != "" {
+			return base64.StdEncoding.DecodeString(s)
+		}
+	case '{':
+		var wrapped struct {
+			Base64 string `json:"__mygoBase64"`
+		}
+		if err := json.Unmarshal(trimmed, &wrapped); err == nil && wrapped.Base64 != "" {
+			return base64.StdEncoding.DecodeString(wrapped.Base64)
+		}
 	}
 	return nil, fmt.Errorf("missing binary payload")
 }

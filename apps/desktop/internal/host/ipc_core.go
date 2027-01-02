@@ -967,7 +967,14 @@ func (h *Host) handleEbookImport(ctx context.Context, args []json.RawMessage) (a
 	if err != nil {
 		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: err.Error()}
 	}
-	rec, ext, err := importer.ImportEbook(input.FileName, raw)
+	return h.importEbookBytes(ctx, input.FileName, raw)
+}
+
+func (h *Host) importEbookBytes(ctx context.Context, fileName string, raw []byte) (any, error) {
+	if len(raw) == 0 {
+		return nil, &IPCError{Code: "EBOOK_IMPORT_INVALID_FILE", Message: "missing binary payload"}
+	}
+	rec, ext, err := importer.ImportEbook(fileName, raw)
 	if err != nil {
 		return nil, mapSourceImportErr(err, "EBOOK_IMPORT_INVALID_FILE")
 	}
@@ -1001,7 +1008,14 @@ func (h *Host) handlePDFImport(ctx context.Context, args []json.RawMessage) (any
 	if err != nil {
 		return nil, &IPCError{Code: "PDF_IMPORT_INVALID_FILE", Message: err.Error()}
 	}
-	rec, thumbJPEG, err := importer.ImportPDF(input.FileName, raw)
+	return h.importPDFBytes(ctx, input.FileName, raw)
+}
+
+func (h *Host) importPDFBytes(ctx context.Context, fileName string, raw []byte) (any, error) {
+	if len(raw) == 0 {
+		return nil, &IPCError{Code: "PDF_IMPORT_INVALID_FILE", Message: "missing binary payload"}
+	}
+	rec, thumbJPEG, err := importer.ImportPDF(fileName, raw)
 	if err != nil {
 		return nil, mapSourceImportErr(err, "PDF_IMPORT_INVALID_FILE")
 	}

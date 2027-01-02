@@ -83,6 +83,24 @@ func (h *Host) OpenNativeReader(ctx context.Context, files fs.FS, id string) err
 
 // Use the same command handlers and application lock as the renderer.
 func (h *Host) invokeNative(ctx context.Context, channel string, input ...any) (any, error) {
+	if (channel == "pdf:import-file" || channel == "ebook:import-file") && len(input) == 1 {
+		if payload, ok := input[0].(map[string]any); ok {
+			if raw, hasBytes := payload["data"].([]byte); hasBytes {
+				if !h.maintenance.TryRLock() {
+					return nil, fmt.Errorf("DATA_MANAGEMENT_DATABASE_REPLACING")
+				}
+				defer h.maintenance.RUnlock()
+				if err := h.assertAppLockUnlocked(ctx, channel); err != nil {
+					return nil, err
+				}
+				fileName, _ := payload["fileName"].(string)
+				if channel == "ebook:import-file" {
+					return h.importEbookBytes(ctx, fileName, raw)
+				}
+				return h.importPDFBytes(ctx, fileName, raw)
+			}
+		}
+	}
 	args := make([]json.RawMessage, len(input))
 	for i, value := range input {
 		data, err := json.Marshal(value)
