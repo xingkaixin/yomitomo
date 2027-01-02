@@ -11,7 +11,6 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
 
@@ -21,19 +20,16 @@ type Document struct {
 	Bookmarks []Bookmark
 	Pages     []Size
 	mu        sync.Mutex
-	runtime   wazero.Runtime
 	calls
 	doc uint64
 }
 
 func Open(ctx context.Context, wasm, pdf []byte) (*Document, error) {
-	r := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCompilationCache(code))
-	module, err := instantiate(ctx, r, wasm)
+	module, err := instantiate(ctx, wasm)
 	if err != nil {
-		r.Close(ctx)
 		return nil, err
 	}
-	d := &Document{runtime: r, calls: calls{ctx: ctx, module: module, functions: map[string]api.Function{}}}
+	d := &Document{calls: calls{ctx: ctx, module: module, functions: map[string]api.Function{}}}
 	if err := d.load(pdf); err != nil {
 		d.Close()
 		return nil, err
@@ -44,7 +40,10 @@ func Open(ctx context.Context, wasm, pdf []byte) (*Document, error) {
 func (d *Document) Close() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	_ = d.runtime.Close(context.Background())
+	if d.module != nil {
+		_ = d.module.Close(context.Background())
+		d.module = nil
+	}
 	d.err = errors.New("PDF closed")
 }
 
@@ -182,25 +181,114 @@ func (d *Document) Text(index int, geometry bool) (Text, error) {
 	return text, d.err
 }
 
+type pageAffine struct {
+	a, c, e float64
+	b, d, f float64
+}
+
+func (m pageAffine) apply(x, y float64) (float32, float32) {
+	// Match PDFium's FXSYS_roundf(float) conversion in FPDF_PageToDevice.
+	dx := float32(m.a*x + m.c*y + m.e)
+	dy := float32(m.b*x + m.d*y + m.f)
+	return float32(int32(math.Round(float64(dx)))), float32(int32(math.Round(float64(dy))))
+}
+
+func (d *Document) pageToDeviceAffine(page uint64, size Size, buf uint64) (pageAffine, bool) {
+	devToPage := d.module.ExportedFunction("FPDF_DeviceToPage")
+	pageToDev := d.fn("FPDF_PageToDevice")
+	if devToPage == nil || pageToDev == nil || d.err != nil {
+		return pageAffine{}, false
+	}
+	w, h := uint64(size.Width), uint64(size.Height)
+	if w == 0 || h == 0 {
+		return pageAffine{}, false
+	}
+	mem := d.module.Memory()
+	sample := func(dx, dy uint64) (float64, float64, bool) {
+		if d.callFn("FPDF_DeviceToPage", devToPage, page, 0, 0, w, h, 0, dx, dy, buf, buf+8) == 0 || d.err != nil {
+			return 0, 0, false
+		}
+		px, ok1 := mem.ReadFloat64Le(uint32(buf))
+		py, ok2 := mem.ReadFloat64Le(uint32(buf) + 8)
+		return px, py, ok1 && ok2
+	}
+	// Invert the exact float64 DeviceToPage map so integer rounding in PageToDevice never skews scale.
+	px0, py0, ok0 := sample(0, 0)
+	px1, py1, ok1 := sample(w, 0)
+	px2, py2, ok2 := sample(0, h)
+	if !ok0 || !ok1 || !ok2 {
+		return pageAffine{}, false
+	}
+	ax, ay := (px1-px0)/float64(w), (py1-py0)/float64(w)
+	bx, by := (px2-px0)/float64(h), (py2-py0)/float64(h)
+	det := ax*by - ay*bx
+	if det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
+		return pageAffine{}, false
+	}
+	aff := pageAffine{
+		a: by / det,
+		c: -bx / det,
+		b: -ay / det,
+		d: ax / det,
+	}
+	aff.e = -(aff.a*px0 + aff.c*py0)
+	aff.f = -(aff.b*px0 + aff.d*py0)
+
+	check := [3][2]float64{{px0, py0}, {px1, py1}, {(px1 + px2) * 0.5, (py1 + py2) * 0.5}}
+	for _, pt := range check {
+		d.callFn("FPDF_PageToDevice", pageToDev, page, 0, 0, w, h, 0, api.EncodeF64(pt[0]), api.EncodeF64(pt[1]), buf+32, buf+36)
+		rx, _ := mem.ReadUint32Le(uint32(buf) + 32)
+		ry, _ := mem.ReadUint32Le(uint32(buf) + 36)
+		gx, gy := aff.apply(pt[0], pt[1])
+		if math.Abs(float64(gx)-float64(int32(rx))) > 1 || math.Abs(float64(gy)-float64(int32(ry))) > 1 {
+			return pageAffine{}, false
+		}
+	}
+	return aff, true
+}
+
 func (d *Document) glyphs(page, layer uint64, size Size, count int) []Glyph {
 	buf := d.alloc(40)
 	defer d.call("free", buf)
 	m := d.module.Memory()
-	device := func(x, y float64) (float32, float32) {
-		d.call("FPDF_PageToDevice", page, 0, 0, uint64(size.Width), uint64(size.Height), 0, api.EncodeF64(x), api.EncodeF64(y), buf+32, buf+36)
-		a, _ := m.ReadUint32Le(uint32(buf) + 32)
-		b, _ := m.ReadUint32Le(uint32(buf) + 36)
-		return float32(int32(a)), float32(int32(b))
+
+	var device func(x, y float64) (float32, float32)
+	if aff, ok := d.pageToDeviceAffine(page, size, buf); ok {
+		device = aff.apply
+	} else {
+		pageToDev := d.fn("FPDF_PageToDevice")
+		w, h := uint64(size.Width), uint64(size.Height)
+		device = func(x, y float64) (float32, float32) {
+			d.callFn("FPDF_PageToDevice", pageToDev, page, 0, 0, w, h, 0, api.EncodeF64(x), api.EncodeF64(y), buf+32, buf+36)
+			a, _ := m.ReadUint32Le(uint32(buf) + 32)
+			b, _ := m.ReadUint32Le(uint32(buf) + 36)
+			return float32(int32(a)), float32(int32(b))
+		}
 	}
 	bounds := func(l, t, r, b float64) Box {
 		x, y := device(l, t)
 		u, v := device(r, b)
 		return Box{min(x, u), min(y, v), max(1, max(x, u)-min(x, u)), max(1, max(y, v)-min(y, v))}
 	}
+
+	looseFn := d.fn("FPDFText_GetLooseCharBox")
+	charFn := d.fn("FPDFText_GetCharBox")
+	fontFn := d.fn("FPDFText_GetFontSize")
+	objFn := d.fn("FPDFText_GetTextObject")
+	if d.err != nil {
+		return nil
+	}
+
 	out := make([]Glyph, count)
+	st := &d.stack
 	for i := range count {
 		index := uint64(i)
-		if d.call("FPDFText_GetLooseCharBox", layer, index, buf) == 0 {
+		st[0], st[1], st[2] = layer, index, buf
+		if err := looseFn.CallWithStack(d.ctx, st[:3]); err != nil {
+			d.err = fmt.Errorf("FPDFText_GetLooseCharBox: %w", err)
+			return nil
+		}
+		if st[0] == 0 {
 			continue
 		}
 		left, _ := m.ReadFloat32Le(uint32(buf))
@@ -212,14 +300,35 @@ func (d *Document) glyphs(page, layer uint64, size Size, count int) []Glyph {
 		}
 		box := bounds(float64(left), float64(top), float64(right), float64(bottom))
 		tight := box
-		if d.call("FPDFText_GetCharBox", layer, index, buf, buf+8, buf+16, buf+24) != 0 {
+		st[0], st[1], st[2], st[3], st[4], st[5] = layer, index, buf, buf+8, buf+16, buf+24
+		if err := charFn.CallWithStack(d.ctx, st[:6]); err != nil {
+			d.err = fmt.Errorf("FPDFText_GetCharBox: %w", err)
+			return nil
+		}
+		if st[0] != 0 {
 			l, _ := m.ReadFloat64Le(uint32(buf))
 			r, _ := m.ReadFloat64Le(uint32(buf) + 8)
 			b, _ := m.ReadFloat64Le(uint32(buf) + 16)
 			t, _ := m.ReadFloat64Le(uint32(buf) + 24)
 			tight = bounds(l, t, r, b)
 		}
-		out[i] = Glyph{Box: box, Tight: tight, FontSize: float32(api.DecodeF64(d.call("FPDFText_GetFontSize", layer, index))), Run: uint32(d.call("FPDFText_GetTextObject", layer, index))}
+		st[0], st[1] = layer, index
+		if err := fontFn.CallWithStack(d.ctx, st[:2]); err != nil {
+			d.err = fmt.Errorf("FPDFText_GetFontSize: %w", err)
+			return nil
+		}
+		fontSize := float32(api.DecodeF64(st[0]))
+		st[0], st[1] = layer, index
+		if err := objFn.CallWithStack(d.ctx, st[:2]); err != nil {
+			d.err = fmt.Errorf("FPDFText_GetTextObject: %w", err)
+			return nil
+		}
+		out[i] = Glyph{
+			Box:      box,
+			Tight:    tight,
+			FontSize: fontSize,
+			Run:      uint32(st[0]),
+		}
 	}
 	return out
 }
