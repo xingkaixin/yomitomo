@@ -7,9 +7,12 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -720,4 +723,166 @@ func TestReviewQueueEligibilityOrderingAndWarmColdSemanticParity(t *testing.T) {
 	if scopedSrcs != 1 || scopedJuds != 4 {
 		t.Fatalf("countScopeStats(sources) expected 1, 4, got %d, %d", scopedSrcs, scopedJuds)
 	}
+}
+
+func TestModelDownloadHeaderStallBodyStallRangeResumeAndSkipRehash(t *testing.T) {
+	origSpecs := artifactFileSpecs
+	origURL := modelURLBuilder
+	origTrust := modelURLTrustChecker
+	origHeaderTimeout := modelResponseHeaderTimeout
+	origIdleTimeout := modelIdleReadTimeout
+	origAttempts := modelMaxDownloadAttempts
+	origRetryDelay := modelRetryBaseDelay
+	origFullVerify := modelFullVerifyFn
+	t.Cleanup(func() {
+		artifactFileSpecs = origSpecs
+		modelURLBuilder = origURL
+		modelURLTrustChecker = origTrust
+		modelResponseHeaderTimeout = origHeaderTimeout
+		modelIdleReadTimeout = origIdleTimeout
+		modelMaxDownloadAttempts = origAttempts
+		modelRetryBaseDelay = origRetryDelay
+		modelFullVerifyFn = origFullVerify
+	})
+
+	payload := []byte(strings.Repeat("embedding-model-chunk-", 8192))
+	spec := modelFileSpec{
+		Path:      "onnx/test.bin",
+		SizeBytes: int64(len(payload)),
+		SHA256:    sha256Hex(payload),
+	}
+	artifactFileSpecs = []modelFileSpec{spec}
+	modelResponseHeaderTimeout = 80 * time.Millisecond
+	modelIdleReadTimeout = 80 * time.Millisecond
+	modelMaxDownloadAttempts = 3
+	modelRetryBaseDelay = 10 * time.Millisecond
+	modelURLTrustChecker = func(_ *url.URL) bool { return true }
+
+	var fullVerifyCalls atomic.Int32
+	modelFullVerifyFn = func(dir string) bool {
+		fullVerifyCalls.Add(1)
+		return verifyModelDirFull(dir)
+	}
+
+	// 1. Header stall must fail promptly with "timeout" rather than hanging indefinitely.
+	t.Run("HeaderStallTimeout", func(t *testing.T) {
+		release := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+		defer func() {
+			close(release)
+			srv.Close()
+		}()
+		modelURLBuilder = func(_, relPath string) string { return srv.URL + "/" + relPath }
+
+		mm := &ModelManager{
+			modelsRoot: filepath.Join(t.TempDir(), "models"),
+			supported:  true,
+			status:     "not-installed",
+		}
+		mm.finalDir = filepath.Join(mm.modelsRoot, ModelInternalID)
+		mm.partialDir = filepath.Join(mm.modelsRoot, "."+ModelInternalID+".partial")
+
+		t0 := time.Now()
+		mm.runDownload(context.Background(), "modelscope")
+		elapsed := time.Since(t0)
+
+		st := mm.Status()
+		if st.Status != "failed" || st.Failure == nil || *st.Failure != "timeout" {
+			t.Fatalf("expected failed/timeout on header stall, got %+v", st)
+		}
+		if elapsed > 2*time.Second {
+			t.Fatalf("header stall took too long: %v", elapsed)
+		}
+	})
+
+	// 2. Mid-body stall on attempt 1 + TCP drop on attempt 2 must recover via Range resume on attempt 3
+	//    and skip redundant verifyModelDirFull.
+	t.Run("BodyStallAndDropRecoverWithRangeResume", func(t *testing.T) {
+		fullVerifyCalls.Store(0)
+		var attempts atomic.Int32
+		var sawRangeHeader atomic.Bool
+		releaseStall := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n := attempts.Add(1)
+			var start int64
+			if rh := r.Header.Get("Range"); strings.HasPrefix(rh, "bytes=") {
+				sawRangeHeader.Store(true)
+				part := strings.TrimPrefix(rh, "bytes=")
+				if idx := strings.IndexByte(part, '-'); idx > 0 {
+					start, _ = strconv.ParseInt(part[:idx], 10, 64)
+				}
+			}
+			chunk := payload[start:]
+			if start > 0 {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, len(payload)-1, len(payload)))
+				w.Header().Set("Content-Length", strconv.Itoa(len(chunk)))
+				w.WriteHeader(http.StatusPartialContent)
+			} else {
+				w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+				w.WriteHeader(http.StatusOK)
+			}
+			flusher, _ := w.(http.Flusher)
+
+			switch n {
+			case 1:
+				// Write first third then stall indefinitely until idle watchdog fires.
+				cut := len(chunk) / 3
+				_, _ = w.Write(chunk[:cut])
+				if flusher != nil {
+					flusher.Flush()
+				}
+				select {
+				case <-releaseStall:
+				case <-r.Context().Done():
+				}
+			case 2:
+				// Write half of remaining bytes then drop connection cleanly/abruptly.
+				cut := len(chunk) / 2
+				_, _ = w.Write(chunk[:cut])
+				if flusher != nil {
+					flusher.Flush()
+				}
+				if hj, ok := w.(http.Hijacker); ok {
+					if conn, _, err := hj.Hijack(); err == nil {
+						_ = conn.Close()
+					}
+				}
+			default:
+				_, _ = w.Write(chunk)
+			}
+		}))
+		defer func() {
+			close(releaseStall)
+			srv.Close()
+		}()
+		modelURLBuilder = func(_, relPath string) string { return srv.URL + "/" + relPath }
+
+		mm := &ModelManager{
+			modelsRoot: filepath.Join(t.TempDir(), "models"),
+			supported:  true,
+			status:     "not-installed",
+		}
+		mm.finalDir = filepath.Join(mm.modelsRoot, ModelInternalID)
+		mm.partialDir = filepath.Join(mm.modelsRoot, "."+ModelInternalID+".partial")
+
+		mm.runDownload(context.Background(), "modelscope")
+		st := mm.Status()
+		if st.Status != "available" || st.Failure != nil {
+			t.Fatalf("expected available after stall+drop Range resume, got %+v (attempts=%d)", st, attempts.Load())
+		}
+		if attempts.Load() != 3 || !sawRangeHeader.Load() {
+			t.Fatalf("expected 3 attempts with Range resume, got attempts=%d sawRange=%v", attempts.Load(), sawRangeHeader.Load())
+		}
+		if fullVerifyCalls.Load() != 0 {
+			t.Fatalf("expected redundant verifyModelDirFull to be skipped (0 calls), got %d", fullVerifyCalls.Load())
+		}
+		if !fileMatchesSpec(filepath.Join(mm.finalDir, filepath.FromSlash(spec.Path)), spec) {
+			t.Fatalf("final resumed file failed SHA-256 verification")
+		}
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,7 +18,20 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+)
+
+var (
+	modelDialTimeout           = 15 * time.Second
+	modelTLSHandshakeTimeout   = 15 * time.Second
+	modelResponseHeaderTimeout = 30 * time.Second
+	modelIdleReadTimeout       = 30 * time.Second
+	modelMaxDownloadAttempts   = 3
+	modelRetryBaseDelay        = 500 * time.Millisecond
+	modelURLBuilder            = modelArtifactURL
+	modelURLTrustChecker       = isTrustedModelURL
+	modelFullVerifyFn          = verifyModelDirFull
 )
 
 //go:embed legal/NOTICE legal/GEMMA_TERMS_OF_USE.txt legal/MODIFICATIONS
@@ -232,6 +246,7 @@ func (m *ModelManager) runDownload(ctx context.Context, source string) {
 	}
 
 	// Write bundled legal files first and verify SHA-256.
+	verified := make(map[string]bool, len(legalFileSpecs)+len(artifactFileSpecs))
 	var completedBytes int64
 	for _, lf := range legalFileSpecs {
 		raw, err := embeddedLegalFS.ReadFile("legal/" + lf.Path)
@@ -244,16 +259,28 @@ func (m *ModelManager) runDownload(ctx context.Context, source string) {
 			m.setFailure("storage")
 			return
 		}
+		verified[lf.Path] = true
 		completedBytes += lf.SizeBytes
 	}
 
+	transport := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: modelDialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   modelTLSHandshakeTimeout,
+		ResponseHeaderTimeout: modelResponseHeaderTimeout,
+		IdleConnTimeout:       60 * time.Second,
+	}
+	defer transport.CloseIdleConnections()
+
 	client := &http.Client{
-		Timeout: 0, // per-request context + header timeouts handle cancellation cleanly
+		Transport: transport,
+		Timeout:   0, // ResponseHeaderTimeout + per-read idle stall watchdog bound stalls without capping slow transfers
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
 			}
-			if !isTrustedModelURL(req.URL) {
+			if !modelURLTrustChecker(req.URL) {
 				return fmt.Errorf("untrusted redirect host: %s", req.URL.Hostname())
 			}
 			return nil
@@ -270,6 +297,7 @@ func (m *ModelManager) runDownload(ctx context.Context, source string) {
 			return
 		}
 		if fileMatchesSpec(dst, spec) {
+			verified[spec.Path] = true
 			completedBytes += spec.SizeBytes
 			m.setDownloaded(completedBytes)
 			continue
@@ -282,11 +310,14 @@ func (m *ModelManager) runDownload(ctx context.Context, source string) {
 			m.setFailure(failCode)
 			return
 		}
+		verified[spec.Path] = true
 		completedBytes += spec.SizeBytes
 		m.setDownloaded(completedBytes)
 	}
 
-	if !verifyModelDirFull(m.partialDir) {
+	// Skip the redundant ~208 MiB full disk re-hash when every required file was
+	// streaming-verified in this pass and its on-disk size still matches.
+	if !allVerifiedInPass(m.partialDir, verified) && !modelFullVerifyFn(m.partialDir) {
 		m.setFailure("integrity")
 		return
 	}
@@ -309,15 +340,50 @@ func (m *ModelManager) runDownload(ctx context.Context, source string) {
 }
 
 func (m *ModelManager) downloadFileWithResume(ctx context.Context, client *http.Client, source string, spec modelFileSpec, dst string, baseCompleted int64) string {
+	maxAttempts := modelMaxDownloadAttempts
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+	lastFail := ""
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return ""
+		}
+		if attempt > 0 && modelRetryBaseDelay > 0 {
+			delay := modelRetryBaseDelay * time.Duration(1<<(attempt-1))
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				return ""
+			}
+		}
+		failCode, retryable := m.downloadFileAttempt(ctx, client, source, spec, dst, baseCompleted)
+		if failCode == "" || ctx.Err() != nil {
+			return ""
+		}
+		lastFail = failCode
+		if !retryable {
+			return failCode
+		}
+	}
+	return lastFail
+}
+
+func (m *ModelManager) downloadFileAttempt(ctx context.Context, client *http.Client, source string, spec modelFileSpec, dst string, baseCompleted int64) (failCode string, retryable bool) {
 	var offset int64
 	if info, err := os.Lstat(dst); err == nil && info.Mode().IsRegular() && info.Size() > 0 && info.Size() < spec.SizeBytes {
 		offset = info.Size()
 	}
 
-	rawURL := modelArtifactURL(source, spec.Path)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	reqCtx, reqCancel := context.WithCancel(ctx)
+	defer reqCancel()
+
+	rawURL := modelURLBuilder(source, spec.Path)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return "network"
+		return "network", false
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("User-Agent", "Yomitomo")
@@ -327,19 +393,23 @@ func (m *ModelManager) downloadFileWithResume(ctx context.Context, client *http.
 
 	resp, err := client.Do(req)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return "timeout"
+		if ctx.Err() != nil {
+			return "", false
 		}
-		return "network"
+		if isTimeoutError(err) {
+			return "timeout", true
+		}
+		return "network", true
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 		_ = os.Remove(dst)
-		return m.downloadFileWithResume(ctx, client, source, spec, dst, baseCompleted)
+		return "network", true
 	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		return "network"
+		retry := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusRequestTimeout
+		return "network", retry
 	}
 
 	resuming := false
@@ -370,25 +440,47 @@ func (m *ModelManager) downloadFileWithResume(ctx context.Context, client *http.
 		hasher.Reset()
 		f, err = os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
-			return "storage"
+			return "storage", false
 		}
 		written = 0
 	}
-	defer f.Close()
+	fileClosed := false
+	closeFile := func() error {
+		if fileClosed {
+			return nil
+		}
+		fileClosed = true
+		return f.Close()
+	}
+	defer func() { _ = closeFile() }()
+
+	var stalled atomic.Bool
+	var stallTimer *time.Timer
+	idleTimeout := modelIdleReadTimeout
+	if idleTimeout > 0 {
+		stallTimer = time.AfterFunc(idleTimeout, func() {
+			stalled.Store(true)
+			reqCancel()
+		})
+		defer stallTimer.Stop()
+	}
 
 	buf := make([]byte, 64*1024)
 	lastReport := time.Now()
 	for {
 		n, rErr := resp.Body.Read(buf)
 		if n > 0 {
+			if stallTimer != nil {
+				stallTimer.Reset(idleTimeout)
+			}
 			written += int64(n)
 			if written > spec.SizeBytes {
-				f.Close()
+				_ = closeFile()
 				_ = os.Remove(dst)
-				return "integrity"
+				return "integrity", false
 			}
 			if _, wErr := f.Write(buf[:n]); wErr != nil {
-				return "storage"
+				return "storage", false
 			}
 			_, _ = hasher.Write(buf[:n])
 			if time.Since(lastReport) > 200*time.Millisecond {
@@ -400,18 +492,48 @@ func (m *ModelManager) downloadFileWithResume(ctx context.Context, client *http.
 			break
 		}
 		if rErr != nil {
+			_ = closeFile()
 			if ctx.Err() != nil {
-				return ""
+				return "", false
 			}
-			return "network"
+			if stalled.Load() || isTimeoutError(rErr) {
+				return "timeout", true
+			}
+			return "network", true
 		}
 	}
-	if written != spec.SizeBytes || hex.EncodeToString(hasher.Sum(nil)) != spec.SHA256 {
-		f.Close()
-		_ = os.Remove(dst)
-		return "integrity"
+	if err := closeFile(); err != nil {
+		return "storage", false
 	}
-	return ""
+	if written < spec.SizeBytes {
+		return "network", true
+	}
+	if written != spec.SizeBytes || hex.EncodeToString(hasher.Sum(nil)) != spec.SHA256 {
+		_ = os.Remove(dst)
+		return "integrity", false
+	}
+	return "", false
+}
+
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func allVerifiedInPass(dir string, verified map[string]bool) bool {
+	for _, spec := range allModelSpecs() {
+		if !verified[spec.Path] {
+			return false
+		}
+		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(spec.Path)))
+		if err != nil || !info.Mode().IsRegular() || info.Size() != spec.SizeBytes {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *ModelManager) setDownloaded(n int64) {
