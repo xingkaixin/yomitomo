@@ -152,30 +152,85 @@ export function normalizeTextWithMap(
   return result;
 }
 
-function buildNormalizedTextWithMap(text: string, whitespaceMode: TextWhitespaceMapMode) {
-  let normalized = '';
-  const map: number[] = [];
-  let pendingWhitespaceIndex = -1;
+function isJsWhitespaceCode(code: number): boolean {
+  if (code <= 0x20) {
+    return code === 0x20 || (code >= 0x09 && code <= 0x0d);
+  }
+  if (code < 0xa0) return false;
+  if (code === 0xa0 || code === 0x1680 || code === 0x3000 || code === 0xfeff) return true;
+  if (code >= 0x2000 && code <= 0x200a) return true;
+  return code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f;
+}
 
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (/\s/.test(char)) {
-      if (whitespaceMode !== 'remove' && normalized.length > 0) {
+function buildNormalizedTextWithMap(
+  text: string,
+  whitespaceMode: TextWhitespaceMapMode,
+): NormalizedTextWithMap {
+  const len = text.length;
+  if (len === 0) return { text: '', map: [] };
+
+  const chunks: string[] = [];
+  const map: number[] = [];
+  map.length = len;
+  const removeWhitespace = whitespaceMode === 'remove';
+  const mapToNext = whitespaceMode === 'collapse-to-next-character';
+  let mapLen = 0;
+  let pendingWhitespaceIndex = -1;
+  let runStart = -1;
+
+  for (let index = 0; index < len; index += 1) {
+    const code = text.charCodeAt(index);
+    if (isJsWhitespaceCode(code)) {
+      if (runStart >= 0) {
+        // Keep a single ASCII space inside the current slice so normal prose avoids per-word slicing.
+        if (
+          !removeWhitespace &&
+          code === 0x20 &&
+          index + 1 < len &&
+          !isJsWhitespaceCode(text.charCodeAt(index + 1))
+        ) {
+          map[mapLen] = mapToNext ? index + 1 : index;
+          mapLen += 1;
+          continue;
+        }
+        chunks.push(text.slice(runStart, index));
+        runStart = -1;
+      }
+      if (!removeWhitespace && mapLen > 0) {
         pendingWhitespaceIndex = index;
       }
       continue;
     }
 
     if (pendingWhitespaceIndex >= 0) {
-      normalized += ' ';
-      map.push(whitespaceMode === 'collapse-to-next-character' ? index : pendingWhitespaceIndex);
+      chunks.push(' ');
+      map[mapLen] = mapToNext ? index : pendingWhitespaceIndex;
+      mapLen += 1;
       pendingWhitespaceIndex = -1;
     }
-    normalized += char;
-    map.push(index);
+    if (runStart < 0) runStart = index;
+    map[mapLen] = index;
+    mapLen += 1;
   }
 
-  return { text: normalized, map };
+  if (runStart >= 0) {
+    chunks.push(text.slice(runStart, len));
+  }
+
+  if (mapLen === 0) return { text: '', map: [] };
+
+  let finalMap: number[];
+  if (mapLen < len >>> 1) {
+    finalMap = map.slice(0, mapLen);
+  } else {
+    map.length = mapLen;
+    finalMap = map;
+  }
+
+  return {
+    text: chunks.length === 1 ? chunks[0] : chunks.join(''),
+    map: finalMap,
+  };
 }
 
 function textAnchorQuoteMatches(anchor: TextAnchor, text: string) {

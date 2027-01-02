@@ -108,18 +108,46 @@ func (a *App) memoryScope(scope *ui.Signal[*store.LibraryScope], compact bool) {
 		a.title(w("sourcePicker.title"))
 		a.hint(w("sourcePicker.description"))
 		query := ui.NewSignal("")
+		debouncedQuery := a.debouncedSignal(query, searchDebounceDelay)
 		page := ui.NewSignal(1)
 		selected := ui.NewSignalFunc(slices.Clone(scope.Peek().Sources), slices.Equal[[]store.ContentRef])
 		a.input(query, w("sourcePicker.searchLabel"), w("sourcePicker.searchPlaceholder"), nil).Focus()
-		ui.Watch(query.Get, func(q, prev string) {
-			if q != prev {
+		ui.Watch(debouncedQuery.Get, func(q, prev string) {
+			if q != prev && page.Peek() != 1 {
 				page.Set(1)
 			}
 		})
-		ui.Dynamic(func() {
-			out, err := a.invoke("library-catalog:list", store.LibraryCatalogListInput{Query: query.Get(), Page: page.Get(), PageSize: 12, Scope: store.LibraryCatalogScope{Kind: "picker"}})
+		type sourcePickerReq struct {
+			query string
+			page  int
+		}
+		type sourcePickerState struct {
+			result store.LibraryCatalogListResult
+			loaded bool
+			err    error
+		}
+		pickerState := ui.NewSignalFunc(sourcePickerState{}, nil)
+		pickerReq := ui.NewMemo(func() sourcePickerReq {
+			return sourcePickerReq{query: debouncedQuery.Get(), page: page.Get()}
+		})
+		pickerAsync := ui.NewAsync(pickerReq.Get, func(ctx context.Context, r sourcePickerReq) (*sourcePickerState, error) {
+			out, err := a.opts.Invoke(ctx, "library-catalog:list", store.LibraryCatalogListInput{Query: r.query, Page: r.page, PageSize: 12, Scope: store.LibraryCatalogScope{Kind: "picker"}})
 			items, _ := out.(store.LibraryCatalogListResult)
-			if err != nil || len(items.Entities) == 0 {
+			return &sourcePickerState{result: items, loaded: true, err: err}, nil
+		})
+		ui.Watch(pickerAsync.Get, func(next, _ *sourcePickerState) {
+			if next != nil {
+				pickerState.Set(*next)
+			}
+		})
+		ui.Dynamic(func() {
+			st := pickerState.Get()
+			if !st.loaded {
+				a.hint(a.t("library.catalog.loading"))
+				return
+			}
+			items := st.result
+			if st.err != nil || len(items.Entities) == 0 {
 				a.hint(w("sourcePicker.noResults"))
 				return
 			}
@@ -157,6 +185,7 @@ func (a *App) distillations() {
 	w := func(k string, args ...any) string { return a.t("distillationLibrary."+k, args...) }
 	a.hint(w("description"))
 	query, page := ui.NewSignal(""), ui.NewSignal(1)
+	debouncedQuery := a.debouncedSignal(query, searchDebounceDelay)
 	scope := ui.NewSignal(&store.LibraryScope{Kind: "library"})
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		a.input(query, w("searchLabel"), w("searchPlaceholder"), nil).Style(s.Grow(1), s.MinWidth(0))
@@ -168,9 +197,13 @@ func (a *App) distillations() {
 		scope *store.LibraryScope
 		page  int
 	}
-	ui.Watch(query.Get, func(_, _ string) { page.Set(1) })
+	ui.Watch(debouncedQuery.Get, func(next, prev string) {
+		if next != prev && page.Peek() != 1 {
+			page.Set(1)
+		}
+	})
 	ui.Watch(scope.Get, func(_, _ *store.LibraryScope) { page.Set(1) })
-	results := ui.NewAsync(func() request { return request{query.Get(), scope.Get(), page.Get()} }, func(ctx context.Context, r request) (store.DistillationLibraryListResult, error) {
+	results := ui.NewAsync(func() request { return request{debouncedQuery.Get(), scope.Get(), page.Get()} }, func(ctx context.Context, r request) (store.DistillationLibraryListResult, error) {
 		out, err := a.opts.Invoke(ctx, "distillation-library:list", store.DistillationLibraryInput{Query: r.q, Page: r.page, PageSize: 12, Scope: *r.scope})
 		items, _ := out.(store.DistillationLibraryListResult)
 		return items, err
@@ -216,14 +249,26 @@ func (a *App) askLibrary() {
 		ui.Text(w("scope")).Style(s.FontWeight(s.Semibold))
 		ui.Row().Children(func() { a.memoryScope(scope, false) })
 	})
+	type libraryContextState struct {
+		scope *store.LibraryScope
+		info  map[string]any
+		err   error
+	}
+	contextAsync := ui.NewAsync(scope.Get, func(ctx context.Context, sc *store.LibraryScope) (*libraryContextState, error) {
+		result, err := a.opts.Invoke(ctx, "reading-memory:library:context", map[string]any{"scope": sc})
+		info, _ := result.(map[string]any)
+		return &libraryContextState{scope: sc, info: info, err: err}, nil
+	})
 	ui.Dynamic(func() {
-		sc := scope.Get()
-		result, err := a.invoke("reading-memory:library:context", map[string]any{"scope": sc})
-		if err != nil {
+		st := contextAsync.Get()
+		if st == nil {
+			return
+		}
+		if st.err != nil {
 			a.hint(w("contextFailed"))
 			return
 		}
-		info, _ := result.(map[string]any)
+		sc, info := st.scope, st.info
 		a.group("", func() {
 			ui.Text(w("context")).Style(s.FontWeight(s.Semibold), s.MarginY(8))
 			a.hint(w("counts", "sources", info["sourceCount"], "judgments", info["judgmentCount"]))

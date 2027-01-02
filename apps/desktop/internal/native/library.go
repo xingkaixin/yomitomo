@@ -19,6 +19,11 @@ type catalogQuery struct {
 	Page, PageSize                         int
 }
 
+type catalogPage struct {
+	query  catalogQuery
+	result *store.LibraryCatalogListResult
+}
+
 func (a *App) changeCatalog(change func(*catalogQuery)) {
 	q := a.catalog.Peek()
 	q.Page = 1
@@ -48,22 +53,26 @@ func (a *App) library() {
 	selectable := ui.NewSignal(false)
 	showWeRead := ui.NewSignal(weRead.Configured)
 	a.libraryHeader(hasItems, selectable, showWeRead, weRead.Configured)
-	catalog := ui.NewAsync(a.catalog.Get, func(ctx context.Context, q catalogQuery) (*store.LibraryCatalogListResult, error) {
+	catalog := ui.NewAsync(a.catalog.Get, func(ctx context.Context, q catalogQuery) (*catalogPage, error) {
 		req := store.LibraryCatalogListInput{Page: q.Page, PageSize: q.PageSize, Sort: q.Sort, Query: q.Query, Status: q.Status, Types: strings.Fields(q.Types)}
 		if q.Collection != "" {
 			req.Scope = store.LibraryCatalogScope{Kind: "collection", CollectionID: q.Collection}
 		}
 		out, err := a.opts.Invoke(ctx, "library-catalog:list", req)
 		result, _ := out.(store.LibraryCatalogListResult)
-		return &result, err
+		if err == nil {
+			a.warmDataCovers(ctx, result.Entities)
+		}
+		return &catalogPage{query: q, result: &result}, err
 	})
 	a.catalogResults = catalog
 	ui.OnCleanup(func() { a.catalogResults = nil })
 	ui.Errored(func(_ error, reset func()) { ui.Button(a.t("quickSearch.error")).Style(a.flat()).OnClick(reset) }, func() {
-		ui.Watch(catalog.Get, func(result, _ *store.LibraryCatalogListResult) {
-			if result == nil {
+		ui.Watch(catalog.Get, func(page, _ *catalogPage) {
+			if page == nil || page.result == nil {
 				return
 			}
+			result := page.result
 			hasItems.Set(result.TotalCount > 0)
 			selectable.Set(slices.ContainsFunc(result.Entities, func(e store.LibraryCatalogEntity) bool { return e.Collection == nil }))
 			showWeRead.Set(weRead.Configured || result.ItemCounts.Weread > 0)
@@ -72,8 +81,11 @@ func (a *App) library() {
 			}
 		})
 		ui.Dynamic(func() {
-			result := catalog.Get()
-			q := a.catalog.Get()
+			page := catalog.Get()
+			if page == nil || page.result == nil {
+				return
+			}
+			q, result := page.query, page.result
 			view := ui.ScrollView().TrackScroll(a.shelvesScroll).Style(s.Grow(1), s.MinHeight(0), s.PaddingX(34), s.PaddingBottom(func() float32 {
 				if len(a.selection.Get()) > 0 {
 					return 96
@@ -321,37 +333,54 @@ func (a *App) readingDetail(art *store.ArticleSummaryRecord) string {
 	return strings.Join(parts, " · ")
 }
 
+type recentBannerData struct {
+	article *store.ArticleSummaryRecord
+	review  *memory.ReviewQueueItem
+}
+
 func (a *App) recent() {
 	t := a.theme
-	out, _ := a.invoke("library-catalog:recent-reading")
-	art, _ := out.(*store.ArticleSummaryRecord)
-	result, _ := a.invoke("reading-memory:review:queue")
-	queue, _ := result.(map[string]any)
-	items, _ := queue["items"].([]memory.ReviewQueueItem)
-	if art == nil && len(items) == 0 {
-		return
-	}
-	tile := func(icon, label, detail, title string, click func()) {
-		ui.Button("").Label(label+" "+detail+" "+title).Style(a.flat(), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(8, 15), s.Height(63.42), s.Gap(12), s.TextColor(t.Link.Color)).OnClick(click).Children(func() {
-			a.icon(icon, 19)
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.FontSize(13), s.Align(s.Center)).Children(func() {
-					ui.Text(label).Style(s.NoShrink(true))
-					ui.Text(detail).Style(s.MaxLines(1), s.TextColor(t.Muted.Color))
-				})
-				ui.Text(title).Style(s.FontSize(15), s.Font(t.Serif), s.FontWeight(s.Semibold), s.TextColor(t.Ink.Color), s.MaxLines(1))
-			})
-			ui.Box().Style(s.TextColor(t.Muted.Color)).Children(func() { a.icon("reply", 15) })
-		})
-	}
-	ui.Row().Style(s.Height(76.42), s.Align(s.Start), s.NoShrink(true), s.MarginBottom(20), s.Gap(20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Faint.Color)).Children(func() {
-		if art != nil {
-			tile("reading", a.t("library.continueReading"), a.readingDetail(art), art.DisplayTitle(), func() { a.open(art.ID, "") })
-		}
+	banner := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (*recentBannerData, error) {
+		out, _ := a.opts.Invoke(ctx, "library-catalog:recent-reading")
+		art, _ := out.(*store.ArticleSummaryRecord)
+		result, _ := a.opts.Invoke(ctx, "reading-memory:review:queue")
+		queue, _ := result.(map[string]any)
+		items, _ := queue["items"].([]memory.ReviewQueueItem)
+		data := &recentBannerData{article: art}
 		if len(items) > 0 {
 			item := items[0]
-			tile("quote", a.t("readingMemory.tabs.review"), item.Source.Title, item.Quote, func() { a.open(item.Asset.ArticleID, item.Asset.AnnotationID) })
+			data.review = &item
 		}
+		return data, nil
+	})
+	ui.Dynamic(func() {
+		data := banner.Get()
+		if data == nil || (data.article == nil && data.review == nil) {
+			return
+		}
+		tile := func(icon, label, detail, title string, click func()) {
+			ui.Button("").Label(label+" "+detail+" "+title).Style(a.flat(), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(8, 15), s.Height(63.42), s.Gap(12), s.TextColor(t.Link.Color)).OnClick(click).Children(func() {
+				a.icon(icon, 19)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
+					ui.Row().Style(s.Gap(8), s.FontSize(13), s.Align(s.Center)).Children(func() {
+						ui.Text(label).Style(s.NoShrink(true))
+						ui.Text(detail).Style(s.MaxLines(1), s.TextColor(t.Muted.Color))
+					})
+					ui.Text(title).Style(s.FontSize(15), s.Font(t.Serif), s.FontWeight(s.Semibold), s.TextColor(t.Ink.Color), s.MaxLines(1))
+				})
+				ui.Box().Style(s.TextColor(t.Muted.Color)).Children(func() { a.icon("reply", 15) })
+			})
+		}
+		ui.Row().Style(s.Height(76.42), s.Align(s.Start), s.NoShrink(true), s.MarginBottom(20), s.Gap(20), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Faint.Color)).Children(func() {
+			if data.article != nil {
+				art := data.article
+				tile("reading", a.t("library.continueReading"), a.readingDetail(art), art.DisplayTitle(), func() { a.open(art.ID, "") })
+			}
+			if data.review != nil {
+				item := *data.review
+				tile("quote", a.t("readingMemory.tabs.review"), item.Source.Title, item.Quote, func() { a.open(item.Asset.ArticleID, item.Asset.AnnotationID) })
+			}
+		})
 	})
 }
 
@@ -368,7 +397,18 @@ func ref(e store.LibraryCatalogEntity) store.ContentRef {
 func (a *App) shelves(items []store.LibraryCatalogEntity) {
 	t := a.theme
 	grid := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true))
-	cols := ui.NewMemo(func() int { return max(1, int(grid.Size().Get().Width/176)) })
+	cols := ui.NewMemo(func() int {
+		width := grid.Size().Get().Width
+		// Estimate shelf width before first layout so cards do not mount at 1 column
+		// and immediately tear down and rebuild on the next frame.
+		if width <= 0 && a.ctx != nil {
+			width = a.ctx.Size().Peek().Width - 68
+			if !a.collapsed.Peek() {
+				width -= 240
+			}
+		}
+		return max(1, int(width/176))
+	})
 	grid.Children(func() {
 		ui.Dynamic(func() {
 			n := cols.Get()

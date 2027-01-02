@@ -392,7 +392,7 @@ func (a *App) bookShelf(b bookBatch, label string, walk *ui.Animated, open func(
 				x := slot.X + (440-total)/2
 				var img ui.ImageSource
 				if f.id != "" && !spines {
-					img = reader.DataImage(f.cover)
+					img = a.coverImage(f.cover)
 					ratio := float32(.8167)
 					if !f.bg.IsSet() {
 						ratio = .7

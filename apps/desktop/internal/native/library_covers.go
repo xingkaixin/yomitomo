@@ -3,11 +3,17 @@ package native
 import (
 	"bytes"
 	"cmp"
+	"container/list"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"hash/maphash"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -18,7 +24,217 @@ import (
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
 )
 
+const (
+	defaultCoverMaxDim        = 400
+	maxCoverBitmapEntries     = 256
+	maxRemoteImageEntries     = 256
+	maxArticleCoverSrcEntries = 512
+)
+
+type coverBitmapKey struct {
+	h1, h2 uint64
+	length int
+	maxDim int
+}
+
+type coverBitmapEntry struct {
+	key coverBitmapKey
+	img ui.ImageSource
+}
+
+type coverBitmapCache struct {
+	mu    sync.Mutex
+	cap   int
+	seed1 maphash.Seed
+	seed2 maphash.Seed
+	items map[coverBitmapKey]*list.Element
+	order *list.List
+}
+
+func newCoverBitmapCache(capacity int) *coverBitmapCache {
+	return &coverBitmapCache{
+		cap:   capacity,
+		seed1: maphash.MakeSeed(),
+		seed2: maphash.MakeSeed(),
+		items: make(map[coverBitmapKey]*list.Element, capacity),
+		order: list.New(),
+	}
+}
+
+func (c *coverBitmapCache) key(src string, maxDim int) coverBitmapKey {
+	return coverBitmapKey{
+		h1:     maphash.String(c.seed1, src),
+		h2:     maphash.String(c.seed2, src),
+		length: len(src),
+		maxDim: maxDim,
+	}
+}
+
+func (c *coverBitmapCache) get(key coverBitmapKey) (ui.ImageSource, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.order.MoveToFront(el)
+		return el.Value.(*coverBitmapEntry).img, true
+	}
+	return nil, false
+}
+
+func (c *coverBitmapCache) put(key coverBitmapKey, img ui.ImageSource) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		el.Value.(*coverBitmapEntry).img = img
+		c.order.MoveToFront(el)
+		return
+	}
+	el := c.order.PushFront(&coverBitmapEntry{key: key, img: img})
+	c.items[key] = el
+	for c.order.Len() > c.cap {
+		oldest := c.order.Back()
+		if oldest == nil {
+			break
+		}
+		c.order.Remove(oldest)
+		delete(c.items, oldest.Value.(*coverBitmapEntry).key)
+	}
+}
+
+type articleCoverSrcEntry struct {
+	key string
+	src string
+}
+
+type articleCoverSrcCache struct {
+	mu    sync.Mutex
+	cap   int
+	items map[string]*list.Element
+	order *list.List
+}
+
+func newArticleCoverSrcCache(capacity int) *articleCoverSrcCache {
+	return &articleCoverSrcCache{
+		cap:   capacity,
+		items: make(map[string]*list.Element, capacity),
+		order: list.New(),
+	}
+}
+
+func (c *articleCoverSrcCache) get(key string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.order.MoveToFront(el)
+		return el.Value.(*articleCoverSrcEntry).src, true
+	}
+	return "", false
+}
+
+func (c *articleCoverSrcCache) put(key, src string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		el.Value.(*articleCoverSrcEntry).src = src
+		c.order.MoveToFront(el)
+		return
+	}
+	el := c.order.PushFront(&articleCoverSrcEntry{key: key, src: src})
+	c.items[key] = el
+	for c.order.Len() > c.cap {
+		oldest := c.order.Back()
+		if oldest == nil {
+			break
+		}
+		c.order.Remove(oldest)
+		delete(c.items, oldest.Value.(*articleCoverSrcEntry).key)
+	}
+}
+
+func (c *articleCoverSrcCache) deleteKey(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.order.Remove(el)
+		delete(c.items, key)
+	}
+}
+
+func (c *articleCoverSrcCache) clearEmpty() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, el := range c.items {
+		if el.Value.(*articleCoverSrcEntry).src == "" {
+			c.order.Remove(el)
+			delete(c.items, key)
+		}
+	}
+}
+
+type remoteImageEntry struct {
+	url      string
+	sig      *ui.Signal[ui.ImageSource]
+	refs     int
+	loading  bool
+	done     bool
+	fetchGen uint64
+	cancel   context.CancelFunc
+}
+
+type remoteImageCache struct {
+	cap   int
+	items map[string]*list.Element
+	order *list.List
+}
+
+func newRemoteImageCache(capacity int) *remoteImageCache {
+	return &remoteImageCache{
+		cap:   capacity,
+		items: make(map[string]*list.Element, capacity),
+		order: list.New(),
+	}
+}
+
+func (c *remoteImageCache) len() int {
+	if c == nil {
+		return 0
+	}
+	return len(c.items)
+}
+
+func (c *remoteImageCache) getOrCreate(rawURL string) (*remoteImageEntry, context.CancelFunc) {
+	if el, ok := c.items[rawURL]; ok {
+		c.order.MoveToFront(el)
+		return el.Value.(*remoteImageEntry), nil
+	}
+	entry := &remoteImageEntry{
+		url: rawURL,
+		sig: ui.NewSignalFunc[ui.ImageSource](nil, nil),
+	}
+	el := c.order.PushFront(entry)
+	c.items[rawURL] = el
+	var evictedCancel context.CancelFunc
+	for c.order.Len() > c.cap {
+		oldest := c.order.Back()
+		if oldest == nil {
+			break
+		}
+		evicted := oldest.Value.(*remoteImageEntry)
+		c.order.Remove(oldest)
+		delete(c.items, evicted.url)
+		if evicted.cancel != nil {
+			evictedCancel = evicted.cancel
+			evicted.cancel = nil
+			evicted.loading = false
+		}
+	}
+	return entry, evictedCancel
+}
+
 func decodeCoverImage(raw []byte, contentType string) ui.ImageSource {
+	return decodeCoverImageScaled(raw, contentType, defaultCoverMaxDim)
+}
+
+func decodeCoverImageScaled(raw []byte, contentType string, maxDim int) ui.ImageSource {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -31,20 +247,219 @@ func decodeCoverImage(raw []byte, contentType string) ui.ImageSource {
 		}
 		return nil
 	}
-	if bmp, err := ui.DecodeBitmapScaled(raw, 640); err == nil {
-		return bmp
+	if maxDim > 0 {
+		if bmp, err := ui.DecodeBitmapScaled(raw, maxDim); err == nil {
+			return bmp
+		}
 	}
 	img, _ := ui.DecodeImage(raw)
 	return img
 }
 
+func decodeDataImageScaled(src string, maxDim int) ui.ImageSource {
+	if !strings.HasPrefix(src, "data:image/") {
+		return nil
+	}
+	meta, data, ok := strings.Cut(src, ",")
+	if !ok {
+		return nil
+	}
+	if strings.HasSuffix(meta, ";base64") {
+		raw, err := base64.StdEncoding.DecodeString(data)
+		if err != nil {
+			return nil
+		}
+		return decodeCoverImageScaled(raw, meta, maxDim)
+	}
+	if strings.HasPrefix(meta, "data:image/svg+xml") {
+		if decoded, err := url.PathUnescape(data); err == nil {
+			if svg, err := ui.ParseSVG([]byte(decoded)); err == nil {
+				if w, h := svg.Size(); w > 0 && h > 0 {
+					return svg
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (a *App) ensureCoverCaches() {
+	if a.coverBitmaps == nil {
+		a.coverBitmaps = newCoverBitmapCache(maxCoverBitmapEntries)
+	}
+	if a.articleCoverSrcs == nil {
+		a.articleCoverSrcs = newArticleCoverSrcCache(maxArticleCoverSrcEntries)
+	}
+}
+
+func (a *App) articleCoverSource(kind, articleID string) string {
+	return a.articleCoverSourceCtx(context.Background(), kind, articleID)
+}
+
+func (a *App) articleCoverSourceCtx(ctx context.Context, kind, articleID string) string {
+	if articleID == "" {
+		return ""
+	}
+	a.ensureCoverCaches()
+	cacheKey := kind + ":" + articleID
+	if src, ok := a.articleCoverSrcs.get(cacheKey); ok {
+		return src
+	}
+	channel := "article:get-cover"
+	if kind == "pdf" {
+		channel = "pdf:get-thumbnail"
+	}
+	out, _ := a.opts.Invoke(ctx, channel, articleID)
+	if ctx.Err() != nil {
+		return ""
+	}
+	src, _ := out.(string)
+	a.articleCoverSrcs.put(cacheKey, src)
+	return src
+}
+
+func (a *App) collectEntityDataCovers(ctx context.Context, entities []store.LibraryCatalogEntity, out *[]string) {
+	for _, e := range entities {
+		if ctx.Err() != nil {
+			return
+		}
+		if e.Collection != nil {
+			a.collectEntityDataCovers(ctx, e.CoverMembers, out)
+			continue
+		}
+		if e.Weread != nil {
+			if src := strings.TrimSpace(e.Weread.Cover); strings.HasPrefix(src, "data:image/") {
+				*out = append(*out, src)
+			}
+			continue
+		}
+		if e.Article == nil {
+			continue
+		}
+		switch e.Article.SourceType {
+		case "pdf":
+			if src := strings.TrimSpace(a.articleCoverSourceCtx(ctx, "pdf", e.Article.ID)); strings.HasPrefix(src, "data:image/") {
+				*out = append(*out, src)
+			}
+		case "ebook":
+			src := strings.TrimSpace(e.Article.LeadImageURL)
+			if src == "" {
+				src = strings.TrimSpace(a.articleCoverSourceCtx(ctx, "ebook", e.Article.ID))
+			}
+			if strings.HasPrefix(src, "data:image/") {
+				*out = append(*out, src)
+			}
+		case "web":
+			if src := strings.TrimSpace(e.Article.SiteIconURL); strings.HasPrefix(src, "data:image/") {
+				*out = append(*out, src)
+			}
+		}
+	}
+}
+
+func (a *App) warmDataCovers(ctx context.Context, entities []store.LibraryCatalogEntity) {
+	var pending []string
+	a.collectEntityDataCovers(ctx, entities, &pending)
+	if len(pending) == 0 || ctx.Err() != nil {
+		return
+	}
+	a.ensureCoverCaches()
+
+	type decodeJob struct {
+		src string
+		key coverBitmapKey
+	}
+	var jobs []decodeJob
+	seen := make(map[coverBitmapKey]struct{}, len(pending))
+	for _, src := range pending {
+		key := a.coverBitmaps.key(src, defaultCoverMaxDim)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		if _, ok := a.coverBitmaps.get(key); ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		jobs = append(jobs, decodeJob{src: src, key: key})
+	}
+	if len(jobs) == 0 {
+		return
+	}
+
+	workers := min(len(jobs), max(1, min(runtime.GOMAXPROCS(0), 6)))
+	if workers == 1 {
+		for _, j := range jobs {
+			if ctx.Err() != nil {
+				return
+			}
+			img := decodeDataImageScaled(j.src, defaultCoverMaxDim)
+			if ctx.Err() != nil {
+				return
+			}
+			a.coverBitmaps.put(j.key, img)
+		}
+		return
+	}
+
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if ctx.Err() != nil {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= len(jobs) {
+					return
+				}
+				j := jobs[i]
+				img := decodeDataImageScaled(j.src, defaultCoverMaxDim)
+				if ctx.Err() != nil {
+					return
+				}
+				a.coverBitmaps.put(j.key, img)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func (a *App) invalidateArticleCover(articleID string) {
+	if articleID == "" || a.articleCoverSrcs == nil {
+		return
+	}
+	a.articleCoverSrcs.deleteKey("pdf:" + articleID)
+	a.articleCoverSrcs.deleteKey("ebook:" + articleID)
+}
+
+func (a *App) clearEmptyArticleCoverSrcs() {
+	if a.articleCoverSrcs == nil {
+		return
+	}
+	a.articleCoverSrcs.clearEmpty()
+}
+
 func (a *App) coverImage(src string) ui.ImageSource {
+	return a.coverImageScaled(src, defaultCoverMaxDim)
+}
+
+func (a *App) coverImageScaled(src string, maxDim int) ui.ImageSource {
 	src = strings.TrimSpace(src)
 	if src == "" {
 		return nil
 	}
 	if strings.HasPrefix(src, "data:image/") {
-		return reader.DataImage(src)
+		a.ensureCoverCaches()
+		key := a.coverBitmaps.key(src, maxDim)
+		if img, ok := a.coverBitmaps.get(key); ok {
+			return img
+		}
+		img := decodeDataImageScaled(src, maxDim)
+		a.coverBitmaps.put(key, img)
+		return img
 	}
 	if strings.HasPrefix(src, "//") {
 		src = "https:" + src
@@ -52,17 +467,58 @@ func (a *App) coverImage(src string) ui.ImageSource {
 	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
 		return nil
 	}
+
+	inView := ui.Current() != nil
+	var fetchCtx context.Context
+	var fetchGen uint64
+	var startFetch bool
+
 	a.remoteImageMu.Lock()
 	if a.remoteImages == nil {
-		a.remoteImages = map[string]*ui.Signal[ui.ImageSource]{}
+		a.remoteImages = newRemoteImageCache(maxRemoteImageEntries)
 	}
-	sig, ok := a.remoteImages[src]
-	if !ok {
-		sig = ui.NewSignalFunc[ui.ImageSource](nil, nil)
-		a.remoteImages[src] = sig
+	entry, evictedCancel := a.remoteImages.getOrCreate(src)
+	if inView {
+		entry.refs++
 	}
+	if !entry.done && !entry.loading {
+		entry.loading = true
+		entry.fetchGen++
+		fetchGen = entry.fetchGen
+		var cancel context.CancelFunc
+		fetchCtx, cancel = context.WithCancel(context.Background())
+		entry.cancel = cancel
+		startFetch = true
+	}
+	sig := entry.sig
 	a.remoteImageMu.Unlock()
-	if !ok {
+
+	if evictedCancel != nil {
+		evictedCancel()
+	}
+
+	if inView {
+		ui.OnCleanup(func() {
+			var cancelToRun context.CancelFunc
+			a.remoteImageMu.Lock()
+			if entry.refs > 0 {
+				entry.refs--
+			}
+			// Cancel in-flight fetches once no mounted widget still displays this URL,
+			// immediately freeing remoteImageSem slots for the new page/view.
+			if entry.refs == 0 && entry.loading && entry.cancel != nil {
+				cancelToRun = entry.cancel
+				entry.cancel = nil
+				entry.loading = false
+			}
+			a.remoteImageMu.Unlock()
+			if cancelToRun != nil {
+				cancelToRun()
+			}
+		})
+	}
+
+	if startFetch {
 		ctx := ui.Current()
 		if ctx == nil {
 			ctx = a.ctx
@@ -71,17 +527,36 @@ func (a *App) coverImage(src string) ui.ImageSource {
 		sem := a.remoteImageSem
 		go func() {
 			if sem != nil {
-				sem <- struct{}{}
-				defer func() { <-sem }()
+				select {
+				case sem <- struct{}{}:
+					defer func() { <-sem }()
+				case <-fetchCtx.Done():
+					return
+				}
+			}
+			if fetchCtx.Err() != nil {
+				return
 			}
 			var raw []byte
 			var ct string
 			if fetch != nil {
-				raw, ct = fetch(context.Background(), src)
+				raw, ct = fetch(fetchCtx, src)
 			} else {
-				raw, ct = importer.FetchImageBytes(context.Background(), src, "", 4<<20, 12*time.Second)
+				raw, ct = importer.FetchImageBytes(fetchCtx, src, "", 4<<20, 12*time.Second)
 			}
-			img := decodeCoverImage(raw, ct)
+			if fetchCtx.Err() != nil {
+				return
+			}
+			img := decodeCoverImageScaled(raw, ct, maxDim)
+			a.remoteImageMu.Lock()
+			if entry.fetchGen != fetchGen || fetchCtx.Err() != nil {
+				a.remoteImageMu.Unlock()
+				return
+			}
+			entry.loading = false
+			entry.cancel = nil
+			entry.done = true
+			a.remoteImageMu.Unlock()
 			if img == nil || ctx == nil {
 				return
 			}
@@ -268,9 +743,8 @@ func (a *App) cover(e store.LibraryCatalogEntity, hovered *ui.Signal[bool], prog
 				}
 				ui.Text(article.Byline).Style(s.Position(s.Absolute), s.Left(12), s.Right(7), s.Bottom(8), s.TextColor(t.Muted.Color), s.FontSize(8), s.MaxLines(1))
 			case "pdf":
-				out, _ := a.invoke("pdf:get-thumbnail", article.ID)
-				src, _ := out.(string)
-				if img := reader.DataImage(src); img != nil {
+				src := a.articleCoverSource("pdf", article.ID)
+				if img := a.coverImage(src); img != nil {
 					reader.Image(img).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 				} else {
 					for n := 0; n < 9; n++ {
@@ -331,8 +805,7 @@ func (a *App) ebookCover(e store.LibraryCatalogEntity, pose func(float32, float3
 		article := e.Article
 		src = article.LeadImageURL
 		if src == "" {
-			out, _ := a.invoke("article:get-cover", article.ID)
-			src, _ = out.(string)
+			src = a.articleCoverSource("ebook", article.ID)
 		}
 		by = article.Byline
 	}

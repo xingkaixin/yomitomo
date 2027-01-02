@@ -1,4 +1,7 @@
-import { parseReadingMemoryUsagePayload, readingMemoryUsageKeys } from '@yomitomo/shared';
+import {
+  parseReadingMemoryUsagePayload,
+  readingMemoryUsageKeys,
+} from '@yomitomo/shared/reading-memory-usage';
 
 type Env = {
   TELEMETRY_ANALYTICS?: AnalyticsEngineDataset;

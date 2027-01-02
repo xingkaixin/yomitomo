@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-presets": "./src/agents/agent-presets.ts",
+    "./reading-memory-usage": "./src/telemetry/reading-memory-usage.ts",
     "./sound-synth": "./src/sound-synth.ts"
   },
   "scripts": {
