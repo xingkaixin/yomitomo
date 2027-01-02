@@ -19,6 +19,18 @@ type translationBlock struct {
 	Context string `json:"context,omitempty"`
 }
 
+type translationBatchPayload struct {
+	ContextBefore []string           `json:"contextBefore,omitempty"`
+	Blocks        []translationBlock `json:"blocks"`
+	ContextAfter  []string           `json:"contextAfter,omitempty"`
+}
+
+const (
+	translationBatchMaxBlocks   = 12
+	translationBatchMaxBytes    = 3200
+	translationBatchConcurrency = 3
+)
+
 type translationRequest struct {
 	ArticleID      string             `json:"articleId"`
 	SourceID       string             `json:"sourceId"`
@@ -119,7 +131,7 @@ func (h *Host) handleTranslation(ctx context.Context, channel string, args []jso
 	h.broadcastAll(evArticleTranslation, map[string]any{"type": "snapshot", "translation": tr})
 	h.translationChanged(&tr)
 	request := llm.Request{ProviderType: prov.Type, PresetID: prov.PresetID, BaseURL: prov.BaseURL, APIKey: keyValue, IsChatGPTOAuth: oauth, Model: prov.ModelName, ReasoningEffort: prov.ReasoningEffort, MaxTokens: 4096, Temperature: 0.2,
-		System: fmt.Sprintf(`Translate reading passages into %s. Return only a JSON array of {"id":string,"translation":string} preserving the input ids. Preserve proper nouns, code, URLs, formulas and inline emphasis. Use context only to resolve meaning. Never translate the context or add commentary.
+		System: fmt.Sprintf(`Translate reading passages into %s. Return only a JSON array of {"id":string,"translation":string} containing ONLY the requested passage ids in input order. Preserve proper nouns, code, URLs, formulas and inline emphasis. Use contextBefore, contextAfter, and neighboring passages only to resolve meaning. Never translate context-only passages, never include context-only passages in the output, and never add commentary.
 Document context:
 Title: %s
 Summary: %s`, tr.TargetLanguage, title, summary)}
@@ -244,75 +256,199 @@ func (input translationRequest) prepare(hash string, current *store.ArticleTrans
 	return tr, nil
 }
 
-func (h *Host) translateSegments(ctx context.Context, tr *store.ArticleTranslation, blocks []translationBlock, request llm.Request, contextAware bool) error {
-	jobs := make(chan store.ArticleTranslationSegment, len(blocks))
-	for _, seg := range tr.Segments {
-		if seg.Status == "translating" {
-			jobs <- seg
+func buildTranslationBatches(segments []store.ArticleTranslationSegment, blocks []translationBlock) [][]store.ArticleTranslationSegment {
+	var batches [][]store.ArticleTranslationSegment
+	var cur []store.ArticleTranslationSegment
+	curBytes := 0
+	flush := func() {
+		if len(cur) > 0 {
+			batches = append(batches, cur)
+			cur = nil
+			curBytes = 0
 		}
 	}
-	count := len(jobs)
+	for _, seg := range segments {
+		if seg.Status != "translating" {
+			flush()
+			continue
+		}
+		blockBytes := len(blocks[seg.Order].Text)
+		if len(cur) > 0 && (len(cur) >= translationBatchMaxBlocks || curBytes+blockBytes > translationBatchMaxBytes) {
+			flush()
+		}
+		cur = append(cur, seg)
+		curBytes += blockBytes
+	}
+	flush()
+	return batches
+}
+
+func (h *Host) translateSegments(ctx context.Context, tr *store.ArticleTranslation, blocks []translationBlock, request llm.Request, contextAware bool) error {
+	batches := buildTranslationBatches(tr.Segments, blocks)
+	if len(batches) == 0 {
+		return nil
+	}
+	jobs := make(chan []store.ArticleTranslationSegment, len(batches))
+	for _, batch := range batches {
+		jobs <- batch
+	}
 	close(jobs)
-	results := make(chan store.ArticleTranslationSegment, count)
-	for range min(count, 3) {
+	results := make(chan []store.ArticleTranslationSegment, len(batches))
+	for range min(len(batches), translationBatchConcurrency) {
 		go func() {
-			for seg := range jobs {
+			for batch := range jobs {
 				if ctx.Err() != nil {
 					return
 				}
-				block := blocks[seg.Order]
-				if contextAware {
-					var nearby []string
-					for _, b := range blocks[max(0, seg.Order-2):min(len(blocks), seg.Order+3)] {
-						nearby = append(nearby, b.Text)
-					}
-					block.Context = strings.Join(nearby, "\n")
+				done := h.translateBatch(ctx, request, blocks, batch, contextAware)
+				if ctx.Err() != nil {
+					return
 				}
-				text, err := h.translateBlock(ctx, request, block)
-				seg.UpdatedAt = store.NowISO()
-				if err != nil {
-					seg.Status, seg.Error = "failed", err.Error()
-				} else {
-					seg.Status, seg.TranslatedText = "ready", text
-				}
-				results <- seg
+				results <- done
 			}
 		}()
 	}
-	for range count {
+	for range len(batches) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case seg := <-results:
-			if err := h.store.SaveTranslationSegment(ctx, seg); err != nil {
-				return err
+		case batchSegs := <-results:
+			for _, seg := range batchSegs {
+				if err := h.store.SaveTranslationSegment(ctx, seg); err != nil {
+					return err
+				}
+				tr.Segments[seg.Order] = seg
+				h.broadcastAll(evArticleTranslation, map[string]any{"type": "segment", "translationId": tr.ID, "articleId": tr.ArticleID, "sourceId": tr.SourceID, "targetLanguage": tr.TargetLanguage, "status": "translating", "updatedAt": seg.UpdatedAt, "segment": seg})
 			}
-			tr.Segments[seg.Order] = seg
 			h.translationChanged(tr)
-			h.broadcastAll(evArticleTranslation, map[string]any{"type": "segment", "translationId": tr.ID, "articleId": tr.ArticleID, "sourceId": tr.SourceID, "targetLanguage": tr.TargetLanguage, "status": "translating", "updatedAt": seg.UpdatedAt, "segment": seg})
 		}
 	}
 	return nil
 }
 
-func (h *Host) translateBlock(ctx context.Context, request llm.Request, block translationBlock) (string, error) {
-	raw, err := json.Marshal([]translationBlock{block})
+func (h *Host) translateBatch(ctx context.Context, request llm.Request, blocks []translationBlock, batch []store.ArticleTranslationSegment, contextAware bool) []store.ArticleTranslationSegment {
+	translated, batchErr := h.translateBatchOnce(ctx, request, blocks, batch, contextAware)
+	out := make([]store.ArticleTranslationSegment, len(batch))
+	if ctx.Err() != nil {
+		return out
+	}
+
+	if len(batch) == 1 {
+		seg := batch[0]
+		seg.UpdatedAt = store.NowISO()
+		if batchErr != nil {
+			seg.Status, seg.Error = "failed", batchErr.Error()
+		} else if text, ok := translated[seg.SourceBlockID]; ok {
+			seg.Status, seg.TranslatedText = "ready", text
+		} else {
+			seg.Status, seg.Error = "failed", "TRANSLATION_MISSING"
+		}
+		out[0] = seg
+		return out
+	}
+
+	if batchErr != nil && isTranslationAuthError(batchErr) {
+		now := store.NowISO()
+		for i, seg := range batch {
+			seg.Status, seg.Error, seg.UpdatedAt = "failed", batchErr.Error(), now
+			out[i] = seg
+		}
+		return out
+	}
+
+	for i, seg := range batch {
+		if text, ok := translated[seg.SourceBlockID]; ok {
+			seg.Status, seg.TranslatedText, seg.UpdatedAt = "ready", text, store.NowISO()
+			out[i] = seg
+			continue
+		}
+		if ctx.Err() != nil {
+			return out
+		}
+		singleRes, singleErr := h.translateBatchOnce(ctx, request, blocks, []store.ArticleTranslationSegment{seg}, contextAware)
+		seg.UpdatedAt = store.NowISO()
+		if singleErr != nil {
+			seg.Status, seg.Error = "failed", singleErr.Error()
+		} else if text, ok := singleRes[seg.SourceBlockID]; ok {
+			seg.Status, seg.TranslatedText = "ready", text
+		} else {
+			seg.Status, seg.Error = "failed", "TRANSLATION_MISSING"
+		}
+		out[i] = seg
+	}
+	return out
+}
+
+func (h *Host) translateBatchOnce(ctx context.Context, request llm.Request, blocks []translationBlock, batch []store.ArticleTranslationSegment, contextAware bool) (map[string]string, error) {
+	batchBlocks := make([]translationBlock, len(batch))
+	expectedIDs := make(map[string]bool, len(batch))
+	for i, seg := range batch {
+		b := blocks[seg.Order]
+		b.Context = ""
+		batchBlocks[i] = b
+		expectedIDs[b.ID] = true
+	}
+
+	var before, after []string
+	if contextAware {
+		firstOrder := batch[0].Order
+		lastOrder := batch[len(batch)-1].Order
+		for _, b := range blocks[max(0, firstOrder-2):firstOrder] {
+			before = append(before, b.Text)
+		}
+		for _, b := range blocks[lastOrder+1 : min(len(blocks), lastOrder+3)] {
+			after = append(after, b.Text)
+		}
+	}
+
+	var raw []byte
+	var err error
+	if len(before) > 0 || len(after) > 0 {
+		raw, err = json.Marshal(translationBatchPayload{
+			ContextBefore: before,
+			Blocks:        batchBlocks,
+			ContextAfter:  after,
+		})
+	} else {
+		raw, err = json.Marshal(batchBlocks)
+	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	request.Messages = []llm.Message{{Role: "user", Content: string(raw)}}
 	result, err := h.llm.Complete(ctx, request)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var translations []struct{ ID, Translation string }
+	return parseTranslationBatchResponse(result, expectedIDs), nil
+}
+
+func parseTranslationBatchResponse(result string, expectedIDs map[string]bool) map[string]string {
+	out := make(map[string]string, len(expectedIDs))
+	var translations []struct {
+		ID          string `json:"id"`
+		Translation string `json:"translation"`
+	}
 	start, end := strings.IndexByte(result, '['), strings.LastIndexByte(result, ']')
-	if start >= 0 && end > start && json.Unmarshal([]byte(result[start:end+1]), &translations) == nil {
-		for _, item := range translations {
-			if item.ID == block.ID && strings.TrimSpace(item.Translation) != "" {
-				return strings.TrimSpace(item.Translation), nil
-			}
+	if start < 0 || end <= start || json.Unmarshal([]byte(result[start:end+1]), &translations) != nil {
+		return out
+	}
+	for _, item := range translations {
+		id := strings.TrimSpace(item.ID)
+		if !expectedIDs[id] {
+			continue
+		}
+		if text := strings.TrimSpace(item.Translation); text != "" {
+			out[id] = text
 		}
 	}
-	return "", errors.New("TRANSLATION_MISSING")
+	return out
+}
+
+func isTranslationAuthError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.HasPrefix(msg, "HTTP 401:") || strings.HasPrefix(msg, "HTTP 403:")
 }
