@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
@@ -75,7 +76,35 @@ func parseDocument(article *store.ArticleRecord) (*Document, error) {
 }
 
 func (d *Document) slice(start, end int) string {
-	return string(utf16.Decode(d.source[start:end]))
+	return utf16ToString(d.source[start:end])
+}
+
+func utf16ToString(units []uint16) string {
+	if len(units) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(units))
+	for i := 0; i < len(units); i++ {
+		u := units[i]
+		if u < 0x80 {
+			b.WriteByte(byte(u))
+			continue
+		}
+		if utf16.IsSurrogate(rune(u)) {
+			if i+1 < len(units) {
+				if r := utf16.DecodeRune(rune(u), rune(units[i+1])); r != unicode.ReplacementChar {
+					b.WriteRune(r)
+					i++
+					continue
+				}
+			}
+			b.WriteRune(unicode.ReplacementChar)
+			continue
+		}
+		b.WriteRune(rune(u))
+	}
+	return b.String()
 }
 
 func (d *Document) anchor(start, end int) (Anchor, bool) {

@@ -17,9 +17,11 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf16"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/xingkaixin/yomitomo/apps/desktop/internal/assistant"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/importer"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/pdfium"
 	"github.com/xingkaixin/yomitomo/apps/desktop/internal/store"
@@ -730,4 +732,78 @@ func TestLazyEbookPaginationNavigatesChaptersAndRestoresProgress(t *testing.T) {
 		t.Fatalf("expected reopen to lazily paginate only restored chapter, got %d", reopened.book.cache.len())
 	}
 	_ = rw
+}
+
+func TestSyncArticleTextPreservesWhitespaceHeadingsAndCancelsOnClose(t *testing.T) {
+	article := store.ArticleRecord{
+		ID:         "ws-headings",
+		SourceType: "web",
+		ContentHTML: "<h1>Part   One\n  Title</h1><p>Opening paragraph.</p>" +
+			"<h2>Sub   Section\t\nAlpha</h2><p>Alpha body.</p>" +
+			"<h2>Sub   Section   Beta</h2><p>Beta body.</p>",
+	}
+	doc, err := parseDocument(&article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := buildArticleTextSnapshot(doc)
+	if len(snap.Sections) != 3 {
+		t.Fatalf("expected all 3 whitespace headings preserved, got %d: %+v", len(snap.Sections), snap.Sections)
+	}
+	if snap.Sections[0].Title != "Part One Title" || snap.Sections[0].Start != 0 || snap.Sections[0].End != len(doc.source) {
+		t.Fatalf("unexpected h1 section: %+v", snap.Sections[0])
+	}
+	if snap.Sections[1].Title != "Sub Section Alpha" || snap.Sections[1].End != snap.Sections[2].Start {
+		t.Fatalf("expected h2 Alpha to end where h2 Beta starts: %+v vs %+v", snap.Sections[1], snap.Sections[2])
+	}
+	if got := doc.slice(snap.Sections[2].Start, snap.Sections[2].End); !strings.HasPrefix(got, "Sub   Section   Beta") {
+		t.Fatalf("unexpected h2 Beta slice: %q", got)
+	}
+	mixed := []uint16{'A', 0x4e2d, 0xd83d, 0xdcda, 0xd83d, 'B', 0xdcda, 0xd83d}
+	if got, want := utf16ToString(mixed), string(utf16.Decode(mixed)); got != want {
+		t.Fatalf("utf16ToString mismatch: got %q want %q", got, want)
+	}
+
+	// Verify async non-blocking delivery and context cancellation.
+	delivered := make(chan assistant.ArticleTextSnapshot, 1)
+	v, err := New(&Resources{Papers: []paperColor{{}}, LineHeight: 1.74, Defaults: Preferences{FontSize: 20, ContentWidth: 760}}, Options{
+		Article: &article,
+		Invoke: func(_ context.Context, channel string, args ...any) (any, error) {
+			if channel == "assistant:save-article-text" && len(args) == 1 {
+				if m, ok := args[0].(map[string]any); ok {
+					if s, ok := m["snapshot"].(assistant.ArticleTextSnapshot); ok {
+						delivered <- s
+					}
+				}
+			}
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.syncArticleText()
+	select {
+	case got := <-delivered:
+		if len(got.Sections) != 3 {
+			t.Fatalf("async snapshot lost sections: %+v", got.Sections)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for async syncArticleText delivery")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := make(chan struct{}, 1)
+	v.remoteCtx = ctx
+	v.opts.Invoke = func(context.Context, string, ...any) (any, error) {
+		called <- struct{}{}
+		return nil, nil
+	}
+	v.syncArticleText()
+	select {
+	case <-called:
+		t.Fatal("expected cancelled reader context to skip assistant:save-article-text")
+	case <-time.After(50 * time.Millisecond):
+	}
 }
