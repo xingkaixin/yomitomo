@@ -34,9 +34,12 @@ func (s *Store) FindArticleByURLOrCanonical(ctx context.Context, rawURL string) 
 		return nil, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT id FROM articles
-		WHERE source_type = 'web' AND (canonical_url = ? OR url = ?)
-		ORDER BY created_at ASC LIMIT 2
+		SELECT id FROM (
+			SELECT id, created_at FROM articles WHERE source_type = 'web' AND canonical_url = ?
+			UNION ALL
+			SELECT id, created_at FROM articles WHERE source_type = 'web' AND url = ?
+		)
+		ORDER BY created_at ASC LIMIT 1
 	`, rawURL, rawURL)
 	if err != nil || len(rows.Values) == 0 {
 		return nil, err
@@ -770,7 +773,7 @@ func (s *Store) DeleteAnnotation(ctx context.Context, articleID, annotationID st
 	}
 	now := NowISO()
 	err = db.TransactionFunc(ctx, func(tx *sqlite.Tx) error {
-		_, _ = tx.Execute(`DELETE FROM reading_memory_reviews WHERE annotation_id = ?`, annotationID)
+		_, _ = tx.Execute(`DELETE FROM reading_memory_reviews WHERE article_id = ? AND annotation_id = ?`, articleID, annotationID)
 		if _, err := tx.Execute(`DELETE FROM annotations WHERE id = ? AND article_id = ?`, annotationID, articleID); err != nil {
 			return err
 		}

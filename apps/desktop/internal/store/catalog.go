@@ -24,7 +24,7 @@ func (s *Store) ReadRecentReading(ctx context.Context) (*ArticleSummaryRecord, e
 						AND json_extract(reading_progress, '$.updatedAt') = created_at
 					) THEN (1.0 + json_extract(reading_progress, '$.pageIndex')) / json_extract(reading_progress, '$.pageCount') END
 				END AS ratio
-			FROM articles WHERE json_valid(reading_progress)
+			FROM articles WHERE reading_progress IS NOT NULL AND json_valid(reading_progress)
 		)
 		SELECT id FROM positions
 		WHERE ratio > 0 AND ratio < CASE WHEN source_type = 'pdf' THEN 1.0 ELSE 0.99 END

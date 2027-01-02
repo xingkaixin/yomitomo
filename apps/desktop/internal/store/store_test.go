@@ -508,3 +508,185 @@ func TestPragmasReopenSchemaCacheAndConcurrentBackup(t *testing.T) {
 		t.Fatal("ObjectExists should return false after Close")
 	}
 }
+
+func TestMigration0084FTSRowidMapsAndUpgradeRepair(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, DBFileName)
+
+	st, err := Open(ctx, dbPath, dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := st.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := NowISO()
+	for _, art := range []ArticleRecord{
+		{ID: "a1", URL: "https://example.com/1", CanonicalURL: "https://example.com/1", SourceType: "web", Title: "Alpha Engine", ContentHash: "h1", CreatedAt: now, UpdatedAt: now},
+		{ID: "a2", URL: "https://example.com/2", CanonicalURL: "https://example.com/2", SourceType: "web", Title: "Beta Engine", ContentHash: "h2", CreatedAt: now, UpdatedAt: now},
+	} {
+		if _, err := st.UpsertArticle(ctx, art); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.UpsertWeReadBooks(ctx, []WeReadBookRecord{{BookID: "wr1", Title: "Gamma Book", Author: "Auth", UpdatedAt: now}}); err != nil {
+		t.Fatal(err)
+	}
+	col, _, err := st.CreateCollection(ctx, "Delta Shelf", "Notes", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveAnnotation(ctx, "a1", AnnotationRecord{
+		ID: "ann_pub_1", Anchor: json.RawMessage(`{"exact":"quote one"}`), Author: AnnotationAuthorRef{Kind: "user"}, Color: "#f59e0b",
+		Distillation: &AnnotationDistillation{Status: "published", Content: "Published One Insight", PublishedAt: now, UpdatedAt: now},
+		CreatedAt:    now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveAnnotation(ctx, "a1", AnnotationRecord{
+		ID: "ann_pub_2", Anchor: json.RawMessage(`{"exact":"quote two"}`), Author: AnnotationAuthorRef{Kind: "user"}, Color: "#f59e0b",
+		Distillation: &AnnotationDistillation{Status: "published", Content: "Published Two Insight", PublishedAt: now, UpdatedAt: now},
+		CreatedAt:    now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SaveAnnotation(ctx, "a1", AnnotationRecord{
+		ID: "ann_plain", Anchor: json.RawMessage(`{"exact":"plain note"}`), Author: AnnotationAuthorRef{Kind: "user"}, Color: "#f59e0b",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, stmt := range []string{
+		`DELETE FROM __yomitomo_migrations WHERE id = '0084_fts_rowid_maps_and_hot_indexes'`,
+		`DROP TRIGGER IF EXISTS distillation_library_fts_rows_delete`,
+		`DROP TRIGGER IF EXISTS distillation_library_insert`,
+		`DROP TRIGGER IF EXISTS distillation_library_update_remove`,
+		`DROP TRIGGER IF EXISTS distillation_library_update_upsert`,
+		`DROP TABLE IF EXISTS distillation_library_fts_rows`,
+		`DROP TRIGGER IF EXISTS library_catalog_fts_rows_delete`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_insert`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_update`,
+		`DROP TRIGGER IF EXISTS library_catalog_articles_delete`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_insert`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_update`,
+		`DROP TRIGGER IF EXISTS library_catalog_weread_delete`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_insert`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_update`,
+		`DROP TRIGGER IF EXISTS library_catalog_collections_delete`,
+		`DROP TABLE IF EXISTS library_catalog_fts_rows`,
+		`DELETE FROM library_catalog_fts WHERE kind = 'article' AND id = 'a2'`,
+		`DELETE FROM library_catalog_fts WHERE kind = 'weread' AND id = 'wr1'`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text) VALUES ('article', 'ghost_art', 'OrphanGhostArticle')`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text) VALUES ('collection', 'ghost_col', 'OrphanGhostCol')`,
+		`INSERT INTO library_catalog_fts (kind, id, search_text) VALUES ('article', 'a1', 'Alpha Engine')`,
+		`DELETE FROM distillation_library_fts WHERE annotation_id = 'ann_pub_2'`,
+		`INSERT INTO distillation_library_fts (annotation_id, article_id, search_text) VALUES ('ghost_ann', 'a1', 'OrphanGhostDistill')`,
+		`INSERT INTO distillation_library_fts (annotation_id, article_id, search_text) VALUES ('ann_pub_1', 'a1', 'Published One Insight')`,
+	} {
+		if _, err := db.Execute(ctx, stmt); err != nil {
+			t.Fatalf("prep pre-0084 (%s): %v", stmt, err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(ctx, dbPath, dir, false)
+	if err != nil {
+		t.Fatalf("Open upgrade 0084: %v", err)
+	}
+	defer st.Close()
+	db, _ = st.DB()
+
+	countFTS := func(table, where string, args ...any) int64 {
+		t.Helper()
+		rows, err := db.Query(ctx, "SELECT count(*) FROM "+table+" "+where, args...)
+		if err != nil {
+			t.Fatalf("count %s %s: %v", table, where, err)
+		}
+		return asInt64(rows.Values[0][0])
+	}
+
+	if got := countFTS("library_catalog_fts", ""); got != 4 {
+		t.Fatalf("expected 4 library_catalog_fts rows (2 articles + 1 weread + 1 col), got %d", got)
+	}
+	if got := countFTS("library_catalog_fts_rows", ""); got != 4 {
+		t.Fatalf("expected 4 library_catalog_fts_rows, got %d", got)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE library_catalog_fts MATCH '"OrphanGhostArticle"'`); got != 0 {
+		t.Fatalf("orphan article remained in FTS: %d", got)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE library_catalog_fts MATCH '"Beta Engine"'`); got != 1 {
+		t.Fatalf("missing article not backfilled into FTS: %d", got)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE library_catalog_fts MATCH '"Gamma Book"'`); got != 1 {
+		t.Fatalf("missing weread book not backfilled into FTS: %d", got)
+	}
+	if got := countFTS("distillation_library_fts", ""); got != 2 {
+		t.Fatalf("expected 2 distillation_library_fts rows, got %d", got)
+	}
+	if got := countFTS("distillation_library_fts", `WHERE distillation_library_fts MATCH '"Published Two Insight"'`); got != 1 {
+		t.Fatalf("missing distillation not backfilled into FTS: %d", got)
+	}
+	if got := countFTS("distillation_library_fts", `WHERE distillation_library_fts MATCH '"OrphanGhostDistill"'`); got != 0 {
+		t.Fatalf("orphan distillation remained in FTS: %d", got)
+	}
+
+	if _, err := st.SaveAnnotationDistillation(ctx, "a1", "ann_pub_1", &AnnotationDistillation{Status: "draft", Content: "Draft Only"}, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("distillation_library_fts", ""); got != 1 {
+		t.Fatalf("unpublishing distillation should remove FTS row, got %d", got)
+	}
+	if _, err := st.SaveAnnotationDistillation(ctx, "a1", "ann_pub_1", &AnnotationDistillation{Status: "published", Content: "Republished Unique Phrase"}, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("distillation_library_fts", `WHERE distillation_library_fts MATCH '"Republished Unique"'`); got != 1 {
+		t.Fatalf("republished distillation missing from FTS, got %d", got)
+	}
+
+	if _, err := st.InsertReadingReview(ctx, "rev_1", "a1", "ann_pub_1", "distillation", "ann_pub_1", "v1", "snap", "still_agree", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertReadingReview(ctx, "rev_2", "a1", "ann_pub_2", "distillation", "ann_pub_2", "v1", "snap", "still_agree", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeleteAnnotation(ctx, "a1", "ann_pub_1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("reading_memory_reviews", `WHERE id = 'rev_1'`); got != 0 {
+		t.Fatalf("DeleteAnnotation leaked reading_memory_reviews row")
+	}
+	if got := countFTS("reading_memory_reviews", `WHERE id = 'rev_2'`); got != 1 {
+		t.Fatalf("DeleteAnnotation deleted unrelated review")
+	}
+	if got := countFTS("distillation_library_fts", ""); got != 1 {
+		t.Fatalf("DeleteAnnotation should leave 1 distillation FTS row, got %d", got)
+	}
+
+	newTitle := "Renamed Quantum Title"
+	if _, err := st.UpdateArticleMetadata(ctx, "a1", &newTitle, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE library_catalog_fts MATCH '"Renamed Quantum"'`); got != 1 {
+		t.Fatalf("article rename not reflected in FTS: %d", got)
+	}
+	if _, err := st.RenameCollection(ctx, col.ID, "Renamed Shelf", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE library_catalog_fts MATCH '"Renamed Shelf"'`); got != 1 {
+		t.Fatalf("collection rename not reflected in FTS: %d", got)
+	}
+	if err := st.DeleteArticle(ctx, "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := countFTS("distillation_library_fts", ""); got != 0 {
+		t.Fatalf("DeleteArticle cascade left %d distillation FTS rows", got)
+	}
+	if got := countFTS("library_catalog_fts", `WHERE kind = 'article' AND id = 'a1'`); got != 0 {
+		t.Fatalf("DeleteArticle left article in library_catalog_fts")
+	}
+}
